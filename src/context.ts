@@ -10,7 +10,7 @@ import { buildGraph, type Context, type Graph, graphStats, queryContext, renderC
 import { ensureDir, home, readJson, writePrivate } from "./session.js";
 import { bundledDir, listSites, loadSite, registryDir, userSitesDir } from "./store.js";
 
-const VERSION = 1;
+const VERSION = 2;
 
 export const graphFile = () => join(home(), "graph.json");
 
@@ -121,7 +121,7 @@ export interface ContextAnswer extends Context {
 /** A question to a ranked, budgeted slice of the catalog, with the text a model reads. */
 export function contextOf(
   query: string,
-  o: { budget?: number; sites?: number; ops?: number; site?: string } = {},
+  o: { budget?: number; sites?: number; ops?: number; site?: string; hideWrite?: (site: string) => boolean } = {},
 ): ContextAnswer {
   const loaded = getGraph();
   const started = performance.now();
@@ -130,6 +130,7 @@ export function contextOf(
     ...(o.sites !== undefined ? { sites: o.sites } : {}),
     ...(o.ops !== undefined ? { ops: o.ops } : {}),
     ...(o.site ? { onlySite: o.site } : {}),
+    ...(o.hideWrite ? { hideWrite: o.hideWrite } : {}),
   });
   const queryMs = performance.now() - started;
   return {

@@ -1338,6 +1338,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
             write: "not_sent",
             reason:
               "this write is learnedLoggedIn but the jar holds no live login cookie; a real call re-imports once, then refuses before sending if still none",
+            next: `sign in to ${site} (api-anything login ${site}), then retry; nothing was sent`,
           }
         : undefined;
     let request: ReturnType<typeof buildRequest>;
@@ -1684,7 +1685,7 @@ async function cmdHeal({ pos }: Parsed): Promise<number> {
   return r.ok ? 0 : 1;
 }
 
-function _cmdExport({ v, pos }: Parsed): number {
+function cmdExport({ v, pos }: Parsed): number {
   requireSite(pos[0]);
   const r = exportSite(pos[0]!, { keepExamples: v["keep-examples"], strict: v["strict-scan"] });
   if (r.secrets.length && !v.force) {
@@ -1718,10 +1719,16 @@ function cmdContext({ pos, v }: Parsed): number {
     ...(v.site ? { site: v.site } : {}),
   });
   const top = c.sites[0];
+  const op = top?.ops[0];
+  // Direct naming beats a score tie: a budget can leave one op, but the site still has a list.
+  const siteOnly = !!top && !!top.named && !top.ops.some((x) => x.named) && (top.opCount ?? top.ops.length) > 1;
+  const also = c.also.length ? " The also list holds other sites that may fit better." : "";
   out({
     ok: true,
     query,
     text: c.text,
+    sites: c.sites,
+    also: c.also,
     ...(c.truncated ? { truncated: "budget" } : {}),
     stats: {
       nodes: c.stats.nodes,
@@ -1731,9 +1738,13 @@ function cmdContext({ pos, v }: Parsed): number {
       cached: c.stats.cached,
       chars: c.chars,
     },
-    next: top
-      ? `check ${top.site} is the site the user means (${top.confidence}), then api-anything ops ${top.site} for its schemas; api-anything call <site> <op> runs one. The also list holds other sites that may fit better`
-      : "nothing on this machine matched: api-anything search asks the shared catalog, or api-anything learn learns the page",
+    next: !top
+      ? "nothing on this machine matched: api-anything search asks the shared catalog, or api-anything learn learns the page"
+      : siteOnly
+        ? `the query names ${top.site}, not one of its ops: api-anything ops ${top.site} to choose.`
+        : op
+          ? `check ${top.site} is the site the user means (${top.confidence}), then ${op.write ? `api-anything call ${top.site} ${op.op} --allow-writes only if the user asked for that exact action` : `api-anything call ${top.site} ${op.op} runs one`}.${also}`
+          : `check ${top.site} is the site the user means (${top.confidence}), then api-anything ops ${top.site} for its schemas.${also}`,
   });
   return 0;
 }
@@ -2161,6 +2172,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
   status: { run: cmdStatus, flags: [] },
   stats: { run: cmdStats, flags: ["days", "card"] },
   revert: { run: cmdRevert, flags: [] },
+  export: { run: cmdExport, flags: ["out", "keep-examples", "force", "strict-scan"] },
   context: { run: cmdContext, flags: ["budget", "site"] },
   search: { run: cmdSearch, flags: [] },
   interface: { run: cmdInterface, flags: [] },

@@ -763,6 +763,7 @@ describe("allowWrites at every entry point", () => {
     assert.equal(got.preflight.class, "auth");
     assert.equal(got.preflight.write, "not_sent");
     assert.match(got.preflight.reason, /no live login cookie/);
+    assert.match(got.preflight.next, /api-anything login dryauth/);
     assert.equal(fx.hits.length, 0);
   });
 

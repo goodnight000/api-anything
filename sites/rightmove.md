@@ -22,9 +22,12 @@ the place names and identifiers were also inspected manually in the discovery ru
 The exported spec also replayed `location=Bristol` from a separate fresh home with no captured
 or imported cookies. It returned Bristol region 219 at tier 1 in 332 ms.
 
-Healing opens the homepage, waits five seconds for hydration, fills the public for-sale
-search input, and waits two seconds. An initial capture filled too early and produced no
-typeahead request. No user browser cookies were imported and no site writes were selected.
+Healing opens the homepage and waits for the visible for-sale search input (up to 8 s) before
+filling it, then waits 2 s for the typeahead. An earlier fixed 5 s sleep could fill before the
+hydration mounted the input and produce no typeahead request. The wait change was checked offline
+against the spec and `test/trigger-wait.test.ts` on 2026-11-28; no new live browser replay was
+recorded for it. The live verification above was signed out. No user browser cookies were imported
+and no site writes were selected.
 
 Raw exchanges remain local and are not included in this shared spec. Coverage is location suggestions only, with the
 captured limit and exclusions fixed. No nationwide property listings or current property

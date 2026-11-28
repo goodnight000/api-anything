@@ -163,6 +163,25 @@ describe("flags and command names", () => {
     }
   });
 
+  test("export is a command, not a dead help entry", async () => {
+    const help = await cli("export", "--help");
+    assert.equal(help.code, 0, help.stderr);
+    assert.match(help.stdout, /api-anything export <site>/);
+    const r = await cli("export", "plain");
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(JSON.parse(r.stdout).name, "plain");
+  });
+
+  test("context returns its sites and also arrays", async () => {
+    const r = await cli("context", "plain", "--budget", "4000");
+    assert.equal(r.code, 0, r.stderr);
+    const got = JSON.parse(r.stdout);
+    assert.ok(Array.isArray(got.sites));
+    assert.ok(Array.isArray(got.also));
+    assert.equal(got.sites[0]?.site, "plain");
+    assert.match(got.next, /plain/);
+  });
+
   const step = (action: string) => JSON.stringify([{ action, selector: "#file", value: "file.pdf" }]);
 
   test("a step --steps cannot run is one short line: the action, and the actions there are", async () => {
@@ -235,7 +254,7 @@ describe("mcp setup", () => {
     for (const line of [
       /claude mcp add --scope user -e \S+ api-anything -- /,
       /codex mcp add api-anything --env \S+ -- /,
-      /gemini mcp add --scope user -e \S+ api-anything \S+ -- /,
+      /gemini mcp add --scope user -e .+? api-anything .+? -- /,
       /code --add-mcp '/,
       /~\/\.cursor\/mcp\.json/,
       /claude_desktop_config\.json/,

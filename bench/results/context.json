@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T17:50:01.869Z",
+  "generatedAt": "2026-11-28T18:57:12.037Z",
   "command": "node --import tsx bench/context.mjs",
   "node": "v24.16.0",
   "platform": "win32 x64",
@@ -15,9 +15,9 @@
       "domains": 117,
       "topics": 239,
       "nodes": 2297,
-      "edges": 4548,
+      "edges": 4550,
       "byConfidence": {
-        "declared": 1644,
+        "declared": 1646,
         "observed": 1042,
         "lexical": 1862,
         "inferred": 0
@@ -41,10 +41,10 @@
   "payload": {
     "queries": 24,
     "contextChars": {
-      "p50": 808,
+      "p50": 866,
       "p95": 1277,
       "max": 1331,
-      "avg": 773.04
+      "avg": 831.71
     },
     "findSitesShapedChars": {
       "p50": 3552,
@@ -56,9 +56,9 @@
     "examples": [
       {
         "query": "airbnb search airbnb",
-        "contextChars": 59,
+        "contextChars": 212,
         "baselineChars": 468,
-        "sites": 0
+        "sites": 1
       },
       {
         "query": "amazon amazon com",
@@ -99,27 +99,27 @@
   "latencyMs": {
     "build": {
       "runs": 12,
-      "p50": 34.53,
-      "p95": 50.41,
-      "avg": 37.01
+      "p50": 30.87,
+      "p95": 34.8,
+      "avg": 31.18
     },
     "query": {
       "runs": 60,
-      "p50": 10.7,
-      "p95": 15.05,
-      "avg": 11.44
+      "p50": 11.02,
+      "p95": 14.47,
+      "avg": 10.84
     },
     "contextOf": {
       "runs": 60,
-      "p50": 9.75,
-      "p95": 11.8,
-      "avg": 9.99
+      "p50": 11.77,
+      "p95": 15.26,
+      "avg": 11.83
     },
     "cachedDiskLoad": {
       "runs": 12,
-      "p50": 17.44,
-      "p95": 19.32,
-      "avg": 17.66
+      "p50": 18.59,
+      "p95": 20.1,
+      "avg": 18.67
     }
   },
   "syntheticStats": {

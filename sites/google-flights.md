@@ -20,6 +20,11 @@ Verified 2026-09-27, logged out, US IP, from a clean `API_ANYTHING_HOME`: `verif
 calls covered airport, metro and city searches and 92-day calendars. Re-verified 2026-10-12 the same
 way: `verify` passes.
 
+Trigger waits changed 2026-11-28: `priceCalendar` now waits for the visible Departure input (5 s)
+instead of a fixed 2 s sleep before clicking it. Checked against the spec offline by
+`test/trigger-wait.test.ts`; no new live browser run was recorded for that change. The live
+verification above was logged out from a US IP.
+
 | op | args | returns | tier |
 |---|---|---|---|
 | `search` | `origin`, `destination` (airport code, metro code or city name), `date` (`YYYY-MM-DD`) | Google's "other departing flights" list, one-way, sorted by price (about 5 to 30 items) | 1 (GET of the results page, about 1 to 1.6 s, 3 to 4 MB) |

@@ -542,7 +542,7 @@ export function createToolset({
         "When the user names one of them, prefer list_operations then call_operation over web search or a browser. " +
         "When nothing fits, learn_site learns it in one call: the page URL with {param} placeholders, the user's values, and two other public values you choose. " +
         "For several reads, one call_batch answers them in order (up to 20); the catalog is also served as resources: api-anything://sites and api-anything://site/{name}. " +
-        "A list of two or more records comes back as data {columns, rows}: match by column name and read each row by position. " +
+        "A list of records may come back as data {columns, rows} when that JSON is shorter: match by column name and read each row by position. " +
         "For several independent reads of one site, send several call_operation calls in parallel from Code Mode; call_batch runs same-site calls one at a time. " +
         "Check a match's domain is the site the user means, and that data answers what they asked. " +
         "On a failure, follow next at most once, then stop and report class, reason and next. " +
@@ -700,7 +700,7 @@ export function createToolset({
     "find_context",
     {
       description:
-        'One call from a question to the operations that answer it: this machine\'s catalog as a ranked, budgeted map (site, op, args, returned fields). Use it first when the user names a task rather than a site ("book ratings", "cheapest flight to rome"), instead of list_sites, then find_sites, then list_operations. Each site says why it matched: exact (its domain or its name), lexical (words in its own text), or inferred (reached only through the graph: a guess to check). Then call_operation the first op with its args. It reads this machine only: find_sites asks the shared catalog when nothing fits.',
+        'One call from a question to the operations that answer it: this machine\'s catalog as a ranked, budgeted map (site, op, args, returned fields). Use it first when the user names a task rather than a site ("book ratings", "cheapest flight to rome"), instead of list_sites, then find_sites, then list_operations. Each site says why it matched: exact (its domain or its name), lexical (words in its own text), or inferred (reached only through the graph: a guess to check). A site-only question points to list_operations, not a guessed op; the first op otherwise names the call to make (call_write_operation for a write, only when the server allows it). It reads this machine only: find_sites asks the shared catalog when nothing fits.',
       inputSchema: {
         query: z.string().describe("the user's question or task: words, a domain or a URL"),
         site: z.string().optional().describe("rank only this site, when the user already named it"),
@@ -711,17 +711,30 @@ export function createToolset({
     },
     ({ query, site, budget }) =>
       guard(async () => {
-        const c = contextOf(query, { ...(site ? { site } : {}), ...(budget ? { budget } : {}) });
+        const c = contextOf(query, {
+          ...(site ? { site } : {}),
+          ...(budget ? { budget } : {}),
+          hideWrite: (name) => !allowWrites || agentPulled(name),
+        });
         const top = c.sites[0];
         const op = top?.ops[0];
         const needs = op ? op.args.filter((a) => a.required).map((a) => a.name) : [];
-        // Every op tied on score means the query named the site, not one of its ops: the site's list is
-        // the next read, not a guess at the first op.
-        const tied = !!top && top.ops.length > 1 && top.ops.every((x) => x.score === top.ops[0]?.score);
+        const args = Object.fromEntries(needs.map((n) => [n, "<value>"]));
+        const tool = op?.write ? "call_write_operation" : "call_operation";
+        // Direct naming beats a score tie: a budget can leave one op, but the site still has a list.
+        const siteOnly = !!top && !!top.named && !top.ops.some((x) => x.named) && (top.opCount ?? top.ops.length) > 1;
+        const also = c.also.length ? "; the also list is other sites that may fit better" : "";
+        const next = !top
+          ? "nothing in this machine's catalog matched: call find_sites with the same query to ask the shared catalog, or learn_site the page."
+          : siteOnly || !op
+            ? `the query names ${top.site}, not one of its ops: call list_operations {"site":"${top.site}"} to choose.`
+            : `check ${top.site} is the site the user means (${top.confidence}), then ${tool} {"site":"${top.site}","op":"${op.op}","args":${JSON.stringify(args)}}${op.write ? " (a write: send only when the user asked for that exact action)" : ""}${also}`;
         return reply({
           ok: true,
           query,
           text: c.text,
+          sites: c.sites,
+          also: c.also,
           ...(c.truncated ? { truncated: "budget" } : {}),
           stats: {
             nodes: c.stats.nodes,
@@ -731,17 +744,13 @@ export function createToolset({
             cached: c.stats.cached,
             chars: c.chars,
           },
-          next:
-            top && op
-              ? tied
-                ? `the query names ${top.site}, not one of its ops: call list_operations {"site":"${top.site}"} to choose.`
-                : `check ${top.site} is the site the user means (${top.confidence}), then call_operation {"site":"${top.site}","op":"${op.op}","args":{${needs.map((n) => `"${n}":"<value>"`).join(",")}}}${c.also.length ? "; the also list is other sites that may fit better" : ""}`
-              : "nothing in this machine's catalog matched: call find_sites with the same query to ask the shared catalog, or learn_site the page.",
-          ...(top && op && !needs.length
+          next,
+          ...(!siteOnly && top && op && !needs.length
             ? {
-                nextCall: tied
-                  ? { tool: "list_operations", args: { site: top.site } }
-                  : { tool: "call_operation", args: { site: top.site, op: op.op, args: {} } },
+                nextCall: {
+                  tool,
+                  args: { site: top.site, op: op.op, args },
+                },
               }
             : {}),
         });

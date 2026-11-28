@@ -23,5 +23,15 @@ test("multipart form: JSONString and organization_id are separate leaves, and re
   assert.equal(changed.body, body.replace('"company_name":"example"', '"company_name":"sample"'));
   const org = setAt(r, ["form:organization_id"], "{cookie:zalb_zid}");
   assert.equal(org.body, body.replace("\r\n885922965\r\n", "\r\n{cookie:zalb_zid}\r\n"));
-  assert.throws(() => setAt(r, ["form:organization_id"], "a\r\nb"), /line break or the boundary/);
+  const multiline = setAt(r, ["form:organization_id"], "a\r\nb");
+  assert.equal(multiline.body, body.replace("\r\n885922965\r\n", "\r\na\r\nb\r\n"));
+
+  // a boundary inside a value is data unless it starts a line and ends it there
+  const embedded = { ...r, body: body.replace("885922965", "uses --ZBOUND here") };
+  assert.equal(getAt(embedded, ["form:organization_id"]), "uses --ZBOUND here");
+  assert.equal(
+    setAt(embedded, ["form:organization_id"], "replaced").body,
+    embedded.body.replace("uses --ZBOUND here", "replaced"),
+  );
+  assert.throws(() => setAt(r, ["form:organization_id"], "--ZBOUND\r\n"), /boundary line/);
 });

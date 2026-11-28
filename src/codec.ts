@@ -315,37 +315,55 @@ function multipartBoundary(req: Request): string | undefined {
   return (m?.[1] ?? m?.[2])?.trim() || undefined;
 }
 
+/** A `--boundary` only delimits when it starts a line and the line ends there (or at `--`). */
+function nextDelimiter(text: string, delim: string, from: number): number {
+  const lineEnd = (i: number) => i >= text.length || text[i] === "\n" || text.startsWith("\r\n", i);
+  for (let i = text.indexOf(delim, from); i >= 0; i = text.indexOf(delim, i + 1)) {
+    if (i > 0 && text[i - 1] !== "\n") continue;
+    const after = i + delim.length;
+    if (lineEnd(after) || (text.startsWith("--", after) && lineEnd(after + 2))) return i;
+  }
+  return -1;
+}
+
 /** Multipart fields with the byte offsets of their values, so a rewrite keeps every other byte. */
 function multipartParts(req: Request): MultipartPart[] | undefined {
   const boundary = multipartBoundary(req);
   const body = req.body;
   if (!boundary || body === undefined) return undefined;
   const delim = `--${boundary}`;
-  const chunks = body.split(delim);
-  if (chunks.length < 2) return undefined;
   const parts: MultipartPart[] = [];
-  let offset = 0;
-  for (let i = 1; i < chunks.length; i++) {
-    const chunk = chunks[i]!;
-    const start = offset + delim.length;
-    offset = start + chunk.length;
-    if (chunk.startsWith("--")) break;
-    let from = 0;
-    let to = chunk.length;
-    if (chunk.startsWith("\r\n")) from = 2;
-    else if (chunk.startsWith("\n")) from = 1;
+  let cursor = 0;
+  let saw = false;
+  for (;;) {
+    const at = nextDelimiter(body, delim, cursor);
+    if (at < 0) break;
+    saw = true;
+    const after = at + delim.length;
+    if (body.startsWith("--", after)) return parts; // the closing delimiter
+    let headStart = after;
+    if (body.startsWith("\r\n", headStart)) headStart += 2;
+    else if (body[headStart] === "\n") headStart += 1;
     else return undefined;
-    if (chunk.endsWith("\r\n")) to -= 2;
-    else if (chunk.endsWith("\n")) to -= 1;
-    else return undefined;
-    const headEnd = chunk.indexOf("\r\n\r\n", from);
+    const crlf = body.indexOf("\r\n\r\n", headStart);
+    const lf = body.indexOf("\n\n", headStart);
+    const headEnd = crlf >= 0 && (lf < 0 || crlf <= lf) ? crlf : lf;
     if (headEnd < 0) return undefined;
-    const head = chunk.slice(from, headEnd);
+    const sep = body.startsWith("\r\n\r\n", headEnd) ? 4 : 2;
+    const head = body.slice(headStart, headEnd);
     const name = /content-disposition:[^\r\n]*;\s*name="([^"]*)"/i.exec(head)?.[1];
     if (!name) return undefined;
-    parts.push({ name, value: chunk.slice(headEnd + 4, to), start: start + headEnd + 4, end: start + to });
+    const start = headEnd + sep;
+    const endAt = nextDelimiter(body, delim, start);
+    if (endAt < 0) return undefined;
+    let end = endAt;
+    if (end >= 2 && body.startsWith("\r\n", end - 2)) end -= 2;
+    else if (end >= 1 && body[end - 1] === "\n") end -= 1;
+    parts.push({ name, value: body.slice(start, end), start, end });
+    // the end delimiter is the next part's opening delimiter; keep it for the next pass
+    cursor = endAt;
   }
-  return parts;
+  return saw ? parts : undefined;
 }
 
 export function isFormBody(req: Request): boolean {
@@ -406,8 +424,8 @@ function rootLayer(req: Request, step: Step): { value: string | undefined; put: 
           put: (v) => {
             if (!part) throw new Error(`no multipart form field ${JSON.stringify(arg)} in the body`);
             const text = asText(v);
-            if (text.includes(`--${multipartBoundary(req)!}`) || /[\r\n]/.test(text))
-              throw new Error(`multipart form field ${JSON.stringify(arg)} cannot hold a line break or the boundary`);
+            if (nextDelimiter(text, `--${multipartBoundary(req)!}`, 0) >= 0)
+              throw new Error(`multipart form field ${JSON.stringify(arg)} cannot hold a multipart boundary line`);
             return { ...req, body: req.body!.slice(0, part.start) + text + req.body!.slice(part.end) };
           },
         };

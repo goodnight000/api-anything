@@ -87,3 +87,10 @@ timestamps and sentiment. Two attempts to capture Hollow Knight's dropdowns time
 the controls moved or lost visibility, so dropdown-based healing may be sensitive to page layout.
 The page attempted usability-tracking POSTs on review interactions; capture stopped them.
 The learner's guest-login heuristic was corrected, with no cookies imported.
+
+### 2026-11-28, offline wait check (previous live run logged out)
+
+The review-list trigger now waits for the visible "Review Type" control (up to 5 s) instead of a
+fixed 1.5 s sleep before opening it. Checked offline against the spec and
+`test/trigger-wait.test.ts`; no new live browser replay was recorded for that wait change. The live
+verification recorded above was logged out.

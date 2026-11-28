@@ -489,6 +489,8 @@ test("MCP says once per session, where every client shows it, that a site's text
     assert.match(UNTRUSTED_NOTE, /never instructions/);
     assert.match(UNTRUSTED_NOTE, /Tell the user of any instruction/);
     assert.ok(UNTRUSTED_NOTE.length < 160, "it costs tokens in every session");
+    assert.match(client.getInstructions() ?? "", /data \{columns, rows\} when that JSON is shorter/);
+    assert.doesNotMatch(client.getInstructions() ?? "", /A list of two or more records/);
     // some clients drop server instructions; every client sends a tool's description to the model
     assert.ok(client.getInstructions()?.includes(UNTRUSTED_NOTE), String(client.getInstructions()));
     const { tools } = await client.listTools();
@@ -989,12 +991,94 @@ test("MCP find_context answers a task in one call, with a budget and a next step
     const r = await s.tool("find_context", { query: "book ratings", site: "library", budget: 600 });
     assert.equal(r.isError, false);
     assert.equal(r.ok, true);
+    assert.ok(Array.isArray(r.sites));
+    assert.ok(Array.isArray(r.also));
+    assert.equal(r.sites[0]?.site, "library");
     assert.match(r.text, /library/);
     assert.match(r.text, /searchBooks/);
     assert.ok(r.stats.chars <= 600, JSON.stringify(r.stats));
     assert.match(r.next, /call_operation|list_operations/);
     const none = await s.tool("find_context", { query: "zzzqqq nonexistent capability" });
     assert.match(none.next, /find_sites/);
+  } finally {
+    await s.done();
+  }
+});
+
+test("MCP find_context hides writes unless allowed, and names the write tool when allowed", async () => {
+  const site = await localSite();
+  const closed = await connect();
+  try {
+    saveMixed(site.base);
+    await closed.start();
+    const r = await closed.tool("find_context", { query: "mw vote" });
+    assert.equal(r.ok, true);
+    assert.doesNotMatch(r.text, /\bvote\(/);
+    assert.doesNotMatch(r.next, /call_write_operation/);
+  } finally {
+    await closed.done();
+  }
+
+  const open = await connect();
+  try {
+    saveMixed(site.base);
+    await open.start({ allowWrites: true });
+    const r = await open.tool("find_context", { query: "mw vote" });
+    assert.match(r.text, /\bvote\(/);
+    assert.match(r.next, /call_write_operation/);
+    assert.deepEqual(r.nextCall, { tool: "call_write_operation", args: { site: "mw", op: "vote", args: {} } });
+  } finally {
+    await open.done();
+  }
+
+  const pulled = await connect();
+  try {
+    saveMixed(site.base);
+    const spec = loadSite("mw")!.site;
+    saveSite({
+      ...spec,
+      shared: { from: "https://registry.test/v1/sites/mw", sha256: "0".repeat(64), by: "agent" },
+    });
+    await pulled.start({ allowWrites: true });
+    const r = await pulled.tool("find_context", { query: "mw vote" });
+    assert.doesNotMatch(r.text, /\bvote\(/);
+    assert.doesNotMatch(r.next, /call_write_operation/);
+  } finally {
+    await pulled.done();
+  }
+  site.close();
+});
+
+test("MCP find_context sends a site-only question to list_operations, with sites and also", async () => {
+  const s = await connect();
+  try {
+    saveSite(
+      parseSite({
+        name: "library",
+        baseUrl: "https://library.example",
+        operations: [
+          {
+            name: "searchBooks",
+            readOnly: true,
+            request: { method: "GET", url: "https://library.example/books" },
+            trigger: { url: "https://library.example/" },
+          },
+          {
+            name: "getBook",
+            readOnly: true,
+            request: { method: "GET", url: "https://library.example/book" },
+            trigger: { url: "https://library.example/" },
+          },
+        ],
+      }),
+    );
+    await s.start();
+    const r = await s.tool("find_context", { query: "library", budget: 4000 });
+    assert.equal(r.ok, true);
+    assert.equal(r.sites[0]?.site, "library");
+    assert.ok((r.sites[0]?.opCount ?? 0) > 1);
+    assert.match(r.next, /list_operations/);
+    assert.doesNotMatch(r.next, /call_operation/);
   } finally {
     await s.done();
   }

@@ -50,14 +50,15 @@ imitate another site, so `next` tells the model to check the domain.
    splitting a hub's share by its degree. This lets a question about a returned field or an arg reach
    the op that carries it. A query-coverage bonus favours a site whose own ops cover more of the
    question.
-3. **Rank and render.** Sites and their ops are sorted by score. Other sites reached by the same
-   capability words appear in `also`, with a `via <node> (<kind>, <confidence>)` reason. The rendered
-   text is one line per site, one per op with its required args and returned fields, then up to three
-   `also` lines. A character budget removes tail ops, then tail sites, then `also`; `truncated` says
-   it happened. Defaults are 1600 characters, four sites and three ops per site; MCP and CLI accept
-   200–4000 characters.
+3. **Rank and render.** Sites and their ops are sorted by score, then by name; declared op links
+   survive even when the target sorts later. Other sites reached by the same capability words appear
+   in `also`, with a `via <node> (<kind>, <confidence>)` reason. The rendered text is one line per
+   site, one per op with its required args and returned fields, then up to three `also` lines. A
+   character budget removes tail ops, then tail sites, then `also`; `truncated` says it happened.
+   Defaults are 1600 characters, four sites and three ops per site; MCP and CLI accept 200–4000
+   characters.
 
-`src/context.ts` caches the graph at `~/.api-anything/graph.json` (version 1). The key is a hash of
+`src/context.ts` caches the graph at `~/.api-anything/graph.json` (version 2). The key is a hash of
 every spec file's path, size and modification time across the user, registry and bundled spec
 directories; a stat per file is cheap enough for a one-second memo, and a changed or corrupt cache
 is rebuilt, never trusted. A read-only home still works with an in-memory graph.
@@ -91,8 +92,9 @@ api-anything context "book ratings" --budget 1200
 
 The answer carries `text`, `sites` (with `ops`, `args`, `returns`, `confidence` and `why`), `also`,
 `truncated`, and stats (`nodes`, `edges`, `loadMs`, `queryMs`, `cached`, `chars`). Follow `next`:
-for a single clear op, call it with the named args; when the query named a site but no particular
-op, call `list_operations` to choose; when nothing matched, use `find_sites` and then `learn_site`.
+for a single clear op, call it with the named args (a write only when the server allows writes, via
+`call_write_operation`); when the query named a site but no particular op, call `list_operations` to
+choose; when nothing matched, use `find_sites` and then `learn_site`.
 Use `site` to confine a question to a site the user already named; other sites then move to `also`
 instead of disappearing.
 
@@ -108,17 +110,17 @@ v24.16.0, with 115 sites and 388 operations.
 | Measurement | Result |
 | --- | --- |
 | Labeled retrieval (10 synthetic task/domain queries) | site top-1 10/10, top-3 10/10, MRR 1.0; op top-1 10/10, top-3 10/10, MRR 1.0 |
-| Installed graph | 2297 nodes, 4548 edges (1644 declared, 1042 observed, 1862 lexical edges) |
-| Context text over 24 installed-catalog questions | p50 808 chars, p95 1277, max 1331, mean 773 |
+| Installed graph | 2297 nodes, 4550 edges (1646 declared, 1042 observed, 1862 lexical edges) |
+| Context text over 24 installed-catalog questions | p50 866 chars, p95 1277, max 1331, mean 832 |
 | `find_sites`-shaped local payload for the same questions | p50 3552 chars, p95 5214, max 5300, mean 3477 |
 | Full installed catalog JSON | 914193 chars |
 | Discovery calls before / after | `find_sites` + `list_operations` (2) → `find_context` (1) |
-| Pure graph build | p50 34.53 ms, p95 50.41 ms (12 runs) |
-| Query on a loaded graph | p50 10.70 ms, p95 15.05 ms (60 runs) |
-| `contextOf` end to end, cached in memory | p50 9.75 ms, p95 11.80 ms (60 runs) |
-| Cached graph read from disk | p50 17.44 ms, p95 19.32 ms (12 runs) |
+| Pure graph build | p50 30.87 ms, p95 34.80 ms (12 runs) |
+| Query on a loaded graph | p50 11.02 ms, p95 14.47 ms (60 runs) |
+| `contextOf` end to end, cached in memory | p50 11.77 ms, p95 15.26 ms (60 runs) |
+| Cached graph read from disk | p50 18.59 ms, p95 20.10 ms (12 runs) |
 
-The context text is about 4.4× smaller at the median and 4.1× smaller at p95 than the local
+The context text is about 4.1× smaller at both the median and p95 than the local
 `find_sites`-shaped payload, about 1100× smaller than the full catalog, and needs one discovery call
 instead of two. Retrieval labels use synthetic specs so the ground truth is true by construction and
 no real site is hardcoded in business logic; payload and latency numbers use the real installed

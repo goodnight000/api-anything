@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -62,6 +62,46 @@ test("an exact domain wins over a word in another site's description", () => {
   assert.equal(c.sites[0]?.confidence, "exact");
 });
 
+test("a subdomain finds its site even when no word matches the site", () => {
+  const only = site("catalog-three", "zzz.com", [op("getThing", "zzz.com")]);
+  const c = queryContext(buildGraph([only]), "olo-graph.zzz.com");
+  assert.equal(c.sites[0]?.site, "catalog-three");
+  assert.equal(c.sites[0]?.confidence, "exact");
+  assert.equal(c.sites[0]?.named, true);
+});
+
+test("a named generic op is eligible when its site is named too", () => {
+  const only = site("catalog-one", "one.com", [op("search", "one.com")]);
+  const c = queryContext(buildGraph([only]), "catalog-one search");
+  assert.equal(c.sites[0]?.ops[0]?.op, "search");
+  assert.equal(c.sites[0]?.ops[0]?.named, true);
+});
+
+test("each op keeps its own field casing on a shared normalized field node", () => {
+  const only = site("media-catalog", "media.example", [
+    op("getFirst", "media.example", { response: { format: "json", shape: { mediaType: "string" } } }),
+    op("getSecond", "media.example", { response: { format: "json", shape: { mediatype: "string" } } }),
+  ]);
+  const c = queryContext(buildGraph([only]), "mediaType");
+  const returns = new Map(c.sites[0]?.ops.map((o) => [o.op, o.returns]));
+  assert.deepEqual(returns.get("getFirst"), ["mediaType"]);
+  assert.deepEqual(returns.get("getSecond"), ["mediatype"]);
+});
+
+test("a declared link keeps an operation that sorts later", () => {
+  const g = buildGraph([
+    site("link-catalog", "links.example", [
+      op("aLink", "links.example", { links: [{ from: "id", to: { op: "zTarget", arg: "id" } }] }),
+      op("zTarget", "links.example"),
+    ]),
+  ]);
+  assert.ok(
+    g.edges.some(
+      (e) => e.kind === "links_to" && e.from === "op:link-catalog/aLink" && e.to === "op:link-catalog/zTarget",
+    ),
+  );
+});
+
 test("a field names the operations that return it", () => {
   const c = queryContext(buildGraph(fixtures()), "avg rating");
   assert.deepEqual(c.sites.map((s) => s.site).sort(), ["catalog-one", "catalog-two"]);
@@ -103,6 +143,27 @@ test("the on-disk graph is reused and keyed to this machine's specs", () => {
     assert.equal(second.cached, true);
     assert.deepEqual(second.graph.nodes, first.graph.nodes);
     assert.ok(graphFile().startsWith(dir));
+  } finally {
+    if (previous === undefined) delete process.env.API_ANYTHING_HOME;
+    else process.env.API_ANYTHING_HOME = previous;
+    resetGraph();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an older graph format is rebuilt, not reused after a graph change", () => {
+  const dir = mkdtempSync(join(tmpdir(), "api-anything-graph-version-"));
+  const previous = process.env.API_ANYTHING_HOME;
+  process.env.API_ANYTHING_HOME = dir;
+  try {
+    resetGraph();
+    const first = getGraph({ force: true });
+    // Same specs and fingerprint, but the cache was written by the previous graph format.
+    writeFileSync(graphFile(), JSON.stringify({ ...first.graph, version: 1 }));
+    resetGraph();
+    const second = getGraph();
+    assert.equal(second.cached, false);
+    assert.equal(second.graph.version, 2);
   } finally {
     if (previous === undefined) delete process.env.API_ANYTHING_HOME;
     else process.env.API_ANYTHING_HOME = previous;

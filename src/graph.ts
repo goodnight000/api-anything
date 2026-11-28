@@ -46,10 +46,12 @@ export interface GraphEdge {
   kind: EdgeKind;
   confidence: EdgeConfidence;
   weight: number;
+  /** a `returns` edge keeps this operation's own key; its node stays normalized for traversal */
+  key?: string;
 }
 
 export interface Graph {
-  version: 1;
+  version: 2;
   /** what the graph was built from: a hash of the spec files' paths, sizes and times */
   fingerprint: string;
   builtAt: string;
@@ -70,6 +72,8 @@ export interface ContextOp {
   why: string[];
   args: ContextArg[];
   returns: string[];
+  /** the query named this operation exactly, not just its site */
+  named?: boolean;
   write?: true;
   login?: true;
   pages?: true;
@@ -83,6 +87,10 @@ export interface ContextSite {
   confidence: MatchConfidence;
   why: string[];
   ops: ContextOp[];
+  /** the query named this site's whole name, independently of score */
+  named?: boolean;
+  /** eligible operations before the rendering budget trimmed the list */
+  opCount?: number;
 }
 
 export interface ContextAlso {
@@ -123,6 +131,8 @@ const topicId = (word: string) => `topic:${word}`;
 /** Build the graph. Deterministic: the same specs always give the same nodes and edges, in order. */
 export function buildGraph(sites: Site[], fingerprint = ""): Graph {
   const ordered = [...sites].sort((a, b) => a.name.localeCompare(b.name));
+  // A link may point at an op that sorts later: know the whole catalog before adding any edge.
+  const allOps = new Set(ordered.flatMap((s) => s.operations.map((op) => opId(s.name, op.name))));
   const nodes = new Map<string, GraphNode>();
   const edges: GraphEdge[] = [];
   const topicText: { from: string; text: string }[] = [];
@@ -132,8 +142,8 @@ export function buildGraph(sites: Site[], fingerprint = ""): Graph {
     if (!nodes.has(n.id)) nodes.set(n.id, n);
     return n;
   };
-  const edge = (from: string, to: string, kind: EdgeKind, confidence: EdgeConfidence, weight: number) =>
-    edges.push({ from, to, kind, confidence, weight });
+  const edge = (from: string, to: string, kind: EdgeKind, confidence: EdgeConfidence, weight: number, key?: string) =>
+    edges.push({ from, to, kind, confidence, weight, ...(key ? { key } : {}) });
 
   const topic = (from: string, site: string, text: string, cap: number) => {
     topicText.push({ from, text });
@@ -207,12 +217,12 @@ export function buildGraph(sites: Site[], fingerprint = ""): Graph {
         if (noisyField(name)) continue;
         const fid = fieldId(name);
         node({ id: fid, kind: "field", label: name, ...(hint.type ? { type: hint.type } : {}) });
-        edge(opNode, fid, "returns", hint.source === "declared" ? "declared" : "observed", 0.5);
+        edge(opNode, fid, "returns", hint.source === "declared" ? "declared" : "observed", 0.5, name);
       }
 
       for (const link of op.links ?? []) {
         const target = opId(site.name, link.to.op);
-        if (nodes.has(target)) edge(opNode, target, "links_to", "declared", 1.2);
+        if (allOps.has(target)) edge(opNode, target, "links_to", "declared", 1.2);
       }
 
       topic(opNode, site.name, `${op.name} ${op.description ?? ""} ${op.params.map((p) => p.name).join(" ")}`, 6);
@@ -231,7 +241,7 @@ export function buildGraph(sites: Site[], fingerprint = ""): Graph {
     }
   }
 
-  return { version: 1, fingerprint, builtAt: new Date().toISOString(), nodes: [...nodes.values()], edges };
+  return { version: 2, fingerprint, builtAt: new Date().toISOString(), nodes: [...nodes.values()], edges };
 }
 
 const cut = (text: string, n: number) => (text.length <= n ? text : `${text.slice(0, n - 1)}…`);
@@ -391,6 +401,8 @@ export interface ContextOptions {
   ops?: number;
   /** rank only this site (a question that already names one) */
   onlySite?: string;
+  /** sites whose writes must not be offered (the caller's write policy), applied before ranking */
+  hideWrite?: (site: string) => boolean;
 }
 
 /** The catalog as a compact, ranked answer: the sites and operations a question reaches, in budget. */
@@ -457,6 +469,30 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
     touched.has(id) || ((own.get(id) ?? 0) >= 0.8 && [...(seed.names.get(id) ?? [])].some((w) => !ACTION.has(w)));
   /** Two capability words in a site's own text describe a task even when its op names are generic. */
   const described = (id: string) => [...(seed.words.get(id) ?? [])].filter((w) => !ACTION.has(w)).length >= 2;
+  // A query can identify a site with one of its own words and still name an op ("airbnb search"):
+  // whole-name identity selects the site's list; any own word makes an exactly named op eligible.
+  const identifiedSites = new Set<string>();
+  const namedSites = new Set<string>();
+  const namedOps = new Set<string>();
+  for (const [id, n] of index.byId) {
+    if (n.kind === "site") {
+      const name = new Set([...words(n.label), ...(n.title ? words(n.title) : [])]);
+      if ([...name].some((w) => qwords.has(w) && !ACTION.has(w))) identifiedSites.add(id);
+      if (name.size && [...name].every((w) => qwords.has(w))) namedSites.add(id);
+    } else if (n.kind === "op") {
+      const sig = opWords(n.label);
+      if (sig.length && sig.every((w) => qwords.has(w))) namedOps.add(id);
+    }
+  }
+  // An exact domain seeds a domain node, whose score is capped like every other seed: keep the match
+  // itself, not a score threshold, as the site's exact-match signal.
+  const exactDomains = new Set(
+    [...why]
+      .filter(([id, reasons]) => index.byId.get(id)?.kind === "domain" && reasons.some((r) => r.startsWith("domain ")))
+      .map(([id]) => id),
+  );
+  const atDomain = (sid: string) =>
+    (index.out.get(sid) ?? []).some((step) => exactDomains.has(step.to) && index.byId.get(step.to)?.kind === "domain");
 
   const ranked: {
     site: string;
@@ -469,24 +505,23 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
     const n = index.byId.get(sid);
     if (!n) continue;
     const ops = opIds
+      .filter((id) => {
+        const op = index.byId.get(id);
+        return !!op && (!op.write || !o.hideWrite?.(op.site ?? ""));
+      })
       .map((id) => ({ id, score: score.get(id) ?? 0 }))
       .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+    if (!ops.length) continue;
     const top = ops[0]?.score ?? 0;
     const top3 = ops.slice(0, 3).reduce((sum, x) => sum + x.score, 0);
     const base = (score.get(sid) ?? 0) + 0.9 * top + 0.25 * top3;
     const covered = coverage([sid, ...ops.slice(0, 3).map((x) => x.id)]);
     const total = base * (1 + 0.6 * (covered - 1));
-    const seeded = why.get(sid);
     const names = new Set([...words(n.label), ...(n.title ? words(n.title) : [])]);
     // The site itself is the answer when its domain was asked for or the query is its whole name:
     // then every op it has is a fair candidate. One word in its name is not enough: its ops must
     // still match the query on their own.
-    const strong =
-      (seeded?.some((w) => w.startsWith("domain ")) ?? false) ||
-      (qwords.size > 0 && [...qwords].every((w) => names.has(w))) ||
-      (index.out.get(sid) ?? []).some(
-        (step) => index.byId.get(step.to)?.kind === "domain" && (own.get(step.to) ?? 0) >= 50,
-      );
+    const strong = atDomain(sid) || (qwords.size > 0 && [...qwords].every((w) => names.has(w)));
     if (total > 0) ranked.push({ site: n.label, node: n, score: total, strong, ops });
   }
   ranked.sort((a, b) => b.score - a.score || a.site.localeCompare(b.site));
@@ -498,15 +533,18 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
     const out: ContextSite[] = [];
     for (const r of wanted.slice(0, maxSites)) {
       // An op reached only by traversal (a shared field, a hub) is a guess: show it only when the
-      // site itself is the answer, or two words of its own description name the task.
-      const ops = r.ops
-        .filter((x) => {
-          if (x.score <= 0 || x.score < floor) return false;
-          if (r.strong || realSeed(x.id)) return true;
-          return !relaxed && described(r.node.id);
-        })
+      // site itself is the answer, it was named in the query, or two words of its own description name the task.
+      const eligible = r.ops.filter((x) => {
+        if (r.strong || (identifiedSites.has(r.node.id) && namedOps.has(x.id))) return true;
+        if (x.score <= 0 || x.score < floor) return false;
+        return realSeed(x.id) || relaxed || described(r.node.id);
+      });
+      const ops = eligible
         .slice(0, maxOps)
-        .map((x) => opView(index, x.id, x.score, whyOf(x.id)))
+        .map((x) => {
+          const view = opView(index, x.id, x.score, whyOf(x.id));
+          return view ? { ...view, ...(namedOps.has(x.id) ? { named: true as const } : {}) } : undefined;
+        })
         .filter((x): x is ContextOp => !!x);
       if (!ops.length) continue;
       const seeded = why.get(r.node.id);
@@ -516,6 +554,8 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
         score: round(r.score),
         confidence: r.strong ? "exact" : seeded?.length ? "lexical" : "inferred",
         why: whyOf(r.node.id),
+        ...(namedSites.has(r.node.id) || atDomain(r.node.id) ? { named: true as const } : {}),
+        opCount: eligible.length,
         ops,
       });
     }
@@ -599,7 +639,7 @@ function opFacts(index: Index, site: string, op: string) {
     if (!n) continue;
     if (n.kind === "param") {
       args.push({ name: n.label, required: !!n.required, ...(n.type ? { type: n.type } : {}) });
-    } else if (n.kind === "field" && step.edge.from === id) returns.push(n.label);
+    } else if (n.kind === "field" && step.edge.from === id) returns.push(step.edge.key ?? n.label);
   }
   args.sort((a, b) => Number(b.required) - Number(a.required) || a.name.localeCompare(b.name));
   returns.sort((a, b) => a.localeCompare(b));

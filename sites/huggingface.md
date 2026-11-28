@@ -37,8 +37,10 @@ Every call answered at tier 1 (plain HTTP).
 | `getModel` | `GET /api/models/<author>/<name>`, the Hub's public JSON; the trigger opens it directly | `author=Qwen name=Qwen3.8-27B` | 1, about 0.6 s |
 | `searchDatasets` | the same filter box on `/datasets` fires `GET /datasets-json?...` | `q=gsm8k` (`openai/gsm8k` first) | 1, about 0.5 s |
 
-- The search triggers wait 3 s before filling the box: filled any earlier, before the page's
-  script is ready, the box fires no request.
+- The three search triggers wait for the visible "Filter by name" input (up to 5 s) before filling
+  it: filled before the page's script mounts the box, it fires no request. Checked offline against
+  the spec and `test/trigger-wait.test.ts` on 2026-11-28; no new live browser replay was recorded
+  for that wait change. The live verification recorded above was logged out.
 - `add` flagged `x-request-id` (a per-request trace id) as changing between runs, then found the
   template replays fine. The header was removed from both search requests before `verify` and in
   this file; the calls work without it.
