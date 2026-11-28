@@ -35,6 +35,7 @@ async function connect(opts: ServerOptions = {}) {
   process.env.API_ANYTHING_HOME = home;
   const client = new Client({ name: "probe", version: "0" });
   const [a, b] = InMemoryTransport.createLinkedPair();
+  let server: ReturnType<typeof createServer> | undefined;
   const tool = async (name: string, args: Record<string, unknown> = {}) => {
     const r = await client.callTool({ name, arguments: args });
     const text = (r.content as { text: string }[])[0]!.text;
@@ -45,11 +46,13 @@ async function connect(opts: ServerOptions = {}) {
     tool,
     /** connects once the test saved its sites: the server reads them as it starts */
     start: async (o: ServerOptions = opts) => {
-      await createServer(o).connect(a);
+      server = createServer(o);
+      await server.connect(a);
       await client.connect(b);
     },
     done: async () => {
       await client.close();
+      await server?.close();
       process.env.API_ANYTHING_HOME = before;
       rmSync(home, { recursive: true, force: true });
     },
@@ -1000,6 +1003,8 @@ test("MCP find_context answers a task in one call, with a budget and a next step
     assert.match(r.next, /call_operation|list_operations/);
     const none = await s.tool("find_context", { query: "zzzqqq nonexistent capability" });
     assert.match(none.next, /find_sites/);
+    const actionMiss = await s.tool("find_context", { query: "search plumbers" });
+    assert.match(actionMiss.next, /find_sites/, JSON.stringify(actionMiss.sites));
   } finally {
     await s.done();
   }
@@ -1026,7 +1031,8 @@ test("MCP find_context hides writes unless allowed, and names the write tool whe
     const r = await open.tool("find_context", { query: "mw vote" });
     assert.match(r.text, /\bvote\(/);
     assert.match(r.next, /call_write_operation/);
-    assert.deepEqual(r.nextCall, { tool: "call_write_operation", args: { site: "mw", op: "vote", args: {} } });
+    assert.equal(r.nextCall, undefined, "a required arg stays in next, not an incomplete nextCall");
+    assert.match(r.next, /"id":"<value>"/);
   } finally {
     await open.done();
   }
@@ -1062,12 +1068,21 @@ test("MCP find_context sends a site-only question to list_operations, with sites
             readOnly: true,
             request: { method: "GET", url: "https://library.example/books" },
             trigger: { url: "https://library.example/" },
+            params: [{ name: "queryText", required: true }],
+            response: {
+              format: "json",
+              shape: { averageRating: "number", publicationYear: "number", authorName: "string" },
+            },
           },
           {
             name: "getBook",
             readOnly: true,
             request: { method: "GET", url: "https://library.example/book" },
             trigger: { url: "https://library.example/" },
+            response: {
+              format: "json",
+              shape: { averageRating: "number", publicationYear: "number", authorName: "string" },
+            },
           },
         ],
       }),
@@ -1079,6 +1094,12 @@ test("MCP find_context sends a site-only question to list_operations, with sites
     assert.ok((r.sites[0]?.opCount ?? 0) > 1);
     assert.match(r.next, /list_operations/);
     assert.doesNotMatch(r.next, /call_operation/);
+    const small = await s.tool("find_context", { query: "library", budget: 200 });
+    assert.equal(small.sites[0]?.ops.length, 1, JSON.stringify(small.sites[0]));
+    assert.ok((small.sites[0]?.opCount ?? 0) > 1);
+    assert.equal(small.sites[0]?.namedOpCount, 0);
+    assert.match(small.next, /list_operations/);
+    assert.doesNotMatch(small.next, /call_operation/);
   } finally {
     await s.done();
   }

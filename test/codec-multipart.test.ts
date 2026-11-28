@@ -35,3 +35,30 @@ test("multipart form: JSONString and organization_id are separate leaves, and re
   );
   assert.throws(() => setAt(r, ["form:organization_id"], "--ZBOUND\r\n"), /boundary line/);
 });
+
+test("multipart padding on a delimiter line is kept while the captured field is rewritten", () => {
+  const closing = "--PAD-- \t\r\n";
+  const body = `--PAD \t\r\nContent-Disposition: form-data; name="sample"\r\n\r\nexample\r\n${closing}`;
+  const req: Request = {
+    method: "POST",
+    url: "https://example.test/contact",
+    headers: { "content-type": "multipart/form-data; boundary=PAD" },
+    body,
+  };
+  assert.equal(getAt(req, ["form:sample"]), "example");
+  const updated = setAt(req, ["form:sample"], "updated");
+  assert.equal(getAt(updated, ["form:sample"]), "updated");
+  assert.equal(updated.body, body.replace("\r\nexample\r\n", "\r\nupdated\r\n"));
+  assert.ok(updated.body.endsWith(closing), "the padded closing line is untouched");
+});
+
+test("a multipart body declared but not parsed is refused, not rewritten as URL-encoded", () => {
+  const req: Request = {
+    method: "POST",
+    url: "https://example.test/contact",
+    headers: { "content-type": "multipart/form-data; boundary=PAD" },
+    body: '--PAD\r\nContent-Disposition: form-data; name="sample"\r\n\r\nexample',
+  };
+  assert.throws(() => getAt(req, ["form:sample"]), /multipart form body cannot be parsed/);
+  assert.throws(() => setAt(req, ["form:sample"], "updated"), /multipart form body cannot be parsed/);
+});

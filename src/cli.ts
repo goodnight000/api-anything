@@ -57,7 +57,7 @@ import { settle } from "./report.js";
 import { getResult, type ResultView, viewProblem } from "./results.js";
 import { onPlaintext, plaintextWarning, SealError } from "./seal.js";
 import { captureLive, redact } from "./secrets.js";
-import { loadSession, loggedIn, placeholders } from "./session.js";
+import { loadSession, placeholders } from "./session.js";
 import {
   AGENTS,
   type Agent,
@@ -1329,18 +1329,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     if (!op) throw new Fail(`no operation "${name}" on ${site}`, `api-anything ops ${site}`);
     const unknown = unknownArgs(op, args);
     if (unknown) throw new Fail(unknown, `api-anything ops ${site}`);
-    const jar = loadSession(site);
-    const session = placeholders(jar);
-    const preflight =
-      !op.readOnly && op.learnedLoggedIn && !loggedIn(jar.cookies, s.loginCookies)
-        ? {
-            class: "auth",
-            write: "not_sent",
-            reason:
-              "this write is learnedLoggedIn but the jar holds no live login cookie; a real call re-imports once, then refuses before sending if still none",
-            next: `sign in to ${site} (api-anything login ${site}), then retry; nothing was sent`,
-          }
-        : undefined;
+    const session = placeholders(loadSession(site));
     let request: ReturnType<typeof buildRequest>;
     try {
       request = within(() => buildRequest(op, args, session), DEADLINE.args);
@@ -1355,7 +1344,6 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
       ok: true,
       dry: true,
       request,
-      ...(preflight ? { preflight } : {}),
       ...(pulled ? { pulled: site } : {}),
     });
     return 0;
@@ -1719,9 +1707,11 @@ function cmdContext({ pos, v }: Parsed): number {
     ...(v.site ? { site: v.site } : {}),
   });
   const top = c.sites[0];
-  const op = top?.ops[0];
-  // Direct naming beats a score tie: a budget can leave one op, but the site still has a list.
-  const siteOnly = !!top && !!top.named && !top.ops.some((x) => x.named) && (top.opCount ?? top.ops.length) > 1;
+  const op = top?.ops.find((x) => x.named) ?? top?.ops[0];
+  // The graph counts directly named ops before the budget trims the list, so a site-only question
+  // does not start recommending a single op just because that op survived rendering.
+  const namedCount = top ? (top.namedOpCount ?? (top.ops.some((x) => x.named) ? 1 : 0)) : 0;
+  const siteOnly = !!top && !!top.named && namedCount === 0 && (top.opCount ?? top.ops.length) > 1;
   const also = c.also.length ? " The also list holds other sites that may fit better." : "";
   out({
     ok: true,

@@ -18,8 +18,8 @@ A write (post, like, send, buy) changes the user's account: use only their own a
   `call ... --allow-writes`. Confirm the exact text or target first if there is any doubt.
 - Before the first real send, `call ... --dry` prints the exact request: check the ids and text.
 - Deriving a write from an existing read op (for example a DELETE from a GET path): clear `learnedLoggedIn`
-  unless the site pins `loginCookies`. A signed-in write with no live login cookie is refused before it
-  is sent; `--dry` now reports that as `preflight` and `vetShared` warns about the shape.
+  unless the site pins `loginCookies`. A signed-in write with no live login cookie is refused in the send
+  path, not merely warned about in `--dry`; `vetShared` also warns about the shape.
 - If the user rules out browser use, add `--max-tier 1` to a CLI write so a failed request cannot open
   a browser. For a delete, verify with a read: a `get` that answers 404 or a list without the id. `accepted`
   with a success response is proof for that send; never send the same delete twice.

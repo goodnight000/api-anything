@@ -2546,9 +2546,9 @@ or whose literal (outside `{param}`s) is random-looking; add's save and `export`
   duplicate guard records the write, so a call that sends nothing leaves nothing for a repeat to be
   held back by. Nothing sent means the send-once rule is untouched. This check ignores `guestCookies` (see above), so a guest's write still
   reaches the server, whose 401 or 403 is retried as any write's is.
-  `vetShared` warns when a write is `learnedLoggedIn` but its site pins no `loginCookies`, and `call --dry`
-  reports the same shape as `preflight: {class: "auth", write: "not_sent"}` before any send, so an agent
-  can fix or clear the flag in one step instead of spending a write attempt to learn the rule.
+  `vetShared` warns when a write is `learnedLoggedIn` but its site pins no `loginCookies`. `call --dry`
+  prints the template request; the refusal belongs to the send path, where every caller gets it before
+  anything leaves the machine.
 - **`logout <site|url>`** takes what `login` takes: a site or session file of that very name first
   (the names `status` and a seal error list), else the site `login` would name for that domain or URL;
   a name that is neither is an error, never a success. It deletes the session file (it reads no sealed

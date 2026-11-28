@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T18:57:12.037Z",
+  "generatedAt": "2026-11-28T20:20:46.520Z",
   "command": "node --import tsx bench/context.mjs",
   "node": "v24.16.0",
   "platform": "win32 x64",
@@ -41,10 +41,22 @@
   "payload": {
     "queries": 24,
     "contextChars": {
-      "p50": 866,
+      "p50": 808,
       "p95": 1277,
       "max": 1331,
-      "avg": 831.71
+      "avg": 779.42
+    },
+    "discoveryTextChars": {
+      "p50": 3656,
+      "p95": 5429,
+      "max": 5452,
+      "avg": 3431.21
+    },
+    "discoveryChars": {
+      "p50": 7859,
+      "p95": 11560,
+      "max": 11616,
+      "avg": 7357.21
     },
     "findSitesShapedChars": {
       "p50": 3552,
@@ -57,30 +69,40 @@
       {
         "query": "airbnb search airbnb",
         "contextChars": 212,
+        "discoveryTextChars": 1286,
+        "discoveryChars": 2832,
         "baselineChars": 468,
         "sites": 1
       },
       {
         "query": "amazon amazon com",
         "contextChars": 131,
+        "discoveryTextChars": 840,
+        "discoveryChars": 1885,
         "baselineChars": 2953,
         "sites": 1
       },
       {
         "query": "arxiv public arxiv",
         "contextChars": 966,
+        "discoveryTextChars": 4129,
+        "discoveryChars": 8856,
         "baselineChars": 4512,
         "sites": 4
       },
       {
         "query": "bbcgoodfood signed recipe",
         "contextChars": 1068,
+        "discoveryTextChars": 4521,
+        "discoveryChars": 9675,
         "baselineChars": 3154,
         "sites": 4
       },
       {
         "query": "chownow public restaurant",
         "contextChars": 612,
+        "discoveryTextChars": 2728,
+        "discoveryChars": 5871,
         "baselineChars": 4345,
         "sites": 3
       }
@@ -99,27 +121,27 @@
   "latencyMs": {
     "build": {
       "runs": 12,
-      "p50": 30.87,
-      "p95": 34.8,
-      "avg": 31.18
+      "p50": 30.09,
+      "p95": 48.42,
+      "avg": 31.56
     },
     "query": {
       "runs": 60,
-      "p50": 11.02,
-      "p95": 14.47,
-      "avg": 10.84
+      "p50": 11.42,
+      "p95": 13.85,
+      "avg": 11.23
     },
     "contextOf": {
       "runs": 60,
-      "p50": 11.77,
-      "p95": 15.26,
-      "avg": 11.83
+      "p50": 10.52,
+      "p95": 12.23,
+      "avg": 10.65
     },
     "cachedDiskLoad": {
       "runs": 12,
-      "p50": 18.59,
-      "p95": 20.1,
-      "avg": 18.67
+      "p50": 17.77,
+      "p95": 19.06,
+      "avg": 18
     }
   },
   "syntheticStats": {

@@ -17,7 +17,7 @@ import { AttachError, attached } from "./attach.js";
 import { idleWork } from "./background.js";
 import { BATCH_CONCURRENCY, BatchItemSchema, callReads } from "./batch.js";
 import { closeBrowser, ProfileInUse } from "./browser.js";
-import { contextOf } from "./context.js";
+import { type ContextAnswer, contextOf } from "./context.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { describeOperation, inputSchema } from "./describe.js";
 import { type CallOptions, call, type NextCall } from "./execute.js";
@@ -365,10 +365,11 @@ export type Reply = {
 export const outputSchema = (schema: JsonSchema) => z.looseObject({}).meta(schema);
 
 /**
- * The answer as JSON text, and the same object as structuredContent. A client gives its model one of
- * the two, never both (Codex and VS Code the structured one, Gemini CLI the text), so neither costs
- * tokens twice, and a program reads fields without parsing. A list is text only: structuredContent
- * must be an object before the 2026-07-28 revision.
+ * The wire carries both the JSON text and the same object as structuredContent. A client normally
+ * feeds its model one of the two (Codex and VS Code the structured one, Gemini CLI the text), so
+ * neither costs tokens twice, and a program reads fields without parsing; payload measurements must
+ * still count both. A list is text only: structuredContent must be an object before the 2026-07-28
+ * revision.
  */
 export const reply = (v: unknown, isError = false): Reply => ({
   content: [{ type: "text" as const, text: JSON.stringify(v) }],
@@ -393,6 +394,50 @@ const replyBoth = (asRecords: unknown, tabled: unknown, isError: boolean): Reply
 /** The answer with `data` as call() returns it (records, never asTable's table), as JSON. */
 export const recordsAnswer = (r: Reply): unknown =>
   records.has(r) ? records.get(r) : (r.structuredContent ?? JSON.parse(r.content[0]!.text));
+
+/** The `find_context` answer, shared with the offline benchmark so it measures the real MCP payload. */
+export function findContextReply(c: ContextAnswer, query: string): Reply {
+  const top = c.sites[0];
+  const op = top?.ops.find((x) => x.named) ?? top?.ops[0];
+  const needs = op ? op.args.filter((a) => a.required).map((a) => a.name) : [];
+  const args = Object.fromEntries(needs.map((n) => [n, "<value>"]));
+  const tool = op?.write ? "call_write_operation" : "call_operation";
+  // The graph counts directly named ops before the text budget trims the list: a site-only question
+  // stays site-only even when only one operation survives rendering.
+  const namedCount = top ? (top.namedOpCount ?? (top.ops.some((x) => x.named) ? 1 : 0)) : 0;
+  const siteOnly = !!top && !!top.named && namedCount === 0 && (top.opCount ?? top.ops.length) > 1;
+  const also = c.also.length ? "; the also list is other sites that may fit better" : "";
+  const next = !top
+    ? "nothing in this machine's catalog matched: call find_sites with the same query to ask the shared catalog, or learn_site the page."
+    : siteOnly || !op
+      ? `the query names ${top.site}, not one of its ops: call list_operations {"site":"${top.site}"} to choose.`
+      : `check ${top.site} is the site the user means (${top.confidence}), then ${tool} {"site":"${top.site}","op":"${op.op}","args":${JSON.stringify(args)}}${op.write ? " (a write: send only when the user asked for that exact action)" : ""}${also}`;
+  return reply({
+    ok: true,
+    query,
+    text: c.text,
+    sites: c.sites,
+    also: c.also,
+    ...(c.truncated ? { truncated: "budget" } : {}),
+    stats: {
+      nodes: c.stats.nodes,
+      edges: c.stats.edges,
+      loadMs: c.stats.loadMs,
+      queryMs: c.stats.queryMs,
+      cached: c.stats.cached,
+      chars: c.chars,
+    },
+    next,
+    ...(!siteOnly && top && op && !needs.length
+      ? {
+          nextCall: {
+            tool,
+            args: { site: top.site, op: op.op, args },
+          },
+        }
+      : {}),
+  });
+}
 
 /** How long a call refused for a full server is told to wait. */
 export const BUSY_RETRY_MS = 2000;
@@ -716,44 +761,7 @@ export function createToolset({
           ...(budget ? { budget } : {}),
           hideWrite: (name) => !allowWrites || agentPulled(name),
         });
-        const top = c.sites[0];
-        const op = top?.ops[0];
-        const needs = op ? op.args.filter((a) => a.required).map((a) => a.name) : [];
-        const args = Object.fromEntries(needs.map((n) => [n, "<value>"]));
-        const tool = op?.write ? "call_write_operation" : "call_operation";
-        // Direct naming beats a score tie: a budget can leave one op, but the site still has a list.
-        const siteOnly = !!top && !!top.named && !top.ops.some((x) => x.named) && (top.opCount ?? top.ops.length) > 1;
-        const also = c.also.length ? "; the also list is other sites that may fit better" : "";
-        const next = !top
-          ? "nothing in this machine's catalog matched: call find_sites with the same query to ask the shared catalog, or learn_site the page."
-          : siteOnly || !op
-            ? `the query names ${top.site}, not one of its ops: call list_operations {"site":"${top.site}"} to choose.`
-            : `check ${top.site} is the site the user means (${top.confidence}), then ${tool} {"site":"${top.site}","op":"${op.op}","args":${JSON.stringify(args)}}${op.write ? " (a write: send only when the user asked for that exact action)" : ""}${also}`;
-        return reply({
-          ok: true,
-          query,
-          text: c.text,
-          sites: c.sites,
-          also: c.also,
-          ...(c.truncated ? { truncated: "budget" } : {}),
-          stats: {
-            nodes: c.stats.nodes,
-            edges: c.stats.edges,
-            loadMs: c.stats.loadMs,
-            queryMs: c.stats.queryMs,
-            cached: c.stats.cached,
-            chars: c.chars,
-          },
-          next,
-          ...(!siteOnly && top && op && !needs.length
-            ? {
-                nextCall: {
-                  tool,
-                  args: { site: top.site, op: op.op, args },
-                },
-              }
-            : {}),
-        });
+        return findContextReply(c, query);
       }),
   );
 

@@ -91,6 +91,8 @@ export interface ContextSite {
   named?: boolean;
   /** eligible operations before the rendering budget trimmed the list */
   opCount?: number;
+  /** operations the query named directly, before the rendering budget trimmed the list */
+  namedOpCount?: number;
 }
 
 export interface ContextAlso {
@@ -415,6 +417,9 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
   const { score, why } = seed;
   const own = new Map(score);
   const qwords = new Set([...words(query), ...opWords(query)].filter((w) => !WEB.has(w)));
+  // A query of only action words has no capability to miss: the relaxed pass is for that case alone.
+  const actionOnly = [...qwords].every((w) => ACTION.has(w));
+  const hasCapability = !actionOnly;
 
   // Traverse: each node passes its score along its edges, a hub's share split by its degree.
   const pred = new Map<string, { from: string; weight: number; edge: GraphEdge }>();
@@ -532,13 +537,35 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
   const buildSites = (relaxed: boolean): ContextSite[] => {
     const out: ContextSite[] = [];
     for (const r of wanted.slice(0, maxSites)) {
-      // An op reached only by traversal (a shared field, a hub) is a guess: show it only when the
-      // site itself is the answer, it was named in the query, or two words of its own description name the task.
-      const eligible = r.ops.filter((x) => {
-        if (r.strong || (identifiedSites.has(r.node.id) && namedOps.has(x.id))) return true;
-        if (x.score <= 0 || x.score < floor) return false;
-        return realSeed(x.id) || relaxed || described(r.node.id);
-      });
+      // A directly named op survives a small budget even when another op scores higher.
+      const namedCount = r.ops.filter((x) => namedOps.has(x.id)).length;
+      // An action word alone is not a capability: when the question has a real task word, the site
+      // or one of its operations must have matched a non-action word, directly or through a field,
+      // arg, topic or domain, before any op here is offered.
+      if (hasCapability && !r.strong && !identifiedSites.has(r.node.id)) {
+        const namedWord = (id: string) => [...(seed.names.get(id) ?? [])].some((w) => !ACTION.has(w));
+        const linked = (id: string) =>
+          (index.out.get(id) ?? []).some((step) => {
+            const kind = index.byId.get(step.to)?.kind;
+            return kind && kind !== "site" && kind !== "op" && namedWord(step.to);
+          });
+        const matched =
+          namedWord(r.node.id) ||
+          [...(seed.words.get(r.node.id) ?? [])].some((w) => !ACTION.has(w)) ||
+          linked(r.node.id) ||
+          r.ops.some((x) => namedWord(x.id) || linked(x.id));
+        if (!matched) continue;
+      }
+      const eligible = r.ops
+        .filter((x) => {
+          if (r.strong || (identifiedSites.has(r.node.id) && namedOps.has(x.id))) return true;
+          if (x.score <= 0 || x.score < floor) return false;
+          return realSeed(x.id) || relaxed || described(r.node.id);
+        })
+        .sort(
+          (a, b) =>
+            Number(namedOps.has(b.id)) - Number(namedOps.has(a.id)) || b.score - a.score || a.id.localeCompare(b.id),
+        );
       const ops = eligible
         .slice(0, maxOps)
         .map((x) => {
@@ -556,14 +583,16 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
         why: whyOf(r.node.id),
         ...(namedSites.has(r.node.id) || atDomain(r.node.id) ? { named: true as const } : {}),
         opCount: eligible.length,
+        namedOpCount: namedCount,
         ops,
       });
     }
     return out;
   };
-  // a query of nothing but action words ("search") still answers: the strict rule would drop it all
+  // The relaxed pass is only for queries with no capability word: a word like "search" must not
+  // turn an unrelated operation into an answer when the real capability did not match at all.
   const strict = buildSites(false);
-  const sites = strict.length ? strict : buildSites(true);
+  const sites = strict.length ? strict : actionOnly ? buildSites(true) : [];
 
   // Neighbours from other sites, only when the op matched the query itself (a field hub reaching it
   // is a guess, not a match) and is close to the top.

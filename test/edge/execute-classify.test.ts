@@ -745,28 +745,6 @@ describe("allowWrites at every entry point", () => {
     assert.equal(fx.hits.filter((h) => h.method === "POST").length, 0, v.out);
   });
 
-  test("CLI --dry warns before a signed-in write would be refused for no login cookie", async () => {
-    site("dryauth", {
-      ...rd("me", "/plain"),
-      readOnly: false,
-      learnedLoggedIn: true,
-    });
-    saveSession("dryauth", {
-      cookies: [cookie("guest", "GUEST-SECRET", "127.0.0.1")],
-      values: {},
-    });
-    const d = await cli("call", "dryauth", "me", "--dry");
-    assert.equal(d.code, 0, d.err);
-    assert.doesNotMatch(d.out, /GUEST-SECRET/);
-    const got = JSON.parse(d.out);
-    assert.equal(got.dry, true);
-    assert.equal(got.preflight.class, "auth");
-    assert.equal(got.preflight.write, "not_sent");
-    assert.match(got.preflight.reason, /no live login cookie/);
-    assert.match(got.preflight.next, /api-anything login dryauth/);
-    assert.equal(fx.hits.length, 0);
-  });
-
   test("CLI: an invalid --max-tier is rejected", async () => {
     site("mt", rd("l", "/plain"));
     const r = await cli("call", "mt", "l", "--max-tier", "abc");

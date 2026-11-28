@@ -186,3 +186,28 @@ test("two capability words in a site's own text expose its operations", () => {
     ["getConditions"],
   );
 });
+
+test("an unmatched capability is a miss even when an action word matches an op", () => {
+  const c = queryContext(buildGraph(fixtures()), "search plumbers");
+  assert.deepEqual(c.sites, []);
+});
+
+test("a named site keeps its full op count and zero named ops before a small budget", () => {
+  const only = site("library", "library.example", [
+    op("searchBooks", "library.example", {
+      params: [{ name: "queryText", required: true }],
+      response: { format: "json", shape: { averageRating: "number", publicationYear: "number", authorName: "string" } },
+    }),
+    op("getBook", "library.example", {
+      response: { format: "json", shape: { averageRating: "number", publicationYear: "number", authorName: "string" } },
+    }),
+  ]);
+  const c = queryContext(buildGraph([only]), "library", { budget: 200 });
+  assert.equal(c.sites[0]?.named, true);
+  assert.equal(c.sites[0]?.namedOpCount, 0);
+  assert.ok(c.truncated, JSON.stringify(c.sites[0]));
+  assert.ok((c.sites[0]?.opCount ?? 0) > c.sites[0]!.ops.length, JSON.stringify(c.sites[0]));
+  const named = queryContext(buildGraph([only]), "library getBook");
+  assert.equal(named.sites[0]?.namedOpCount, 1);
+  assert.equal(named.sites[0]?.ops[0]?.op, "getBook");
+});

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { contextOf, getGraph, resetGraph } from "../src/context.ts";
 import { buildGraph, graphStats, queryContext } from "../src/graph.ts";
+import { findContextReply } from "../src/mcp.ts";
 import { indexEntry, matchQuery, operationMatch, words } from "../src/search.ts";
 import { SiteSchema } from "../src/spec.ts";
 import { listSites, loadSite } from "../src/store.ts";
@@ -191,7 +192,16 @@ const payloadQueries = installed
   .filter(Boolean);
 const payload = payloadQueries.map((query) => {
   const c = contextOf(query, { budget: 1600 });
-  return { query, contextChars: c.text.length, baselineChars: baselineChars(query), sites: c.sites.length };
+  // reply() puts the JSON text in content AND the same object in structuredContent: measure both.
+  const r = findContextReply(c, query);
+  return {
+    query,
+    contextChars: c.text.length,
+    discoveryTextChars: r.content[0].text.length,
+    discoveryChars: JSON.stringify(r).length,
+    baselineChars: baselineChars(query),
+    sites: c.sites.length,
+  };
 });
 
 const loaded = getGraph();
@@ -245,6 +255,30 @@ const report = {
       ),
       max: Math.max(...payload.map((p) => p.contextChars)),
       avg: avg(payload.map((p) => p.contextChars)),
+    },
+    discoveryTextChars: {
+      p50: pct(
+        payload.map((p) => p.discoveryTextChars),
+        0.5,
+      ),
+      p95: pct(
+        payload.map((p) => p.discoveryTextChars),
+        0.95,
+      ),
+      max: Math.max(...payload.map((p) => p.discoveryTextChars)),
+      avg: avg(payload.map((p) => p.discoveryTextChars)),
+    },
+    discoveryChars: {
+      p50: pct(
+        payload.map((p) => p.discoveryChars),
+        0.5,
+      ),
+      p95: pct(
+        payload.map((p) => p.discoveryChars),
+        0.95,
+      ),
+      max: Math.max(...payload.map((p) => p.discoveryChars)),
+      avg: avg(payload.map((p) => p.discoveryChars)),
     },
     findSitesShapedChars: {
       p50: pct(

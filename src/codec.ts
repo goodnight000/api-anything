@@ -315,13 +315,23 @@ function multipartBoundary(req: Request): string | undefined {
   return (m?.[1] ?? m?.[2])?.trim() || undefined;
 }
 
+/** The index just past a delimiter line, including its optional horizontal transport padding. */
+function endOfDelimiterLine(text: string, delim: string, at: number): number | undefined {
+  let i = at + delim.length;
+  const closing = text.startsWith("--", i);
+  if (closing) i += 2;
+  while (text[i] === " " || text[i] === "\t") i++;
+  if (i >= text.length) return i;
+  if (text.startsWith("\r\n", i)) return i + 2;
+  if (text[i] === "\n") return i + 1;
+  return undefined;
+}
+
 /** A `--boundary` only delimits when it starts a line and the line ends there (or at `--`). */
 function nextDelimiter(text: string, delim: string, from: number): number {
-  const lineEnd = (i: number) => i >= text.length || text[i] === "\n" || text.startsWith("\r\n", i);
   for (let i = text.indexOf(delim, from); i >= 0; i = text.indexOf(delim, i + 1)) {
     if (i > 0 && text[i - 1] !== "\n") continue;
-    const after = i + delim.length;
-    if (lineEnd(after) || (text.startsWith("--", after) && lineEnd(after + 2))) return i;
+    if (endOfDelimiterLine(text, delim, i) !== undefined) return i;
   }
   return -1;
 }
@@ -341,10 +351,8 @@ function multipartParts(req: Request): MultipartPart[] | undefined {
     saw = true;
     const after = at + delim.length;
     if (body.startsWith("--", after)) return parts; // the closing delimiter
-    let headStart = after;
-    if (body.startsWith("\r\n", headStart)) headStart += 2;
-    else if (body[headStart] === "\n") headStart += 1;
-    else return undefined;
+    const headStart = endOfDelimiterLine(body, delim, at);
+    if (headStart === undefined) return undefined;
     const crlf = body.indexOf("\r\n\r\n", headStart);
     const lf = body.indexOf("\n\n", headStart);
     const headEnd = crlf >= 0 && (lf < 0 || crlf <= lf) ? crlf : lf;
@@ -369,6 +377,10 @@ function multipartParts(req: Request): MultipartPart[] | undefined {
 export function isFormBody(req: Request): boolean {
   const ct = Object.entries(req.headers).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";
   return /application\/x-www-form-urlencoded/i.test(ct);
+}
+function isMultipartBody(req: Request): boolean {
+  const ct = Object.entries(req.headers).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";
+  return /multipart\/form-data/i.test(ct);
 }
 
 function parseStep(step: Step): [string, string, number] {
@@ -417,6 +429,8 @@ function rootLayer(req: Request, step: Step): { value: string | undefined; put: 
     }
     case "form": {
       const parts = multipartParts(req);
+      if (isMultipartBody(req) && !parts)
+        throw new Error("a multipart form body cannot be parsed; refusing to rewrite it as URL-encoded");
       if (parts) {
         const part = parts.filter((p) => p.name === arg)[n];
         return {
