@@ -82,7 +82,7 @@ export function registerLearn(
           .array(TriggerStepSchema)
           .optional()
           .describe(
-            'UI steps after the page loads, {param} filled: [{"action":"click","selector":"#more"}] loads page 2 of a list. Actions: click, fill, press, wait (ms), goto (value)',
+            'UI steps after the page loads, {param} filled: [{"action":"click","selector":"#more"}] loads page 2 of a list. Actions: click, fill, press, wait (ms; or until selector is visible, or value is text on the page), goto (value)',
           ),
         paging: PagingSchema.optional().describe(
           "how the list pages, when the automatic pick is wrong: param takes the next page, next is the path in the whole answer to its value (path~regex keeps group 1 of a string there, e.g. a next-page URL). Without next, the pages are numbered: put param in args, args2 and args3",

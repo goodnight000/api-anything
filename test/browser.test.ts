@@ -16,6 +16,7 @@ import {
   waitReport,
 } from "../src/browser.js";
 import { learnGuard } from "../src/heal.js";
+import type { TriggerStep } from "../src/types.js";
 import { type Fixture, PUBLIC_BEARER, startFixture } from "./fixture/server.js";
 
 // the browser keeps what it learned about the installed Chrome under the home: not the user's own
@@ -212,6 +213,19 @@ describe("browser", { skip: !browserAvailable() && "no Chromium browser installe
       );
     });
     assert.deepEqual(unhandled, []);
+  });
+
+  test("a wait step ends on its condition (a selector's state, text on the page), or fails at its own limit", async () => {
+    const settle = (steps: TriggerStep[]) => runTrigger({ url: `${fx.url}/settle`, profileDir, steps });
+    // each waits for what the page does 500 ms after load; neither would hold on the page as loaded
+    const r = await settle([
+      { action: "wait", selector: "#spinner", state: "detached", ms: 5000 },
+      { action: "wait", value: "All rows loaded", ms: 5000 },
+      { action: "wait", selector: "#rows" },
+    ]);
+    assert.equal(r.cut, undefined);
+    await assert.rejects(settle([{ action: "wait", value: "words the page never shows", ms: 300 }]), /Timeout 300ms/);
+    await assert.rejects(settle([{ action: "wait", selector: "#never", state: "attached", ms: 300 }]), /Timeout 300ms/);
   });
 
   test("a request the guard cannot judge (a body nested too deep to walk) does not leave, and the run ends", async () => {
