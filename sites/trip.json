@@ -54,7 +54,7 @@
           "reviews=aggregateRating.reviewCount"
         ],
         "embedded": {
-          "regex": "<script type=\"application/ld\\+json\">\\s*(\\{)"
+          "regex": "<script type=\"application/ld\\+json\">\\s*(\\{)\\s*\"@context\":\\s*\"https://schema\\.org\",\\s*\"@type\":\\s*\"ItemList\""
         }
       },
       "params": [

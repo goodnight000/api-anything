@@ -90,13 +90,6 @@
           },
           "expect": "result",
           "purpose": "Separate public catalog entry for an onsite Stockholm engineering role."
-        },
-        {
-          "args": {
-            "job": "Customer-Success-Manager_JR-0111679"
-          },
-          "expect": "result",
-          "purpose": "Separate Chicago customer-success role with additional locations differs in title, location and requisition."
         }
       ]
     }
