@@ -374,7 +374,7 @@ const HELP: Record<string, string> = {
   export --strict-scan warns of, to the warnings and, with --yes, to each op's outcome (borderline).
   --yes sends them, signed with this install's key; an op that needed a login or writes is reviewed
   before others get it.`,
-  mcp: `api-anything mcp [--allow-writes] [--sites a,b] [--print-config [--pin]] [--no-learn]
+  mcp: `api-anything mcp [--allow-writes] [--sites a,b] [--wait <duration>] [--print-config [--pin]] [--no-learn]
   Serves list_sites, find_sites, list_operations, call_operation, call_batch, get_result, get_job, site_status, login and learn_site over
   stdio MCP, and call_write_operation with --allow-writes. list_operations and call_operation pull a
   shared site an agent asks for, with its reads only: its writes need a human's api-anything pull. Its
@@ -385,12 +385,15 @@ const HELP: Record<string, string> = {
   learns a read (as learn does); writes are learned here with add --write.
   --sites a,b     also serve each operation of these sites as a tool of its own (goodreads__searchBooks),
                   with its args' JSON Schema: no list_operations step first. Costs tokens per op
+  --wait          how long a call runs before it answers with a job, and how long get_job waits
+                  (default 25s). A shorter one, such as 10s, suits a client whose tool calls time out
+                  sooner: the job comes back in time, and the call keeps running
   --print-config  print the command or config entry that adds this server to Claude Code, Codex,
                   Gemini CLI, VS Code, Cursor and Claude Desktop, with absolute paths and the other
                   flags given, instead of serving
   --pin           with --print-config: the npx form pinned to this version (api-anything@<version>)
   --no-learn      hide learn_site`,
-  serve: `api-anything serve [--host 127.0.0.1] [--port 8787] [--allow-writes] [--sites a,b] [--no-learn] [--cors <origin>]... [--public-url <url>] [--max-concurrent 8] [--print-config]
+  serve: `api-anything serve [--host 127.0.0.1] [--port 8787] [--allow-writes] [--sites a,b] [--no-learn] [--cors <origin>]... [--public-url <url>] [--max-concurrent 8] [--wait <duration>] [--print-config]
   Serves the MCP tools over HTTP, for clients that cannot start a process (n8n, Make, Zapier, Dify,
   Postman, a custom GPT, any HTTP client): MCP over Streamable HTTP at /mcp, JSON endpoints under /v1
   that answer as the library's call() does (data as records), and an OpenAPI 3.1 document at
@@ -411,6 +414,8 @@ const HELP: Record<string, string> = {
                 OpenAPI document names it as the server
   --max-concurrent  calls running at once over REST and MCP together (default 8; a batch takes one
                 per call it runs at once); one more is answered at once with 429, class rate
+  --wait        how long a call runs before it answers with a job, and how long GET /v1/jobs/<id>
+                and get_job wait (default 25s)
   --print-config  print curl, MCP-over-HTTP and n8n examples instead of serving`,
   setup: `api-anything setup [--agents <list> | --agents all] [--yes | --no-share] [--verify | --no-verify] [--local-only | --no-local-only] [--pin] [--share-only] [--dry-run]
   Connects the MCP server (npx -y api-anything mcp) to the agents you choose: Claude Code, Codex,
@@ -640,6 +645,7 @@ const OPTIONS = {
   cors: { type: "string", multiple: true },
   "public-url": { type: "string" },
   "max-concurrent": { type: "string" },
+  wait: { type: "string" },
   days: { type: "string" },
   card: { type: "boolean" },
 } as const;
@@ -1912,6 +1918,18 @@ async function cmdLearn({ v, pos, steps }: Parsed): Promise<number> {
   return r.ok ? 0 : 1;
 }
 
+/** --wait for mcp and serve: how long a tool call runs before it answers with a job. */
+function waitOf(v: Parsed["v"], command: string): number | undefined {
+  if (v.wait === undefined) return undefined;
+  const ms = parseDuration(v.wait);
+  if (ms === undefined || ms < 1)
+    throw new Fail(
+      `--wait must be a duration such as 500ms, 10s or 1m, got "${v.wait}"`,
+      `api-anything ${command} --help`,
+    );
+  return ms;
+}
+
 async function cmdMcp({ v }: Parsed): Promise<number> {
   if (v["no-learn"]) (await import("./mcp-learn.js")).learnTool.enabled = false;
   const sites = (v.sites ?? "")
@@ -1919,10 +1937,12 @@ async function cmdMcp({ v }: Parsed): Promise<number> {
     .map((s) => s.trim())
     .filter(Boolean);
   for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "api-anything sites lists them");
+  const waitMs = waitOf(v, "mcp");
   if (v["print-config"]) {
     const flags = [
       ...(v["allow-writes"] ? ["--allow-writes"] : []),
       ...(sites.length ? ["--sites", sites.join(",")] : []),
+      ...(v.wait !== undefined ? ["--wait", v.wait] : []),
       ...(v["no-learn"] ? ["--no-learn"] : []),
     ];
     const here = launchOf(fileURLToPath(import.meta.url), flags);
@@ -1936,7 +1956,7 @@ async function cmdMcp({ v }: Parsed): Promise<number> {
   }
   if (v.pin) throw new Fail("--pin goes with --print-config", "api-anything mcp --print-config --pin");
   const { serveStdio } = await import("./mcp.js");
-  await serveStdio({ allowWrites: v["allow-writes"], sites });
+  await serveStdio({ allowWrites: v["allow-writes"], sites, ...(waitMs !== undefined ? { waitMs } : {}) });
   return -1; // keep serving
 }
 
@@ -1957,6 +1977,7 @@ async function cmdServe({ v }: Parsed): Promise<number> {
   const maxConcurrent = v["max-concurrent"] === undefined ? MAX_CONCURRENT : Number(v["max-concurrent"]);
   if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1)
     throw new Fail(`--max-concurrent ${v["max-concurrent"]}: not a count`, "a whole number, at least 1");
+  const waitMs = waitOf(v, "serve");
   const cors = (v.cors ?? [])
     .flatMap((c) => c.split(","))
     .map((c) => c.trim())
@@ -1982,6 +2003,7 @@ async function cmdServe({ v }: Parsed): Promise<number> {
     cors,
     token,
     maxConcurrent,
+    ...(waitMs !== undefined ? { waitMs } : {}),
     ...(v["public-url"] ? { publicUrl: v["public-url"] } : {}),
   });
   const url = v["public-url"] ? new URL(v["public-url"]).origin : served.url;
@@ -2113,7 +2135,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
   interface: { run: cmdInterface, flags: [] },
   pull: { run: cmdPull, flags: [] },
   publish: { run: cmdPublish, flags: ["yes", "strict-scan"] },
-  mcp: { run: cmdMcp, flags: ["allow-writes", "sites", "print-config", "no-learn", "pin"] },
+  mcp: { run: cmdMcp, flags: ["allow-writes", "sites", "wait", "print-config", "no-learn", "pin"] },
   serve: {
     run: cmdServe,
     flags: [
@@ -2125,6 +2147,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "cors",
       "public-url",
       "max-concurrent",
+      "wait",
       "print-config",
     ],
   },

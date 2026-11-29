@@ -136,7 +136,8 @@ repair, a browser-tier call, `learn_site`) answers `{"ok":false,"class":"pending
 and keeps running. Send its `nextRequest`, `GET /v1/jobs/<id>`. That request waits up to 25 seconds
 and answers either the result or `pending` again. Never send the call again: an identical call
 joins the running job anyway, and a write might be sent twice. Set your client's timeout to 60
-seconds or more.
+seconds or more, or start the server with a shorter wait (`api-anything serve --wait 10s`): both
+waits above then use it.
 
 ### curl
 

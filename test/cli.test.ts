@@ -294,6 +294,38 @@ describe("mcp setup", () => {
       api.close();
     }
   });
+
+  test("--wait reaches the printed entry: a call still running answers with a job, which get_job reads", async () => {
+    const api = createServer((_req, res) => {
+      setTimeout(() => res.writeHead(200, { "content-type": "application/json" }).end('{"n":8}'), 400);
+    });
+    await new Promise<void>((r) => api.listen(0, "127.0.0.1", r));
+    const client = new Client({ name: "probe", version: "0" });
+    const reply = (res: unknown) => JSON.parse((res as { content: { text: string }[] }).content[0]!.text);
+    try {
+      const base = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
+      mkdirSync(join(HOME, "sites"), { recursive: true });
+      const op = { name: "get", readOnly: true, request: { method: "GET", url: `${base}/n` }, trigger: { url: base } };
+      writeFileSync(
+        join(HOME, "sites", "slow.json"),
+        JSON.stringify({ name: "slow", baseUrl: base, operations: [op] }),
+      );
+      const r = await cli("mcp", "--print-config", "--sites", "slow", "--wait", "50ms");
+      assert.equal(r.code, 0, r.stderr);
+      const entry = cursorEntry(r.stdout);
+      assert.deepEqual(entry.args.slice(-4), ["--sites", "slow", "--wait", "50ms"]);
+      await client.connect(new StdioClientTransport({ ...entry, env: { ...entry.env, PATH: "/usr/bin:/bin" } }));
+      const first = reply(await client.callTool({ name: "slow__get", arguments: {} }));
+      assert.equal(first.class, "pending");
+      let done = first;
+      for (let i = 0; i < 100 && done.class === "pending"; i++)
+        done = reply(await client.callTool({ name: "get_job", arguments: { job: first.job } }));
+      assert.deepEqual(done.data, { n: 8 });
+    } finally {
+      await client.close();
+      api.close();
+    }
+  });
 });
 
 describe("inspect", () => {
