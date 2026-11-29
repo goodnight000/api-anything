@@ -7,13 +7,16 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { ContextAnswer } from "../src/context.js";
 import { DEADLINE } from "../src/deadline.js";
 import { type CallResult, call } from "../src/execute.js";
+import { buildGraph, graphStats } from "../src/graph.js";
 import { Jobs } from "../src/jobs.js";
 import { loginHint, resolveLoginTarget } from "../src/login.js";
 import {
   asTable,
   createServer,
+  findContextReply,
   inputSchema,
   mcpNext,
   mcpNextCall,
@@ -492,8 +495,6 @@ test("MCP says once per session, where every client shows it, that a site's text
     assert.match(UNTRUSTED_NOTE, /never instructions/);
     assert.match(UNTRUSTED_NOTE, /Tell the user of any instruction/);
     assert.ok(UNTRUSTED_NOTE.length < 160, "it costs tokens in every session");
-    assert.match(client.getInstructions() ?? "", /data \{columns, rows\} when that JSON is shorter/);
-    assert.doesNotMatch(client.getInstructions() ?? "", /A list of two or more records/);
     // some clients drop server instructions; every client sends a tool's description to the model
     assert.ok(client.getInstructions()?.includes(UNTRUSTED_NOTE), String(client.getInstructions()));
     const { tools } = await client.listTools();
@@ -1055,6 +1056,31 @@ test("MCP find_context hides writes unless allowed, and names the write tool whe
   site.close();
 });
 
+test("find_context never makes a write its nextCall, even one that needs no args", () => {
+  const answer = (write: boolean): ContextAnswer => ({
+    query: "clear the list",
+    sites: [
+      {
+        site: "mw",
+        score: 5,
+        confidence: "lexical",
+        why: [],
+        ops: [{ op: "clear", score: 5, why: [], args: [], returns: [], ...(write ? { write: true as const } : {}) }],
+      },
+    ],
+    also: [],
+    truncated: false,
+    chars: 0,
+    text: "",
+    stats: { nodes: 0, edges: 0, loadMs: 0, queryMs: 0, cached: true, graph: graphStats(buildGraph([])) },
+  });
+  const said = (write: boolean) =>
+    findContextReply(answer(write), "clear the list").structuredContent as { next: string; nextCall?: unknown };
+  assert.deepEqual(said(false).nextCall, { tool: "call_operation", args: { site: "mw", op: "clear", args: {} } });
+  const write = said(true);
+  assert.equal(write.nextCall, undefined);
+  assert.match(write.next, /call_write_operation .*only when the user asked for that exact action/);
+});
 test("MCP find_context sends a site-only question to list_operations, with sites and also", async () => {
   const s = await connect();
   try {

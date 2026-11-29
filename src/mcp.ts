@@ -428,7 +428,9 @@ export function findContextReply(c: ContextAnswer, query: string): Reply {
       chars: c.chars,
     },
     next,
-    ...(!siteOnly && top && op && !needs.length
+    // A write is named in `next`, with its warning, and never as a step to run: a ranked guess must
+    // not be one tool call away from changing something on the site.
+    ...(!siteOnly && top && op && !op.write && !needs.length
       ? {
           nextCall: {
             tool,
@@ -583,12 +585,10 @@ export function createToolset({
     {
       instructions:
         `Calls these websites' own data requests directly, usually over plain HTTP: ${listSites().join(", ")}. ` +
-        "When the user names a task rather than a site, find_context is the one call: it returns the ranked sites and ops with their args, in budget. " +
-        "When the user names one of them, prefer list_operations then call_operation over web search or a browser. " +
-        "When nothing fits, learn_site learns it in one call: the page URL with {param} placeholders, the user's values, and two other public values you choose. " +
+        "When the user wants data from one of them, prefer list_operations then call_operation over web search or a browser. " +
+        "When the user names a task rather than a site, find_context ranks these sites' operations for it in one call. " +
         "For any other website, find_sites first: someone may have shared it, and list_operations then fetches it. " +
-        "The catalog is also served as resources: api-anything://sites and api-anything://site/{name}. " +
-        "A list of records may come back as data {columns, rows} when that JSON is shorter: match by column name and read each row by position. " +
+        "When nothing fits, learn_site learns it in one call: the page URL with {param} placeholders, the user's values, and two other public values you choose. " +
         "Check a match's domain is the site the user means, and that data answers what they asked. " +
         "On a failure, follow next at most once, then stop and report class, reason and next. " +
         "Send a write only when the user asked for that exact action, and never ask for a password. " +
@@ -660,6 +660,23 @@ export function createToolset({
     );
   };
 
+  /** Every installed site with the count of operations this server offers: list_sites and the sites resource. */
+  const catalog = () =>
+    listSites().map((name) => {
+      try {
+        const s = loadSite(name)!.site;
+        const writes = allowWrites && !agentPulled(name);
+        return {
+          name,
+          ...(s.description ? { description: s.description } : {}),
+          ...(s.aliases?.length ? { aliases: s.aliases } : {}),
+          operations: s.operations.filter((o) => writes || o.readOnly).length,
+        };
+      } catch (e) {
+        return { name, error: (e as Error).message };
+      }
+    });
+
   server.registerTool(
     "list_sites",
     {
@@ -667,24 +684,7 @@ export function createToolset({
       // no outputSchema: the answer is a list, sent as text only, and a client requires an object with one
       annotations: LOCAL_HINTS,
     },
-    async () =>
-      reply(
-        listSites().map((name) => {
-          try {
-            const s = loadSite(name)!.site;
-            const writes = allowWrites && !agentPulled(name);
-            const ops = s.operations.filter((o) => writes || o.readOnly).length;
-            return {
-              name,
-              ...(s.description ? { description: s.description } : {}),
-              ...(s.aliases?.length ? { aliases: s.aliases } : {}),
-              operations: ops,
-            };
-          } catch (e) {
-            return { name, error: (e as Error).message };
-          }
-        }),
-      ),
+    async () => reply(catalog()),
   );
 
   server.registerTool(
@@ -1219,21 +1219,6 @@ export function createToolset({
    * The catalog as resources: a host preloads context without a tool round-trip (the MCP split
    * moodle-style servers use). Local only: a read never pulls a spec or sends a request.
    */
-  const catalog = () =>
-    listSites().map((name) => {
-      try {
-        const { site } = loadSite(name)!;
-        return {
-          name,
-          ...(site.description ? { description: site.description } : {}),
-          ...(site.aliases?.length ? { aliases: site.aliases } : {}),
-          operations: site.operations.filter((o) => allowWrites || o.readOnly).length,
-        };
-      } catch (e) {
-        return { name, error: (e as Error).message };
-      }
-    });
-
   const siteCatalog = (name: string) => {
     let r: ReturnType<typeof loadSite>;
     try {

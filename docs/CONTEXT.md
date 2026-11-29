@@ -95,13 +95,11 @@ api-anything context "book ratings" --budget 1200
 The answer carries `text`, `sites` (with `ops`, `args`, `returns`, `confidence` and `why`), `also`,
 `truncated`, and stats (`nodes`, `edges`, `loadMs`, `queryMs`, `cached`, `chars`). Follow `next`:
 for a single clear op, call it with the named args (a write only when the server allows writes, via
-`call_write_operation`); when the query named a site but no particular op, call `list_operations` to
+`call_write_operation`, and never as a `nextCall`: `next` names it with its warning); when the query
+named a site but no particular op, call `list_operations` to
 choose; when nothing matched, use `find_sites` and then `learn_site`.
 Use `site` to confine a question to a site the user already named; other sites then move to `also`
 instead of disappearing.
-
-For the measured end-to-end protocol around this layer, including where a real task spent its
-seconds, see [PLAYBOOK.md](PLAYBOOK.md).
 
 ## Measured evidence
 

@@ -2875,7 +2875,9 @@ independent alternative.
     coverage bonus and a penalty for action words rank sites and ops. The answer is a budgeted text
     map (`200..4000` characters over MCP and CLI) with each match's `exact`/`lexical`/`inferred`
     confidence and why, cross-site `also` neighbours, and a `next` that names the first op's args or
-    asks for `list_operations` when the query named a site but not one of its ops. It reads no network
+    asks for `list_operations` when the query named a site but not one of its ops. `nextCall` carries
+    that step only for a read that needs no args: a write is named in `next`, with its warning, and
+    never as a step to run. It reads no network
     and knows no site by name; ranking comes from the installed specs. The graph is cached at
     `~/.api-anything/graph.json`, keyed to the spec files' paths, sizes and times, with a corrupt or
     stale cache rebuilt rather than trusted. `context` is the same answer on the CLI. A miss still

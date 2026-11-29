@@ -475,6 +475,7 @@ const USAGE = `api-anything ${VERSION}: turn a website into operations an agent 
   api-anything call <site> <op> [k=v ...] [--allow-writes]
   api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200]
   api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n]
+  api-anything inspect <captureId> [<requestId>]
   api-anything context "<words | domain | url>" [--budget n] [--site s]
   api-anything search <words|domain> | pull <site> | publish <site> [--yes]
   api-anything interface mcp|openapi <url>
