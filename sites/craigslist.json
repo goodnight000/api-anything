@@ -141,7 +141,7 @@
           "type": "string",
           "required": true,
           "description": "The descriptive path segment after /view/d/ in a public listing URL returned by search.",
-          "example": "los-gatos-specialized-women-sport-275",
+          "example": "hayward-kuat-sherpa-20-bike-rack",
           "pattern": "[a-z0-9-]{1,200}",
           "hint": "Copy this component from an actual public SF Bay Area search result URL."
         },
@@ -150,7 +150,7 @@
           "type": "string",
           "required": true,
           "description": "The opaque last path segment in that same public listing URL, not the numeric post id.",
-          "example": "hqAUqb5uHiQHzNGiWqJgpU",
+          "example": "9Vp1oN7KzuKgBPrTnN9awn",
           "pattern": "[A-Za-z0-9]{8,40}",
           "hint": "Copy this component from an actual public SF Bay Area search result URL."
         }

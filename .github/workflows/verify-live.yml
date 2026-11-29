@@ -90,7 +90,9 @@ jobs:
           fi
       - name: Update the tracking issue
         run: |
-          gh issue list --author app/github-actions --state all --limit 100 --json number,title,state > "$RUNNER_TEMP/issues.json"
+          # the bot's login: the list filter matches no issue for "app/github-actions", and a run that
+          # finds no tracking issue opens another
+          gh issue list --author "github-actions[bot]" --state all --limit 100 --json number,title,state > "$RUNNER_TEMP/issues.json"
           plan=$(node test/verify-live.ts track --current "$RUNNER_TEMP/current/health.json" \
             --previous "$RUNNER_TEMP/previous/health.json" --issues "$RUNNER_TEMP/issues.json" --body "$RUNNER_TEMP/body.md")
           echo "$plan"
