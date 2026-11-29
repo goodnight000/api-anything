@@ -1114,10 +1114,22 @@ async function runStep(page: Page, s: TriggerStep): Promise<void> {
     }
     case "press":
       return s.selector ? page.press(s.selector, need(s.value, "a key")) : page.keyboard.press(need(s.value, "a key"));
-    case "wait":
-      if (s.selector) await page.waitForSelector(s.selector);
-      else await page.waitForTimeout(s.ms ?? 1000);
+    case "wait": {
+      // A condition, not a sleep: return as soon as the page shows what the step asked for.
+      if (s.selector) {
+        await page.waitForSelector(s.selector, {
+          state: s.state ?? "visible",
+          ...(s.ms !== undefined ? { timeout: s.ms } : {}),
+        });
+      } else if (s.value) {
+        const text = s.value;
+        await page.waitForFunction((t: string) => (document.body?.innerText ?? "").includes(t), text, {
+          timeout: s.ms ?? 15_000,
+          polling: 100,
+        });
+      } else await page.waitForTimeout(s.ms ?? 1000);
       return;
+    }
     case "goto":
       return goto(page, need(s.value ?? s.selector, "a url in value"));
   }
