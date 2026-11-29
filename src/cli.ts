@@ -11,6 +11,7 @@ import { parseDuration, sitePace } from "./budget.js";
 import { verifySite } from "./checks.js";
 import { botWall, consentReason, emptyResults, htmlFinds, loginPath, signInForm } from "./classify.js";
 import { launchOf, printConfig } from "./clients.js";
+import { contextOf } from "./context.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { describeOperation } from "./describe.js";
 import { type CallOptions, type CallResult, call, heal, type Tier } from "./execute.js";
@@ -474,7 +475,7 @@ const USAGE = `api-anything ${VERSION}: turn a website into operations an agent 
   api-anything call <site> <op> [k=v ...] [--allow-writes]
   api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200]
   api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n]
-  api-anything inspect <captureId> [<requestId>]
+  api-anything context "<words | domain | url>" [--budget n] [--site s]
   api-anything search <words|domain> | pull <site> | publish <site> [--yes]
   api-anything interface mcp|openapi <url>
   api-anything check <site> <op> [k=v ...] --expect result|empty|input
@@ -600,6 +601,7 @@ const OPTIONS = {
   "max-tier": { type: "string" },
   dry: { type: "boolean" },
   limit: { type: "string" },
+  budget: { type: "string" },
   out: { type: "string" },
   force: { type: "boolean" },
   yes: { type: "boolean" },
@@ -1685,6 +1687,53 @@ function cmdExport({ v, pos }: Parsed): number {
   return 0;
 }
 
+/** One call from a task to the operations that can answer it, as a ranked, budgeted map. */
+function cmdContext({ pos, v }: Parsed): number {
+  const query = pos.join(" ").trim();
+  if (!query) throw new Fail("missing <words | domain | url>", "api-anything context book ratings");
+  const budget = v.budget === undefined ? undefined : Number(v.budget);
+  if (budget !== undefined && (!Number.isInteger(budget) || budget < 200 || budget > 4000))
+    throw new Fail(
+      `--budget must be an integer from 200 to 4000, got "${v.budget}"`,
+      "api-anything context book ratings --budget 1600",
+    );
+  const c = contextOf(query, {
+    ...(budget !== undefined ? { budget } : {}),
+    ...(v.site ? { site: v.site } : {}),
+  });
+  const top = c.sites[0];
+  const op = top?.ops.find((x) => x.named) ?? top?.ops[0];
+  // The graph counts directly named ops before the budget trims the list, so a site-only question
+  // does not start recommending a single op just because that op survived rendering.
+  const namedCount = top ? (top.namedOpCount ?? (top.ops.some((x) => x.named) ? 1 : 0)) : 0;
+  const siteOnly = !!top && !!top.named && namedCount === 0 && (top.opCount ?? top.ops.length) > 1;
+  const also = c.also.length ? " The also list holds other sites that may fit better." : "";
+  out({
+    ok: true,
+    query,
+    text: c.text,
+    sites: c.sites,
+    also: c.also,
+    ...(c.truncated ? { truncated: "budget" } : {}),
+    stats: {
+      nodes: c.stats.nodes,
+      edges: c.stats.edges,
+      loadMs: c.stats.loadMs,
+      queryMs: c.stats.queryMs,
+      cached: c.stats.cached,
+      chars: c.chars,
+    },
+    next: !top
+      ? "nothing on this machine matched: api-anything search asks the shared catalog, or api-anything learn learns the page"
+      : siteOnly
+        ? `the query names ${top.site}, not one of its ops: api-anything ops ${top.site} to choose.`
+        : op
+          ? `check ${top.site} is the site the user means (${top.confidence}), then ${op.write ? `api-anything call ${top.site} ${op.op} --allow-writes only if the user asked for that exact action` : `api-anything call ${top.site} ${op.op} runs one`}.${also}`
+          : `check ${top.site} is the site the user means (${top.confidence}), then api-anything ops ${top.site} for its schemas.${also}`,
+  });
+  return 0;
+}
+
 async function cmdSearch({ pos }: Parsed): Promise<number> {
   const query = pos.join(" ").trim();
   if (!query) throw new Fail("missing <words | domain | url>", "api-anything search book ratings");
@@ -2109,6 +2158,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
   stats: { run: cmdStats, flags: ["days", "card"] },
   revert: { run: cmdRevert, flags: [] },
   export: { run: cmdExport, flags: ["out", "keep-examples", "force", "strict-scan"] },
+  context: { run: cmdContext, flags: ["budget", "site"] },
   search: { run: cmdSearch, flags: [] },
   interface: { run: cmdInterface, flags: [] },
   pull: { run: cmdPull, flags: [] },

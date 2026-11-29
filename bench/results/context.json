@@ -1,0 +1,163 @@
+{
+  "generatedAt": "2026-11-28T20:20:46.520Z",
+  "command": "node --import tsx bench/context.mjs",
+  "node": "v24.16.0",
+  "platform": "win32 x64",
+  "catalog": {
+    "sites": 115,
+    "operations": 388,
+    "catalogJsonChars": 914193,
+    "graph": {
+      "sites": 115,
+      "ops": 388,
+      "params": 486,
+      "fields": 952,
+      "domains": 117,
+      "topics": 239,
+      "nodes": 2297,
+      "edges": 4550,
+      "byConfidence": {
+        "declared": 1646,
+        "observed": 1042,
+        "lexical": 1862,
+        "inferred": 0
+      }
+    }
+  },
+  "retrieval": {
+    "queries": 10,
+    "site": {
+      "top1": 1,
+      "top3": 1,
+      "mrr": 1
+    },
+    "op": {
+      "top1": 1,
+      "top3": 1,
+      "mrr": 1
+    },
+    "misses": []
+  },
+  "payload": {
+    "queries": 24,
+    "contextChars": {
+      "p50": 808,
+      "p95": 1277,
+      "max": 1331,
+      "avg": 779.42
+    },
+    "discoveryTextChars": {
+      "p50": 3656,
+      "p95": 5429,
+      "max": 5452,
+      "avg": 3431.21
+    },
+    "discoveryChars": {
+      "p50": 7859,
+      "p95": 11560,
+      "max": 11616,
+      "avg": 7357.21
+    },
+    "findSitesShapedChars": {
+      "p50": 3552,
+      "p95": 5214,
+      "max": 5300,
+      "avg": 3476.96
+    },
+    "fullCatalogChars": 914193,
+    "examples": [
+      {
+        "query": "airbnb search airbnb",
+        "contextChars": 212,
+        "discoveryTextChars": 1286,
+        "discoveryChars": 2832,
+        "baselineChars": 468,
+        "sites": 1
+      },
+      {
+        "query": "amazon amazon com",
+        "contextChars": 131,
+        "discoveryTextChars": 840,
+        "discoveryChars": 1885,
+        "baselineChars": 2953,
+        "sites": 1
+      },
+      {
+        "query": "arxiv public arxiv",
+        "contextChars": 966,
+        "discoveryTextChars": 4129,
+        "discoveryChars": 8856,
+        "baselineChars": 4512,
+        "sites": 4
+      },
+      {
+        "query": "bbcgoodfood signed recipe",
+        "contextChars": 1068,
+        "discoveryTextChars": 4521,
+        "discoveryChars": 9675,
+        "baselineChars": 3154,
+        "sites": 4
+      },
+      {
+        "query": "chownow public restaurant",
+        "contextChars": 612,
+        "discoveryTextChars": 2728,
+        "discoveryChars": 5871,
+        "baselineChars": 4345,
+        "sites": 3
+      }
+    ]
+  },
+  "discoveryCalls": {
+    "before": [
+      "find_sites",
+      "list_operations"
+    ],
+    "after": [
+      "find_context"
+    ],
+    "savedPerQuestion": 1
+  },
+  "latencyMs": {
+    "build": {
+      "runs": 12,
+      "p50": 30.09,
+      "p95": 48.42,
+      "avg": 31.56
+    },
+    "query": {
+      "runs": 60,
+      "p50": 11.42,
+      "p95": 13.85,
+      "avg": 11.23
+    },
+    "contextOf": {
+      "runs": 60,
+      "p50": 10.52,
+      "p95": 12.23,
+      "avg": 10.65
+    },
+    "cachedDiskLoad": {
+      "runs": 12,
+      "p50": 17.77,
+      "p95": 19.06,
+      "avg": 18
+    }
+  },
+  "syntheticStats": {
+    "sites": 8,
+    "ops": 8,
+    "params": 13,
+    "fields": 16,
+    "domains": 8,
+    "topics": 2,
+    "nodes": 55,
+    "edges": 49,
+    "byConfidence": {
+      "declared": 29,
+      "observed": 16,
+      "lexical": 4,
+      "inferred": 0
+    }
+  }
+}
