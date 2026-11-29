@@ -2921,9 +2921,11 @@ independent alternative.
     second `login` for a site while its window is open answers that window's job (whatever the
     mode), and a write still on its way is not sent twice. Jobs live in the server's memory and end
     with it. A plain HTTP call answers in milliseconds and meets none of this: a job is only named
-    once its deadline passes. The 25 s leaves room under a 60 s client for `get_job`'s own wait. A
-    sign-in window nobody closes is closed after 10 minutes, so it does not hold the browser
-    profile. There is no `cancel_job`: a call cannot be stopped midway without leaving a write in
+    once its deadline passes. The 25 s leaves room under a 60 s client for `get_job`'s own wait;
+    `mcp --wait <duration>` and `serve --wait <duration>` set both waits (the call's and
+    `get_job`'s) for a client or gateway that gives up sooner, and the call keeps running either
+    way. A sign-in window nobody closes is closed after 10 minutes, so it does not hold the
+    browser profile. There is no `cancel_job`: a call cannot be stopped midway without leaving a write in
     an unknown state, and the user closes a window themselves. The MCP tasks extension
     (`taskSupport` in the SDK) is the protocol's version of this, but clients do not send task
     requests yet.
@@ -3016,7 +3018,7 @@ independent alternative.
   custom GPT's actions and plain HTTP clients cannot. One `node:http` port serves three surfaces:
   MCP over the SDK's Streamable HTTP transport at `/mcp`, JSON endpoints under `/v1`, and an
   OpenAPI 3.1 document at `/openapi.json`. It takes `mcp`'s flags (`--allow-writes`, `--sites`,
-  `--no-learn`) plus `--host`, `--port`, `--cors`, `--public-url` and `--max-concurrent`.
+  `--no-learn`, `--wait`) plus `--host`, `--port`, `--cors`, `--public-url` and `--max-concurrent`.
   - **Answers are the tools' answers by construction.** `createToolset` (mcp.ts) builds the
     server and keeps each registered tool's handler and its input schema. A REST endpoint checks
     its body with that schema (a refusal is HTTP 400) and runs the same handler, so `GET /v1/sites`
