@@ -60,6 +60,13 @@ let losses = 0;
 const IDLE_CLOSE_MS = 3_000;
 const LOCK_WAIT_MS = 15_000;
 const LOCKED = /ProcessSingleton|profile (directory )?is already in use|SingletonLock/i;
+// Windows Chrome closes its singleton process instead of naming the lock; Playwright sees a closed target.
+const WINDOWS_LOCKED = /Target page, context or browser has been closed/i;
+
+/** Whether a launch failure means another process owns the profile. */
+export function isProfileLockError(message: string, platform = process.platform): boolean {
+  return LOCKED.test(message) || (platform === "win32" && WINDOWS_LOCKED.test(message));
+}
 
 /** Another process holds api-anything's browser profile. */
 export class ProfileInUse extends Error {
@@ -109,7 +116,7 @@ async function launch(
     try {
       return await chromium.launchPersistentContext(profileDir, options);
     } catch (e) {
-      if (!LOCKED.test((e as Error).message)) throw e;
+      if (!isProfileLockError((e as Error).message)) throw e;
       if (Date.now() > until) throw new ProfileInUse(profileDir);
       await sleep(500);
     }
