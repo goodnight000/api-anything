@@ -292,6 +292,12 @@ export async function startFixture(): Promise<Fixture> {
       state.lateSeen.push(String(req.headers["sec-fetch-site"]));
       return html(200, `<!doctype html><html><body><h1 id="arrived">target</h1></body></html>`);
     }
+    // A page that settles after load: its spinner goes and its text arrives 500 ms later.
+    if (p === "/settle")
+      return html(
+        200,
+        `<!doctype html><html><body><p id="spinner">loading</p><script>setTimeout(()=>{document.getElementById("spinner").remove();document.body.insertAdjacentHTML("beforeend",'<p id="rows">All rows loaded</p>')},500)</script></body></html>`,
+      );
     if (p === "/search" || p === "/cal") return html(200, page(state.build));
     // A sign-in kept in localStorage, as a single-page app keeps its token: the page says what it found, then stores one.
     if (p === "/keeps-token")

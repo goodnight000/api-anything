@@ -154,7 +154,9 @@ const HELP: Record<string, string> = {
   Loads the page in the browser and lists the requests it made, noise filtered and ranked (requests carrying
   the --example values first). Saves everything as a capture id for: add --from <id> --pick-request <n>,
   and for: inspect <id> <n>. Captures hold cookie values; the newest 20 are kept, none past 24 h.
-  --steps      JSON array of {action: click|fill|press|wait|goto, selector?, value?, ms?}
+  --steps      JSON array of {action: click|fill|press|wait|goto, selector?, value?, state?, ms?}; a wait
+               ends when its selector is visible (or its state: attached, hidden, detached) or the page
+               shows its value as text, with ms as the limit; with neither it sleeps ms
   --soft-from  load this page first, then navigate in-app to <url> (SPAs only fire their data XHRs that way)
   --write      abort every non-GET request, and every xhr/fetch sent during --steps, before it leaves the browser.
                Without it, a POST, PUT, PATCH or DELETE sent once the steps run is stopped too (a GraphQL query
@@ -181,8 +183,10 @@ const HELP: Record<string, string> = {
   Runs the trigger twice in the browser (with --example, then --example2 or --example again), picks the request
   carrying the example values, and saves the learned operation to ~/.api-anything/sites/<site>.json.
   --trigger       page URL with {param} placeholders, e.g. https://site.com/u/{name}
-  --steps <json>  UI steps after load, [{action: click|fill|press|wait|goto, selector?, value?, ms?}];
-                  {param} is filled in selector/value
+  --steps <json>  UI steps after load, [{action: click|fill|press|wait|goto, selector?, value?, state?, ms?}];
+                  {param} is filled in selector/value. A wait ends when its selector is visible (or its
+                  state: attached, hidden, detached) or the page shows its value as text, with ms as the
+                  limit; with neither it sleeps ms
   --soft-from     neutral page to load first, then navigate in-page to the trigger
   --match k=v     pin the request: method=, host=, path= (* = one segment), operationName= (or JSON).
                   Without --write, a POST, PUT, PATCH or DELETE the steps send is stopped unless it is this
