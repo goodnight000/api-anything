@@ -299,6 +299,7 @@ describe("e2e", { skip: !browserAvailable() && "no Chromium browser installed" }
       assert.deepEqual(tools.tools.map((t) => t.name).sort(), [
         "call_batch",
         "call_operation",
+        "find_context",
         "find_sites",
         "get_job",
         "get_result",

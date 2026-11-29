@@ -229,6 +229,11 @@ test("every MCP tool's answers match its declared outputSchema: success, each fa
     assert.equal((await s.answer("list_operations", { site: "nowhere" })).isError, true);
     const found = await s.answer("find_sites", { query: "fx" });
     assert.ok(found.registryError && Array.isArray(found.matches), JSON.stringify(found));
+    // a match that names a call, a match whose op needs args (no nextCall), and a miss
+    const context = await s.answer("find_context", { query: "fx-slow slow" });
+    assert.equal((context.sites as { site: string }[])[0]?.site, "fx-slow", JSON.stringify(context));
+    assert.equal((await s.answer("find_context", { query: "vote", site: "fx" })).ok, true);
+    assert.deepEqual((await s.answer("find_context", { query: "zzzqqq" })).sites, []);
     assert.equal((await s.answer("site_status", {})).ok, true);
     assert.equal((await s.answer("site_status", { site: "fx-rate" })).ok, true);
     assert.equal((await s.answer("site_status", { site: "nowhere" })).isError, true);

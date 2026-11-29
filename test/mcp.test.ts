@@ -7,13 +7,16 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { ContextAnswer } from "../src/context.js";
 import { DEADLINE } from "../src/deadline.js";
 import { type CallResult, call } from "../src/execute.js";
+import { buildGraph, graphStats } from "../src/graph.js";
 import { Jobs } from "../src/jobs.js";
 import { loginHint, resolveLoginTarget } from "../src/login.js";
 import {
   asTable,
   createServer,
+  findContextReply,
   inputSchema,
   mcpNext,
   mcpNextCall,
@@ -35,6 +38,7 @@ async function connect(opts: ServerOptions = {}) {
   process.env.API_ANYTHING_HOME = home;
   const client = new Client({ name: "probe", version: "0" });
   const [a, b] = InMemoryTransport.createLinkedPair();
+  let server: ReturnType<typeof createServer> | undefined;
   const tool = async (name: string, args: Record<string, unknown> = {}) => {
     const r = await client.callTool({ name, arguments: args });
     const text = (r.content as { text: string }[])[0]!.text;
@@ -45,11 +49,13 @@ async function connect(opts: ServerOptions = {}) {
     tool,
     /** connects once the test saved its sites: the server reads them as it starts */
     start: async (o: ServerOptions = opts) => {
-      await createServer(o).connect(a);
+      server = createServer(o);
+      await server.connect(a);
       await client.connect(b);
     },
     done: async () => {
       await client.close();
+      await server?.close();
       process.env.API_ANYTHING_HOME = before;
       rmSync(home, { recursive: true, force: true });
     },
@@ -140,6 +146,7 @@ test("MCP gives every tool every hint: reads read-only and idempotent, writes on
       const { tools } = await s.client.listTools();
       const hints = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
       assert.deepEqual(hints.list_sites, LOCAL);
+      assert.deepEqual(hints.find_context, LOCAL);
       assert.deepEqual(hints.list_operations, LOCAL);
       assert.deepEqual(hints.get_job, LOCAL);
       // a read is advertised as a read whether or not writes are on, so a client need not ask for each
@@ -921,6 +928,204 @@ test("MCP call_operation of an op the site lacks points at list_operations for t
     const listed = await s.tool(r.nextCall.tool, r.nextCall.args);
     assert.equal(listed.isError, false);
     assert.equal(listed.site, "hacker-news");
+  } finally {
+    await s.done();
+  }
+});
+
+test("the catalog is also served as resources: every site, and one site's reads", async () => {
+  const s = await connect();
+  try {
+    saveMixed("https://api.example.test");
+    await s.start();
+    const { resources } = await s.client.listResources();
+    assert.deepEqual(
+      resources.map((r) => r.uri),
+      ["api-anything://sites"],
+    );
+    const { resourceTemplates } = await s.client.listResourceTemplates();
+    assert.deepEqual(
+      resourceTemplates.map((r) => r.uriTemplate),
+      ["api-anything://site/{name}"],
+    );
+    const read = async (uri: string) =>
+      JSON.parse(((await s.client.readResource({ uri })).contents[0] as { text: string }).text);
+    const all = await read("api-anything://sites");
+    assert.ok(
+      all.some((x: { name: string; operations: number }) => x.name === "mw" && x.operations === 1),
+      JSON.stringify(all),
+    );
+    const one = await read("api-anything://site/mw");
+    assert.deepEqual(
+      one.operations.map((o: { name: string }) => o.name),
+      ["find"],
+      "a write is not offered by default",
+    );
+    assert.equal(one.operations[0].inputSchema.type, "object");
+    const missing = await read("api-anything://site/nope");
+    assert.equal(missing.next, "list_sites");
+  } finally {
+    await s.done();
+  }
+});
+
+test("MCP find_context answers a task in one call, with a budget and a next step", async () => {
+  const s = await connect();
+  try {
+    saveSite(
+      parseSite({
+        name: "library",
+        baseUrl: "https://library.example",
+        description: "a public catalog of books and their ratings",
+        operations: [
+          {
+            name: "searchBooks",
+            description: "find books and their average ratings",
+            readOnly: true,
+            request: { method: "GET", url: "https://library.example/books?q=one" },
+            slots: [{ param: "q", at: ["query:q"] }],
+            params: [{ name: "q", required: true }],
+            response: { format: "json", shape: { avgRating: "number" } },
+            trigger: { url: "https://library.example/" },
+          },
+        ],
+      }),
+    );
+    await s.start();
+    const r = await s.tool("find_context", { query: "book ratings", site: "library", budget: 600 });
+    assert.equal(r.isError, false);
+    assert.equal(r.ok, true);
+    assert.ok(Array.isArray(r.sites));
+    assert.ok(Array.isArray(r.also));
+    assert.equal(r.sites[0]?.site, "library");
+    assert.match(r.text, /library/);
+    assert.match(r.text, /searchBooks/);
+    assert.ok(r.stats.chars <= 600, JSON.stringify(r.stats));
+    assert.match(r.next, /call_operation|list_operations/);
+    const none = await s.tool("find_context", { query: "zzzqqq nonexistent capability" });
+    assert.match(none.next, /find_sites/);
+    const actionMiss = await s.tool("find_context", { query: "search plumbers" });
+    assert.match(actionMiss.next, /find_sites/, JSON.stringify(actionMiss.sites));
+  } finally {
+    await s.done();
+  }
+});
+
+test("MCP find_context hides writes unless allowed, and names the write tool when allowed", async () => {
+  const site = await localSite();
+  const closed = await connect();
+  try {
+    saveMixed(site.base);
+    await closed.start();
+    const r = await closed.tool("find_context", { query: "mw vote" });
+    assert.equal(r.ok, true);
+    assert.doesNotMatch(r.text, /\bvote\(/);
+    assert.doesNotMatch(r.next, /call_write_operation/);
+  } finally {
+    await closed.done();
+  }
+
+  const open = await connect();
+  try {
+    saveMixed(site.base);
+    await open.start({ allowWrites: true });
+    const r = await open.tool("find_context", { query: "mw vote" });
+    assert.match(r.text, /\bvote\(/);
+    assert.match(r.next, /call_write_operation/);
+    assert.equal(r.nextCall, undefined, "a required arg stays in next, not an incomplete nextCall");
+    assert.match(r.next, /"id":"<value>"/);
+  } finally {
+    await open.done();
+  }
+
+  const pulled = await connect();
+  try {
+    saveMixed(site.base);
+    const spec = loadSite("mw")!.site;
+    saveSite({
+      ...spec,
+      shared: { from: "https://registry.test/v1/sites/mw", sha256: "0".repeat(64), by: "agent" },
+    });
+    await pulled.start({ allowWrites: true });
+    const r = await pulled.tool("find_context", { query: "mw vote" });
+    assert.doesNotMatch(r.text, /\bvote\(/);
+    assert.doesNotMatch(r.next, /call_write_operation/);
+  } finally {
+    await pulled.done();
+  }
+  site.close();
+});
+
+test("find_context never makes a write its nextCall, even one that needs no args", () => {
+  const answer = (write: boolean): ContextAnswer => ({
+    query: "clear the list",
+    sites: [
+      {
+        site: "mw",
+        score: 5,
+        confidence: "lexical",
+        why: [],
+        ops: [{ op: "clear", score: 5, why: [], args: [], returns: [], ...(write ? { write: true as const } : {}) }],
+      },
+    ],
+    also: [],
+    truncated: false,
+    chars: 0,
+    text: "",
+    stats: { nodes: 0, edges: 0, loadMs: 0, queryMs: 0, cached: true, graph: graphStats(buildGraph([])) },
+  });
+  const said = (write: boolean) =>
+    findContextReply(answer(write), "clear the list").structuredContent as { next: string; nextCall?: unknown };
+  assert.deepEqual(said(false).nextCall, { tool: "call_operation", args: { site: "mw", op: "clear", args: {} } });
+  const write = said(true);
+  assert.equal(write.nextCall, undefined);
+  assert.match(write.next, /call_write_operation .*only when the user asked for that exact action/);
+});
+test("MCP find_context sends a site-only question to list_operations, with sites and also", async () => {
+  const s = await connect();
+  try {
+    saveSite(
+      parseSite({
+        name: "library",
+        baseUrl: "https://library.example",
+        operations: [
+          {
+            name: "searchBooks",
+            readOnly: true,
+            request: { method: "GET", url: "https://library.example/books" },
+            trigger: { url: "https://library.example/" },
+            params: [{ name: "queryText", required: true }],
+            response: {
+              format: "json",
+              shape: { averageRating: "number", publicationYear: "number", authorName: "string" },
+            },
+          },
+          {
+            name: "getBook",
+            readOnly: true,
+            request: { method: "GET", url: "https://library.example/book" },
+            trigger: { url: "https://library.example/" },
+            response: {
+              format: "json",
+              shape: { averageRating: "number", publicationYear: "number", authorName: "string" },
+            },
+          },
+        ],
+      }),
+    );
+    await s.start();
+    const r = await s.tool("find_context", { query: "library", budget: 4000 });
+    assert.equal(r.ok, true);
+    assert.equal(r.sites[0]?.site, "library");
+    assert.ok((r.sites[0]?.opCount ?? 0) > 1);
+    assert.match(r.next, /list_operations/);
+    assert.doesNotMatch(r.next, /call_operation/);
+    const small = await s.tool("find_context", { query: "library", budget: 200 });
+    assert.equal(small.sites[0]?.ops.length, 1, JSON.stringify(small.sites[0]));
+    assert.ok((small.sites[0]?.opCount ?? 0) > 1);
+    assert.equal(small.sites[0]?.namedOpCount, 0);
+    assert.match(small.next, /list_operations/);
+    assert.doesNotMatch(small.next, /call_operation/);
   } finally {
     await s.done();
   }
