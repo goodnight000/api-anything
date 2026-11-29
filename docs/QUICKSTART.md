@@ -185,6 +185,10 @@ it, so no call outlasts a 60-second client limit. The server never needs a tool 
 seconds. A cold start through `npx` downloads the package, which can outlast a short startup
 timeout.
 
+A client whose tool calls time out sooner can still get the job back: start the server with a
+shorter wait, such as `api-anything mcp --wait 10s`. A slow call then answers `pending` with its
+`job` after 10 seconds and keeps running, and `get_job` waits up to 10 seconds as well.
+
 "From docs" means the client's own documentation; "from source" means its source code; "reported"
 means an issue or forum post only. Checked in October 2026.
 
@@ -212,7 +216,8 @@ means an issue or forum post only. Checked in October 2026.
 - **`get_job` answers `no job`.** The job finished more than 15 minutes ago, or the server
   restarted, which ends its jobs. Call a read again; for a write, check the site first.
 - **A tool call times out in the client.** Raise the client's tool-call timeout to 60 seconds or
-  more (table above). No tool waits longer than about 25 seconds before it answers.
+  more (table above), or start the server with a shorter `--wait` where it can't be raised. No tool
+  waits longer than about 25 seconds (or the `--wait` given) before it answers.
 - **The client asks for approval before every read.** Restart it so it loads the current tool list:
   `call_operation` is advertised read-only, and only `call_write_operation` asks.
 - **A read answers `error` with `wall: "consent"`.** The site sent it to its cookie-consent page
