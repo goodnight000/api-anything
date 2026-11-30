@@ -307,11 +307,12 @@ interface MultipartPart {
   value: string;
   start: number;
   end: number;
+  hasFilename: boolean;
 }
 
 function multipartBoundary(req: Request): string | undefined {
   const ct = Object.entries(req.headers).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";
-  const m = /boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(ct);
+  const m = /(?:^|[;\s])boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(ct);
   return (m?.[1] ?? m?.[2])?.trim() || undefined;
 }
 
@@ -338,6 +339,7 @@ function nextDelimiter(text: string, delim: string, from: number): number {
 
 /** Multipart fields with the byte offsets of their values, so a rewrite keeps every other byte. */
 function multipartParts(req: Request): MultipartPart[] | undefined {
+  if (!isMultipartBody(req)) return undefined;
   const boundary = multipartBoundary(req);
   const body = req.body;
   if (!boundary || body === undefined) return undefined;
@@ -360,6 +362,8 @@ function multipartParts(req: Request): MultipartPart[] | undefined {
     const sep = body.startsWith("\r\n\r\n", headEnd) ? 4 : 2;
     const head = body.slice(headStart, headEnd);
     const name = /content-disposition:[^\r\n]*;\s*name="([^"]*)"/i.exec(head)?.[1];
+    // A part without a quoted name="..." (or with name="") is malformed
+    // multipart; refuse the whole body rather than partially parse it.
     if (!name) return undefined;
     const start = headEnd + sep;
     const endAt = nextDelimiter(body, delim, start);
@@ -367,7 +371,13 @@ function multipartParts(req: Request): MultipartPart[] | undefined {
     let end = endAt;
     if (end >= 2 && body.startsWith("\r\n", end - 2)) end -= 2;
     else if (end >= 1 && body[end - 1] === "\n") end -= 1;
-    parts.push({ name, value: body.slice(start, end), start, end });
+    parts.push({
+      name,
+      value: body.slice(start, end),
+      start,
+      end,
+      hasFilename: /filename=/i.test(head),
+    });
     // the end delimiter is the next part's opening delimiter; keep it for the next pass
     cursor = endAt;
   }
@@ -637,6 +647,7 @@ export function walk(req: Request): Leaf[] {
     if (parts) {
       const seen = new Map<string, number>();
       for (const part of parts) {
+        if (part.hasFilename) continue;
         const n = seen.get(part.name) ?? 0;
         seen.set(part.name, n + 1);
         add([n ? `form[${n}]:${part.name}` : `form:${part.name}`], part.value);

@@ -62,3 +62,90 @@ test("a multipart body declared but not parsed is refused, not rewritten as URL-
   assert.throws(() => getAt(req, ["form:sample"]), /multipart form body cannot be parsed/);
   assert.throws(() => setAt(req, ["form:sample"], "updated"), /multipart form body cannot be parsed/);
 });
+
+test("a non-multipart content type with boundary= stays a plain body", () => {
+  const body = '--foo\r\nContent-Disposition: form-data; name="q"\r\n\r\nhello\r\n--foo--\r\n';
+  const req: Request = {
+    method: "POST",
+    url: "https://example.test/contact",
+    headers: { "content-type": "text/plain; boundary=foo" },
+    body,
+  };
+  const leaves = walk(req);
+  assert.ok(!leaves.some((l) => l.at[0]?.startsWith("form")), "the body is not parsed as multipart fields");
+  const bodyLeaves = leaves.filter((l) => l.at[0] === "body");
+  assert.deepEqual(bodyLeaves.map((l) => l.value), [body]);
+  assert.equal(getAt(req, ["body"]), body);
+});
+
+test("a real multipart body still parses after the non-multipart guard", () => {
+  const body = '--foo\r\nContent-Disposition: form-data; name="q"\r\n\r\nhello\r\n--foo--\r\n';
+  const req: Request = {
+    method: "POST",
+    url: "https://example.test/contact",
+    headers: { "content-type": "multipart/form-data; boundary=foo" },
+    body,
+  };
+  assert.equal(getAt(req, ["form:q"]), "hello");
+  assert.ok(
+    walk(req).some((l) => l.at.join(" ") === "form:q" && l.value === "hello"),
+    "the multipart leaf is still walked",
+  );
+  assert.ok(!walk(req).some((l) => l.at[0] === "body"), "the body is not surfaced as plain text");
+  assert.equal(setAt(req, ["form:q"], "changed").body, body.replace("\r\nhello\r\n", "\r\nchanged\r\n"));
+});
+
+test("boundary is matched as a parameter, not as a suffix of another parameter", () => {
+  const cases = [
+    { ct: "multipart/form-data; x-boundary=foo; boundary=bar", boundary: "bar" },
+    { ct: 'multipart/form-data; boundary="abc"', boundary: "abc" },
+    { ct: "multipart/form-data; boundary=abc", boundary: "abc" },
+    { ct: "multipart/form-data; boundary=abc; charset=utf-8", boundary: "abc" },
+  ];
+  for (const { ct, boundary } of cases) {
+    const body = `--${boundary}\r\nContent-Disposition: form-data; name="q"\r\n\r\nhello\r\n--${boundary}--\r\n`;
+    const req: Request = {
+      method: "POST",
+      url: "https://example.test/contact",
+      headers: { "content-type": ct },
+      body,
+    };
+    assert.equal(getAt(req, ["form:q"]), "hello", ct);
+    assert.ok(walk(req).some((l) => l.at.join(" ") === "form:q"), ct);
+  }
+});
+
+test("filename= parts stay parsed but are not walked as string leaves", () => {
+  const body =
+    '--MIX\r\nContent-Disposition: form-data; name="q"\r\n\r\nhello\r\n' +
+    '--MIX\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\n' +
+    "Content-Type: image/png\r\n\r\nPNGbytes\r\n--MIX--\r\n";
+  const req: Request = {
+    method: "POST",
+    url: "https://example.test/contact",
+    headers: { "content-type": "multipart/form-data; boundary=MIX" },
+    body,
+  };
+  const paths = walk(req).map((l) => l.at.join(" "));
+  assert.ok(paths.includes("form:q"), "the plain field is still walked");
+  assert.ok(!paths.some((p) => p === "form:file" || p.startsWith("form:file ")), "the file is not a string leaf");
+  const parsed = ["q", "file"].map((name) => getAt(req, [`form:${name}`]));
+  assert.deepEqual(parsed, ["hello", "PNGbytes"]);
+  assert.equal(parsed.length, 2, "both parts are still in the parsed tree");
+});
+
+test("a body with only a filename= part has no form leaves", () => {
+  const body =
+    '--MIX\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\n' +
+    "Content-Type: image/png\r\n\r\nPNGbytes\r\n--MIX--\r\n";
+  const req: Request = {
+    method: "POST",
+    url: "https://example.test/contact",
+    headers: { "content-type": "multipart/form-data; boundary=MIX" },
+    body,
+  };
+  const leaves = walk(req);
+  assert.ok(!leaves.some((l) => l.at[0]?.startsWith("form")), "no form leaf for the file part");
+  assert.ok(!leaves.some((l) => l.at[0] === "body"), "the multipart body is still not a plain leaf");
+  assert.equal(getAt(req, ["form:file"]), "PNGbytes", "the part itself is still parsed");
+});
