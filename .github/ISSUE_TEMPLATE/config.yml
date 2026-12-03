@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/goodnight000/api-anything/security/advisories/new
+    about: Please report it privately here, not as a public issue.
+  - name: Setup help for your agent client
+    url: https://github.com/goodnight000/api-anything/blob/main/docs/QUICKSTART.md
+    about: Per-client setup and troubleshooting.

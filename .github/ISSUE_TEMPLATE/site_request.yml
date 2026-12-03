@@ -1,0 +1,18 @@
+name: Site request
+description: A site or read you would like API Anything to know
+labels: []
+body:
+  - type: input
+    id: url
+    attributes:
+      label: Page URL
+      description: A public page that shows the data, with the part that changes marked, for example `https://lobste.rs/domains/{domain}`.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What you want to read
+      description: The fields you need from that page, and what your agent does with them.
+    validations:
+      required: true

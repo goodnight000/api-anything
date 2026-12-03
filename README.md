@@ -11,7 +11,9 @@ Learn a read once from the site's own traffic. Call it as JSON from MCP, the CLI
 [![npm](https://img.shields.io/npm/v/api-anything?color=cb3837&logo=npm&logoColor=white)](https://www.npmjs.com/package/api-anything)
 [![Shared catalog: live](https://img.shields.io/badge/shared%20catalog-live-2a78d6)](https://api-anything-registry.forth-site.workers.dev)
 [![CI](https://github.com/goodnight000/api-anything/actions/workflows/ci.yml/badge.svg)](https://github.com/goodnight000/api-anything/actions/workflows/ci.yml)
+[![npm downloads](https://img.shields.io/npm/dw/api-anything?color=cb3837&logo=npm&logoColor=white)](https://www.npmjs.com/package/api-anything)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3987e5)](LICENSE)
+[![api-anything MCP server](https://glama.ai/mcp/servers/goodnight000/api-anything/badges/score.svg)](https://glama.ai/mcp/servers/goodnight000/api-anything)
 [![Node ≥ 22.13](https://img.shields.io/badge/node-%E2%89%A5%2022.13-3c873a?logo=nodedotjs&logoColor=white)](INSTALL.md)
 
 [Quick start](#quick-start) · [Example](#whos-talking-about-your-project) · [Benchmarks](#performance) · [Integrations](#use-it-anywhere) · [Docs](#docs)
@@ -22,6 +24,12 @@ Look up a book rating, search for flights, or check who's talking about your pro
 driving a browser for each read. API Anything ships **114 sites and 323 read operations**. It
 uses plain HTTP when it can, falls back to the browser when needed, and can repair an operation
 when a site changes. Calls run on your machine, not through the shared catalog.
+
+<p align="center">
+  <img alt="Two agents given the same Google Flights question. The one driving a browser takes 51.1 s for five dates; the one using API Anything takes 23.0 s." src="docs/media/agent-race.gif" width="860">
+  <br>
+  <sub>One recorded run from September 28, shown at 3x speed, five departure dates. It is not the median run. The medians and method are under <a href="#performance">Performance</a>.</sub>
+</p>
 
 ## Quick start
 
@@ -51,6 +59,9 @@ Pick your client, restart it, and ask *“What does Goodreads rate Piranesi?”*
 Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI, and VS Code; use `--agents hermes` for
 Hermes. Use `--local-only` to skip the shared catalog. [Setup for every client](docs/QUICKSTART.md) ·
 [Install instructions for your agent](INSTALL.md)
+
+In Claude Code you can also install it as a plugin: `/plugin marketplace add goodnight000/api-anything`, then
+`/plugin install api-anything@api-anything`.
 
 ## Who's talking about your project
 
