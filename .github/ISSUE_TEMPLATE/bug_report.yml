@@ -1,0 +1,31 @@
+name: Bug report
+description: A call, learn or repair that did not do what the docs say
+labels: []
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `api-anything --version`, and your Node version.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command or tool call, and the result. Remove cookies, tokens and anything private.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: false
+  - type: input
+    id: site
+    attributes:
+      label: Site and operation
+      description: For example `hacker-news search`. Leave blank if it is not about one site.
+    validations:
+      required: false
