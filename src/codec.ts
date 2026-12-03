@@ -7,9 +7,9 @@
  * parens, big integers, the site's own percent-encoding) stays identical.
  *
  * Root steps: path:<i> (i-th segment after the leading slash), query:<key>, header:<name>,
- * form:<key> (urlencoded body), body. A repeated key's later occurrences are query[<n>]:<key> and
- * form[<n>]:<key> (n counts from 0). Below them json:<RFC 6901 pointer>, and b64 (the current
- * string is base64 of JSON, as some apps pack their state into one query param).
+ * form:<key> (urlencoded or multipart body field), body. A repeated key's later occurrences are
+ * query[<n>]:<key> and form[<n>]:<key> (n counts from 0). Below them json:<RFC 6901 pointer>, and b64
+ * (the current string is base64 of JSON, as some apps pack their state into one query param).
  */
 import type { Request } from "./spec.js";
 
@@ -302,9 +302,96 @@ function setPair(raw: string, key: string, value: string, n = 0): string {
   return parts.join("&");
 }
 
+interface MultipartPart {
+  name: string;
+  value: string;
+  start: number;
+  end: number;
+  hasFilename: boolean;
+}
+
+function multipartBoundary(req: Request): string | undefined {
+  const ct = Object.entries(req.headers).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";
+  const m = /(?:^|[;\s])boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(ct);
+  return (m?.[1] ?? m?.[2])?.trim() || undefined;
+}
+
+/** The index just past a delimiter line, including its optional horizontal transport padding. */
+function endOfDelimiterLine(text: string, delim: string, at: number): number | undefined {
+  let i = at + delim.length;
+  const closing = text.startsWith("--", i);
+  if (closing) i += 2;
+  while (text[i] === " " || text[i] === "\t") i++;
+  if (i >= text.length) return i;
+  if (text.startsWith("\r\n", i)) return i + 2;
+  if (text[i] === "\n") return i + 1;
+  return undefined;
+}
+
+/** A `--boundary` only delimits when it starts a line and the line ends there (or at `--`). */
+function nextDelimiter(text: string, delim: string, from: number): number {
+  for (let i = text.indexOf(delim, from); i >= 0; i = text.indexOf(delim, i + 1)) {
+    if (i > 0 && text[i - 1] !== "\n") continue;
+    if (endOfDelimiterLine(text, delim, i) !== undefined) return i;
+  }
+  return -1;
+}
+
+/** Multipart fields with the byte offsets of their values, so a rewrite keeps every other byte. */
+function multipartParts(req: Request): MultipartPart[] | undefined {
+  if (!isMultipartBody(req)) return undefined;
+  const boundary = multipartBoundary(req);
+  const body = req.body;
+  if (!boundary || body === undefined) return undefined;
+  const delim = `--${boundary}`;
+  const parts: MultipartPart[] = [];
+  let cursor = 0;
+  let saw = false;
+  for (;;) {
+    const at = nextDelimiter(body, delim, cursor);
+    if (at < 0) break;
+    saw = true;
+    const after = at + delim.length;
+    if (body.startsWith("--", after)) return parts; // the closing delimiter
+    const headStart = endOfDelimiterLine(body, delim, at);
+    if (headStart === undefined) return undefined;
+    const crlf = body.indexOf("\r\n\r\n", headStart);
+    const lf = body.indexOf("\n\n", headStart);
+    const headEnd = crlf >= 0 && (lf < 0 || crlf <= lf) ? crlf : lf;
+    if (headEnd < 0) return undefined;
+    const sep = body.startsWith("\r\n\r\n", headEnd) ? 4 : 2;
+    const head = body.slice(headStart, headEnd);
+    const name = /content-disposition:[^\r\n]*;\s*name="([^"]*)"/i.exec(head)?.[1];
+    // A part without a quoted name="..." (or with name="") is malformed
+    // multipart; refuse the whole body rather than partially parse it.
+    if (!name) return undefined;
+    const start = headEnd + sep;
+    const endAt = nextDelimiter(body, delim, start);
+    if (endAt < 0) return undefined;
+    let end = endAt;
+    // the line break before a delimiter belongs to it, but never one the part's own header separator used
+    if (end - 2 >= start && body.startsWith("\r\n", end - 2)) end -= 2;
+    else if (end - 1 >= start && body[end - 1] === "\n") end -= 1;
+    parts.push({
+      name,
+      value: body.slice(start, end),
+      start,
+      end,
+      hasFilename: /(?:^|[;\s])filename\*?=/i.test(head),
+    });
+    // the end delimiter is the next part's opening delimiter; keep it for the next pass
+    cursor = endAt;
+  }
+  return saw ? parts : undefined;
+}
+
 export function isFormBody(req: Request): boolean {
   const ct = Object.entries(req.headers).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";
   return /application\/x-www-form-urlencoded/i.test(ct);
+}
+function isMultipartBody(req: Request): boolean {
+  const ct = Object.entries(req.headers).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";
+  return /multipart\/form-data/i.test(ct);
 }
 
 function parseStep(step: Step): [string, string, number] {
@@ -352,6 +439,23 @@ function rootLayer(req: Request, step: Step): { value: string | undefined; put: 
       };
     }
     case "form": {
+      const parts = multipartParts(req);
+      if (isMultipartBody(req) && !parts)
+        throw new Error("a multipart form body cannot be parsed; refusing to rewrite it as URL-encoded");
+      if (parts) {
+        const part = parts.filter((p) => p.name === arg)[n];
+        return {
+          value: part?.value,
+          put: (v) => {
+            if (!part) throw new Error(`no multipart form field ${JSON.stringify(arg)} in the body`);
+            const text = asText(v);
+            // anywhere, not only as a whole line: servers differ in what they read as a delimiter
+            if (text.includes(`--${multipartBoundary(req)!}`))
+              throw new Error(`multipart form field ${JSON.stringify(arg)} cannot hold the body's multipart boundary`);
+            return { ...req, body: req.body!.slice(0, part.start) + text + req.body!.slice(part.end) };
+          },
+        };
+      }
       const pairs = parsePairs(req.body ?? "");
       const p = pairs[nthPair(pairs, arg, n)];
       return {
@@ -541,8 +645,18 @@ export function walk(req: Request): Leaf[] {
   pairs("query", u.query ?? "");
   for (const [name, value] of Object.entries(req.headers)) add([`header:${name.toLowerCase()}`], value);
   if (req.body !== undefined && req.body !== "") {
-    // Some clients (Algolia's) send a JSON body labeled form-urlencoded to skip the CORS preflight.
-    if (isFormBody(req) && !/^\s*[[{]/.test(req.body)) {
+    const parts = multipartParts(req);
+    if (parts) {
+      const seen = new Map<string, number>();
+      for (const part of parts) {
+        // counted before the skip, so the index matches rootLayer's, which counts file parts too
+        const n = seen.get(part.name) ?? 0;
+        seen.set(part.name, n + 1);
+        if (part.hasFilename) continue;
+        add([n ? `form[${n}]:${part.name}` : `form:${part.name}`], part.value);
+      }
+    } else if (isFormBody(req) && !/^\s*[[{]/.test(req.body)) {
+      // Some clients (Algolia's) send a JSON body labeled form-urlencoded to skip the CORS preflight.
       pairs("form", req.body);
     } else {
       add(["body"], req.body);
