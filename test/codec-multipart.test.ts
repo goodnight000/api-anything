@@ -33,7 +33,7 @@ test("multipart form: JSONString and organization_id are separate leaves, and re
     setAt(embedded, ["form:organization_id"], "replaced").body,
     embedded.body.replace("uses --ZBOUND here", "replaced"),
   );
-  assert.throws(() => setAt(r, ["form:organization_id"], "--ZBOUND\r\n"), /boundary line/);
+  assert.throws(() => setAt(r, ["form:organization_id"], "--ZBOUND\r\n"), /multipart boundary/);
 });
 
 test("multipart padding on a delimiter line is kept while the captured field is rewritten", () => {
@@ -74,7 +74,10 @@ test("a non-multipart content type with boundary= stays a plain body", () => {
   const leaves = walk(req);
   assert.ok(!leaves.some((l) => l.at[0]?.startsWith("form")), "the body is not parsed as multipart fields");
   const bodyLeaves = leaves.filter((l) => l.at[0] === "body");
-  assert.deepEqual(bodyLeaves.map((l) => l.value), [body]);
+  assert.deepEqual(
+    bodyLeaves.map((l) => l.value),
+    [body],
+  );
   assert.equal(getAt(req, ["body"]), body);
 });
 
@@ -111,7 +114,10 @@ test("boundary is matched as a parameter, not as a suffix of another parameter",
       body,
     };
     assert.equal(getAt(req, ["form:q"]), "hello", ct);
-    assert.ok(walk(req).some((l) => l.at.join(" ") === "form:q"), ct);
+    assert.ok(
+      walk(req).some((l) => l.at.join(" ") === "form:q"),
+      ct,
+    );
   }
 });
 
@@ -148,4 +154,62 @@ test("a body with only a filename= part has no form leaves", () => {
   assert.ok(!leaves.some((l) => l.at[0]?.startsWith("form")), "no form leaf for the file part");
   assert.ok(!leaves.some((l) => l.at[0] === "body"), "the multipart body is still not a plain leaf");
   assert.equal(getAt(req, ["form:file"]), "PNGbytes", "the part itself is still parsed");
+});
+
+test("a value that holds the boundary anywhere is refused, so one arg fills one field", () => {
+  const body =
+    '--ZBOUNDX\r\nContent-Disposition: form-data; name="comment"\r\n\r\nhello\r\n' +
+    '--ZBOUNDX\r\nContent-Disposition: form-data; name="organization_id"\r\n\r\n885922965\r\n--ZBOUNDX--\r\n';
+  const req: Request = {
+    method: "POST",
+    url: "https://example.test/contact",
+    headers: { "content-type": "multipart/form-data; boundary=ZBOUNDX" },
+    body,
+  };
+  // older parsers (dicer) read a line that only starts with the delimiter as one
+  const injected = 'hi\r\n--ZBOUNDX-A: b\r\nContent-Disposition: form-data; name="role"\r\n\r\nadmin';
+  assert.throws(() => setAt(req, ["form:comment"], injected), /multipart boundary/);
+  assert.throws(() => setAt(req, ["form:comment"], "mid --ZBOUNDX line"), /multipart boundary/);
+  assert.equal(setAt(req, ["form:comment"], "--ZBOUND").body, body.replace("\r\nhello\r\n", "\r\n--ZBOUND\r\n"));
+});
+
+test("a file part and a plain field of the same name: walk and getAt/setAt name the same part", () => {
+  const body =
+    '--MIX\r\nContent-Disposition: form-data; name="f"; filename="a.txt"\r\n\r\nFILEBYTES\r\n' +
+    '--MIX\r\nContent-Disposition: form-data; name="f"\r\n\r\nplain\r\n--MIX--\r\n';
+  const req: Request = {
+    method: "POST",
+    url: "https://example.test/contact",
+    headers: { "content-type": "multipart/form-data; boundary=MIX" },
+    body,
+  };
+  const leaves = walk(req).filter((l) => l.at[0]?.startsWith("form"));
+  assert.deepEqual(
+    leaves.map((l) => [l.at.join(" "), l.value]),
+    [["form[1]:f", "plain"]],
+  );
+  assert.equal(getAt(req, ["form[1]:f"]), "plain");
+  assert.equal(setAt(req, ["form[1]:f"], "changed").body, body.replace("\r\nplain\r\n", "\r\nchanged\r\n"));
+  const star = { ...req, body: body.replace('filename="a.txt"', "filename*=UTF-8''a.txt") };
+  assert.deepEqual(
+    walk(star)
+      .filter((l) => l.at[0]?.startsWith("form"))
+      .map((l) => l.at.join(" ")),
+    ["form[1]:f"],
+  );
+});
+
+test("an empty part with no line break before the next delimiter is rewritten in place", () => {
+  const body =
+    '--B\r\nContent-Disposition: form-data; name="a"\r\n\r\n--B\r\n' +
+    'Content-Disposition: form-data; name="b"\r\n\r\nbee\r\n--B--\r\n';
+  const req: Request = {
+    method: "POST",
+    url: "https://example.test/contact",
+    headers: { "content-type": "multipart/form-data; boundary=B" },
+    body,
+  };
+  assert.equal(getAt(req, ["form:a"]), "");
+  assert.equal(setAt(req, ["form:a"], "").body, body);
+  assert.equal(getAt(req, ["form:b"]), "bee");
 });

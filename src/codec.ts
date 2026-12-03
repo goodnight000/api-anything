@@ -369,14 +369,15 @@ function multipartParts(req: Request): MultipartPart[] | undefined {
     const endAt = nextDelimiter(body, delim, start);
     if (endAt < 0) return undefined;
     let end = endAt;
-    if (end >= 2 && body.startsWith("\r\n", end - 2)) end -= 2;
-    else if (end >= 1 && body[end - 1] === "\n") end -= 1;
+    // the line break before a delimiter belongs to it, but never one the part's own header separator used
+    if (end - 2 >= start && body.startsWith("\r\n", end - 2)) end -= 2;
+    else if (end - 1 >= start && body[end - 1] === "\n") end -= 1;
     parts.push({
       name,
       value: body.slice(start, end),
       start,
       end,
-      hasFilename: /filename=/i.test(head),
+      hasFilename: /(?:^|[;\s])filename\*?=/i.test(head),
     });
     // the end delimiter is the next part's opening delimiter; keep it for the next pass
     cursor = endAt;
@@ -448,8 +449,9 @@ function rootLayer(req: Request, step: Step): { value: string | undefined; put: 
           put: (v) => {
             if (!part) throw new Error(`no multipart form field ${JSON.stringify(arg)} in the body`);
             const text = asText(v);
-            if (nextDelimiter(text, `--${multipartBoundary(req)!}`, 0) >= 0)
-              throw new Error(`multipart form field ${JSON.stringify(arg)} cannot hold a multipart boundary line`);
+            // anywhere, not only as a whole line: servers differ in what they read as a delimiter
+            if (text.includes(`--${multipartBoundary(req)!}`))
+              throw new Error(`multipart form field ${JSON.stringify(arg)} cannot hold the body's multipart boundary`);
             return { ...req, body: req.body!.slice(0, part.start) + text + req.body!.slice(part.end) };
           },
         };
@@ -647,9 +649,10 @@ export function walk(req: Request): Leaf[] {
     if (parts) {
       const seen = new Map<string, number>();
       for (const part of parts) {
-        if (part.hasFilename) continue;
+        // counted before the skip, so the index matches rootLayer's, which counts file parts too
         const n = seen.get(part.name) ?? 0;
         seen.set(part.name, n + 1);
+        if (part.hasFilename) continue;
         add([n ? `form[${n}]:${part.name}` : `form:${part.name}`], part.value);
       }
     } else if (isFormBody(req) && !/^\s*[[{]/.test(req.body)) {
