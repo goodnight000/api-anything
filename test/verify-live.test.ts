@@ -10,6 +10,8 @@ import {
   type Health,
   ISSUE_TITLE,
   issueBody,
+  KNOWN,
+  type Known,
   parseHealth,
   persistentFailures,
   planIssue,
@@ -270,6 +272,35 @@ test("an op is listed only when it failed in this run and the one before", () =>
   assert.deepEqual(persistentFailures(now, only("shop", "item", "inconclusive")), [], "one bad run is noise");
   assert.deepEqual(persistentFailures(now, only("shop", "deals", "fail")), [], "inconclusive now is not a failure");
   assert.deepEqual(persistentFailures(now, only("other", "item", "fail")), [], "another site's op of the same name");
+});
+
+test("a known failure stays out of the issue only while it fails the known way", () => {
+  const now = health();
+  const item: Known = { site: "shop", op: "item", case: "example", class: "input", why: "the runner is refused" };
+  const before = only("shop", "item", "fail");
+  assert.deepEqual(persistentFailures(now, before, [item]), [], "the known case and answer");
+  const other = (k: Partial<Known>) => persistentFailures(now, before, [{ ...item, ...k }])!.map((e) => e.op);
+  assert.deepEqual(other({ class: "drift" }), ["item"], "another answer is reported");
+  assert.deepEqual(other({ case: "check 1" }), ["item"], "another case is reported");
+  assert.ok(KNOWN.every((k) => k.why.length > 0));
+});
+
+test("the summary names the known failures it left out of the issue", () => {
+  const md = summary(
+    health([
+      {
+        ...run(),
+        site: "youtube",
+        ops: ["getVideo"],
+        output: {
+          ok: false,
+          results: [{ ...caseRow("getVideo", "example", "fail", { got: "empty" }), site: "youtube" }],
+        },
+      },
+    ]),
+  );
+  assert.match(md, /Known, and left out of the tracking issue:\n\n- `youtube\.getVideo`: the watch page/);
+  assert.doesNotMatch(summary(health()), /Known, and left out/);
 });
 
 test("the issue body lists each op failing twice, with the latest run", () => {
