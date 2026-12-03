@@ -197,6 +197,46 @@ export function buildHealth(
   };
 }
 
+export interface Known {
+  site: string;
+  op: string;
+  case: string;
+  class: string;
+  why: string;
+}
+
+/**
+ * Failures already traced to how the site treats this run, each by its op, case and answer: the same
+ * args get data from a home connection or a person's browser. They stay in the summary and out of the
+ * tracking issue, which otherwise lists them every day; a different failure of the same op is still
+ * reported. Remove an entry once the run passes the op again.
+ */
+export const KNOWN: Known[] = [
+  {
+    site: "allrecipes",
+    op: "searchRecipes",
+    case: "check 1",
+    class: "drift",
+    why: "Cloudflare challenges the runner's address (403, cf-mitigated: challenge) on a search with no results",
+  },
+  {
+    site: "youtube",
+    op: "getVideo",
+    case: "example",
+    class: "empty",
+    why: "the watch page leaves out videoDetails for a datacenter address",
+  },
+  {
+    site: "booking",
+    op: "searchHotels",
+    case: "example",
+    class: "drift",
+    why: "an automated browser with an empty profile is served a results page with no properties and the default dates",
+  },
+];
+
+export const known = (e: Entry, list: Known[] = KNOWN): Known | undefined =>
+  list.find((k) => k.site === e.site && k.op === e.op && k.case === e.case && k.class === e.class);
 const cell = (s: string | undefined) => (s ?? "").replace(/\\/g, "\\\\").replace(/\|/g, "\\|");
 const name = (e: Entry) => `\`${e.site}.${e.op}\``;
 const minutes = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`);
@@ -228,6 +268,11 @@ export function summary(h: Health): string {
   const inconclusive = of("inconclusive");
   if (!fail.length && !inconclusive.length) lines.push("", "Every operation passed or was skipped.");
   if (fail.length) lines.push("", `### Failing (${fail.length})`, "", ...table(fail));
+  const left = fail.flatMap((e) => {
+    const k = known(e);
+    return k ? [`- ${name(e)}: ${k.why}`] : [];
+  });
+  if (left.length) lines.push("", "Known, and left out of the tracking issue:", "", ...left);
   if (inconclusive.length)
     lines.push(
       "",
@@ -259,12 +304,19 @@ export function parseHealth(text: string | undefined): Health | undefined {
   return fine ? (v as Health) : undefined;
 }
 
-/** The ops that failed in this run and in the previous one; undefined when there is no previous record to say. */
-export function persistentFailures(current: Health, previous: Health | undefined): Entry[] | undefined {
+/**
+ * The ops that failed in this run and in the previous one, less the known failures; undefined when
+ * there is no previous record to say.
+ */
+export function persistentFailures(
+  current: Health,
+  previous: Health | undefined,
+  list: Known[] = KNOWN,
+): Entry[] | undefined {
   if (!previous) return undefined;
   const key = (e: Entry) => `${e.site}\0${e.op}`;
   const before = new Set(previous.entries.filter((e) => e.result === "fail").map(key));
-  return current.entries.filter((e) => e.result === "fail" && before.has(key(e)));
+  return current.entries.filter((e) => e.result === "fail" && before.has(key(e)) && !known(e, list));
 }
 
 const ISSUE_ROWS = 100;
