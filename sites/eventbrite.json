@@ -122,7 +122,7 @@
         "format": "html",
         "contentType": "text/html",
         "html": {
-          "items": ".content-bucket:not(.eds-l-pad-vert-16) .eds-show-up-md .event-card-details",
+          "items": ".main-content > div:nth-child(2) .eds-show-up-md .event-card-details",
           "fields": {
             "name": "h3",
             "url": "a.event-card-link@href",
