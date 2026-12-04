@@ -11,6 +11,9 @@ and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELE
   Cline, Codex and Gemini CLI, with one-click install links for Cursor and VS Code.
 - `docs/ACTIONS.md` and `examples/github-actions/hn-mentions.yml`: a scheduled read in a GitHub Actions
   workflow.
+- Operations whose request body is `multipart/form-data` can be learned and replayed. A body the codec
+  can't parse is refused, and a value that would break out of its part is refused (#170). Thanks to
+  Omix01.
 - A 400x400 PNG of the logo (`docs/media/logo.png`) for directories that don't take SVG.
 - README: install buttons, a manual config snippet, a comparison with browser agents, and a list of
   where the project is listed.
