@@ -259,6 +259,7 @@ requested on the [catalog homepage](https://api-anything-registry.forth-site.wor
 | [Design](docs/DESIGN.md) · [Catalog](docs/REGISTRY.md) | the authoritative spec and its reasons; how the catalog promotes, stores and trusts |
 | [Benchmark](bench/README.md) · [Demos](docs/demos/README.md) | how every number here was measured; recorded runs with transcripts and tapes |
 | [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) | add a site spec, run the checks |
+| [Blog posts](docs/blog/README.md) | how it works, a ten-minute tutorial, and what the benchmarks did and did not show |
 
 ## Listed in
 
