@@ -136,6 +136,9 @@ function http(
         },
       },
       (res) => {
+        // decode as a stream: a chunk boundary can fall inside a multi-byte character (the "…" that ends a
+        // cut description), and `text += buffer` would turn each half into U+FFFD
+        res.setEncoding("utf8");
         let text = "";
         res.on("data", (d) => (text += d));
         res.on("end", () =>
