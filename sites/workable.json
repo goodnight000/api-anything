@@ -91,7 +91,7 @@
           "type": "string",
           "required": true,
           "description": "The company board slug from apply.workable.com/<company>.",
-          "example": "humanintelligence",
+          "example": "reeds",
           "pattern": "[A-Za-z0-9_-]+"
         },
         {
@@ -99,7 +99,7 @@
           "type": "string",
           "required": true,
           "description": "The job shortcode from the /j/<shortcode> posting URL.",
-          "example": "C8A97F7C66",
+          "example": "A88C321C31",
           "pattern": "[A-Za-z0-9]+"
         }
       ],
