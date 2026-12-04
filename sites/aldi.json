@@ -67,10 +67,10 @@
       "checks": [
         {
           "args": {
-            "productSlug": "ambiano-warming-plate-000000000000753503"
+            "productSlug": "ambiano-kettle-milk-frother-000000000754027001"
           },
           "expect": "result",
-          "purpose": "A different appliance from the air fryer example, with its own detail bullets (temperature range, timer, shut-off)."
+          "purpose": "A different appliance from the air fryer example, with its own detail bullets (capacity, automatic shut-off, dry-boil protection)."
         }
       ]
     }
