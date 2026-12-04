@@ -1,0 +1,38 @@
+# Copy this to .github/workflows/hn-mentions.yml in your own repository.
+# Once a day (and on demand), ask Hacker News which new stories mention your project and write the
+# list to the run's summary page. It uses plain HTTP, so there is no browser, account or API key.
+# Docs: https://github.com/goodnight000/api-anything/blob/main/docs/ACTIONS.md
+name: HN mentions
+
+on:
+  schedule:
+    - cron: "17 14 * * *"
+  workflow_dispatch:
+    inputs:
+      query:
+        description: Words to search for
+        default: api-anything
+
+permissions: {}
+
+jobs:
+  mentions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      QUERY: ${{ inputs.query || 'api-anything' }}
+    steps:
+      # Pin to a commit SHA in your own workflow if you prefer: a tag can be moved.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Search Hacker News
+        run: |
+          npx -y api-anything call hacker-news searchByDate \
+            "query=$QUERY" type=story \
+            --fields title,url,objectID,created_at --max-tier 1 > hn.json
+          {
+            echo "## Hacker News stories about \"$QUERY\""
+            echo
+            jq -r 'if .ok then (.data[:10][] | "- \(.created_at[:10])  [\(.title)](https://news.ycombinator.com/item?id=\(.objectID))") else "The call failed: \(.reason)" end' hn.json
+          } >> "$GITHUB_STEP_SUMMARY"
