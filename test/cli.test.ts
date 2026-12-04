@@ -25,18 +25,27 @@ const HOME = mkdtempSync(join(tmpdir(), "api-anything-cli-"));
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CLI = join(ROOT, "src", "cli.ts");
 
-function cliAt(home: string, ...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+function runCli(
+  home: string,
+  envOverride: Record<string, string | undefined>,
+  args: string[],
+): Promise<{ code: number; stdout: string; stderr: string }> {
   // async on purpose: the fixture server lives in this process and must keep answering
+  const env: NodeJS.ProcessEnv = { ...process.env, API_ANYTHING_HOME: home };
+  for (const [key, value] of Object.entries(envOverride)) {
+    if (value === undefined) delete env[key];
+    else env[key] = value;
+  }
   return new Promise((resolve) =>
-    execFile(
-      process.execPath,
-      ["--import", "tsx", CLI, ...args],
-      { cwd: ROOT, env: { ...process.env, API_ANYTHING_HOME: home } },
-      (err, stdout, stderr) => resolve({ code: err ? Number(err.code ?? 1) : 0, stdout, stderr }),
+    execFile(process.execPath, ["--import", "tsx", CLI, ...args], { cwd: ROOT, env }, (err, stdout, stderr) =>
+      resolve({ code: err ? Number(err.code ?? 1) : 0, stdout, stderr }),
     ),
   );
 }
+const cliAt = (home: string, ...args: string[]) => runCli(home, {}, args);
 const cli = (...args: string[]) => cliAt(HOME, ...args);
+const cliWithEnv = (envOverride: Record<string, string | undefined>, ...args: string[]) =>
+  runCli(HOME, envOverride, args);
 
 let fx: Fixture;
 before(async () => (fx = await startFixture()));
@@ -239,7 +248,14 @@ describe("mcp setup", () => {
   };
 
   test("--print-config gives each client its add command, with absolute paths and the flags given", async () => {
-    const r = await cli("mcp", "--print-config", "--allow-writes", "--sites", "hacker-news");
+    const r = await cliWithEnv(
+      { API_ANYTHING_BROWSER: undefined },
+      "mcp",
+      "--print-config",
+      "--allow-writes",
+      "--sites",
+      "hacker-news",
+    );
     assert.equal(r.code, 0, r.stderr);
     // the test's home is passed on as an env flag: -e API_ANYTHING_HOME=...
     for (const line of [
@@ -258,6 +274,29 @@ describe("mcp setup", () => {
     const unknown = await cli("mcp", "--print-config", "--sites", "nope");
     assert.equal(unknown.code, 1);
     assert.match(unknown.stderr, /^next: api-anything sites/);
+  });
+
+  test("--print-config passes API_ANYTHING_BROWSER through to client configs when set", async () => {
+    const browserPath = "/opt/chromium/chrome";
+    const r = await cliWithEnv(
+      { API_ANYTHING_BROWSER: browserPath },
+      "mcp",
+      "--print-config",
+      "--sites",
+      "hacker-news",
+    );
+    assert.equal(r.code, 0, r.stderr);
+    for (const line of [
+      /claude mcp add --scope user -e \S+ -e \S+ api-anything -- /,
+      /codex mcp add api-anything --env \S+ --env \S+ -- /,
+      /gemini mcp add --scope user -e \S+ -e \S+ api-anything \S+ -- /,
+    ])
+      assert.match(r.stdout, line);
+    const entry = cursorEntry(r.stdout);
+    assert.deepEqual(entry.env, {
+      API_ANYTHING_HOME: HOME,
+      API_ANYTHING_BROWSER: browserPath,
+    });
   });
 
   test("the printed commands survive a shell: a path with a space or a quote stays one word", () => {
