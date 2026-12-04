@@ -26,13 +26,22 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CLI = join(ROOT, "src", "cli.ts");
 
 function cliAt(home: string, ...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+  return cliAtWithEnv(home, {}, ...args);
+}
+
+function cliAtWithEnv(
+  home: string,
+  envOverrides: Record<string, string | undefined>,
+  ...args: string[]
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  const env: NodeJS.ProcessEnv = { ...process.env, API_ANYTHING_HOME: home, ...envOverrides };
+  for (const [k, v] of Object.entries(envOverrides)) {
+    if (v === undefined) delete env[k];
+  }
   // async on purpose: the fixture server lives in this process and must keep answering
   return new Promise((resolve) =>
-    execFile(
-      process.execPath,
-      ["--import", "tsx", CLI, ...args],
-      { cwd: ROOT, env: { ...process.env, API_ANYTHING_HOME: home } },
-      (err, stdout, stderr) => resolve({ code: err ? Number(err.code ?? 1) : 0, stdout, stderr }),
+    execFile(process.execPath, ["--import", "tsx", CLI, ...args], { cwd: ROOT, env }, (err, stdout, stderr) =>
+      resolve({ code: err ? Number(err.code ?? 1) : 0, stdout, stderr }),
     ),
   );
 }
@@ -239,13 +248,21 @@ describe("mcp setup", () => {
   };
 
   test("--print-config gives each client its add command, with absolute paths and the flags given", async () => {
-    const r = await cli("mcp", "--print-config", "--allow-writes", "--sites", "hacker-news");
+    const r = await cliAtWithEnv(
+      HOME,
+      { API_ANYTHING_BROWSER: undefined },
+      "mcp",
+      "--print-config",
+      "--allow-writes",
+      "--sites",
+      "hacker-news",
+    );
     assert.equal(r.code, 0, r.stderr);
     // the test's home is passed on as an env flag: -e API_ANYTHING_HOME=...
     for (const line of [
       /claude mcp add --scope user -e \S+ api-anything -- /,
       /codex mcp add api-anything --env \S+ -- /,
-      /gemini mcp add --scope user -e \S+ api-anything \S+ -- /,
+      /gemini mcp add --scope user -e \S+ api-anything (?:'[^']*'|\S+) -- /,
       /code --add-mcp '/,
       /~\/\.cursor\/mcp\.json/,
       /claude_desktop_config\.json/,
@@ -258,6 +275,21 @@ describe("mcp setup", () => {
     const unknown = await cli("mcp", "--print-config", "--sites", "nope");
     assert.equal(unknown.code, 1);
     assert.match(unknown.stderr, /^next: api-anything sites/);
+  });
+
+  test("--print-config forwards API_ANYTHING_BROWSER when set", async () => {
+    const browser = "/path/to/chrome";
+    const r = await cliAtWithEnv(HOME, { API_ANYTHING_BROWSER: browser }, "mcp", "--print-config");
+    assert.equal(r.code, 0, r.stderr);
+    for (const line of [
+      /claude mcp add --scope user (?:-e (?:'[^']*'|\S+) ){2}api-anything -- /,
+      /codex mcp add api-anything (?:--env (?:'[^']*'|\S+) ){2}-- /,
+      /gemini mcp add --scope user (?:-e (?:'[^']*'|\S+) ){2}api-anything (?:'[^']*'|\S+) -- /,
+    ])
+      assert.match(r.stdout, line);
+    assert.match(r.stdout, /API_ANYTHING_BROWSER=\/path\/to\/chrome/);
+    const entry = cursorEntry(r.stdout);
+    assert.deepEqual(entry.env, { API_ANYTHING_HOME: HOME, API_ANYTHING_BROWSER: browser });
   });
 
   test("the printed commands survive a shell: a path with a space or a quote stays one word", () => {
