@@ -71,7 +71,7 @@
         }
       ],
       "readOnly": true,
-      "minTier": 1,
+      "minTier": 2,
       "learnedLoggedIn": false,
       "checks": [
         {
@@ -188,7 +188,7 @@
         }
       ],
       "readOnly": true,
-      "minTier": 1,
+      "minTier": 2,
       "learnedLoggedIn": false
     },
     {
@@ -275,7 +275,7 @@
         }
       ],
       "readOnly": true,
-      "minTier": 1,
+      "minTier": 2,
       "learnedLoggedIn": false,
       "checks": [
         {
@@ -367,7 +367,7 @@
         }
       ],
       "readOnly": true,
-      "minTier": 1,
+      "minTier": 2,
       "learnedLoggedIn": false,
       "checks": [
         {
