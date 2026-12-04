@@ -4,6 +4,7 @@
   "operations": [
     {
       "name": "findStores",
+      "description": "Find nearby Australian Domino's pickup stores by longitude and latitude.",
       "request": {
         "method": "GET",
         "url": "https://www.dominos.com.au/dynamicstoresearchapi/getstoresfromquery?lon=%7Blon%7D&lat=%7Blat%7D",
@@ -74,17 +75,28 @@
         {
           "name": "lon",
           "type": "string",
-          "required": true
+          "required": true,
+          "example": "151.205043"
         },
         {
           "name": "lat",
           "type": "string",
-          "required": true
+          "required": true,
+          "example": "-33.874740"
         }
       ],
       "readOnly": true,
       "minTier": 1,
-      "learnedLoggedIn": false
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "lon": "144.9700",
+            "lat": "-37.8075"
+          },
+          "expect": "result"
+        }
+      ]
     },
     {
       "name": "findDeliveryStore",
@@ -223,27 +235,42 @@
         {
           "name": "streetNo",
           "type": "string",
-          "required": true
+          "required": true,
+          "example": "4"
         },
         {
           "name": "street",
           "type": "string",
-          "required": true
+          "required": true,
+          "example": "Lang Street"
         },
         {
           "name": "suburb",
           "type": "string",
-          "required": true
+          "required": true,
+          "example": "Sydney"
         },
         {
           "name": "postCode",
           "type": "string",
-          "required": true
+          "required": true,
+          "example": "2000"
         }
       ],
       "readOnly": true,
       "minTier": 1,
-      "learnedLoggedIn": true
+      "learnedLoggedIn": true,
+      "checks": [
+        {
+          "args": {
+            "streetNo": "211",
+            "street": "Elizabeth Street",
+            "suburb": "Melbourne",
+            "postCode": "3000"
+          },
+          "expect": "result"
+        }
+      ]
     },
     {
       "name": "getMenu",
@@ -331,12 +358,14 @@
         {
           "name": "storeNo",
           "type": "number",
-          "required": true
+          "required": true,
+          "example": 98661
         },
         {
           "name": "serviceMethod",
           "type": "string",
           "required": true,
+          "example": "Pickup",
           "enum": [
             "Pickup",
             "Delivery"
@@ -345,7 +374,16 @@
       ],
       "readOnly": true,
       "minTier": 1,
-      "learnedLoggedIn": true
+      "learnedLoggedIn": true,
+      "checks": [
+        {
+          "args": {
+            "storeNo": 98762,
+            "serviceMethod": "Delivery"
+          },
+          "expect": "result"
+        }
+      ]
     }
   ]
 }
