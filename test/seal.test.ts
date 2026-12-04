@@ -23,6 +23,7 @@ import { CaptureUnavailable, loadCapture } from "../src/heal.js";
 import { learnSite } from "../src/learnsite.js";
 import { logout } from "../src/login.js";
 import {
+  dpapi,
   isSealedText,
   type KeyStore,
   KeyUnavailable,
@@ -426,6 +427,42 @@ test("a missing item inside a collection is a failing store: nothing is written"
     setKeyStore(secretTool());
     assert.throws(() => saveSession("site", { cookies: jar(), values: {} }), SealError);
     assert.ok(!existsSync(sessionFile("site")), "no plaintext session file");
+  } finally {
+    process.env.PATH = path;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("DPAPI: the blob round-trips through PowerShell, and a failing PowerShell refuses the key", {
+  skip: process.platform === "win32" ? "the fake powershell.exe is a shell script" : false,
+}, () => {
+  const dir = mkdtempSync(join(tmpdir(), "aa-dpapi-"));
+  const log = join(dir, "args");
+  // the real store protects with ProtectedData; the fake keeps the base64 it was handed, which is
+  // all decodeKey needs, and records the command so a changed script is caught
+  const fake = (body: string) => writeFileSync(join(dir, "powershell.exe"), body);
+  fake(`#!/bin/sh\nprintf '%s\\n' "$@" >> '${log}'\ncat\n`);
+  chmodSync(join(dir, "powershell.exe"), 0o755);
+  const path = process.env.PATH;
+  process.env.PATH = `${dir}${delimiter}${path ?? ""}`;
+  try {
+    const store = dpapi();
+    assert.equal(store.get(), undefined, "no blob yet: no key, and PowerShell is not asked");
+    assert.ok(!existsSync(log), "no call before there is a blob to open");
+    const key = Buffer.alloc(32, 7);
+    store.put(key);
+    assert.ok(existsSync(join(home, "data-key.dpapi")), "the protected blob lives in the home");
+    assert.deepEqual(store.get(), key, "the blob reads back to the same 32-byte key");
+    const calls = readFileSync(log, "utf8");
+    assert.match(calls, /ProtectedData\]::Protect/);
+    assert.match(calls, /ProtectedData\]::Unprotect/);
+    assert.match(calls, /DataProtectionScope\]::CurrentUser/);
+
+    fake("#!/bin/sh\ncat >/dev/null\necho 'DPAPI is unavailable' >&2\nexit 1\n");
+    assert.throws(
+      () => store.get(),
+      (e: unknown) => e instanceof Error && /DPAPI Unprotect: DPAPI is unavailable/.test(e.message),
+    );
   } finally {
     process.env.PATH = path;
     rmSync(dir, { recursive: true, force: true });
