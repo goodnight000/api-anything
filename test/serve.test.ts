@@ -136,6 +136,9 @@ function http(
         },
       },
       (res) => {
+        // decode as a stream: a chunk boundary can fall inside a multi-byte character (the "…" that ends a
+        // cut description), and `text += buffer` would turn each half into U+FFFD
+        res.setEncoding("utf8");
         let text = "";
         res.on("data", (d) => (text += d));
         res.on("end", () =>
@@ -633,7 +636,10 @@ test("serve: /openapi.json is a well-formed OpenAPI 3.1 document, and its per-op
     assert.ok(perOp.length > 1 && perOp.length <= MAX_OP_PATHS, `${perOp.length} per-op paths`);
     for (const p of Object.values<Doc>(doc.paths))
       for (const op of Object.values<Doc>(p)) {
-        assert.ok((op.description ?? "").length <= 300, `${op.operationId}: a custom GPT takes 300 characters`);
+        assert.ok(
+          (op.description ?? "").length <= 300,
+          `${op.operationId}: a custom GPT takes 300 characters, got ${(op.description ?? "").length}: ${JSON.stringify(op.description)}`,
+        );
       }
 
     const only = await started({ sites: [SITE] });

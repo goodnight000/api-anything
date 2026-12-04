@@ -16,7 +16,9 @@ Learn a read once from the site's own traffic. Call it as JSON from MCP, the CLI
 [![api-anything MCP server](https://glama.ai/mcp/servers/goodnight000/api-anything/badges/score.svg)](https://glama.ai/mcp/servers/goodnight000/api-anything)
 [![Node ≥ 22.13](https://img.shields.io/badge/node-%E2%89%A5%2022.13-3c873a?logo=nodedotjs&logoColor=white)](INSTALL.md)
 
-[Quick start](#quick-start) · [Example](#whos-talking-about-your-project) · [Benchmarks](#performance) · [Integrations](#use-it-anywhere) · [Docs](#docs)
+[Quick start](#quick-start) · [Why](#why-not-just-drive-a-browser) · [Example](#whos-talking-about-your-project) · [Benchmarks](#performance) · [Integrations](#use-it-anywhere) · [Docs](#docs)
+
+[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=api-anything&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImFwaS1hbnl0aGluZyIsIm1jcCJdfQ%3D%3D) [![Install in VS Code](https://img.shields.io/badge/Install%20in-VS%20Code-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect/mcp/install?name=api-anything&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22api-anything%22%2C%22mcp%22%5D%7D)
 
 </div>
 
@@ -60,8 +62,43 @@ Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI, and VS Code; use `--agen
 Hermes. Use `--local-only` to skip the shared catalog. [Setup for every client](docs/QUICKSTART.md) ·
 [Install instructions for your agent](INSTALL.md)
 
+**Or add it by hand.** The server is one `npx` command, so any MCP client can run it:
+
+```json
+{
+  "mcpServers": {
+    "api-anything": { "command": "npx", "args": ["-y", "api-anything", "mcp"] }
+  }
+}
+```
+
+```sh
+claude mcp add --scope user api-anything -- npx -y api-anything mcp   # Claude Code
+codex mcp add api-anything -- npx -y api-anything mcp                 # Codex
+```
+
 In Claude Code you can also install it as a plugin: `/plugin marketplace add goodnight000/api-anything`, then
-`/plugin install api-anything@api-anything`.
+`/plugin install api-anything@api-anything`. Config files and notes for Cursor, VS Code, Claude Desktop,
+Windsurf and Cline are in [docs/CLIENTS.md](docs/CLIENTS.md). If a desktop app can't find `npx`, run
+`npx -y api-anything mcp --print-config` for an entry with absolute paths.
+
+## Why not just drive a browser?
+
+A browser agent can read any page you can click through, so it is the more general tool. For a read
+someone has already learned, API Anything skips the page: one HTTP request, and a JSON answer trimmed
+to the fields you ask for.
+
+| | Agent driving a browser | Agent with API Anything |
+| --- | --- | --- |
+| A site it has never seen | Works | Needs the site learned first (two page loads, or one from the [catalog](#the-shared-catalog)) |
+| A read it knows | Loads and reads the page | One request, with no browser when the site allows plain HTTP |
+| Google Flights, 5 dates (median of 5) | 41.6 s | **21.1 s** |
+| Netflix, 3 episodes (median of 5) | 22.3 s | **9.6 s** |
+| Answer size | The agent decides what to keep | `--fields` returns only what you name |
+| Writes | Possible | Off unless you allow them, and sent once |
+
+The times are historical medians from the [race](#the-race), measured with one model and including the
+agent's whole run. [Method and the other tasks](bench/README.md#popular-site-results-2026-10-31)
 
 ## Who's talking about your project
 
@@ -215,6 +252,7 @@ requested on the [catalog homepage](https://api-anything-registry.forth-site.wor
 | doc | what's in it |
 |---|---|
 | [Setup for agents](docs/QUICKSTART.md) | install, connect each client, learning, timeouts, troubleshooting |
+| [Client configs](docs/CLIENTS.md) · [GitHub Actions](docs/ACTIONS.md) | copy-paste MCP entries for Cursor, VS Code, Claude Desktop, Windsurf and Cline; a scheduled read in a workflow |
 | [Reference](docs/REFERENCE.md) | the CLI and library, results, creating operations, repair, logging in, safety, sites, limits |
 | [HTTP server](docs/SERVE.md) · [Python](docs/PYTHON.md) | `api-anything serve`; the Python package |
 | [Frameworks](docs/INTEGRATIONS.md) · [Agent hosts](docs/HOST.md) | MCP from agent frameworks; the call-only host API |
@@ -222,6 +260,13 @@ requested on the [catalog homepage](https://api-anything-registry.forth-site.wor
 | [Benchmark](bench/README.md) · [Demos](docs/demos/README.md) | how every number here was measured; recorded runs with transcripts and tapes |
 | [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) | add a site spec, run the checks |
 | [Blog posts](docs/blog/README.md) | how it works, a ten-minute tutorial, and what the benchmarks did and did not show |
+
+## Listed in
+
+- The [official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.goodnight000/api-anything) as `io.github.goodnight000/api-anything`.
+- [TensorBlock/awesome-mcp-servers](https://github.com/TensorBlock/awesome-mcp-servers/blob/main/docs/browser-automation--web-scraping.md), under browser automation and web scraping.
+
+Using it somewhere that should be on this list? [Open an issue](https://github.com/goodnight000/api-anything/issues/new/choose) or a pull request.
 
 ## Who made this
 
