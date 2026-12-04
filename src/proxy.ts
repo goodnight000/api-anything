@@ -186,6 +186,14 @@ export function refuseCleartext(url: string, carries: boolean, cfg: ProxyConfig 
 }
 
 type Undici = typeof import("undici");
+
+/**
+ * How long a site connection may lie idle and still be reused. Node's own `fetch` keeps one for 4 s,
+ * so a server answering a call 20 s later pays a new TLS handshake every time (measured to one
+ * distant API: 719 and 701 ms a call against 308 and 286 ms over this pool).
+ */
+const KEEP_ALIVE_MS = 30_000;
+
 let agent: { href: string; dispatcher: InstanceType<Undici["ProxyAgent"]>; fetch: Undici["fetch"] } | undefined;
 
 async function dispatcherFor(cfg: ProxyConfig) {
@@ -202,22 +210,59 @@ async function dispatcherFor(cfg: ProxyConfig) {
   const uri = `${cfg.url.protocol}//${cfg.url.host}`;
   agent = {
     href: cfg.url.href,
-    dispatcher: new ProxyAgent({ uri, proxyTunnel: false, ...(token ? { token } : {}) }),
+    dispatcher: new ProxyAgent({
+      uri,
+      proxyTunnel: false,
+      ...(token ? { token } : {}),
+      // each proxied call also pays CONNECT and a second TLS handshake: its idle connection is worth more
+      keepAliveTimeout: KEEP_ALIVE_MS,
+    }),
     fetch,
   };
   return agent;
 }
 
+let pool: { dispatcher: InstanceType<Undici["Agent"]>; fetch: Undici["fetch"] } | undefined;
+
+/**
+ * Give direct traffic the same pool, for a long-lived process only (`serveStdio`, `serve`). Loading
+ * undici costs about 240 ms, which a one-shot `call` would pay for a pool it never reuses, so a
+ * process that never arms this keeps Node's own `fetch` (one handshake per call). Best effort.
+ */
+export async function armSitePool(): Promise<void> {
+  if (pool) return;
+  try {
+    const { Agent, fetch } = await import("undici");
+    pool = {
+      dispatcher: new Agent({ keepAliveTimeout: KEEP_ALIVE_MS }),
+      fetch,
+    };
+  } catch {
+    // no undici here: direct traffic keeps using Node's own fetch
+  }
+}
+
 const hasCookie = (headers: RequestInit["headers"]) => !!headers && new Headers(headers as HeadersInit).has("cookie");
 
 /**
- * `fetch` for a site: through the proxy when one is set and the host does not bypass it, Node's own
- * fetch otherwise. Registry and report traffic call `fetch` and never this.
+ * `fetch` for a site: through the proxy when one is set and the host does not bypass it, over the
+ * armed pool when a server armed one, Node's own fetch otherwise. Registry and report traffic call
+ * `fetch` and never this.
  */
 export async function siteFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const cfg = proxyConfig();
-  if (!cfg || !proxied(url, cfg)) return fetch(input, init);
+  if (!cfg || !proxied(url, cfg)) {
+    if (!pool) return fetch(input, init);
+    const p = pool;
+    return (await p.fetch(
+      input as Parameters<Undici["fetch"]>[0],
+      {
+        ...(init as object),
+        dispatcher: p.dispatcher,
+      } as Parameters<Undici["fetch"]>[1],
+    )) as unknown as Response;
+  }
   refuseCleartext(url, hasCookie(init?.headers), cfg);
   const a = await dispatcherFor(cfg);
   try {

@@ -41,6 +41,7 @@ import {
   windowRetry,
 } from "./login.js";
 import { registerLearn } from "./mcp-learn.js";
+import { armSitePool } from "./proxy.js";
 import { LocalOnlyError, type Pulled, pull, relatedNext, search } from "./registry.js";
 import { settle } from "./report.js";
 import { getResult, MAX_RESULT_CHARS, MIN_RESULT_CHARS, type ResultView } from "./results.js";
@@ -1367,6 +1368,9 @@ async function importLogin(t: ReturnType<typeof resolveLoginTarget>, publicOnly:
 }
 
 export async function serveStdio(opts: ServerOptions = {}): Promise<void> {
+  // A stdio server answers calls for hours: keep its site connections warm. Not awaited, so startup
+  // does not wait for undici and a call that arrives first simply uses Node's own fetch.
+  void armSitePool();
   const transport = new StdioServerTransport();
   await createServer(opts).connect(transport);
   // every message in or out is activity: background verification waits for a quiet minute
