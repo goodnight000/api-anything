@@ -3,10 +3,14 @@
 Every release is on [npm](https://www.npmjs.com/package/api-anything). Live verification results
 and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md).
 
-## Unreleased
+## 0.6.1, 2026-12-04
+
+A patch release: the multipart codec merged after 0.6.0, new client docs, and test fixes.
 
 ### Added
 
+- `llms-install.md`, so an agent such as Cline can set up the MCP server from one file, and `docs/blog/` with a
+  write-up of the benchmark, a tutorial, and lessons from the comparison.
 - `docs/CLIENTS.md`: copy-paste MCP entries for Claude Code, Cursor, VS Code, Claude Desktop, Windsurf,
   Cline, Codex and Gemini CLI, with one-click install links for Cursor and VS Code.
 - `docs/ACTIONS.md` and `examples/github-actions/hn-mentions.yml`: a scheduled read in a GitHub Actions
@@ -17,6 +21,11 @@ and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELE
 - A 400x400 PNG of the logo (`docs/media/logo.png`) for directories that don't take SVG.
 - README: install buttons, a manual config snippet, a comparison with browser agents, and a list of
   where the project is listed.
+
+### Fixed
+
+- Two test fixes: `--print-config` no longer fails when `API_ANYTHING_BROWSER` is set (#190, thanks to
+  lh-ops), and the serve test's HTTP helper decodes responses as a stream (#192).
 
 ## 0.6.0, 2026-12-03
 
