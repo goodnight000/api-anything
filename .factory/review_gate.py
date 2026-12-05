@@ -60,9 +60,13 @@ def main(argv=None):
         s0_raw = ledger.get("s0", 0)
         s0 = int(s0_raw["total"] if isinstance(s0_raw, dict) else s0_raw)
         # Recompute from the first-reviewed commit when it is still reachable, so an edited number in the ref cannot raise the budget.
-        first = ledger.get("head")
+        first, first_base = ledger.get("head"), ledger.get("merge_base")
         if first and git(repo_dir, "merge-base", "--is-ancestor", first, head_sha, check=False).returncode == 0:
-            s0 = diff_total(repo_dir, git(repo_dir, "merge-base", base_sha, first).stdout.decode().strip(), first)
+            # Measure from the base recorded at first review: once main absorbs some of the PR's commits (a
+            # stacked parent lands), today's merge-base would shrink the first-reviewed size and the budget.
+            if not (first_base and git(repo_dir, "cat-file", "-e", f"{first_base}^{{commit}}", check=False).returncode == 0):
+                first_base = git(repo_dir, "merge-base", base_sha, first).stdout.decode().strip()
+            s0 = diff_total(repo_dir, first_base, first)
         budget = compute_budget(s0, growth)
         if current > budget:
             print(f"review-gate: FAIL PR #{pr} size={current} exceeds budget={budget} (s0={s0}, growth={growth})", file=sys.stderr)
