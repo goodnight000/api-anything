@@ -1136,6 +1136,16 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
     if (learnedNothing(again)) return fail(again);
   }
 
+  // The items still match, but only in markup the page hides (a template or hidden container: SSR a
+  // script reveals). Every tier sends the same request and a re-learn reads the same answer, so a
+  // browser heal would only learn the hidden copy again: say what it is instead.
+  if (a.hidden)
+    return fail(a, {
+      reason: `${a.reason}; every tier sends the same request and a re-learn would read the same hidden copy, so it was not healed`,
+      next: `re-learn ${ctx.site} ${op.name} from what the page shows, not the hidden copy: api-anything add ${ctx.site} ${op.name} ...`,
+      nextCall: { action: "relearn" },
+    });
+
   // "No such user" and "no results" look exactly like a moved extract path. If the example args
   // still return data through the same template, nothing drifted: the args are the problem.
   const examples = exampleArgs(op);
