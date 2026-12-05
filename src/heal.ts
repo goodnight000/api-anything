@@ -134,6 +134,8 @@ export interface Attempt {
   missing?: boolean;
   /** picked fields gone from an answer that has the rest (in `data`); see Classified.lost */
   lost?: string[];
+  /** html drift: matches found only in markup the page hides, so a heal would learn the same copy; see Classified.hidden */
+  hidden?: number;
   /** the server failed or could not be reached; see Classified.server */
   server?: boolean;
   /** the first answer was a redirect, so the server took the request (a write ran) */

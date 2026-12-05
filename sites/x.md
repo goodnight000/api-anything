@@ -8,10 +8,12 @@ No account is needed. Individual public posts are available; recent-post timelin
   a larger one.
 - `getUser` sends X's public bearer, which X could rotate. Then X answers 400 "Bad Authentication
   data" (code 215), and the call re-learns the bearer from the page (a browser run, once).
-- `getTweet` takes the decimal ID from a post's URL, as a string. Its text and time are as displayed,
-  including shortened links; engagement counts are labels rather than numbers. Reposts can include
-  quotes; a separate quote count and quoted post ID are not returned. Image URLs are returned when
-  present, but video URLs are not.
+- `getTweet` takes the decimal ID from a post's URL, as a string. It reads the status page's `<meta>`
+  tags (the same source `getProfile` uses): text, author name and handle, publish time, canonical URL,
+  card type and card image. The text is the page's meta description, which drops a trailing link to
+  attached media (the media itself is `image`); logged out, engagement counts are not in the tags.
+  Reposts can include quotes; a separate quote count and quoted post ID are not returned, and video
+  URLs are not.
 
 ## Maintainer notes
 
@@ -67,17 +69,22 @@ browser sends the same one) and lets `export` write it. The guest token and
   frontend after a soft navigation. Tweets exist only in the SSR HTML, as a JS literal.
 - Protected, suspended and logged-in-only fields were not tested.
 
-## 2026-11-01: public post, logged out
+## 2026-12-05: public post, logged out
 
 | op | args | returns | tier |
 |---|---|---|---|
-| `getTweet` | `tweetId` (example `1354143047324299264`) | displayed text, author name and handle, displayed time, reply/repost/like labels, image URLs | 1, including a clean home |
+| `getTweet` | `tweetId` (example `1354143047324299264`) | text, author name and handle, publish time, canonical URL, card type and card image | 1, including a clean home |
 
-`getTweet` reads the server-rendered status page's article. The captured request uses the XDevelopers
-status path; X redirects it to the post's canonical author when the ID belongs to another account.
-The matcher wildcards both the author and ID. The trigger uses `/i/status/{tweetId}`. The two
-learning examples were the X Developers post above and post `20`; the held-out NASA post
-`2116263878807998722` returned its displayed text, time, engagement labels and image.
+`getTweet` reads the status page's `<meta>` tags with a `response.html` recipe over `head`, the same
+source and pattern as `getProfile`. It sends `https://x.com/i/status/{tweetId}`, which redirects to the
+post's canonical author path; the matcher wildcards both parts. The checks are `20` and the NASA post
+`2116263878807998722` (a media post: `og:image` is the photo) for a result, and a deleted post for
+`input`. The text is the page's meta description: a link to attached media at the end is dropped, and
+`image` carries the media itself. Logged out, engagement counts are not in the tags.
+
+The previous recipe read the server-rendered `<article>`. X now keeps those copies under a hidden
+hydration container, so every tier and a re-learn read the same hidden copy and a heal cannot fix it.
+The meta tags are outside that container and stay readable.
 
 The public Tweet embed loaded its HTML but did not make a tweet-result request in the capture.
 The separate embedded-timeline endpoint returned HTTP 429, so testing that endpoint stopped.

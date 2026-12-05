@@ -333,6 +333,49 @@ test("a byte-identical rescan is not a heal; rate is reported without heal or re
   assert.match(rate.next ?? "", /do not retry/);
 });
 
+test("items only in hidden markup are drift with no heal: every tier would read the same hidden copy", async () => {
+  saveSite(
+    parseSite({
+      name: "hid",
+      baseUrl: "https://hid.test",
+      operations: [
+        {
+          name: "list",
+          readOnly: true,
+          request: { method: "GET", url: "https://hid.test/list", headers: {} },
+          trigger: { url: "https://hid.test/list" },
+          params: [],
+          response: { format: "html", html: { items: "ul.r li", fields: { t: ".title" } } },
+        },
+      ],
+    }),
+  );
+  const page = (inner: string) => new Response(inner, { headers: { "content-type": "text/html" } });
+  const list = '<ul class="r"><li><span class="title">Dune</span></li></ul>';
+  const r = await call(
+    "hid",
+    "list",
+    {},
+    opts(() => page(`<html><body><div hidden>${list}</div></body></html>`)),
+  );
+  assert.equal(r.class, "drift", JSON.stringify(r));
+  assert.equal(r.nextCall?.action, "relearn");
+  assert.match(r.reason ?? "", /hidden markup/);
+  assert.match(r.next ?? "", /not the hidden copy/);
+  assert.equal(seen.length, 2, "the second try only, no example replay");
+  assert.equal(heals().length, 0);
+
+  // the same copy shown is a result
+  const ok = await call(
+    "hid",
+    "list",
+    {},
+    opts(() => page(`<html><body>${list}</body></html>`)),
+  );
+  assert.deepEqual([ok.class, ok.data], ["ok", [{ t: "Dune" }]]);
+  assert.equal(heals().length, 0);
+});
+
 test("no data for an arg while the example still returns data is input, not drift: no heal, a second try and one example request", async () => {
   saveSite(
     parseSite({

@@ -2,7 +2,7 @@
   "name": "x",
   "displayName": "X (Twitter)",
   "baseUrl": "https://x.com",
-  "description": "Public X (Twitter) profiles and individual posts, logged out: account details, profile cards, and visible post text and engagement.",
+  "description": "Public X (Twitter) profiles and individual posts, logged out: account details, profile cards, and post text, author, time and card image.",
   "operations": [
     {
       "name": "getProfile",
@@ -228,10 +228,10 @@
     },
     {
       "name": "getTweet",
-      "description": "Read a public post by ID from its server-rendered page: displayed text, author, time, engagement labels and image URLs. Counts are labels, not numeric fields.",
+      "description": "Read a public post by ID from its status page's meta tags (the same source getProfile reads): text, author and handle, publish time, canonical URL, card type and the card image (the post's media, else the author's avatar). Logged out, engagement counts are not in the tags.",
       "request": {
         "method": "GET",
-        "url": "https://x.com/XDevelopers/status/%7BtweetId%7D",
+        "url": "https://x.com/i/status/%7BtweetId%7D",
         "headers": {
           "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
           "accept-language": "en-US,en;q=0.9",
@@ -268,16 +268,16 @@
         "format": "html",
         "contentType": "text/html; charset=UTF-8",
         "html": {
-          "items": "article",
+          "items": "head",
           "fields": {
-            "text": "div[dir=auto]",
-            "name": "a[href] div.text-body",
-            "screen_name": "a[href] span.text-secondary",
-            "created_at": "a[data-base-ui-tooltip-trigger][href*=\"/status/\"]",
-            "replies": "[data-engagement-action=reply] [aria-label]@aria-label",
-            "reposts": "[data-engagement-action=retweet] [aria-label]@aria-label",
-            "likes": "[data-engagement-action=like] [aria-label]@aria-label",
-            "media_urls": "all:img[src*=\"pbs.twimg.com/media/\"]@src"
+            "text": "meta[property=\"og:description\"]@content",
+            "author": "meta[property=\"og:title\"]@content",
+            "handle": "meta[name=\"twitter:creator\"]@content",
+            "author_url": "meta[property=\"article:author\"]@content",
+            "published_at": "meta[property=\"article:published_time\"]@content",
+            "url": "meta[property=\"og:url\"]@content",
+            "card": "meta[name=\"twitter:card\"]@content",
+            "image": "meta[property=\"og:image\"]@content"
           }
         }
       },

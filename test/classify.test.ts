@@ -663,6 +663,25 @@ test("an html recipe's empty selector: a no-results page with no list container 
   assert.match(emptyResults('<ul class="r"></ul>', recipe)!, /container of "ul.r li" is on the page and empty/);
 });
 
+test("html items that match only in markup the page hides: drift names the hidden copy, not a failed selector", () => {
+  const recipe = op({ response: { format: "html", html: { items: "ul.r li", fields: { t: ".title" } } } });
+  const list = '<ul class="r"><li><span class="title">Dune</span></li></ul>';
+  const hidden = html(200, `<html><body><div hidden>${list}</div></body></html>`);
+  const judged = judge(recipe, hidden);
+  assert.deepEqual([judged.class, judged.missing, judged.hidden], ["drift", true, 1]);
+  assert.match(judged.reason, /hidden markup/);
+  assert.equal(judged.data, undefined);
+  // the same copy shown is a result; a renamed selector (nothing hidden) keeps its plain drift
+  assert.deepEqual(judge(recipe, html(200, `<html><body>${list}</body></html>`)).data, [{ t: "Dune" }]);
+  const renamed = classify(
+    recipe,
+    html(200, '<html><body><ul class="results"><li><span class="title">Dune</span></li></ul></body></html>'),
+  );
+  assert.deepEqual([renamed.class, renamed.hidden], ["drift", undefined]);
+  // a template holds the same copy until a script reveals it: hidden markup too
+  assert.equal(classify(recipe, html(200, `<html><body><template>${list}</template></body></html>`)).hidden, 1);
+});
+
 test("judging an HTML read keeps the response path and pick and resolves links against the final page", () => {
   const listed = op({
     response: {
