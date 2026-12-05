@@ -62,6 +62,17 @@ Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI, and VS Code; use `--agen
 Hermes. Use `--local-only` to skip the shared catalog. [Setup for every client](docs/QUICKSTART.md) ·
 [Install instructions for your agent](INSTALL.md)
 
+### Claude Code plugin
+
+In Claude Code, two commands install the skill and the MCP server together:
+
+```text
+/plugin marketplace add goodnight000/api-anything
+/plugin install api-anything@api-anything
+```
+
+If you use the plugin, skip the manual MCP registration below.
+
 **Or add it by hand.** The server is one `npx` command, so any MCP client can run it:
 
 ```json
@@ -81,49 +92,25 @@ Config files and notes for Cursor, VS Code, Claude Desktop, Windsurf and Cline a
 [docs/CLIENTS.md](docs/CLIENTS.md). If a desktop app can't find `npx`, run
 `npx -y api-anything mcp --print-config` for an entry with absolute paths.
 
-### Claude Code plugin and prompts to paste
+### Prompts to paste
 
-In Claude Code, two commands install the skill and the MCP server together:
-
-```text
-/plugin marketplace add goodnight000/api-anything
-/plugin install api-anything@api-anything
-```
-
-Then paste one of these into your agent. Each runs a real command, and `npx` is all it needs.
-They also work in Codex, Cursor and other agents without the plugin.
+This first call needs only Node 22.13 or newer; it needs no browser, account or API key. The
+prompts also work in Codex, Cursor and other agents without the plugin.
 
 **First call, no setup:**
 
 ```text
-Use api-anything to find the five Hacker News stories about SQLite with the most points.
+Use api-anything to search Hacker News for SQLite and list the five results with the most points.
 Run: npx -y api-anything call hacker-news search query=sqlite --fields title,url,points --max-tier 1
 It needs no account, API key or browser. List the five with their links. If "ok" is false,
 tell me the reason and the next step instead of retrying.
 ```
 
-**Teach it a page, then call it** (learning needs a Chromium browser; the call afterward does not):
-
-```text
-Teach api-anything a page it doesn't know, then use it. First run:
-API_ANYTHING_LOCAL_ONLY=1 npx -y api-anything learn 'https://lobste.rs/domains/{domain}' --args domain=github.com --args2 domain=arxiv.org --args3 domain=youtube.com --site lobsters --op byDomain
-Then call the new operation with a domain it hasn't seen:
-API_ANYTHING_LOCAL_ONLY=1 npx -y api-anything call lobsters byDomain domain=nature.com --fields title,url --max-tier 1
-Tell me the first three stories, and whether the second call used a browser. Tier 1 means it did not.
-```
-
-**Use it in a script:**
-
-```text
-Add watch-hn.mjs to this project. It takes a word from the command line, gets the newest Hacker News
-stories about it with the api-anything npm package, and prints the first five titles with links.
-Run npm i api-anything, then use: import { call, shutdown } from "api-anything" and
-call("hacker-news", "searchByDate", { query, type: "story" }, { maxTier: 1 }).
-Check r.ok before you read r.data. If it failed, print r.reason and r.next and exit 1.
-Call shutdown() when done. Then run it with the word sqlite.
-```
-
-What to expect from each, and how to teach a different page: [docs/PROMPTS.md](docs/PROMPTS.md).
+Two more prompts cover teaching api-anything a new page and using the library in a script. The
+learning prompt needs a Chromium browser, and the script prompt installs the npm package. See
+[docs/PROMPTS.md](docs/PROMPTS.md) for both, platform-specific environment-variable syntax and
+verification notes. The commands use `npx -y api-anything`, so they may run a newer release than
+the 0.6.1 verification recorded there.
 
 ## Why not just drive a browser?
 
