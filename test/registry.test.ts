@@ -2360,8 +2360,12 @@ test("search leaves out common words and labels a real capability's uncovered co
   const hotel = (await search("price of a hotel in rome", { local })).matches[0]!;
   assert.deepEqual(hotel.matched, ["price", "hotel"]);
   assert.deepEqual(hotel.unmatched, ["rome"], "a destination is an arg, not a capability");
-  assert.deepEqual(await top("book ratings"), ["goodreads", "toscrape"], '"book" is not a prefix match on "booking"');
-  assert.deepEqual(await top("the best book ratings"), ["goodreads", "toscrape"]);
+  assert.deepEqual(
+    await top("book ratings"),
+    ["goodreads", "toscrape", "zoho-books"],
+    '"book" prefix-matches "books" in "zoho-books", not "booking"',
+  );
+  assert.deepEqual(await top("the best book ratings"), ["goodreads", "toscrape", "zoho-books"]);
   assert.deepEqual(await top("hacker news"), ["hacker-news"], "news keeps its s");
   // each op repeats the query's words: past the registry's cap, local scoring reads no more of them either
   const long = `book ratings ${Array.from({ length: 5000 }, (_, i) => `filler${i}`).join(" ")}`;

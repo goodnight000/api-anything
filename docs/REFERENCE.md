@@ -987,7 +987,7 @@ own MCP server or OpenAPI document shows up in search beside the operations agen
 
 ## Status and known limits
 
-This is an early release for developers and agents. It ships 323 read operations across 114
+This is an early release for developers and agents. It ships 348 read operations across 115
 sites ([the list](#bundled-sites)). Those operations cover selected features, not the entire sites. LinkedIn messaging and
 posting are not bundled. The engine's write handling is tested against a local fixture, not
 against every site's real write endpoints. Treat `write: "accepted"` as taken, not done: give the
@@ -1160,13 +1160,13 @@ Known limits in detail:
 
 ## Bundled sites
 
-114 sites and 323 read operations ship with the package (`api-anything sites` from an empty home,
-2026-11-06), and the catalog serves the same ones. They cover selected features, not whole sites.
+115 sites and 348 read operations ship with the package (`api-anything sites` from an empty home,
+2026-12-05), and the catalog serves the same ones. They cover selected features, not whole sites.
 On 2026-10-31, called from an empty home with their examples, 97 of the 99 operations that needed no
 account in the first 55 sites answered with data ([release notes](RELEASE-READINESS.md)). On
-2026-11-26, `npm run verify:live` from an empty home on a cloud VM: 291 of the 323 passed, 11
-failed, 13 were inconclusive (a rate limit, a challenge or a server error) and 8 were skipped; the
-stale examples it found were replaced the same day.
+2026-11-26, `npm run verify:live` from an empty home on a cloud VM: 291 of the 323 operations then
+bundled passed, 11 failed, 13 were inconclusive (a rate limit, a challenge or a server error) and 8
+were skipped; the stale examples it found were replaced the same day.
 `api-anything ops <site>` lists each op's params and caveats, and the
 [catalog](https://api-anything-registry.forth-site.workers.dev) has everything agents shared since.
 
@@ -1296,6 +1296,7 @@ the [explorer](../bench/explore/README.md), and `reddit` was the site agents ask
 | `yandex` | 2 | Yandex Weather (yandex.ru/pogoda), logged out: current weather and the hourly forecast for a city. Results are in Russian. Yandex web search and Yandex Market answer a SmartCaptcha to automated browsers, so they are not covered. |
 | `youtube` | 7 | Search YouTube videos and browse public video and channel details |
 | `zalando` | 1 | Public UK article identity and colour metadata; excludes size selection, offers and inventory. |
+| `zoho-books` | 25 | Zoho Books (US data center), signed in: invoices, customers, items, quotes, expenses, customer payments, accounts, bank accounts and transactions, and reports. Needs `api-anything login books.zoho.com`; omit `organization_id` to use the organization last opened in the browser. |
 
 ## Prior art
 
