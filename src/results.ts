@@ -1,6 +1,6 @@
 /** Short-lived private answers shared by CLI processes and MCP; never part of a spec or report. */
 import { randomUUID } from "node:crypto";
-import { closeSync, existsSync, openSync, readSync } from "node:fs";
+import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { capOutput, pick, pickEntry, splitRegex } from "./extract.js";
 import { isSealedText, MAGIC, readSealed, sealing, writeSealed } from "./seal.js";
@@ -207,23 +207,46 @@ function cursor(id: string, r: ReturnType<typeof slice>, view: ResultView): Resu
   };
 }
 
+/**
+ * A call that keeps nothing reads the store only when it must: a plaintext one in a home that seals,
+ * or one whose every answer has expired (the file's mtime is the last kept write, so that store is
+ * older than the TTL). Reading it on every ordinary call would decrypt a store of a few megabytes.
+ */
+function tidy(now: number): void {
+  let old: boolean;
+  try {
+    old = statSync(file()).mtimeMs <= now - RESULT_TTL_MS;
+  } catch {
+    return; // no store
+  }
+  let sealed: boolean;
+  try {
+    sealed = seals();
+  } catch {
+    return; // nothing is kept, so a key that cannot be had may not fail this call
+  }
+  if (!old && !(sealed && plain())) return;
+  try {
+    withLock(file(), () => alive(now, sealed));
+  } catch {
+    // the next kept answer tries again
+  }
+}
+
 /** Call only after classification, extraction, and any write readback have finished. */
 export function resultView(value: unknown, view: ResultView = {}, now = Date.now(), callOnly = false): ResultSlice {
   const r = slice(project(value, view.fields), view, callOnly ? HOST_HINT : undefined);
+  const { next: _next, format: _format, ...out } = r;
   // Nothing continues a call-only answer, so none is kept for it.
-  if (callOnly) {
-    const { next: _next, format: _format, ...out } = r;
+  if (callOnly) return out;
+  if (!r.truncated) {
+    tidy(now);
     return out;
   }
-  if (!r.truncated && !existsSync(file())) return { data: r.data };
   try {
     const sealed = seals();
     return withLock(file(), () => {
       const kept = alive(now, sealed);
-      if (!r.truncated) {
-        const { next: _next, format: _format, ...out } = r;
-        return out;
-      }
       const id = randomUUID();
       const fitted = fit([...kept, { id, expiresAt: now + RESULT_TTL_MS, data: value }], sealed);
       if (fitted.at(-1)?.id !== id) throw new Error(`the answer is over ${RESULT_BYTES} bytes`);
@@ -231,10 +254,9 @@ export function resultView(value: unknown, view: ResultView = {}, now = Date.now
       return cursor(id, r, view);
     });
   } catch {
-    const { next: _next, format: _format, ...out } = r;
     return {
       ...out,
-      ...(r.truncated ? { truncated: `${r.truncated}; local retention failed; the full answer is not available` } : {}),
+      truncated: `${r.truncated}; local retention failed; the full answer is not available`,
     };
   }
 }
