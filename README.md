@@ -77,10 +77,53 @@ claude mcp add --scope user api-anything -- npx -y api-anything mcp   # Claude C
 codex mcp add api-anything -- npx -y api-anything mcp                 # Codex
 ```
 
-In Claude Code you can also install it as a plugin: `/plugin marketplace add goodnight000/api-anything`, then
-`/plugin install api-anything@api-anything`. Config files and notes for Cursor, VS Code, Claude Desktop,
-Windsurf and Cline are in [docs/CLIENTS.md](docs/CLIENTS.md). If a desktop app can't find `npx`, run
+Config files and notes for Cursor, VS Code, Claude Desktop, Windsurf and Cline are in
+[docs/CLIENTS.md](docs/CLIENTS.md). If a desktop app can't find `npx`, run
 `npx -y api-anything mcp --print-config` for an entry with absolute paths.
+
+### Claude Code plugin and prompts to paste
+
+In Claude Code, two commands install the skill and the MCP server together:
+
+```text
+/plugin marketplace add goodnight000/api-anything
+/plugin install api-anything@api-anything
+```
+
+Then paste one of these into your agent. Each runs a real command, and `npx` is all it needs.
+They also work in Codex, Cursor and other agents without the plugin.
+
+**First call, no setup:**
+
+```text
+Use api-anything to find the five Hacker News stories about SQLite with the most points.
+Run: npx -y api-anything call hacker-news search query=sqlite --fields title,url,points --max-tier 1
+It needs no account, API key or browser. List the five with their links. If "ok" is false,
+tell me the reason and the next step instead of retrying.
+```
+
+**Teach it a page, then call it** (learning needs a Chromium browser; the call afterward does not):
+
+```text
+Teach api-anything a page it doesn't know, then use it. First run:
+API_ANYTHING_LOCAL_ONLY=1 npx -y api-anything learn 'https://lobste.rs/domains/{domain}' --args domain=github.com --args2 domain=arxiv.org --args3 domain=youtube.com --site lobsters --op byDomain
+Then call the new operation with a domain it hasn't seen:
+API_ANYTHING_LOCAL_ONLY=1 npx -y api-anything call lobsters byDomain domain=nature.com --fields title,url --max-tier 1
+Tell me the first three stories, and whether the second call used a browser. Tier 1 means it did not.
+```
+
+**Use it in a script:**
+
+```text
+Add watch-hn.mjs to this project. It takes a word from the command line, gets the newest Hacker News
+stories about it with the api-anything npm package, and prints the first five titles with links.
+Run npm i api-anything, then use: import { call, shutdown } from "api-anything" and
+call("hacker-news", "searchByDate", { query, type: "story" }, { maxTier: 1 }).
+Check r.ok before you read r.data. If it failed, print r.reason and r.next and exit 1.
+Call shutdown() when done. Then run it with the word sqlite.
+```
+
+What to expect from each, and how to teach a different page: [docs/PROMPTS.md](docs/PROMPTS.md).
 
 ## Why not just drive a browser?
 
@@ -252,7 +295,7 @@ requested on the [catalog homepage](https://api-anything-registry.forth-site.wor
 | doc | what's in it |
 |---|---|
 | [Setup for agents](docs/QUICKSTART.md) | install, connect each client, learning, timeouts, troubleshooting |
-| [Client configs](docs/CLIENTS.md) · [GitHub Actions](docs/ACTIONS.md) | copy-paste MCP entries for Cursor, VS Code, Claude Desktop, Windsurf and Cline; a scheduled read in a workflow |
+| [Client configs](docs/CLIENTS.md) · [GitHub Actions](docs/ACTIONS.md) · [Prompts to paste](docs/PROMPTS.md) | copy-paste MCP entries for Cursor, VS Code, Claude Desktop, Windsurf and Cline; a scheduled read in a workflow; three prompts that take an agent from a first call to a script |
 | [Reference](docs/REFERENCE.md) | the CLI and library, results, creating operations, repair, logging in, safety, sites, limits |
 | [HTTP server](docs/SERVE.md) · [Python](docs/PYTHON.md) | `api-anything serve`; the Python package |
 | [Frameworks](docs/INTEGRATIONS.md) · [Agent hosts](docs/HOST.md) | MCP from agent frameworks; the call-only host API |
