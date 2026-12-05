@@ -121,7 +121,7 @@
         }
       ],
       "readOnly": true,
-      "minTier": 1,
+      "minTier": 2,
       "learnedLoggedIn": false,
       "description": "Search stays in a destination for dates: the first page of results (about 25) in Booking.com's default order (which mixes in sponsored stays), with name, country and hotel (the URL parts getHotel and getRooms take), location, distance, price (total for the stay, before some taxes), rating (out of 10), reviews and the suggested room.",
       "links": [
@@ -248,7 +248,7 @@
         }
       ],
       "readOnly": true,
-      "minTier": 1,
+      "minTier": 2,
       "learnedLoggedIn": false,
       "description": "One property's page without dates: name, address, latlng (\"lat,lng\"), rating (out of 10), reviews, subscores (one string per category), the most popular facilities, the description, checkIn and checkOut times."
     },
@@ -387,7 +387,7 @@
         }
       ],
       "readOnly": true,
-      "minTier": 1,
+      "minTier": 2,
       "learnedLoggedIn": false,
       "description": "A property's rooms and rates for dates and guests: one row per rate, with roomId, room (named on a room's first rate only), maxPeople, price (total for the stay), taxes (what the price excludes), conditions (meals, cancellation, prepayment) and left (scarcity note, when shown)."
     }
