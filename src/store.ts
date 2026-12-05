@@ -64,12 +64,29 @@ const specDirs = (bundled: string) =>
     [bundled, "bundled"],
   ] as const;
 
+/**
+ * A spec file's validated contents at the stat it was read at. A long-lived server lists and loads
+ * every spec per discovery call; an unchanged file costs one stat instead of a read, a JSON parse
+ * and the shared-spec checks. A save or pull renames a new file into place (a new inode), and an edit
+ * changes the size or modification time, so the next call reads it again.
+ */
+const specCache = new Map<string, { size: number; mtimeMs: number; ino: number; resolved: Resolved }>();
+
 export function loadSite(name: string, directory = bundledDir()): Resolved | undefined {
   name = safeName(name);
   const file = `${name}.json`;
   for (const [dir, source] of specDirs(directory)) {
     const path = join(dir, file);
-    if (!existsSync(path)) continue;
+    // stat, not existsSync: an unreadable path is skipped as before, and an unchanged file is reused
+    let st: ReturnType<typeof statSync> | undefined;
+    try {
+      st = statSync(path, { throwIfNoEntry: false });
+    } catch {
+      continue;
+    }
+    if (!st) continue;
+    const hit = specCache.get(path);
+    if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs && hit.ino === st.ino) return hit.resolved;
     let raw: unknown;
     try {
       raw = JSON.parse(readFileSync(path, "utf8"));
@@ -87,7 +104,9 @@ export function loadSite(name: string, directory = bundledDir()): Resolved | und
         const { errors } = vetShared(site, notesAt(join(dir, `${name}.md`)));
         if (errors.length) throw new Error(`a pulled spec that fails the shared rules: ${errors.join("; ")}`);
       }
-      return { site, source, path };
+      const resolved: Resolved = { site, source, path };
+      specCache.set(path, { size: st.size, mtimeMs: st.mtimeMs, ino: st.ino, resolved });
+      return resolved;
     } catch (e) {
       throw new Error(`${path}: ${(e as Error).message}`);
     }
@@ -129,6 +148,8 @@ export function listSites(directory = bundledDir()): string[] {
 export function saveSite(site: Site): string {
   const path = join(userSitesDir(), `${safeName(site.name)}.json`);
   writePrivate(path, `${JSON.stringify(parseSite(site), null, 2)}\n`);
+  // a filesystem that reuses an inode and a modification time must not serve the spec that was there
+  specCache.delete(path);
   return path;
 }
 
