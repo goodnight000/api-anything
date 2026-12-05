@@ -189,6 +189,7 @@ export function botWall(r: Observed, wantsJson = false, hasData?: () => boolean)
   const isHtml = isHtmlType(ct) || /^\s*<(!doctype|html)/i.test(body);
   if (r.headers["cf-mitigated"] === "challenge") return "Cloudflare challenge (cf-mitigated)";
   // Kasada's headers ride on its sites' ordinary answers too: only its challenge status is a wall, and
+  // not on a sign-in form (an interstitial's markers on that page are still caught below).
   const kasada = Object.keys(r.headers).some((k) => k.toLowerCase().startsWith("x-kpsdk"));
   if (kasada && CHALLENGE_STATUS.has(r.status) && !signInForm(body)) return `Kasada challenge (HTTP ${r.status})`;
   if (r.status >= 400 || (isHtml && (wantsJson || body.length < 64_000))) {

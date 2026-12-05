@@ -225,6 +225,18 @@ test("a large legit HTML page that mentions recaptcha is not blocked", () => {
   assert.equal(cls(page, html(200, "<html><p>nothing here</p></html>")), "drift");
 });
 
+test("a small page whose recipe finds its items is not walled by a CAPTCHA widget on it; the widget alone is", () => {
+  const page = op({ response: { format: "html", html: { items: "li.row", fields: { t: "" } } }, slots: [] });
+  const widget = `<script src="https://www.google.com/recaptcha/api.js" async defer></script><div class="g-recaptcha" data-sitekey="k"></div>`;
+  const rows = '<ul><li class="row">a</li><li class="row">b</li><li class="row">c</li></ul>';
+  // a comment form under the list carries the widget: the page is the data
+  assert.equal(cls(page, html(200, `<html><body>${rows}<form action="/comment">${widget}</form></body></html>`)), "ok");
+  assert.equal(cls(page, html(200, `<html><body><form action="/verify">${widget}</form></body></html>`)), "blocked");
+  // a vendor's interstitial markers stay a wall whatever data the page carries
+  const dd = '<script src="https://ct.captcha-delivery.com/c.js"></script>';
+  assert.equal(cls(page, html(200, `<html><body>${dd}${rows}</body></html>`)), "blocked");
+});
+
 test("a sign-in form that embeds a CAPTCHA widget is auth; a CAPTCHA page with no sign-in form is blocked", () => {
   const widget = `<script src="https://www.google.com/recaptcha/api.js" async defer></script><div class="g-recaptcha" data-sitekey="k"></div>`;
   const signIn = `<!doctype html><html><head><title>Sign in</title></head><body><form action="/session" method="post"><input name="username"><input type="password" name="password">${widget}<button>Sign in</button></form></body></html>`;
