@@ -119,6 +119,28 @@ export function parsePath(path: string): PathStep[] | undefined {
   return at === path.length && out.length ? out : undefined;
 }
 
+/** Read a path from an object using pre-parsed steps from `parsePath`. */
+export function readPath(obj: unknown, steps: PathStep[]): unknown {
+  const walk = (cur: unknown, i: number): unknown => {
+    for (; i < steps.length; i++) {
+      const step = steps[i]!;
+      if (typeof cur === "string") cur = innerJson(cur);
+      if (cur == null || typeof cur !== "object") return undefined;
+      if ("all" in step) {
+        if (!Array.isArray(cur)) return undefined;
+        const found = cur.map((x) => walk(x, i + 1)).filter((v) => v !== undefined);
+        // items present but none has the rest of the path: the path moved, not "no results"
+        return cur.length && !found.length ? undefined : found.flat();
+      }
+      const key = "index" in step ? step.index : step.key;
+      if (!Object.hasOwn(cur, key)) return undefined;
+      cur = (cur as Record<string, unknown>)[key];
+    }
+    return cur;
+  };
+  return walk(obj, 0);
+}
+
 function atPath(obj: unknown, steps: RegExpMatchArray[]): unknown {
   const walk = (cur: unknown, i: number): unknown => {
     for (; i < steps.length; i++) {

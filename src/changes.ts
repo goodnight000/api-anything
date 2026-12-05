@@ -3,7 +3,7 @@
  * by a key; or the leaf paths of an object. Pure: the answers come from `snapshots.ts`.
  */
 import { createHash } from "node:crypto";
-import { getPath, parsePath } from "./extract.js";
+import { parsePath, readPath } from "./extract.js";
 
 /** One item of a list whose key is in both answers, with another value now. */
 export interface ChangedItem {
@@ -84,17 +84,19 @@ export function keyField(lists: unknown[][], declared?: string): string | undefi
   if (own) return own;
   const all = lists.flat();
   if (!all.length) return undefined;
-  return ID_FIELDS.find((f) =>
-    lists.every((items) => {
+  return ID_FIELDS.find((f) => {
+    const steps = parsePath(f);
+    if (!steps) return false;
+    return lists.every((items) => {
       const seen = new Set<string>();
       for (const it of items) {
-        const v = id(getPath(it, f));
+        const v = id(readPath(it, steps));
         if (v === undefined || seen.has(String(v))) return false;
         seen.add(String(v));
       }
       return true;
-    }),
-  );
+    });
+  });
 }
 
 interface ItemKey {
@@ -107,8 +109,9 @@ interface ItemKey {
 /** Each item's key: its field's value, else a hash of the item (in a namespace of its own); a repeat counts its occurrence. */
 function keysOf(items: unknown[], field?: string): ItemKey[] {
   const count = new Map<string, number>();
+  const steps = field !== undefined ? parsePath(field) : undefined;
   return items.map((it) => {
-    const v = field !== undefined ? id(getPath(it, field)) : undefined;
+    const v = steps ? id(readPath(it, steps)) : undefined;
     const base: [string, string | number] = v !== undefined ? ["key", v] : ["hash", hashOf(it)];
     const at = JSON.stringify(base);
     const n = (count.get(at) ?? 0) + 1;
