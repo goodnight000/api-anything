@@ -1085,7 +1085,9 @@ Known limits in detail:
 - A read redirected to the site's cookie-consent page (Google's `consent.google.com` for a caller in
   the EU), signed in or not, JSON, html or embedded, at any tier, is `error` with `wall: "consent"`,
   not drift: it is not healed, not marked stale, and starts no cool-down. For a read learned signed
-  out of your own spec, `next` asks you to run `api-anything login <site> --window`, make the choice
+  out of your own spec, `next` asks you to run `api-anything login <site> --window` (when the read's
+  own page is another page of the site, `login '<url>' --site <site>`, with the call's args, so the
+  wall is met and cleared there), make the choice
   on the site's page there and close the window: the cookies whose value you changed after the page
   loaded are kept for that site alone (a consent cookie every visitor is given "pending" included;
   never one the site gives anew on every load), and later calls of your own spec send them at every
@@ -1093,7 +1095,8 @@ Known limits in detail:
   attached, is told to use api-anything's own browser instead. A call that sends no stored cookie at
   all (a pulled operation the registry has not confirmed, or a non-GET operation of a spec an agent
   pulled) is told that no window helps and what does. A write that may have run is told to check the
-  site first, whatever page it met. For a signed-in read it names the page to finish in your
+  site first, whatever page it met; its own page is never opened in the window, since its UI may send
+  the write. For a signed-in read it names the page to finish in your
   browser before `api-anything login <site>`. `learn_site`, `add`, `capture` and a heal say the same
   instead of finding no request. For a page no site has yet, the hint names the page and the name
   the learning will use, `api-anything login '<url>' --site <name> --window` (MCP: `login` with
