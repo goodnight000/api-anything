@@ -1173,7 +1173,8 @@ stale examples it found were replaced the same day.
 Known gaps (2026-11-26): `google-flights.priceCalendar` answers an internal error since Google
 changed it; `trip.listHotels` finds no hotels for destinations whose page puts an FAQ block before
 the hotel list (London, Singapore); `x.getTweet` answered drift from a cloud address, not rechecked
-from a home one. `linkedin` needs your account, and `dominos-au` ships no examples. From cloud
+from a home one. `linkedin` needs your account, and two `dominos-au` operations
+(`findDeliveryStore` and `getMenu`) need a logged-in session for verification. From cloud
 addresses Booking, YouTube video pages, Allrecipes, Ticketmaster and Wikidata often answer a
 challenge instead of data. Reddit challenges plain HTTP from many networks, so its calls often need the
 browser tier. `dominos-au` came in through `publish` from a contributor, `goodreads` was built by
