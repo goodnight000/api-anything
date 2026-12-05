@@ -163,15 +163,18 @@ const CSRF_FAILED =
 const REQUIRE_LOGIN = /"require_login"\s*:\s*true|login_required/i;
 const snippet = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 160);
 
-/** The vendor challenging here. `rides`: the marker also sits on ordinary pages, so a sign-in form explains it. */
-function challenge(body: string, status: number): { vendor: string; rides: boolean } | undefined {
+/**
+ * The vendor challenging here. `rides`: the marker also sits on ordinary pages, so a sign-in form
+ * explains it. `widget`: a CAPTCHA widget, which the page's own data explains too.
+ */
+function challenge(body: string, status: number): { vendor: string; rides: boolean; widget?: boolean } | undefined {
   const head = body.slice(0, 200_000);
   const first = CHALLENGES.find(
     ([, page, sdk]) => !!page?.test(head) || (CHALLENGE_STATUS.has(status) && !!sdk?.test(head)),
   );
   // one interstitial marker anywhere on the page settles it, whichever vendor is named first
   if (first) return { vendor: first[0], rides: !CHALLENGES.some(([, page]) => page?.test(head)) };
-  return CAPTCHA_WIDGET.test(head) ? { vendor: "reCAPTCHA", rides: true } : undefined;
+  return CAPTCHA_WIDGET.test(head) ? { vendor: "reCAPTCHA", rides: true, widget: true } : undefined;
 }
 
 /**
@@ -186,14 +189,15 @@ export function botWall(r: Observed, wantsJson = false, hasData?: () => boolean)
   const isHtml = isHtmlType(ct) || /^\s*<(!doctype|html)/i.test(body);
   if (r.headers["cf-mitigated"] === "challenge") return "Cloudflare challenge (cf-mitigated)";
   // Kasada's headers ride on its sites' ordinary answers too: only its challenge status is a wall, and
-  // not on a sign-in form (an interstitial's markers on that page are still caught below).
   const kasada = Object.keys(r.headers).some((k) => k.toLowerCase().startsWith("x-kpsdk"));
   if (kasada && CHALLENGE_STATUS.has(r.status) && !signInForm(body)) return `Kasada challenge (HTTP ${r.status})`;
   if (r.status >= 400 || (isHtml && (wantsJson || body.length < 64_000))) {
     const c = challenge(body, r.status);
-    // A widget on a sign-in form asks for a login, which no transport tier gets past. An interstitial's
-    // own markers are a wall whatever form the page carries.
-    if (c && !(c.rides && signInForm(body))) return `${c.vendor} challenge page (HTTP ${r.status})`;
+    // A widget on a sign-in form asks for a login, which no transport tier gets past. A widget on a
+    // page whose own recipe finds the data is the site's own form, not a wall. An interstitial's own
+    // markers are a wall whatever form the page carries.
+    const explained = c?.rides && (signInForm(body) || (c.widget && hasData?.()));
+    if (c && !explained) return `${c.vendor} challenge page (HTTP ${r.status})`;
   }
   if (isHtml && CHALLENGE_TITLE.test(body.slice(0, 20_000)) && !hasData?.()) return `challenge page (HTTP ${r.status})`;
   return undefined;
