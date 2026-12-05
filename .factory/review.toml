@@ -1,0 +1,18 @@
+# Review guardrails (factory-review). The gate always reads this file from main, never from a PR.
+# Critical paths: credentials, cookies and signed-in sessions. A PR touching any of them may get a second review round.
+base = "main"
+
+[tiers]
+critical = ["src/secrets.ts", "src/session.ts", "registry/src/auth.ts", "**/auth*", "**/cookie*", "**/credential*"]
+internal = ["docs/**", "bench/**", "examples/**", "sites/**", "marketing/**", "skills/**", "**/*.md"]
+
+[budget]
+growth = "max(200, 50%)"
+
+[run]
+# One test file on Instabox (the suite opens Chrome; never on the Mac). Used from a later version.
+# test = "instabox ssh ci-runner -- <command> {sha} {files}"
+
+[gate]
+require_ledger = false
+runner = "${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNS_ON || 'instabox-medium') || 'ubuntu-24.04' }}"

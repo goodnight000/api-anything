@@ -1,0 +1,34 @@
+name: review-gate
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  review-gate:
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNS_ON || 'instabox-medium') || 'ubuntu-24.04' }}
+    steps:
+      - name: Checkout base branch (never PR code)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.ref }}
+          fetch-depth: 0
+      - name: Fetch PR head and optional review ledger
+        run: |
+          git fetch origin "+refs/heads/${{ github.event.pull_request.base.ref }}:refs/remotes/origin/${{ github.event.pull_request.base.ref }}"
+          git fetch origin "${{ github.event.pull_request.head.sha }}"
+          git fetch origin "+refs/factory/review/${{ github.event.pull_request.number }}:refs/factory/review/${{ github.event.pull_request.number }}" || true
+      - name: Run review-gate from base branch
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+        run: |
+          # The PR that adds the gate has no gate on its base yet.
+          if [ ! -f .factory/review_gate.py ]; then echo "review-gate: not on the base branch yet; passing"; exit 0; fi
+          python3 -I .factory/review_gate.py
