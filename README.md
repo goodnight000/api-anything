@@ -100,7 +100,7 @@ prompts also work in Codex, Cursor and other agents without the plugin.
 **First call, no setup:**
 
 ```text
-Use api-anything to find the five highest-point Hacker News stories about SQLite among the results returned by the search.
+Use api-anything to search Hacker News for SQLite and list the five results with the most points.
 Run: npx -y api-anything call hacker-news search query=sqlite --fields title,url,points --max-tier 1
 It needs no account, API key or browser. List the five with their links. If "ok" is false,
 tell me the reason and the next step instead of retrying.
