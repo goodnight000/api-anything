@@ -11,9 +11,9 @@ No account is needed.
   rows after it with the same `roomId` are other rates (breakfast, cancellation) for that room.
   `maxPeople` is missing on some properties. Sold-out dates answer `input` (no rates on the page).
 - `getHotel` has no dates: it does not say whether the property is available.
-- Plain HTTP to the search page meets an AWS WAF challenge when no earlier visit set its cookie, so
-  the first `searchHotels` call often runs in the browser (about 20 s, then about 8 s a call).
-  `getHotel` and `getRooms` answer over plain HTTP.
+- Plain HTTP to booking.com meets an AWS WAF challenge (HTTP 202), so every call starts in the
+  browser. `getHotel` and `getRooms` take about 3 s; the first `searchHotels` call can meet the
+  challenge there too and climb to a full page load (about 20 s, then about 8 s a call).
 
 ## Maintainer notes
 
@@ -26,9 +26,9 @@ heuristic).
 
 | op | args | returns | tier |
 |---|---|---|---|
-| `searchHotels` | `destination`, `checkin`, `checkout`, `adults` | about 25 stays: `name`, `country`, `hotel`, `location`, `distance`, `price`, `rating`, `reviews`, `room` | 1 with the WAF cookie, else 3 |
-| `getHotel` | `country`, `hotel` | `name`, `address`, `latlng`, `rating`, `reviews`, `subscores`, `facilities`, `description`, `checkIn`, `checkOut` | 1 |
-| `getRooms` | `country`, `hotel`, `checkin`, `checkout`, `adults` | one row per rate: `roomId`, `room`, `maxPeople`, `price`, `taxes`, `conditions`, `left` | 1 |
+| `searchHotels` | `destination`, `checkin`, `checkout`, `adults` | about 25 stays: `name`, `country`, `hotel`, `location`, `distance`, `price`, `rating`, `reviews`, `room` | 2 once the challenge is cleared, else 3 |
+| `getHotel` | `country`, `hotel` | `name`, `address`, `latlng`, `rating`, `reviews`, `subscores`, `facilities`, `description`, `checkIn`, `checkOut` | 2 |
+| `getRooms` | `country`, `hotel`, `checkin`, `checkout`, `adults` | one row per rate: `roomId`, `room`, `maxPeople`, `price`, `taxes`, `conditions`, `left` | 2 |
 
 Checked with inputs that were not examples: `searchHotels destination=Madrid` (2027-01-20 to 23,
 3 adults) and `destination=Kyoto`; `getHotel` for `gb/the-savoy` and `pt/eurostars-museum`;
@@ -36,6 +36,9 @@ Checked with inputs that were not examples: `searchHotels destination=Madrid` (2
 in the learning home (all tier 1) and 3 of 3 from an empty `API_ANYTHING_HOME` (`searchHotels` at
 tier 3, the others at tier 1).
 
+- By 2026-12-04 plain HTTP answered the AWS WAF challenge (HTTP 202) for all three reads, from a
+  home connection and from the CI runner, so `minTier` is 2 for each. `verify booking` from an
+  empty home then passed 3 of 3: `getHotel` and `getRooms` at tier 2, `searchHotels` at tier 3.
 - The example dates (2027-10-13 to 15) were moved out by hand so `verify` keeps working for about
   a year; move them again before they pass.
 - `address` strips the location-score blurb ("Excellent location – rated 9.7/10!") the page

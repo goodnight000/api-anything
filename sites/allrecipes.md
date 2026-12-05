@@ -22,8 +22,8 @@ pages: `/search?q=` with an explicit `--html` recipe over the Dotdash Meredith c
 
 | op | args | returns | tier |
 |---|---|---|---|
-| `searchRecipes` | `query` (example `chicken curry`) | about 24 results: `title`, `recipeId`, `slug`, `url`, `ratings`, `tag` | 1 |
-| `getRecipe` | `recipeId`, `slug` (example `15156`, `easy-chicken-curry`) | `name`, `author`, `description`, `rating`, `ratingCount`, times, `servings`, `cuisine`, `category`, `ingredients`, `instructions`, `calories`, `protein`, `carbs`, `fat` | 1 |
+| `searchRecipes` | `query` (example `chicken curry`) | about 24 results: `title`, `recipeId`, `slug`, `url`, `ratings`, `tag` | 2 (1 until 2026-12) |
+| `getRecipe` | `recipeId`, `slug` (example `15156`, `easy-chicken-curry`) | `name`, `author`, `description`, `rating`, `ratingCount`, times, `servings`, `cuisine`, `category`, `ingredients`, `instructions`, `calories`, `protein`, `carbs`, `fat` | 2 (1 until 2026-12) |
 
 Checked with inputs that were not examples: `searchRecipes query="vegan lasagna"`, then
 `getRecipe recipeId=14069 slug=vegan-lasagna-i` (17 ingredients, 195 ratings, the same count
@@ -39,6 +39,9 @@ empty `API_ANYTHING_HOME`, all at tier 1 (under 3 s).
   way; a `liveIn` exception for cookie values that equal a host suffix or a path segment would fix
   it in `src/secrets.ts`.
 - `/recipe/<id>/` without the slug redirects and answers 404, hence the two params.
+- By 2026-12-04 plain HTTP answered HTTP 402 with People Inc's access notice for all four reads,
+  even with a real Chrome's cookies, user agent and client hints, while Chrome loaded the same
+  pages. All four now start at tier 2; `verify allrecipes` passed 7 of 7 there.
 
 ### 2026-11-01, logged out
 
