@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -90,6 +90,34 @@ test("a spec that is not JSON is named in the error, never quoted", () => {
     () => loadSite("broken", bundled),
     (e: unknown) => e instanceof Error && e.message === `${path} is corrupt (not valid JSON); fix or delete it`,
   );
+});
+
+test("an unchanged spec is reused; an edited, saved or removed one is read again", () => {
+  const { home, bundled } = fresh();
+  const path = join(bundled, "demo.json");
+  writeFileSync(path, JSON.stringify(site("first")));
+  const first = loadSite("demo", bundled)!;
+  assert.equal(first.site.description, "first");
+  // the same validated spec, not a second parse
+  assert.equal(loadSite("demo", bundled), first);
+  // an edit on disk is seen
+  writeFileSync(path, JSON.stringify(site("second and longer")));
+  const second = loadSite("demo", bundled)!;
+  assert.equal(second.site.description, "second and longer");
+  assert.notEqual(second, first);
+  // a user copy saved here replaces it at once, while the bundled file is unchanged
+  saveSite(site("user copy"));
+  const user = loadSite("demo", bundled)!;
+  assert.equal(user.source, "user");
+  assert.equal(user.site.description, "user copy");
+  // a corrupt replacement is an error, not the spec that was cached
+  writeFileSync(join(home, "sites", "demo.json"), "{");
+  assert.throws(() => loadSite("demo", bundled), /is corrupt \(not valid JSON\)/);
+  // a file removed from disk stops being served
+  rmSync(join(home, "sites", "demo.json"));
+  assert.equal(loadSite("demo", bundled)!.site.description, "second and longer");
+  rmSync(path);
+  assert.equal(loadSite("demo", bundled), undefined);
 });
 
 test("site notes stop at the Maintainer notes heading; the user's copy wins", () => {
