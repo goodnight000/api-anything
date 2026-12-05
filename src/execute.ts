@@ -73,6 +73,7 @@ import {
   type Session,
   saveSession,
   sessionFile,
+  siteOf,
   withLock,
 } from "./session.js";
 import {
@@ -91,6 +92,7 @@ import {
   watchKey,
 } from "./snapshots.js";
 import { type Operation, readbackName, type Site } from "./spec.js";
+import { badAddress } from "./vet.js";
 import { bareCall, coolStep, type Wall, wallSaid, wallStep } from "./wall.js";
 
 export { bareCall };
@@ -483,12 +485,14 @@ function writeStatus(log: Attempt[]): WriteStatus {
 /**
  * The step an attempt's own facts ask for, before the class's usual one. `op`: whose read it was, for
  * a page the site wants finished first (a public read's consent step is answered in a window).
+ * `args`: the call's, so a window's step can name the op's own page (`wallPage`).
  */
-export function stepOf(a: Attempt, op?: Operation, site?: string): Partial<Result> {
+export function stepOf(a: Attempt, op?: Operation, site?: string, args?: Record<string, unknown>): Partial<Result> {
   const wait = a.retryAfterMs !== undefined ? { retryAfterMs: a.retryAfterMs } : {};
   // a wall's step is what can reach this call (wall.ts), the same one `next` says
   const w = op && wallOf(a, op);
-  const walled = site && op && w ? wallStep(site, op, sharedOf(site), w) : undefined;
+  const spec = site ? specOf(site) : undefined;
+  const walled = site && op && w ? wallStep(site, op, spec?.shared, w, wallPage(spec, op, args)) : undefined;
   if (walled) return { ...wait, ...(a.wall ? { wall: a.wall } : {}), nextCall: walled.nextCall, retry: walled.retry };
   if (a.unfinished) {
     const windowed = a.wall === "consent" && !!op && !signedInRead(op);
@@ -557,10 +561,10 @@ export function finish(r: Result, op: Operation | undefined, site: string | unde
 const REGION =
   "the site says this is not available from this network or region (HTTP 451): do not retry; tell the user";
 
-/** The `shared` record of the site's spec on disk: who wrote it decides what a wall's step can reach (wall.ts). */
-function sharedOf(site: string): Site["shared"] {
+/** The site's spec on disk, or undefined when it is missing or cannot be read. */
+function specOf(site: string): Site | undefined {
   try {
-    return loadSite(site)?.site.shared;
+    return loadSite(site)?.site;
   } catch {
     return undefined;
   }
@@ -576,6 +580,29 @@ function wallOf(a: Attempt, op: Operation): Wall | undefined {
     return { kind: a.wall === "consent" && !signedInRead(op) ? "consent" : "page", at: shownAddress(a.unfinished) };
   if (a.class === "blocked" && a.status !== 451 && !a.hint) return { kind: a.missing ? "refused" : "challenge" };
   return undefined;
+}
+
+/**
+ * The page a window should open for a read of `op` that met a wall: the op's own trigger with the
+ * call's args, when it is another page of this site that a login may keep a session from (https on a
+ * public host, the same registrable domain). A write's page is never opened: its UI may send the
+ * write. Undefined keeps the site's baseUrl, as before.
+ */
+function wallPage(spec: Site | undefined, op: Operation, args?: Record<string, unknown>): string | undefined {
+  if (!args || !op.readOnly || !spec) return undefined;
+  let base: URL;
+  let page: URL;
+  try {
+    base = new URL(spec.baseUrl);
+    const filled = fillTrigger(op.trigger, args).url;
+    if (/\{[^{}]+\}/.test(filled)) return undefined; // an arg the call did not give
+    page = new URL(filled, base);
+  } catch {
+    return undefined;
+  }
+  if (page.href === base.href) return undefined;
+  if (badAddress(page.href)) return undefined;
+  return siteOf(page.hostname) === siteOf(base.hostname) ? page.href : undefined;
 }
 
 /** A hint that already says the write may have run, and asks for no send (tryTier's). */
@@ -604,6 +631,7 @@ function nextFor(
   op: Operation,
   a?: Attempt,
   signIn = `run: api-anything login ${site}`,
+  args?: Record<string, unknown>,
 ): string | undefined {
   if (c === "ok") return undefined;
   if (c === "refused")
@@ -611,7 +639,8 @@ function nextFor(
   // Asked before any other hint: a write the server may have run is never invited to a second send.
   if (a && !op.readOnly && statusOf(a) === "may_have_applied") return ranNext(c, site, op, a, signIn);
   const w = a && wallOf(a, op);
-  const walled = w && wallStep(site, op, sharedOf(site), w);
+  const spec = specOf(site);
+  const walled = w && wallStep(site, op, spec?.shared, w, wallPage(spec, op, args));
   if (walled) return walled.next;
   if (a?.unfinished) return unfinishedNext(site, op, a.unfinished, a.wall);
   if (a?.hint) return a.hint;
@@ -626,7 +655,8 @@ function nextFor(
         : "rate limited: do not retry now; wait a few minutes";
     case "blocked":
       if (a?.status === 451) return REGION;
-      return wallStep(site, op, sharedOf(site), { kind: a?.missing ? "refused" : "challenge" })!.next;
+      return wallStep(site, op, spec?.shared, { kind: a?.missing ? "refused" : "challenge" }, wallPage(spec, op, args))!
+        .next;
     case "drift":
       if (!op.readOnly) return `re-learn it with api-anything add ${site} ${op.name} ... --write`;
       return `api-anything heal ${site} ${op.name}; if that fails, re-learn it with api-anything add ${site} ${op.name} ...`;
@@ -1104,8 +1134,8 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
     class: b.class,
     tier: b.tier,
     reason: b.reason,
-    next: nextFor(b.class, ctx.site, op, b),
-    ...stepOf(b, op, ctx.site),
+    next: nextFor(b.class, ctx.site, op, b, undefined, ctx.args),
+    ...stepOf(b, op, ctx.site, ctx.args),
     ...(b.server ? { server: true as const } : {}),
     ...extra,
   });
@@ -1955,9 +1985,9 @@ async function run(
       class: x.class,
       tier: at,
       reason,
-      next: nextFor(x.class, siteName, op, x, signIn?.text),
+      next: nextFor(x.class, siteName, op, x, signIn?.text, ctx.args),
       ...(x.class === "auth" && signIn ? { nextCall: signIn.step } : {}),
-      ...stepOf(x, op, siteName),
+      ...stepOf(x, op, siteName, ctx.args),
       ...(x.server ? { server: true as const } : {}),
     });
   // A send the budget refuses, at any tier or retry, ends the call: nothing more went.
@@ -2207,8 +2237,8 @@ export async function heal(
       reason: `${why}, and it answers: ${b.reason}`,
       next: recipe
         ? `if the site works in a browser, re-learn the response recipe: api-anything add ${siteName} ${op.name} ... --extract <path> (api-anything capture <trigger url> shows the response); otherwise report it`
-        : nextFor(b.class, siteName, op, b),
-      ...stepOf(b, op, siteName),
+        : nextFor(b.class, siteName, op, b, undefined, args),
+      ...stepOf(b, op, siteName, args),
       ...(recipe ? { nextCall: { action: "relearn" } } : {}),
     });
   }
@@ -2218,8 +2248,8 @@ export async function heal(
     class: b?.class ?? "drift",
     tier: b?.tier,
     reason: h.reason,
-    next: nextFor(b?.class ?? "drift", siteName, op, b),
-    ...(b ? stepOf(b, op, siteName) : {}),
+    next: nextFor(b?.class ?? "drift", siteName, op, b, undefined, args),
+    ...(b ? stepOf(b, op, siteName, args) : {}),
     // this was the heal: what is left is learning it again
     ...((b?.class ?? "drift") === "drift" ? { nextCall: { action: "relearn" } } : {}),
   });

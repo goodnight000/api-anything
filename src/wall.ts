@@ -5,6 +5,7 @@
  */
 import { attached, windowWhere } from "./attach.js";
 import type { NextCall, Retry } from "./execute.js";
+import { pageLogin } from "./login.js";
 import type { Operation, Site } from "./spec.js";
 
 /**
@@ -67,25 +68,33 @@ function noReach(site: string, op: Operation, shared: Site["shared"]): string {
 const ownBrowser = (site: string) =>
   `${site} is a spec pulled from the catalog, which carries none of the stored cookies in the attached browser (API_ANYTHING_CDP), so a window there would clear nothing for its calls. Ask the user to unset API_ANYTHING_CDP and run api-anything login ${site} --window, which opens api-anything's own browser, whose profile keeps what they do there; then retry once with API_ANYTHING_CDP unset`;
 
-/** The window's step for the user's own spec, for each wall a window answers. */
-function windowStep(site: string, w: Wall): string {
+/**
+ * The window's step for the user's own spec, for each wall a window answers. `page`: the op's own
+ * page when it differs from the site's base (execute.ts `wallPage`): the wall is on it, so that is
+ * the page whose sign-in or challenge is to be cleared.
+ */
+function windowStep(site: string, w: Wall, page?: string): string {
   const where = windowWhere();
+  const login = page ? `api-anything login ${pageLogin(site, page).cli}` : `api-anything login ${site}`;
   if (w.kind === "consent")
-    return `${wallSaid(w)}, which api-anything never makes for the user: ask the user to run api-anything login ${site} --window${where}, make the choice on the site's page there and close the window (the cookies the site sets then are kept for ${site}); then retry once`;
+    return `${wallSaid(w)}, which api-anything never makes for the user: ask the user to run ${login} --window${where}, make the choice on the site's page there and close the window (the cookies the site sets then are kept for ${site}); then retry once`;
   if (w.kind === "refused")
-    return `${wallSaid(w)} (a 403 with no challenge or sign-in to clear): do not retry as it is; a window may show why: ask the user to run api-anything login ${site} --window${where}, then retry once`;
-  return `${wallSaid(w)}: ask the user to run api-anything login ${site} --window${where} and clear the challenge in the window, then retry once`;
+    return `${wallSaid(w)} (a 403 with no challenge or sign-in to clear): do not retry as it is; a window may show why: ask the user to run ${login} --window${where}, then retry once`;
+  return `${wallSaid(w)}: ask the user to run ${login} --window${where} and clear the challenge in the window, then retry once`;
 }
 
 /**
- * What a call of `op` that met `w` is told. A `page` wall is the everyday browser's to finish
- * (execute.ts `unfinishedNext`) unless nothing reaches the call: undefined then.
+ * What a call of `op` that met `w` is told. `page`: the op's own page with the call's args, when a
+ * window may open it (`execute.ts` `wallPage`); the site's baseUrl otherwise. A `page` wall is the
+ * everyday browser's to finish (execute.ts `unfinishedNext`) unless nothing reaches the call:
+ * undefined then.
  */
 export function wallStep(
   site: string,
   op: Operation,
   shared: Site["shared"],
   w: Wall,
+  page?: string,
 ): { next: string; nextCall: NextCall; retry: Retry } | undefined {
   const reach = wallReach(shared, op);
   if (reach === "none")
@@ -93,7 +102,11 @@ export function wallStep(
   if (w.kind === "page") return undefined;
   if (reach === "own-browser")
     return { next: `${wallSaid(w)}: ${ownBrowser(site)}`, nextCall: { action: "report" }, retry: "after_fix" };
-  return { next: windowStep(site, w), nextCall: { action: "login", mode: "window" }, retry: "after_fix" };
+  return {
+    next: windowStep(site, w, page),
+    nextCall: { action: "login", mode: "window", ...(page ? { url: page } : {}) },
+    retry: "after_fix",
+  };
 }
 
 /**
