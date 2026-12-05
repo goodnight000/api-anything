@@ -12,7 +12,12 @@ both tier 1. The first call from an empty home also used tier 1.
 
 | op | learning examples | held-out comparison |
 |---|---|---|
-| `getJob` | Human Intelligence `C8A97F7C66`, Thrive `FCAAE7F7E9` | REEDS `A88C321C31`: title and Newark location matched the live posting; the call returned requirements and benefits. |
+| `getJob` | REEDS `A88C321C31`, Thrive `FCAAE7F7E9` | Human Intelligence `C8A97F7C66` (the held-out case until 2026-12-04) |
+
+By 2026-12-04 the Human Intelligence posting `C8A97F7C66` answered HTTP 404 and its board
+listed no jobs, so the example now uses the held-out REEDS posting, which still returned its
+title, Newark location, requirements and benefits at tier 1. The request and recipe are
+unchanged.
 
 The posting page requests `GET /api/v2/accounts/<company>/jobs/<shortcode>` on
 `apply.workable.com`. The page also requests application form metadata; the operation does
