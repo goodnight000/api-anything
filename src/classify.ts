@@ -54,6 +54,12 @@ export interface Classified {
    * The rest of the data is there: `judge` extracts it, for a call whose example args still carry them.
    */
   lost?: string[];
+  /**
+   * drift, html: how many elements the items selector found only in markup the page does not show
+   * (a template or hidden container: SSR a script reveals). Every tier sends the same answer and a
+   * re-learn reads it again, so `execute` does not heal it.
+   */
+  hidden?: number;
 }
 export interface Observed {
   status: number;
@@ -270,6 +276,19 @@ export function emptyResults(body: string, recipe: { items: string; empty?: stri
     return box.querySelector(tag ?? "*") ? undefined : `the container of "${recipe.items}" is on the page and empty`;
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * How many elements the items selector finds in the whole answer, hidden ones included. Asked only
+ * when the shown page matched none: the answer still holds the data, in markup a script later reveals
+ * (a hidden container or a template). Any such answer re-learns to the same hidden copy.
+ */
+function hiddenItems(body: string, items: string): number {
+  try {
+    return parsePage(body).querySelectorAll(items).length;
+  } catch {
+    return 0;
   }
 }
 
@@ -952,6 +971,18 @@ function classifyBody(
     if (htmlFinds(op.response.html, items)) return ok();
     if (loginPage(body)) return is("auth", "login page instead of content");
     if (emptyResults(body, op.response.html)) return ok("no results");
+    if (!items.length) {
+      // The answer still holds the items, but only where the page keeps them hidden: SSR a script
+      // reveals. A re-learn of this same answer finds the hidden copy again, so execute does not heal it.
+      const hidden = hiddenItems(body, op.response.html.items);
+      if (hidden)
+        return {
+          ...missing(
+            `selector "${op.response.html.items}" matched nothing the page shows; ${hidden} more match in hidden markup (a hidden container or a template)`,
+          ),
+          hidden,
+        };
+    }
     const fields = Object.keys(op.response.html.fields).join(", ");
     return missing(
       items.length
