@@ -70,15 +70,22 @@ function saveFlights(name: string, base: string, minTier: 1 | 2 | 3 = 1, over: P
 }
 
 /** The answer to a read the site sent to its consent page, and nothing healed, stale or cooling for it. */
-function walled(r: CallResult, site: string, op: string, tier: number, signedIn = false): void {
+function walled(r: CallResult, site: string, op: string, tier: number, signedIn = false, page?: string): void {
   const mode = signedIn ? undefined : "window";
   const said = JSON.stringify(r);
   assert.deepEqual([r.ok, r.class, r.wall, r.tier], [false, "error", "consent", tier], said);
   assert.match(r.reason ?? "", /the site's cookie-consent page, instead of the data/, said);
   assert.doesNotMatch(r.reason ?? "", /drift|heal|stale/, said);
-  assert.deepEqual(r.nextCall, { action: "login", site, op, ...(mode ? { mode } : {}) });
+  assert.deepEqual(r.nextCall, {
+    action: "login",
+    site,
+    op,
+    ...(mode ? { mode } : {}),
+    ...(page ? { url: page } : {}),
+  });
   assert.equal(r.retry, "after_fix");
-  assert.match(r.next ?? "", mode ? new RegExp(`api-anything login ${site} --window`) : /in their browser/, said);
+  const login = page ? `api-anything login '${page}' --site ${site} --window` : `api-anything login ${site} --window`;
+  assert.ok(mode ? (r.next ?? "").includes(login) : /in their browser/.test(r.next ?? ""), said);
   assert.equal(staleMark(site, op), undefined, "nothing stale");
   assert.equal(cooling(site), undefined, "no cool-down");
   assert.equal(existsSync(join(HOME, "heals.jsonl")), false, "no heal ran");
@@ -257,7 +264,7 @@ describe("a consent wall on a consent.<site> host", () => {
   test("a public read: error and a window to answer it in; with the choice in the jar, ok", async () => {
     saveFlights("walled", "https://www.example.com");
     const r = await call("walled", "api", { q: "AMS" }, opts);
-    walled(r, "walled", "api", 1);
+    walled(r, "walled", "api", 1, false, "https://www.example.com/eu/flights?q=AMS");
     assert.match(r.reason ?? "", /redirected to https:\/\/consent\.example\.com\/m\?continue=/);
     // the site's own address, shown as a spec's is
     assert.match(r.next ?? "", /\(https:\/\/consent\.example\.com\/m\?continue=https%3A%2F%2Fwww\.example\.com/);

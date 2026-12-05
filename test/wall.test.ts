@@ -8,13 +8,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, beforeEach, describe, test } from "node:test";
-import { type CallResult, call } from "../src/execute.js";
+import { type CallResult, call, stepOf } from "../src/execute.js";
 import { resolver } from "../src/http.js";
 import { mcpNext } from "../src/mcp.js";
 import { saveSession } from "../src/session.js";
 import { parseSite } from "../src/spec.js";
 import { status } from "../src/status.js";
-import { coolDown, saveSite } from "../src/store.js";
+import { coolDown, loadSite, saveSite } from "../src/store.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-wall-"));
 process.env.API_ANYTHING_HOME = HOME;
@@ -229,5 +229,54 @@ describe("a call no window reaches", () => {
     const own = await call("wall-r", "data", {}, { ...fast, fetchImpl: fetchWith(site("challenge")) });
     assert.match(own.next ?? "", /To look sooner, ask the user to run api-anything login wall-r --window/);
     assert.deepEqual(own.nextCall, { action: "login", mode: "window", site: "wall-r", op: "data" });
+  });
+});
+
+describe("a wall met on a read's own page: the window opens that page", () => {
+  const page = {
+    name: "page",
+    readOnly: true,
+    match: { method: "GET", path: "/api/list" },
+    request: { method: "GET", url: `${BASE}/api/list?q={q}`, headers: {} },
+    slots: [],
+    params: [{ name: "q" }],
+    trigger: { url: `${BASE}/list?q={q}` },
+    response: { extract: "items" },
+  };
+
+  const consent = (url: string): Response =>
+    url.includes("/consent") ? CONSENT_PAGE() : new Response("", { status: 302, headers: { location: CONSENT_AT } });
+
+  test("the read's page with its args is the window's step, and the call follows it", async () => {
+    spec("wall-page", [page]);
+    const r = await call("wall-page", "page", { q: "x y" }, { ...fast, fetchImpl: fetchWith(consent) });
+    assert.equal(r.wall, "consent", JSON.stringify(r));
+    assert.deepEqual(r.nextCall, {
+      action: "login",
+      mode: "window",
+      site: "wall-page",
+      op: "page",
+      url: `${BASE}/list?q=x%20y`,
+    });
+    assert.ok(
+      (r.next ?? "").includes(`api-anything login '${BASE}/list?q=x%20y' --site wall-page --window`),
+      String(r.next),
+    );
+  });
+
+  test("a write's page is never opened: its UI may send the write", () => {
+    spec("wall-page", [write]);
+    const op = loadSite("wall-page")!.site.operations[0]!;
+    const step = stepOf({ tier: 1, class: "blocked", reason: "challenge" }, op, "wall-page", { text: "hi" });
+    // no `url`: the step names the site's base, not the write's page
+    assert.deepEqual(step.nextCall, { action: "login", mode: "window" });
+  });
+
+  test("a trigger on another site's domain is no door: the site's base is named instead", async () => {
+    const far = { ...page, name: "far", trigger: { url: "https://elsewhere.example.net/list?q={q}" } };
+    spec("wall-page", [far]);
+    const r = await call("wall-page", "far", { q: "x" }, { ...fast, fetchImpl: fetchWith(consent) });
+    assert.equal(r.wall, "consent", JSON.stringify(r));
+    assert.deepEqual(r.nextCall, { action: "login", mode: "window", site: "wall-page", op: "far" });
   });
 });
