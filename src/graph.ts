@@ -335,6 +335,33 @@ interface Seed {
 /** Domain suffixes and web words: a query that is a URL should not match every "something.com". */
 const WEB = new Set("com org net www co io ai app dev uk de fr jp cn".split(" "));
 
+/** A node's words, split once per graph: a query otherwise re-tokenizes every label and description. */
+interface Tokens {
+  /** an op's signature or a field's name (opWords), or a site's or param's name (words) */
+  label: string[];
+  title: string[];
+  about: string[];
+}
+const tokens = new WeakMap<Graph, Map<string, Tokens>>();
+
+function tokensOf(g: Graph, n: GraphNode): Tokens {
+  let all = tokens.get(g);
+  if (!all) {
+    all = new Map();
+    tokens.set(g, all);
+  }
+  let t = all.get(n.id);
+  if (t) return t;
+  const signature = n.kind === "op" || n.kind === "field";
+  t = {
+    label: signature ? opWords(n.label) : words(n.label),
+    title: n.title ? words(n.title) : [],
+    about: words(n.description ?? ""),
+  };
+  all.set(n.id, t);
+  return t;
+}
+
 /** Query words into node scores: the same lexical rules the shared catalog uses, per node kind. */
 function seedOf(g: Graph, query: string): Seed {
   const score = new Map<string, number>();
@@ -370,16 +397,14 @@ function seedOf(g: Graph, query: string): Seed {
       for (const w of qwords) if (w === n.label) bump(n.id, 4, `topic ${w}`, w, true);
       continue;
     }
-    const label = words(n.label);
-    const about = words(n.description ?? "");
+    const { label, about } = tokensOf(g, n);
     for (const w of qwords) {
       const k = weight(w);
       if (n.kind === "site") {
         bump(n.id, hit(w, label, 12, 6, 5), `${w} in the site's name`, w, true);
         bump(n.id, k * hit(w, about, 3, 1, 5), `${w} in the site's description`, w);
       } else if (n.kind === "op") {
-        const sig = opWords(n.label);
-        bump(n.id, k * hit(w, sig, 6, 2.5, 5), `${w} in ${n.label}`, w, true);
+        bump(n.id, k * hit(w, label, 6, 2.5, 5), `${w} in ${n.label}`, w, true);
         // An op's own description is its text too, but a word it shares with the site's name says
         // where it lives, not what it does: that is not a capability match.
         const own = hit(w, about, 2, 0.8, 5);
@@ -387,7 +412,7 @@ function seedOf(g: Graph, query: string): Seed {
       } else if (n.kind === "param") {
         bump(n.id, hit(w, label, 2.5, 1, 5), `${w} is an arg of ${n.site}/${n.op}`, w, true);
       } else if (n.kind === "field") {
-        bump(n.id, hit(w, opWords(n.label), 2.5, 1, 5), `${w} is a field of ${n.label}`, w, true);
+        bump(n.id, hit(w, label, 2.5, 1, 5), `${w} is a field of ${n.label}`, w, true);
       }
     }
   }
@@ -481,11 +506,12 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
   const namedOps = new Set<string>();
   for (const [id, n] of index.byId) {
     if (n.kind === "site") {
-      const name = new Set([...words(n.label), ...(n.title ? words(n.title) : [])]);
+      const t = tokensOf(g, n);
+      const name = new Set([...t.label, ...t.title]);
       if ([...name].some((w) => qwords.has(w) && !ACTION.has(w))) identifiedSites.add(id);
       if (name.size && [...name].every((w) => qwords.has(w))) namedSites.add(id);
     } else if (n.kind === "op") {
-      const sig = opWords(n.label);
+      const sig = tokensOf(g, n).label;
       if (sig.length && sig.every((w) => qwords.has(w))) namedOps.add(id);
     }
   }
@@ -522,7 +548,8 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
     const base = (score.get(sid) ?? 0) + 0.9 * top + 0.25 * top3;
     const covered = coverage([sid, ...ops.slice(0, 3).map((x) => x.id)]);
     const total = base * (1 + 0.6 * (covered - 1));
-    const names = new Set([...words(n.label), ...(n.title ? words(n.title) : [])]);
+    const t = tokensOf(g, n);
+    const names = new Set([...t.label, ...t.title]);
     // The site itself is the answer when its domain was asked for or the query is its whole name:
     // then every op it has is a fair candidate. One word in its name is not enough: its ops must
     // still match the query on their own.
