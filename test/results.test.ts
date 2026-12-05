@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
@@ -346,6 +346,20 @@ test("a home that seals keeps cut answers sealed: an older plaintext store is se
     onPlaintext(() => {});
     rmSync(sealed, { recursive: true, force: true });
   }
+});
+
+test("a call that keeps nothing does not read a fresh store, and clears one whose answers have all expired", () => {
+  const store = join(HOME, "results.json");
+  const t = Date.now();
+  writeFileSync(store, "a fresh store a reader would replace", { mode: 0o600 });
+  const fresh = new Date(t);
+  utimesSync(store, fresh, fresh);
+  assert.deepEqual(resultView([1], {}, t), { data: [1] });
+  assert.equal(readFileSync(store, "utf8"), "a fresh store a reader would replace");
+  const old = new Date(t - RESULT_TTL_MS - 1);
+  utimesSync(store, old, old);
+  assert.deepEqual(resultView([1], {}, t), { data: [1] });
+  assert.equal(readFileSync(store, "utf8"), "[]", "the store's answers are all past their TTL");
 });
 
 test("a store that cannot be opened is an empty one and is written over: another key's, a damaged one, one that is no list", () => {
