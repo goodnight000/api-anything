@@ -1462,14 +1462,24 @@ not a way past a bot wall: a wall seen through a proxy still answers `blocked`, 
   when the variable is unset.
 - One module builds both sides from the same variables, so they cannot disagree about a host: tier 1,
   the guest-cookie probe of `login`/`share` and the browserless rescan use `siteFetch` (undici's own
-  `fetch` with a `ProxyAgent`, imported only when a proxy is set; never Node's built-in `fetch` with an
-  npm-undici dispatcher, which breaks when the two versions drift, and never `setGlobalDispatcher`,
-  which would route registry traffic too). A plain-http request goes to the proxy whole
-  (`proxyTunnel: false`), as Chrome sends it: a stock Squid refuses CONNECT to port 80. The proxy's
-  credentials go as our own `Proxy-Authorization`, so a username with an empty password (an API-key
-  proxy) works at tier 1 as in Chrome. Chrome gets Playwright's `proxy` launch option, so tiers 2
-  and 3, learning, heals' recaptures and `login --window` leave from the same address. The 32 MiB
-  body cap applies on the proxied path as on the direct one.
+  `fetch`, never Node's built-in `fetch` with an npm-undici dispatcher, which breaks when the two
+  versions drift, and never `setGlobalDispatcher`, which would route registry traffic too). A
+  plain-http request goes to the proxy whole (`proxyTunnel: false`), as Chrome sends it: a stock Squid
+  refuses CONNECT to port 80. The proxy's credentials go as our own `Proxy-Authorization`, so a
+  username with an empty password (an API-key proxy) works at tier 1 as in Chrome. Chrome gets
+  Playwright's `proxy` launch option, so tiers 2 and 3, learning, heals' recaptures and `login
+  --window` leave from the same address. The 32 MiB body cap applies on the proxied path as on the
+  direct one.
+- A site connection stays warm for 30 s, not the 4 s Node's own `fetch` keeps one, so a call made a
+  little after the last one to that site does not pay a new TLS handshake. Measured at 20 s gaps, two
+  calls to one distant API took 719 and 701 ms over Node's own `fetch`, and 308 and 286 ms over the
+  pool; to Wikipedia's REST API, 317 ms and 129 ms. Through a proxy the saving is at least as large,
+  since a call also pays CONNECT and a second handshake. Only a long-lived process arms the pool
+  (`serveStdio` and `serve` do, at startup): importing undici costs about 240 ms, which a one-shot
+  would pay for a pool it never reuses, so a process that does not arm it keeps Node's own `fetch` and
+  its 4 s. The pool pairs undici's `Agent` with undici's `fetch`, per origin: a proxied host still goes
+  through `ProxyAgent`, which keeps its own idle connection for the same 30 s. A pooled connection
+  also pins the address the public-only check approved, for the life of that connection.
 - `API_ANYTHING_NO_PROXY`: comma- or space-separated. `a.com`, `.a.com` and `*.a.com` each cover
   `a.com` and its subdomains; `host:port` only that port; an IP address, CIDR range (`10.0.0.0/8`,
   `fc00::/7`), or wildcard host pattern (`*corp.com`, `a.*.com`) bypasses the proxy at every tier;

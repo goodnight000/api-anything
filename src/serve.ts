@@ -30,6 +30,7 @@ import {
   VERSION,
 } from "./mcp.js";
 import { openApiDocument } from "./openapi.js";
+import { armSitePool } from "./proxy.js";
 import { ensureDir, home } from "./session.js";
 
 export const DEFAULT_PORT = 8787;
@@ -287,6 +288,9 @@ function parse<T>(schema: z.ZodType<T>, v: unknown): T {
 }
 
 export async function serve(o: ServeOptions = {}): Promise<Served> {
+  // An HTTP server answers calls for hours: keep its site connections warm. Not awaited, so startup
+  // does not wait for undici and a call that arrives first simply uses Node's own fetch.
+  void armSitePool();
   const host = o.host ?? "127.0.0.1";
   const allowWrites = !!o.allowWrites;
   const token = o.token ?? serveToken().token;
