@@ -1,0 +1,1556 @@
+{
+  "name": "zoho-books",
+  "displayName": "Zoho Books",
+  "baseUrl": "https://books.zoho.com",
+  "description": "Read operations over the Zoho Books web API: invoices, customers, items, quotes, expenses, customer payments, accounts, bank accounts and transactions, and reports. Needs login: `api-anything login books.zoho.com` imports your browser session. Omit `organization_id` to use the organization last opened in the browser; `listActiveOrganizations` lists the others.",
+  "loginCookies": [
+    "_iamadt"
+  ],
+  "operations": [
+    {
+      "name": "listInvoices",
+      "description": "List invoices (first page) in Zoho Books",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/invoices?page=1&usestate=true&organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/invoices"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/invoices"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "invoices",
+        "pick": [
+          "invoice_id",
+          "invoice_number",
+          "customer_name",
+          "date",
+          "due_date",
+          "status",
+          "total",
+          "balance",
+          "currency_code"
+        ]
+      },
+      "params": [
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "getInvoice",
+      "description": "Get one invoice by its id",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/invoices/0?organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "invoice_id",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/invoices/{invoice_id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/invoices/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "invoice"
+      },
+      "params": [
+        {
+          "name": "invoice_id",
+          "type": "string",
+          "required": true,
+          "description": "an invoice_id from listInvoices"
+        },
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "listCustomers",
+      "description": "List customers in Zoho Books",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/customers?page=1&usestate=true&organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/contacts"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/customers"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "contacts",
+        "pick": [
+          "contact_id",
+          "customer_name",
+          "company_name",
+          "email",
+          "phone",
+          "status",
+          "currency_code",
+          "outstanding_receivable_amount"
+        ]
+      },
+      "params": [
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "getCustomer",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/contacts/0?organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "contact_id",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/contacts/{contact_id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/contacts/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "contact",
+        "pick": [
+          "contact_id",
+          "customer_name",
+          "company_name",
+          "email",
+          "phone",
+          "status",
+          "currency_code",
+          "outstanding_receivable_amount"
+        ]
+      },
+      "params": [
+        {
+          "name": "contact_id",
+          "type": "string",
+          "required": true,
+          "description": "a contact_id from listCustomers"
+        },
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true,
+      "description": "Get one customer (contact) by its id"
+    },
+    {
+      "name": "listItems",
+      "description": "List items in Zoho Books",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/items?page=1&usestate=true&organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/inventory/product/variantslist"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/items"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "items",
+        "pick": [
+          "item_id",
+          "item_name",
+          "sku",
+          "rate",
+          "status",
+          "item_type"
+        ]
+      },
+      "params": [
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "getItem",
+      "description": "Get one item by its id",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/items/0?organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "item_id",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/inventory/product/variantslist/{item_id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/items/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "item",
+        "pick": [
+          "item_id",
+          "name",
+          "sku",
+          "rate",
+          "status",
+          "description",
+          "account_name"
+        ]
+      },
+      "params": [
+        {
+          "name": "item_id",
+          "type": "string",
+          "required": true,
+          "description": "Item id"
+        },
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "listQuotes",
+      "description": "List quotes/estimates in Zoho Books",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/estimates?page=1&usestate=true&organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/quotes"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/estimates"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "estimates",
+        "pick": [
+          "estimate_id",
+          "estimate_number",
+          "customer_name",
+          "date",
+          "expiry_date",
+          "status",
+          "total"
+        ]
+      },
+      "params": [
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "getQuote",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/estimates/0?organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "estimate_id",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/quotes/{estimate_id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/estimates/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "estimate",
+        "pick": [
+          "estimate_id",
+          "estimate_number",
+          "customer_name",
+          "date",
+          "status",
+          "total"
+        ]
+      },
+      "params": [
+        {
+          "name": "estimate_id",
+          "type": "string",
+          "required": true,
+          "description": "an estimate_id from listQuotes"
+        },
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true,
+      "description": "Get one quote (estimate) by its id"
+    },
+    {
+      "name": "listExpenses",
+      "description": "List expenses in Zoho Books",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/expenses?page=1&usestate=true&organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/expenses"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/expenses"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "expenses",
+        "pick": [
+          "expense_id",
+          "date",
+          "account_name",
+          "description",
+          "total",
+          "currency_code"
+        ]
+      },
+      "params": [
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "getExpense",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/expenses/0?organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "expense_id",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/expenses/{expense_id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/expenses/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "expense",
+        "pick": [
+          "expense_id",
+          "date",
+          "account_name",
+          "description",
+          "total",
+          "currency_code"
+        ]
+      },
+      "params": [
+        {
+          "name": "expense_id",
+          "type": "string",
+          "required": true,
+          "description": "an expense_id from listExpenses"
+        },
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true,
+      "description": "Get one expense by its id"
+    },
+    {
+      "name": "listCustomerPayments",
+      "description": "List customer payments in Zoho Books",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/customerpayments?page=1&usestate=true&organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/paymentsreceived"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/customerpayments"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "customerpayments",
+        "pick": [
+          "payment_id",
+          "payment_number",
+          "customer_name",
+          "invoice_numbers",
+          "date",
+          "payment_mode",
+          "amount",
+          "currency_code"
+        ]
+      },
+      "params": [
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "getCustomerPayment",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/customerpayments/0?organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "payment_id",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/paymentsreceived/{payment_id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/customerpayments/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "payment",
+        "pick": [
+          "payment_id",
+          "payment_number",
+          "customer_name",
+          "invoice_numbers",
+          "date",
+          "payment_mode",
+          "amount",
+          "currency_code"
+        ]
+      },
+      "params": [
+        {
+          "name": "payment_id",
+          "type": "string",
+          "required": true,
+          "description": "a payment_id from listCustomerPayments"
+        },
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true,
+      "description": "Get one customer payment by its id"
+    },
+    {
+      "name": "listAccounts",
+      "description": "List chart of accounts in Zoho Books",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/chartofaccounts?page=1&per_page=5000&usestate=true&organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/accountant/chartofaccounts"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/chartofaccounts"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "chartofaccounts",
+        "pick": [
+          "account_id",
+          "account_name",
+          "account_code",
+          "account_type",
+          "currency_code",
+          "current_balance"
+        ]
+      },
+      "params": [
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "getAccount",
+      "description": "Get one chart of accounts entry",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/chartofaccounts/0?organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "account_id",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/accountant/chartofaccounts/{account_id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/chartofaccounts/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "chart_of_account",
+        "pick": [
+          "account_id",
+          "account_name",
+          "account_code",
+          "account_type",
+          "currency_code",
+          "closing_balance",
+          "status"
+        ]
+      },
+      "params": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "description": "an account_id from listAccounts"
+        },
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "listBankAccounts",
+      "description": "List bank accounts in Zoho Books",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/bankaccounts?page=1&per_page=200&filter_by=Status.Active&usestate=false&organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/banking"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/bankaccounts"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "bankaccounts",
+        "pick": [
+          "account_id",
+          "account_name",
+          "account_number",
+          "bank_name",
+          "currency_code",
+          "balance"
+        ]
+      },
+      "params": [
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "getBankAccount",
+      "description": "Get one bank account summary",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/bankaccounts/0?overview=false&organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "account_id",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/banking/transactions?account_id={account_id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/bankaccounts/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "bankaccount",
+        "pick": [
+          "account_id",
+          "account_name",
+          "account_number",
+          "bank_name",
+          "currency_code",
+          "balance",
+          "uncategorized_transactions"
+        ]
+      },
+      "params": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "description": "an account_id from listBankAccounts"
+        },
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "listBankTransactions",
+      "description": "List bank transactions for an account",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/banktransactions?page=1&sort_column=date&account_id=&usestate=true&response_option=1&organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "account_id",
+          "at": [
+            "query:account_id"
+          ]
+        },
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/banking/transactions?account_id={account_id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/banktransactions"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "banktransactions",
+        "pick": [
+          "transaction_id",
+          "date",
+          "amount",
+          "transaction_type",
+          "status",
+          "payee",
+          "description",
+          "currency_code",
+          "debit_or_credit"
+        ]
+      },
+      "params": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "description": "an account_id from listBankAccounts"
+        },
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "getProfitAndLoss",
+      "description": "Zoho Books dashboard report getProfitAndLoss",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/dashboard/profitandloss?filter_by=&cash_based=false&usestate=true&organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/home"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/dashboard/profitandloss"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "profitandloss.income_and_expense",
+        "pick": [
+          "date_formatted",
+          "income_amount",
+          "expense_amount"
+        ]
+      },
+      "params": [
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "getCashflow",
+      "description": "Zoho Books dashboard report getCashflow",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/dashboard/cashflow?filter_by=&usestate=true&organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/home"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/dashboard/cashflow"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "data.cash_flow",
+        "pick": [
+          "date_formatted",
+          "debit_amount",
+          "credit_amount",
+          "ending_balance"
+        ]
+      },
+      "params": [
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "getArAgingSummary",
+      "description": "Zoho Books dashboard report getArAgingSummary",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/reports/aragingsummary?aging_by=invoiceduedate&show_by=overdueamount&interval_type=days&interval_range=15&number_of_columns=4&group_by=customer&from_dashboard=true&sort_column=customer_name&sort_order=A&filter_by=InvoiceDueDate.Today&organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/home"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/reports/aragingsummary"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "invoice.intervals",
+        "pick": [
+          "interval",
+          "interval_formatted",
+          "amount",
+          "amount_formatted"
+        ]
+      },
+      "params": [
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "getApAgingSummary",
+      "description": "AP aging summary intervals from Zoho Books dashboard",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/reports/apagingsummary?aging_by=billduedate&show_by=overdueamount&interval_type=days&interval_range=15&number_of_columns=4&group_by=vendor&from_dashboard=true&sort_column=vendor_name&sort_order=A&include_vendor_credit_notes=false&filter_by=BillDueDate.Today&organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/home/dashboard"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/reports/apagingsummary"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "bills.intervals",
+        "pick": [
+          "interval",
+          "interval_formatted",
+          "amount",
+          "amount_formatted"
+        ]
+      },
+      "params": [
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "listReports",
+      "description": "List all report types available in Zoho Books",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/reports/folders?organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/reports"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/reports/folders"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "folders[*].reports_list",
+        "pick": [
+          "label",
+          "report_type",
+          "report_name"
+        ]
+      },
+      "params": [
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "getReport",
+      "description": "Get a Zoho Books report by its slug",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/reports/0?page=1&per_page=200&usestate=true&is_new_flow=true&response_option=1&organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "report",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/reports/{report}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/reports/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8"
+      },
+      "params": [
+        {
+          "name": "report",
+          "type": "string",
+          "required": true,
+          "example": "salesbyitem",
+          "description": "a report slug from listReports, e.g. salesbyitem"
+        },
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "getReportMetadata",
+      "description": "List reportable fields for a Zoho Books report type",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/reports/metadata?include_percentage_columns=true&organization_id=&entity_type=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "entity_type",
+          "at": [
+            "query:entity_type"
+          ]
+        },
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/reports"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/reports/metadata"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "entity_fields",
+        "pick": [
+          "field_name",
+          "field_name_formatted",
+          "group",
+          "is_default_column",
+          "is_select_column"
+        ]
+      },
+      "params": [
+        {
+          "name": "entity_type",
+          "type": "string",
+          "required": true,
+          "description": "Report entity type",
+          "example": "sales_by_customer"
+        },
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    },
+    {
+      "name": "listActiveOrganizations",
+      "description": "List active organizations in this Zoho account",
+      "request": {
+        "method": "GET",
+        "url": "https://books.zoho.com/api/v3/activeorganizations?organization_id=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://books.zoho.com/app/",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+          "x-zb-source": "zbclient",
+          "x-zoho-include-formatted": "true"
+        }
+      },
+      "slots": [
+        {
+          "param": "organization_id",
+          "at": [
+            "query:organization_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://books.zoho.com/app/#/home/gettingstarted"
+      },
+      "match": {
+        "method": "GET",
+        "host": "books.zoho.com",
+        "path": "/api/v3/activeorganizations"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json;charset=UTF-8",
+        "extract": "data",
+        "pick": [
+          "company_name",
+          "organization_id",
+          "plan_name",
+          "is_org_active"
+        ]
+      },
+      "params": [
+        {
+          "name": "organization_id",
+          "type": "string",
+          "required": false,
+          "description": "Zoho Books organization id; omit to use the organization last opened in the browser"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": true
+    }
+  ]
+}
