@@ -16,3 +16,4 @@ growth = "max(200, 50%)"
 [gate]
 require_ledger = false
 runner = "${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNS_ON || 'instabox-medium') || 'ubuntu-24.04' }}"
+
