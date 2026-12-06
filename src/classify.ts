@@ -3,6 +3,7 @@ import type { HTMLElement } from "node-html-parser";
 import { BodyTooDeep, templateRefs } from "./codec.js";
 import { siteOf } from "./domain.js";
 import {
+  compile,
   escapeRe,
   extractEmbedded,
   type extractHtml,
@@ -15,7 +16,6 @@ import {
   PageTooLarge,
   parseBody,
   parsePage,
-  parsePath,
   parseShown,
   pick,
   pickEntry,
@@ -714,8 +714,7 @@ function picksLost(op: Operation, expected: Record<string, string>, target: unkn
     if (path.includes("[*]")) continue;
     const want = expected[`${list ? "[]." : ""}${shapeKey(path)}`];
     if (!want || want === "null") continue;
-    const steps = parsePath(path);
-    if (!steps) continue;
+    const steps = compile(path);
     const now = items.map((x) => readPath(x, steps)).filter((v) => v !== undefined);
     if (!now.length) out.push({ name, why: `picked field ${name} disappeared from the response` });
     else if (!now.some((v) => v === null || typeOf(v) === want))

@@ -3,7 +3,7 @@
  * by a key; or the leaf paths of an object. Pure: the answers come from `snapshots.ts`.
  */
 import { createHash } from "node:crypto";
-import { parsePath, readPath } from "./extract.js";
+import { compile, parsePath, readPath } from "./extract.js";
 
 /** One item of a list whose key is in both answers, with another value now. */
 export interface ChangedItem {
@@ -85,8 +85,7 @@ export function keyField(lists: unknown[][], declared?: string): string | undefi
   const all = lists.flat();
   if (!all.length) return undefined;
   return ID_FIELDS.find((f) => {
-    const steps = parsePath(f);
-    if (!steps) return false;
+    const steps = compile(f);
     return lists.every((items) => {
       const seen = new Set<string>();
       for (const it of items) {
@@ -109,7 +108,7 @@ interface ItemKey {
 /** Each item's key: its field's value, else a hash of the item (in a namespace of its own); a repeat counts its occurrence. */
 function keysOf(items: unknown[], field?: string): ItemKey[] {
   const count = new Map<string, number>();
-  const steps = field !== undefined ? parsePath(field) : undefined;
+  const steps = field !== undefined ? compile(field) : undefined;
   return items.map((it) => {
     const v = steps ? id(readPath(it, steps)) : undefined;
     const base: [string, string | number] = v !== undefined ? ["key", v] : ["hash", hashOf(it)];
