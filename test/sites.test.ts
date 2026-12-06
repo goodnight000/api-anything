@@ -233,6 +233,8 @@ test("google-flights priceCalendar: the page's dates are cut to the caller's sta
       (s) => s.action === "wait" && s.selector === 'input[aria-label="Departure"]' && s.state === "visible",
     ),
   );
+  // a second load settles the page before the picker's request: a fresh attached context answers error 13 otherwise
+  assert.ok(o.trigger.steps?.some((s) => s.action === "goto" && s.value?.includes("/travel/flights?")));
   assert.ok(o.trigger.steps?.some((s) => s.action === "press" && s.value === "Escape"));
   const payload = [
     [null, [[1]], 0, "x", "y"],

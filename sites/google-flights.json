@@ -289,6 +289,16 @@
             "ms": 15000
           },
           {
+            "action": "goto",
+            "value": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20one%20way&hl=en-US&gl=US&curr=USD"
+          },
+          {
+            "action": "wait",
+            "selector": "input[aria-label=\"Departure\"]",
+            "state": "visible",
+            "ms": 15000
+          },
+          {
             "action": "press",
             "value": "Escape"
           },

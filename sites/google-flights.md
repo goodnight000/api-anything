@@ -85,10 +85,13 @@ list to the caller's dates, inclusive.
   13, use a browser instance Google does not flag (`API_ANYTHING_CDP` to an everyday Chrome, or a
   fresh profile), not a Google login.
 - The trigger opens the flights page without a date, so the picker shows its own current window. It
-  waits for the Departure box, presses Escape (an already-open picker would make the click close
-  it), then clicks Departure, so the page fires `GetCalendarPicker` every run. If a later
-  `bl`/`bgr` lets plain HTTP work again, a spec update can lower `minTier`; until then tier 3 is the
-  reliable path.
+  waits for the Departure box, loads the page once more, waits again, presses Escape (an
+  already-open picker would make the click close it), then clicks Departure, so the page fires
+  `GetCalendarPicker` every run. The second load matters for an attached browser: api-anything
+  opens its own fresh context, and the first picker request from a cold context can answer error 13
+  until the page has settled its token. Repeated rapid calls can still hit Google's transient error
+  13 waves; wait, or use a fresh browser instance. If a later `bl`/`bgr` lets plain HTTP work again,
+  a spec update can lower `minTier`; until then tier 3 is the reliable path.
 - The session tokens in the calendar's `f.req` (`json:/0/3`) and `f.sid` are session-scoped, not
   per-request signatures. The export's base64 warning refers to that token. It is issued to every
   logged-out visitor, not a credential.
