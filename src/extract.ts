@@ -83,7 +83,7 @@ export function innerJson(s: string): unknown {
  */
 export function getPath(obj: unknown, path?: string): unknown {
   if (!path) return obj;
-  return atPath(obj, pathSteps(path));
+  return readPath(obj, compile(path));
 }
 
 const pathSteps = (path: string) => [...path.matchAll(/\[(\d+)\]|\[(\*)\]|\["((?:[^"\\]|\\.)*)"\]|[^.[\]]+/g)];
@@ -119,19 +119,30 @@ export function parsePath(path: string): PathStep[] | undefined {
   return at === path.length && out.length ? out : undefined;
 }
 
-function atPath(obj: unknown, steps: RegExpMatchArray[]): unknown {
+/** Compile a path leniently, mapping every regex match the same way `getPath` reads it. */
+export function compile(path: string): PathStep[] {
+  return pathSteps(path).map((m) => {
+    if (m[1] !== undefined) return { index: Number(m[1]) };
+    if (m[2] !== undefined) return { all: true };
+    if (m[3] !== undefined) return { key: JSON.parse(`"${m[3]}"`) as string };
+    return { key: m[0] };
+  });
+}
+
+/** Read a path from an object using pre-parsed steps from `parsePath`. */
+export function readPath(obj: unknown, steps: PathStep[]): unknown {
   const walk = (cur: unknown, i: number): unknown => {
     for (; i < steps.length; i++) {
-      const m = steps[i]!;
+      const step = steps[i]!;
       if (typeof cur === "string") cur = innerJson(cur);
       if (cur == null || typeof cur !== "object") return undefined;
-      if (m[2]) {
+      if ("all" in step) {
         if (!Array.isArray(cur)) return undefined;
         const found = cur.map((x) => walk(x, i + 1)).filter((v) => v !== undefined);
         // items present but none has the rest of the path: the path moved, not "no results"
         return cur.length && !found.length ? undefined : found.flat();
       }
-      const key = m[1] ?? (m[3] !== undefined ? (JSON.parse(`"${m[3]}"`) as string) : m[0]);
+      const key = "index" in step ? step.index : step.key;
       if (!Object.hasOwn(cur, key)) return undefined;
       cur = (cur as Record<string, unknown>)[key];
     }
@@ -223,13 +234,13 @@ export function returnedFields(r: Pick<ResponseSpec, "format" | "pick" | "html" 
 export function pick(value: unknown, paths: string[], keepEmpty = false): unknown {
   const named = paths.map((p) => {
     const entry = pickEntry(p);
-    return { ...entry, steps: pathSteps(entry.path) };
+    return { ...entry, steps: compile(entry.path) };
   });
   const one = (item: unknown) => {
     if (!item || typeof item !== "object") return item;
     const out: Record<string, unknown> = {};
     for (const { name, steps, re } of named) {
-      let v = atPath(item, steps);
+      let v = readPath(item, steps);
       if (re) v = found(v, re);
       if (v !== undefined) {
         if (name === "__proto__")
