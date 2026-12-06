@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { parse as parseHtml } from "node-html-parser";
 import {
   capOutput,
+  compile,
   extract,
   extractEmbedded,
   extractHtml,
@@ -12,7 +13,9 @@ import {
   PageTooLarge,
   parseBody,
   parsePage,
+  parsePath,
   pick,
+  readPath,
   returnedFields,
   splitPick,
 } from "../src/extract.js";
@@ -128,6 +131,14 @@ test("getPath [*]: results split across sections (an ad section first) are all c
   );
   assert.equal(getPath({ contents: {} }, path), undefined);
   assert.deepEqual(getPath({ a: [{ b: 1 }, { c: 2 }, { b: 3 }] }, "a[*].b"), [1, 3]);
+});
+
+test("lenient path reads the same through getPath and readPath(compile)", () => {
+  const obj = { a: { b: 1 } };
+  const path = "a..b";
+  assert.equal(parsePath(path), undefined);
+  assert.equal(getPath(obj, path), 1);
+  assert.deepEqual(readPath(obj, compile(path)), 1);
 });
 
 test("pick projects per item and per object", () => {
