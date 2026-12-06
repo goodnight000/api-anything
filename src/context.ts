@@ -6,11 +6,22 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { buildGraph, type Context, type Graph, graphStats, queryContext, renderContext } from "./graph.js";
+import {
+  buildGraph,
+  type Context,
+  type EdgeConfidence,
+  type EdgeKind,
+  type Graph,
+  type GraphEdge,
+  graphStats,
+  queryContext,
+  renderContext,
+} from "./graph.js";
 import { ensureDir, home, readJson, writePrivate } from "./session.js";
-import { bundledDir, listSites, loadSite, registryDir, userSitesDir } from "./store.js";
+import { bundledDir, listResolved, registryDir, userSitesDir } from "./store.js";
 
-const VERSION = 2;
+/** The file's format: 3 writes each edge as a tuple of node positions (`Saved`). */
+const VERSION = 3;
 
 export const graphFile = () => join(home(), "graph.json");
 
@@ -46,6 +57,74 @@ export function specFingerprint(): string {
   return value;
 }
 
+const KINDS: readonly EdgeKind[] = ["has_op", "takes", "returns", "links_to", "at_domain", "alias_of", "mentions"];
+const CONFIDENCES: readonly EdgeConfidence[] = ["declared", "observed", "lexical", "inferred"];
+
+/**
+ * An edge on disk: its ends as positions in `nodes` (an id no node has stays a string), its kind
+ * and confidence as positions in KINDS and CONFIDENCES, then its weight and any key. Node ids are
+ * long and every edge repeats two of them, so this is most of the file.
+ */
+type SavedEdge = [
+  from: number | string,
+  to: number | string,
+  kind: number,
+  confidence: number,
+  weight: number,
+  key?: string,
+];
+
+interface Saved extends Omit<Graph, "version" | "edges"> {
+  version: typeof VERSION;
+  edges: SavedEdge[];
+}
+
+export function toSaved(g: Graph): Saved {
+  const at = new Map(g.nodes.map((n, i) => [n.id, i]));
+  return {
+    version: VERSION,
+    fingerprint: g.fingerprint,
+    builtAt: g.builtAt,
+    nodes: g.nodes,
+    edges: g.edges.map((e) => {
+      const t: SavedEdge = [
+        at.get(e.from) ?? e.from,
+        at.get(e.to) ?? e.to,
+        KINDS.indexOf(e.kind),
+        CONFIDENCES.indexOf(e.confidence),
+        e.weight,
+      ];
+      if (e.key !== undefined) t.push(e.key);
+      return t;
+    }),
+  };
+}
+
+/** The graph a saved file holds; throws on anything `toSaved` would not have written. */
+export function fromSaved(s: Saved): Graph {
+  const end = (v: unknown) => {
+    if (typeof v === "string") return v;
+    const id = typeof v === "number" ? s.nodes[v]?.id : undefined;
+    if (typeof id !== "string") throw new Error("an edge names no node");
+    return id;
+  };
+  const edges = s.edges.map((t): GraphEdge => {
+    if (!Array.isArray(t)) throw new Error("an edge is not a tuple");
+    const kind = KINDS[t[2]];
+    const confidence = CONFIDENCES[t[3]];
+    if (!kind || !confidence || typeof t[4] !== "number") throw new Error("an edge is malformed");
+    return {
+      from: end(t[0]),
+      to: end(t[1]),
+      kind,
+      confidence,
+      weight: t[4],
+      ...(t.length > 5 ? { key: String(t[5]) } : {}),
+    };
+  });
+  return { version: 2, fingerprint: s.fingerprint, builtAt: s.builtAt, nodes: s.nodes, edges };
+}
+
 let memo: { root: string; fingerprint: string; graph: Graph } | undefined;
 
 /** Forget the in-process copy (a test's own home, or a spec saved in this process). */
@@ -74,33 +153,27 @@ export function getGraph(o: { force?: boolean } = {}): LoadedGraph {
   const file = graphFile();
   if (!o.force && existsSync(file)) {
     try {
-      const saved = readJson<Graph | undefined>(file, undefined);
+      const saved = readJson<Saved | undefined>(file, undefined);
       if (
         saved?.version === VERSION &&
         saved.fingerprint === fingerprint &&
         Array.isArray(saved.nodes) &&
         Array.isArray(saved.edges)
       ) {
-        memo = { root: home(), fingerprint, graph: saved };
-        return { graph: saved, cached: true, loadMs: performance.now() - started };
+        const graph = fromSaved(saved);
+        memo = { root: home(), fingerprint, graph };
+        return { graph, cached: true, loadMs: performance.now() - started };
       }
     } catch {
       // a corrupt cache is a cache miss
     }
   }
-  const sites = [];
-  for (const name of listSites()) {
-    try {
-      const r = loadSite(name);
-      if (r) sites.push(r.site);
-    } catch {
-      // one unreadable spec leaves the rest of the catalog usable, as `list_sites` does
-    }
-  }
+  // one unreadable spec leaves the rest of the catalog usable, as `list_sites` does
+  const sites = listResolved().flatMap((l) => ("resolved" in l ? [l.resolved.site] : []));
   const graph = buildGraph(sites, fingerprint);
   try {
     ensureDir(home());
-    writePrivate(file, JSON.stringify(graph));
+    writePrivate(file, JSON.stringify(toSaved(graph)));
   } catch {
     // a read-only home still answers: the graph lives in memory for this process
   }

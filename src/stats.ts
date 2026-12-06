@@ -50,7 +50,8 @@ export interface Stats {
 
 const rate = (n: number, of: number) => (of ? Math.round((n / of) * 100) / 100 : 0);
 
-function median(xs: number[]): number | undefined {
+/** The middle value, the mean of the two middle ones rounded for an even count; undefined for none. */
+export function median(xs: number[]): number | undefined {
   if (!xs.length) return undefined;
   const s = [...xs].sort((a, b) => a - b);
   const m = Math.floor(s.length / 2);
@@ -64,7 +65,11 @@ export function stats(days = KEEP_CALLS_DAYS, now = Date.now()): Stats {
   const tiers: Stats["tiers"] = {};
   for (const c of sent) tiers[`${c.tier}`] = (tiers[`${c.tier}`] ?? 0) + 1;
   const bySite = new Map<string, CallRecord[]>();
-  for (const c of calls) bySite.set(c.site, [...(bySite.get(c.site) ?? []), c]);
+  for (const c of calls) {
+    const list = bySite.get(c.site);
+    if (list) list.push(c);
+    else bySite.set(c.site, [c]);
+  }
   const counted = sent.filter(isOk);
   const savedMs = counted.reduce((sum, c) => sum + Math.max(0, BROWSER_MS_PER_CALL - c.ms), 0);
   const medianMs = median(sent.map((c) => c.ms));

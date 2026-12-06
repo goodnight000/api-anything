@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { getGraph, graphFile, resetGraph } from "../src/context.js";
+import { fromSaved, getGraph, graphFile, resetGraph, toSaved } from "../src/context.js";
 import { buildGraph, graphStats, queryContext, renderContext } from "../src/graph.js";
 import { type Site, SiteSchema } from "../src/spec.js";
 
@@ -143,6 +143,56 @@ test("the on-disk graph is reused and keyed to this machine's specs", () => {
     assert.equal(second.cached, true);
     assert.deepEqual(second.graph.nodes, first.graph.nodes);
     assert.ok(graphFile().startsWith(dir));
+  } finally {
+    if (previous === undefined) delete process.env.API_ANYTHING_HOME;
+    else process.env.API_ANYTHING_HOME = previous;
+    resetGraph();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("graph.json keeps edges as node positions and reads back the same graph", () => {
+  const g = buildGraph(fixtures(), "print");
+  const saved = toSaved(g);
+  assert.equal(saved.version, 3);
+  assert.ok(saved.edges.every((e) => typeof e[0] === "number" && typeof e[1] === "number"));
+  assert.ok(JSON.stringify(saved).length < JSON.stringify(g).length);
+  const back = fromSaved(JSON.parse(JSON.stringify(saved)));
+  assert.deepEqual(back, g);
+  for (const q of ["book rating", "avg rating", "one.com", "catalog-two getBook", "search"])
+    assert.deepEqual(queryContext(back, q), queryContext(g, q), q);
+  // an id no node has is kept as itself; a tuple toSaved would not write is refused
+  const odd = toSaved({
+    ...g,
+    edges: [...g.edges, { from: "op:x/y", to: g.nodes[0]!.id, kind: "links_to", confidence: "declared", weight: 1 }],
+  });
+  assert.equal(fromSaved(odd).edges.at(-1)!.from, "op:x/y");
+  assert.throws(() => fromSaved({ ...saved, edges: [[0, 99_999, 0, 0, 1]] }), /names no node/);
+  assert.throws(() => fromSaved({ ...saved, edges: [[0, 1, 42, 0, 1]] }), /malformed/);
+});
+
+test("a graph.json of the previous format (version 2, edges as objects) is rebuilt in the compact one", () => {
+  const dir = mkdtempSync(join(tmpdir(), "api-anything-graph-legacy-"));
+  const previous = process.env.API_ANYTHING_HOME;
+  process.env.API_ANYTHING_HOME = dir;
+  try {
+    resetGraph();
+    const first = getGraph({ force: true });
+    const legacy = { ...first.graph, version: 2 };
+    writeFileSync(graphFile(), JSON.stringify(legacy));
+    resetGraph();
+    const rebuilt = getGraph();
+    assert.equal(rebuilt.cached, false);
+    assert.deepEqual(rebuilt.graph.edges, first.graph.edges);
+    const onDisk = JSON.parse(readFileSync(graphFile(), "utf8"));
+    assert.equal(onDisk.version, 3);
+    assert.ok(Array.isArray(onDisk.edges[0]));
+    resetGraph();
+    const reread = getGraph();
+    assert.equal(reread.cached, true);
+    assert.equal(reread.graph.version, 2);
+    assert.deepEqual(reread.graph.nodes, first.graph.nodes);
+    assert.deepEqual(reread.graph.edges, first.graph.edges);
   } finally {
     if (previous === undefined) delete process.env.API_ANYTHING_HOME;
     else process.env.API_ANYTHING_HOME = previous;

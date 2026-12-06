@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -342,4 +343,113 @@ test("an example is spelled in a next command only when no shell reads it; any o
     const i = hostile.length + n;
     assert.ok(next(i).startsWith(`api-anything call demo op${i} q=${e} --max-tier 1 tries tier 1 again`), next(i));
   }
+});
+
+const GOLD_NOW = Date.parse("2026-10-31T12:00:00.000Z");
+
+/** Two sites with specs and one without, every record kind interleaved across them. */
+function seedGolden(dir: string): void {
+  mkdirSync(join(dir, "sites"), { recursive: true });
+  for (const name of ["alpha", "beta"]) {
+    const base = `https://${name}.example.com`;
+    const spec = parseSite({
+      name,
+      baseUrl: base,
+      operations: [
+        {
+          name: "get",
+          readOnly: true,
+          request: { method: "GET", url: `${base}/api?q=x` },
+          slots: [{ param: "q", at: ["query:q"] }],
+          params: [{ name: "q", example: "x" }],
+          trigger: { url: `${base}/` },
+        },
+        {
+          name: "post",
+          readOnly: false,
+          request: { method: "POST", url: `${base}/api` },
+          trigger: { url: `${base}/` },
+        },
+      ],
+    });
+    writeFileSync(join(dir, "sites", `${name}.json`), JSON.stringify(spec));
+  }
+  writeFileSync(
+    join(dir, "state.json"),
+    JSON.stringify({
+      stale: {
+        "alpha/get": { until: GOLD_NOW + 600_000, reason: "drift" },
+        "gamma/x": { until: GOLD_NOW - 1, reason: "old" },
+      },
+      tier: { "beta/get": 2, "alpha/get": 3 },
+      healedAt: {},
+      cool: { beta: { class: "rate", at: GOLD_NOW - 1000, until: GOLD_NOW + 60_000, reason: "HTTP 429" } },
+    }),
+  );
+  const calls: Record<string, unknown>[] = [];
+  for (let i = 0; i < 60; i++) {
+    const op = i % 4 === 0 ? "post" : "get";
+    calls.push({
+      at: new Date(GOLD_NOW - (i % 7) * DAY - i * 1000).toISOString(),
+      site: i % 3 === 0 ? "beta" : "alpha",
+      op,
+      class: i % 9 === 0 ? "drift" : i % 11 === 0 ? "auth" : "ok",
+      ...(op === "post" && i % 8 === 0 ? {} : { tier: i % 5 === 0 ? 3 : 1 }),
+      ms: 10 + i * 7,
+    });
+  }
+  for (let i = 0; i < 3; i++)
+    calls.push({
+      at: new Date(GOLD_NOW - i * 5000).toISOString(),
+      site: "delta",
+      op: "x",
+      class: "error",
+      tier: 1,
+      ms: 9,
+    });
+  writeFileSync(join(dir, "calls.jsonl"), `${calls.map((c) => JSON.stringify(c)).join("\n")}\n`);
+  const heals = [
+    { at: new Date(GOLD_NOW - 2 * DAY).toISOString(), site: "alpha", op: "get", strategy: "rescan", diff: "a" },
+    { at: new Date(GOLD_NOW - DAY).toISOString(), site: "beta", op: "get", strategy: "recapture", diff: "b" },
+    { at: new Date(GOLD_NOW - 3_600_000).toISOString(), site: "alpha", op: "get", strategy: "revert", diff: "c" },
+  ];
+  writeFileSync(join(dir, "heals.jsonl"), `${heals.map((h) => JSON.stringify(h)).join("\n")}\n`);
+  writeFileSync(
+    join(dir, "writes.json"),
+    JSON.stringify([
+      { id: "w1", site: "alpha", op: "post", digest: "d", at: GOLD_NOW - 1000, status: "may_have_applied" },
+      { id: "w2", site: "beta", op: "post", digest: "d", at: GOLD_NOW - 2000, status: "applied" },
+      { id: "w3", site: "alpha", op: "post", digest: "d", at: GOLD_NOW - 2 * DAY, status: "accepted" },
+    ]),
+  );
+}
+
+test("status reads each record file once and answers as before, for every site and for one", () => {
+  seedGolden(home);
+  const digest = (s: ReturnType<typeof status>) =>
+    createHash("sha256")
+      .update(JSON.stringify({ sites: s.sites, problems: s.problems.filter((p) => p.site !== "*") }))
+      .digest("hex");
+  const all = status(undefined, GOLD_NOW);
+  assert.deepEqual(
+    all.problems.filter((p) => p.site !== "*").map((p) => [p.site, p.op, p.problem]),
+    [
+      ["alpha", "get", "stale"],
+      ["alpha", "get", "escalated"],
+      ["alpha", "post", "write"],
+      ["beta", undefined, "cooling"],
+      ["beta", "get", "escalated"],
+      ["delta", "x", "failing"],
+    ],
+  );
+  // digests of the answers before status read each file once (the per-site reads)
+  assert.equal(digest(all), "b5c7030a0559e08a77117f74a7ba9fd995b6ab8ac899206b7ef09978422237eb");
+  assert.equal(digest(status("alpha", GOLD_NOW)), "7139bb4fefc840c9e15a6e62737f687940293cf14f6b5d005d5b608b08f2ecc8");
+  // one site's problems are the same whether it is asked for alone or among all
+  for (const site of ["alpha", "beta", "delta"])
+    assert.deepEqual(
+      status(site, GOLD_NOW).problems.filter((p) => p.site !== "*"),
+      all.problems.filter((p) => p.site === site),
+      site,
+    );
 });

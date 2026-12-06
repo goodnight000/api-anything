@@ -13,9 +13,11 @@ import { meansOf, nextStep, type ReviewCategory } from "./review.js";
 import { plaintextFiles, plaintextSessions, SealError, type Sealing, sealing } from "./seal.js";
 import { home } from "./session.js";
 import type { Operation, Site } from "./spec.js";
+import { median } from "./stats.js";
 import {
   type CallRecord,
   coolList,
+  type HealRecord,
   loadCalls,
   loadHeals,
   loadSite,
@@ -23,6 +25,7 @@ import {
   staleList,
   tierList,
   userSitesDir,
+  type WriteRecord,
 } from "./store.js";
 import { coolStep, wallStep } from "./wall.js";
 
@@ -92,12 +95,6 @@ export interface Status {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
-function median(xs: number[]): number {
-  const s = [...xs].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m]! : Math.round((s[m - 1]! + s[m]!) / 2);
-}
-
 function windowOf(calls: CallRecord[]): Window | undefined {
   if (!calls.length) return undefined;
   const tiers: Window["tiers"] = {};
@@ -107,7 +104,7 @@ function windowOf(calls: CallRecord[]): Window | undefined {
     ok: Math.round((calls.filter((c) => c.class === "ok").length / calls.length) * 100) / 100,
     tiers,
     heals: calls.filter((c) => c.healed).length,
-    medianMs: median(calls.map((c) => c.ms)),
+    medianMs: median(calls.map((c) => c.ms))!,
   };
 }
 
@@ -209,12 +206,63 @@ function verdict(results: { outcome: Outcome }[]): Outcome {
   return results.length && results.every((r) => r.outcome === "pass") ? "pass" : "inconclusive";
 }
 
+/**
+ * The local records status reads, each file read once and grouped by site: a status of every site
+ * would otherwise read the call log once per site.
+ */
+interface Records {
+  stale: ReturnType<typeof staleList>;
+  tiers: ReturnType<typeof tierList>;
+  cools: ReturnType<typeof coolList>;
+  heals: HealRecord[];
+  calls: CallRecord[];
+  writes: WriteRecord[];
+  bySite: Map<string, SiteRecords>;
+}
+
+interface SiteRecords {
+  stale: Records["stale"];
+  tiers: Records["tiers"];
+  cools: Records["cools"];
+  heals: HealRecord[];
+  calls: CallRecord[];
+  writes: WriteRecord[];
+}
+
+function readRecords(now: number): Records {
+  const r: Omit<Records, "bySite"> = {
+    stale: staleList(now),
+    tiers: tierList(),
+    cools: coolList(now),
+    heals: loadHeals(),
+    calls: loadCalls(undefined, now),
+    writes: loadWrites({ since: now - DAY_MS }),
+  };
+  const bySite = new Map<string, SiteRecords>();
+  const of = (site: string) => {
+    let s = bySite.get(site);
+    if (!s) {
+      s = { stale: [], tiers: [], cools: [], heals: [], calls: [], writes: [] };
+      bySite.set(site, s);
+    }
+    return s;
+  };
+  for (const x of r.stale) of(x.site).stale.push(x);
+  for (const x of r.tiers) of(x.site).tiers.push(x);
+  for (const x of r.cools) of(x.site).cools.push(x);
+  for (const x of r.heals) of(x.site).heals.push(x);
+  for (const x of r.calls) of(x.site).calls.push(x);
+  for (const x of r.writes) of(x.site).writes.push(x);
+  return { ...r, bySite };
+}
+
+const NONE: SiteRecords = { stale: [], tiers: [], cools: [], heals: [], calls: [], writes: [] };
+
 /** Sites with anything on record here: a status of all 57 bundled sites would be mostly empty. */
-function sitesWithState(now: number): string[] {
+function sitesWithState(r: Records): string[] {
   const names = new Set<string>();
-  for (const x of [...staleList(now), ...tierList(), ...coolList(now), ...loadHeals(), ...loadCalls(undefined, now)])
-    names.add(x.site);
-  for (const w of loadWrites({ since: now - DAY_MS })) names.add(w.site);
+  for (const x of [...r.stale, ...r.tiers, ...r.cools, ...r.heals, ...r.calls]) names.add(x.site);
+  for (const w of r.writes) names.add(w.site);
   try {
     for (const f of readdirSync(join(home(), "checks"))) if (f.endsWith(".json")) names.add(f.slice(0, -5));
   } catch {
@@ -238,7 +286,12 @@ function sitesWithState(now: number): string[] {
 }
 
 /** One site's status, and its problems. `named`: every op is listed, not only those with something to say. */
-function siteStatus(name: string, now: number, named: boolean): { status: SiteStatus; problems: Problem[] } {
+function siteStatus(
+  name: string,
+  now: number,
+  named: boolean,
+  local: SiteRecords,
+): { status: SiteStatus; problems: Problem[] } {
   let ops: Operation[] = [];
   let shared: Site["shared"];
   try {
@@ -253,7 +306,7 @@ function siteStatus(name: string, now: number, named: boolean): { status: SiteSt
   const problem = (p: Omit<Problem, "site">) => problems.push({ site: name, ...p });
 
   const status: SiteStatus = { site: name, ops: [] };
-  const cool = coolList(now).find((c) => c.site === name);
+  const cool = local.cools.find((c) => c.site === name);
   if (cool) {
     status.cooling = { class: cool.class, until: iso(cool.until), reason: cool.reason };
     problem({
@@ -276,10 +329,10 @@ function siteStatus(name: string, now: number, named: boolean): { status: SiteSt
       next: stray.fix,
     });
 
-  const stale = new Map(staleList(now).flatMap((s) => (s.site === name ? [[s.op, s]] : [])));
-  const tiers = new Map(tierList().flatMap((t) => (t.site === name ? [[t.op, t.tier]] : [])));
+  const stale = new Map(local.stale.flatMap((s) => (s.site === name ? [[s.op, s]] : [])));
+  const tiers = new Map(local.tiers.flatMap((t) => (t.site === name ? [[t.op, t.tier]] : [])));
   const heals = new Map<string, { at: string; strategy: string }>();
-  for (const h of loadHeals(name)) heals.set(h.op, { at: h.at, strategy: h.strategy });
+  for (const h of local.heals) heals.set(h.op, { at: h.at, strategy: h.strategy });
   let record: ReturnType<typeof loadRecord> = {};
   try {
     record = loadRecord(name);
@@ -287,7 +340,7 @@ function siteStatus(name: string, now: number, named: boolean): { status: SiteSt
     // a corrupt record: verify writes it again
   }
   const writes = new Map<string, NonNullable<OpStatus["writes"]>>();
-  for (const w of loadWrites({ since: now - DAY_MS })) {
+  for (const w of local.writes) {
     if (w.site !== name) continue;
     const key = (
       {
@@ -304,7 +357,7 @@ function siteStatus(name: string, now: number, named: boolean): { status: SiteSt
     writes.set(w.op, counts);
   }
   const calls = new Map<string, CallRecord[]>();
-  for (const c of loadCalls(name, now)) {
+  for (const c of local.calls) {
     const list = calls.get(c.op);
     if (list) list.push(c);
     else calls.set(c.op, [c]);
@@ -498,11 +551,12 @@ function storageStatus(site: string | undefined): { storage: Status["storage"]; 
 
 /** The status of one site, or of every site with something on record here. */
 export function status(site?: string, now = Date.now()): Status {
-  const names = site ? [site] : sitesWithState(now);
+  const records = readRecords(now);
+  const names = site ? [site] : sitesWithState(records);
   const sites: SiteStatus[] = [];
   const problems: Problem[] = [];
   for (const n of names) {
-    const r = siteStatus(n, now, !!site);
+    const r = siteStatus(n, now, !!site, records.bySite.get(n) ?? NONE);
     if (site || r.status.ops.length || r.status.cooling) sites.push(r.status);
     problems.push(...r.problems);
   }
