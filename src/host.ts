@@ -3,12 +3,11 @@
  * and sharing remain CLI workflows. This module never installs specs or starts background work.
  */
 import { createHash } from "node:crypto";
-import { readdirSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { closeIdleBrowser } from "./browser.js";
 import { setAt, templateRefs } from "./codec.js";
-import { DEADLINE, within } from "./deadline.js";
 import { describeOperation, type OperationDescription } from "./describe.js";
 import { siteOf } from "./domain.js";
 import {
@@ -20,6 +19,7 @@ import {
   callOnlyWriteRefusal,
   callSession,
   callTiers,
+  checkingArgs,
   finish,
   resolveCall,
   type Tier,
@@ -28,10 +28,10 @@ import {
 } from "./execute.js";
 import { fillTrigger } from "./heal.js";
 import { buildRequest, filledValues, unknownArgs, withDefaults } from "./http.js";
-import { profileSignedIn } from "./profile-state.js";
+import { type ProfileCookies, profileSignedIn, readProfileCookies } from "./profile-state.js";
 import { callResultSchema, type JsonSchema, opDataSchema } from "./schema.js";
 import { captureLive, redact } from "./secrets.js";
-import { accountCookies, home, loadSession, placeholders, type Session } from "./session.js";
+import { accountCookies, home, loadSession, placeholders, type Session, sessionFile } from "./session.js";
 import type { Operation, Request, Site, Trigger } from "./spec.js";
 import { listSites, loadSite, type Resolved, rememberedTier, siteNotes } from "./store.js";
 import type { StoredCookie } from "./types.js";
@@ -171,16 +171,40 @@ function loginDomains(): Set<string> {
   for (const file of files.filter((f) => f.endsWith(".json"))) {
     const name = file.slice(0, -".json".length);
     try {
-      const s = loadSession(name);
-      if (!s.source) continue;
-      domains.add(siteOf(name));
-      for (const c of s.cookies) domains.add(siteOf(c.domain.replace(/^\./, "")));
+      const login = sessionLogin(name);
+      if (!login) continue;
+      for (const d of login) domains.add(d);
       const r = loadSite(name);
       if (r) for (const host of hostnames(siteUrls(r.site))) domains.add(siteOf(host));
     } catch {
       // an unreadable session is no login on record; an unreadable spec still leaves its cookies' domains
     }
   }
+  return domains;
+}
+
+/** Each session file's login domains as last read, by path, while its size, times and inode stay the same. */
+const loginCache = new Map<string, { stamp: string; domains: string[] | undefined }>();
+
+/**
+ * The domains a session file's login puts on record (its site name's and its cookies'), or undefined
+ * when it records no login. Decrypting a session is the slow part of discovery, so a file read once is
+ * not read again until it changes; an unreadable one throws and is never kept.
+ */
+function sessionLogin(name: string): string[] | undefined {
+  const path = sessionFile(name);
+  let stamp: string | undefined;
+  try {
+    const st = statSync(path, { bigint: true });
+    stamp = `${st.size}:${st.mtimeNs}:${st.ctimeNs}:${st.ino}`;
+    const hit = loginCache.get(path);
+    if (hit?.stamp === stamp) return hit.domains;
+  } catch {
+    stamp = undefined; // loadSession says what is wrong with it
+  }
+  const s = loadSession(name);
+  const domains = s.source ? [siteOf(name), ...s.cookies.map((c) => siteOf(c.domain.replace(/^\./, "")))] : undefined;
+  if (stamp !== undefined) loginCache.set(path, { stamp, domains });
   return domains;
 }
 
@@ -226,8 +250,16 @@ function sendable(site: Site, op: Operation, session: Session, theirs: boolean, 
  * record, a stored value the request fills, or any live cookie whose name is not known to be anonymous
  * (`accountCookies`) makes it true, so an unknown cookie name counts and a guest's NID does not.
  * `sent`: what the call may send from `s`. `browser`: the call can reach api-anything's own Chrome profile.
+ * `profile`: that profile's cookies, when the caller reads them once for many sites.
  */
-function signedIn(s: Session, site: Site, sent: Sendable, browser: boolean, logins?: Set<string>): boolean {
+function signedIn(
+  s: Session,
+  site: Site,
+  sent: Sendable,
+  browser: boolean,
+  logins?: Set<string>,
+  profile?: () => ProfileCookies,
+): boolean {
   if (s.source || sent.values.length > 0) return true;
   if (accountCookies(sent.cookies, site.loginCookies, s.guestCookies).length > 0) return true;
   // Session values are captured in the own profile, so they carry whatever sign-in it holds.
@@ -237,10 +269,10 @@ function signedIn(s: Session, site: Site, sent: Sendable, browser: boolean, logi
   const hosts = urls.some((url) => !staticUrl(url)) ? [] : hostnames(urls);
   const domains = logins ?? loginDomains();
   if (hosts.length ? hosts.some((host) => domains.has(siteOf(host))) : domains.size > 0) return true;
-  return profileSignedIn(hosts, site.loginCookies, s.guestCookies);
+  return profileSignedIn(hosts, site.loginCookies, s.guestCookies, profile?.());
 }
 
-function summary(r: Resolved, logins: Set<string>): HostSite {
+function summary(r: Resolved, logins: Set<string>, profile?: () => ProfileCookies): HostSite {
   const { site } = r;
   const session = loadSession(site.name);
   const theirs = r.source !== "user" || !!site.shared;
@@ -258,6 +290,7 @@ function summary(r: Resolved, logins: Set<string>): HostSite {
       { cookies: sent.flatMap((s) => s.cookies), values: sent.flatMap((s) => s.values) },
       site.operations.length > 0,
       logins,
+      profile,
     ),
     operations: site.operations.map((op) => ({
       name: op.name,
@@ -271,10 +304,16 @@ function summary(r: Resolved, logins: Set<string>): HostSite {
 /** List every valid callable site using local files only; invalid specs/sessions are omitted. */
 export function hostSites(): HostSite[] {
   const logins = loginDomains();
+  // the own profile's databases are read at most once for every site, and only when one needs them
+  let cookies: ProfileCookies | undefined;
+  const profile = () => {
+    cookies ??= readProfileCookies();
+    return cookies;
+  };
   return listSites().flatMap((name) => {
     try {
       const r = loadSite(name);
-      return r ? [summary(r, logins)] : [];
+      return r ? [summary(r, logins, profile)] : [];
     } catch {
       return [];
     }
@@ -351,7 +390,7 @@ function previewRequest(
 ): Request {
   const bare = bareCall(site, op);
   const session = previewSession(op, sessions.effective, sessions.stored, bare, tier);
-  let req = within(() => buildRequest(op, args, session, "host-preview"), DEADLINE.args);
+  let req = checkingArgs(op, () => buildRequest(op, args, session, "host-preview"));
   for (const slot of op.slots) {
     if (slot.gen) req = setAt(req, slot.at, "<generated:uuid>");
     if (slot.from) req = setAt(req, slot.at, `<derived:${slot.path}>`);
@@ -428,7 +467,7 @@ export function planCall(
     args = structuredClone(withDefaults(found.op, args));
     const effective = callSession(found.site, found.op, session, found.theirs);
     // Live values, as call() checks them: a placeholder in a credential's place could hide a BadHeader.
-    within(() => buildRequest(found.op, args, effective, "host-preview"), DEADLINE.args);
+    checkingArgs(found.op, () => buildRequest(found.op, args, effective, "host-preview"));
     const { tier, maxTier } = callTiers(found.site, found.op, opts.maxTier, rememberedTier(name, found.op.name));
     if (tier > maxTier) return refuse(tierBlocked(found.site, found.op, { tier, maxTier }, opts.maxTier));
     const unsafeWrite = callOnlyWriteRefusal(name, found.op, tier);

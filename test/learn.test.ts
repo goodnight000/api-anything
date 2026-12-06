@@ -2,8 +2,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getAt, walk } from "../src/codec.js";
 import { buildRequest } from "../src/http.js";
-import { arrayAround, learnOperation, matches, rankCandidates } from "../src/learn.js";
+import {
+  type Args,
+  arrayAround,
+  type Learned,
+  type LookedUp,
+  learnOperation,
+  lookedUp,
+  matches,
+  rankCandidates,
+} from "../src/learn.js";
 import { scanSecrets } from "../src/secrets.js";
+import type { Operation } from "../src/spec.js";
 import type { Exchange, StoredCookie } from "../src/types.js";
 
 const cookie = (name: string, value: string, domain = ".x.com"): StoredCookie => ({
@@ -1226,4 +1236,79 @@ test("a cookie that keeps the page's address or what the caller asked for refuse
     // and the saved op passes the scan a save, a heal, an export and an upload run
     assert.deepEqual(scanSecrets(op, { cookies: [c], values: {} }).secrets, [], what);
   }
+});
+
+/** A load that looks a slug's id up before its search: six unrelated feeds, the lookup (7), the search (8). */
+function lookupCapture(slug: string, rid: string): Exchange[] {
+  const answer = (v: unknown) => ({
+    status: 200,
+    headers: { "content-type": "application/json" },
+    contentType: "application/json",
+    body: JSON.stringify(v),
+  });
+  const get = (id: number, url: string, v: unknown): Exchange => ({
+    id,
+    resourceType: "fetch",
+    request: { method: "GET", url, headers: {} },
+    response: answer(v),
+  });
+  return [
+    ...Array.from({ length: 6 }, (_, i) =>
+      get(i + 1, `https://api.example.test/feed/${i}?limit=5`, { items: [{ id: `${i}-a` }, { id: `${i}-b` }] }),
+    ),
+    get(7, `https://api.example.test/resolve?slug=${slug}`, { resolved: { id: rid } }),
+    get(8, `https://api.example.test/search?q=${slug}&rid=${rid}`, {
+      results: [{ id: rid, slug, title: `Result for ${slug}` }],
+    }),
+  ];
+}
+
+test("learning gives the same operation whether the capture's exchanges were read before or not", () => {
+  const input = () => ({
+    exchanges: lookupCapture("blue-mug", "rid-9001"),
+    exchanges2: lookupCapture("red-cup", "rid-9002"),
+    examples: [{ q: "blue-mug" }, { q: "red-cup" }] as [Args, Args],
+    cookies: [],
+    name: "search",
+    readOnly: true,
+    trigger: { url: "https://api.example.test/p/{q}" },
+    accepts: (e: Exchange) => (e.response?.body ?? "").includes('"results"'),
+  });
+  const stable = (l: Learned) => {
+    const { learnedAt: _at, ...op } = l.operation;
+    return JSON.stringify({ op, warnings: l.warnings, id: l.exchange.id, id2: l.exchange2?.id });
+  };
+  const shared = input();
+  const first = stable(learnOperation(shared));
+  assert.equal(stable(learnOperation(shared)), first, "every exchange already read");
+  assert.equal(stable(learnOperation(input())), first, "fresh exchanges");
+  const op = JSON.parse(first).op as Operation;
+  assert.ok(
+    op.slots.some((s) => s.from && s.path === "resolved.id"),
+    first,
+  );
+});
+
+test("lookedUp answers each request of a capture as it does alone, and sees a capture that grew in place", () => {
+  const args = { q: "blue-mug" };
+  const pages = ["https://api.example.test/p/blue-mug"];
+  const shape = (l: LookedUp[]) => l.map((h) => [h.leaf.at, h.lookup.id, h.path, h.params]);
+  const shared = lookupCapture("blue-mug", "rid-9001");
+  for (const [i, e] of shared.entries()) {
+    const fresh = lookupCapture("blue-mug", "rid-9001");
+    assert.deepEqual(
+      shape(lookedUp(shared, e, args, pages)),
+      shape(lookedUp(fresh, fresh[i]!, args, pages)),
+      `#${e.id}`,
+    );
+  }
+  assert.deepEqual(shape(lookedUp(shared, shared[7]!, args, pages)), [[["query:rid"], 7, "resolved.id", ["q"]]]);
+  // the lookup arrives in the same array after a first answer without it
+  const grown = shared.filter((e) => e.id !== 7);
+  const search = grown.at(-1)!;
+  assert.deepEqual(lookedUp(grown, search, args, pages), []);
+  grown.splice(6, 0, shared[6]!);
+  assert.deepEqual(shape(lookedUp(grown, search, args, pages)), [[["query:rid"], 7, "resolved.id", ["q"]]]);
+  // other args are another question of the same capture
+  assert.deepEqual(lookedUp(grown, search, { q: "red-cup" }, pages), []);
 });

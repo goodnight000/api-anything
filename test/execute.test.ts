@@ -8,12 +8,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { DEADLINE } from "../src/deadline.js";
 import { type CallResult, call, finish, stepOf } from "../src/execute.js";
 import { type Attempt, PROFILE_HINT } from "../src/heal.js";
 import { buildRequest } from "../src/http.js";
 import { importSession } from "../src/login.js";
 import { OMITTED } from "../src/secrets.js";
-import { lockWait, saveSession } from "../src/session.js";
+import { loadSession, lockWait, saveSession } from "../src/session.js";
 import { parseSite } from "../src/spec.js";
 import { coolDown, cooling, saveSite, staleMark } from "../src/store.js";
 import type { StoredCookie } from "../src/types.js";
@@ -1896,4 +1897,98 @@ test("a busy lock after a tier-3 write was sent never reads as unsent (stubbed b
   );
   assert.equal(r.status, 0, `${r.error ?? ""}\n${r.stdout}\n${r.stderr}`);
   assert.match(r.stdout, /^# pass 7$/m, "the stubbed suite ran");
+});
+
+test("a 401 echoing the cookie its own answer rotated away is redacted against the jar read for the send", async () => {
+  const old = "OldSid8Hq3Zp6Wd1Kx";
+  const rotated = "NewSid2Jt5Mv9Rc4Ly";
+  saveSession("t", {
+    cookies: [{ name: "sid", value: old, domain: "t.test", path: "/", expires: -1, httpOnly: true, secure: true }],
+    values: {},
+  });
+  try {
+    const r = await call(
+      "t",
+      "user",
+      { name: "bob" },
+      opts(
+        () =>
+          new Response(`token ${old} expired`, {
+            status: 401,
+            headers: { "content-type": "text/plain", "set-cookie": `sid=${rotated}; Path=/` },
+          }),
+      ),
+    );
+    assert.equal(r.class, "auth", JSON.stringify(r));
+    assert.ok(!r.reason!.includes(old.slice(0, 8)), r.reason!);
+    assert.match(r.reason!, /\[redacted\]/);
+    assert.equal(
+      loadSession("t").cookies.find((c) => c.name === "sid")?.value,
+      rotated,
+      "the answer rotated it: only the jar before the send held the echoed value",
+    );
+    // a success after it: no reason, the answer's data
+    const ok = await call(
+      "t",
+      "user",
+      { name: "bob" },
+      opts(() => json({ user: { name: "bob" } })),
+    );
+    assert.equal(ok.ok, true, JSON.stringify(ok));
+    assert.deepEqual(ok.data, { name: "bob" });
+  } finally {
+    rmSync(join(HOME, "sessions"), { recursive: true, force: true });
+  }
+});
+
+test("a param pattern that backtracks on the args is stopped at the args deadline, and nothing is sent", async () => {
+  saveSite(
+    parseSite({
+      ...site,
+      operations: [
+        ...site.operations,
+        {
+          name: "redos",
+          readOnly: true,
+          request: { method: "GET", url: "https://t.test/api/q?q=abc", headers: {} },
+          slots: [{ param: "q", at: ["query:q"] }],
+          trigger: { url: "https://t.test/q" },
+          // exponential in the run of a's: minutes without a limit
+          params: [{ name: "q", example: "abc", pattern: "^(a+)+$" }],
+        },
+      ],
+    }),
+  );
+  const was = DEADLINE.args;
+  DEADLINE.args = 100;
+  try {
+    const t0 = performance.now();
+    const r = await call(
+      "t",
+      "redos",
+      { q: `${"a".repeat(30)}!` },
+      opts(() => json({ ok: true })),
+    );
+    assert.ok(performance.now() - t0 < 3000, `${Math.round(performance.now() - t0)} ms`);
+    assert.equal(r.ok, false, JSON.stringify(r));
+    assert.match(r.reason ?? "", /took over 100 ms/);
+    assert.deepEqual(seen, [], "nothing was sent");
+    // args the pattern takes quickly still go, and an op with no pattern goes as before
+    const fine = await call(
+      "t",
+      "redos",
+      { q: "aaa" },
+      opts(() => json({ ok: true })),
+    );
+    assert.equal(fine.ok, true, JSON.stringify(fine));
+    const plain = await call(
+      "t",
+      "user",
+      { name: "bob" },
+      opts(() => json({ user: { name: "bob" } })),
+    );
+    assert.equal(plain.ok, true, JSON.stringify(plain));
+  } finally {
+    DEADLINE.args = was;
+  }
 });

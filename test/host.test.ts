@@ -1396,3 +1396,35 @@ test("setBundledDir redirects every default loader, notes and publishing name", 
   assert.equal(loadSite("extracted")?.source, "bundled");
   assert.equal(registryName({ ...site, name: "extracted" }), "extracted");
 });
+
+test("discovery reads the own profile once for all sites, each answering as when asked alone, failing closed alike", () => {
+  const cookieFile = join(home, "profile", "Default/Network/Cookies");
+  const agree = (why: string) => {
+    const all = hostSites();
+    assert.ok(all.length > 1, why);
+    for (const s of all) assert.equal(s.signedIn, hostSite(s.name)?.site.signedIn, `${why}: ${s.name}`);
+    return new Map(all.map((s) => [s.name, s.signedIn]));
+  };
+  assert.equal(agree("no profile").get("fixture"), false);
+  const db = profileDb();
+  db.prepare("INSERT INTO cookies VALUES(?, ?)").run(".another-site.test", "sid");
+  db.close();
+  assert.equal(agree("a cookie on another site").get("fixture"), false);
+  const edit = (sql: string) => {
+    const d = new DatabaseSync(cookieFile);
+    d.exec(sql);
+    d.close();
+  };
+  edit("INSERT INTO cookies VALUES(NULL, 'sid')");
+  assert.equal(agree("a row without a host").get("fixture"), true, "a row it cannot read is no proof of sign-out");
+  edit("DELETE FROM cookies WHERE host_key IS NULL");
+  assert.equal(agree("readable again").get("fixture"), false);
+  for (const marker of [`${cookieFile}-wal`, `${cookieFile}-journal`, join(home, "profile", "SingletonLock")]) {
+    writeFileSync(marker, "synthetic pending state");
+    const all = agree(marker);
+    assert.equal(all.get("fixture"), true, marker);
+    rmSync(marker);
+  }
+  edit("DROP TABLE cookies");
+  assert.equal(agree("no cookies table").get("fixture"), true, "missing schema is not proof of sign-out");
+});
