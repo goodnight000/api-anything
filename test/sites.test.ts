@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { judge } from "../src/classify.js";
 import { asText, getAt } from "../src/codec.js";
 import { call } from "../src/execute.js";
-import { returnedFields } from "../src/extract.js";
+import { returnedFields, withinRange } from "../src/extract.js";
 import { buildRequest, holdsRef } from "../src/http.js";
 import { personalIn } from "../src/publish.js";
 import { providerKeys, scanSecrets } from "../src/secrets.js";
@@ -190,16 +190,21 @@ test("google-flights search sends the places as free text in q=, which Google re
   }
 });
 
-test("google-flights priceCalendar: one call gives the cheapest fare per date in the range", () => {
+test("google-flights priceCalendar: the page's dates are cut to the caller's start..end", () => {
   const o = op("google-flights", "priceCalendar");
   const req = buildRequest(o, { origin: "BOS", destination: "MIA", start: "2026-11-01", end: "2026-11-30" }, noSession);
   const inner = JSON.parse(JSON.parse(new URLSearchParams(req.body!).get("f.req")!)[1]);
   assert.deepEqual(inner[1][13][0][0], [[["BOS", 0]]]);
   assert.deepEqual(inner[1][13][0][1], [[["MIA", 0]]]);
-  assert.deepEqual(inner[2], ["2026-11-01", "2026-11-30"]);
-  assert.equal(inner[1][13][0][6], "2026-11-01");
+  // the caller's dates are a response slice now, not values the page's request is made to carry
+  assert.deepEqual(inner[2], ["2026-09-27", "2026-10-31"]);
+  assert.equal(inner[1][13][0][6], "2026-10-21");
+  assert.ok(!o.slots.some((s) => s.param === "start" || s.param === "end"));
   // learning matched "SFO" inside the random x-goog-batchexecute-bgr blob; that header is a session value only
   assert.ok(!o.slots.some((s) => s.param && s.at[0] === "header:x-goog-batchexecute-bgr"));
+  assert.equal(o.minTier, 3);
+  assert.deepEqual(o.response.range, { field: "date", from: "start", to: "end" });
+  assert.ok(o.trigger.steps?.some((s) => s.action === "press" && s.value === "Escape"));
   const payload = [
     [null, [[1]], 0, "x", "y"],
     [
@@ -209,10 +214,14 @@ test("google-flights priceCalendar: one call gives the cheapest fare per date in
     ],
   ];
   const body = `)]}'\n\n123\n${JSON.stringify([["wrb.fr", null, JSON.stringify(payload)]])}\n`;
-  assert.deepEqual(ok(o, body), [
+  const all = ok(o, body);
+  assert.deepEqual(all, [
     { date: "2026-11-01", price: 185 },
     { date: "2026-11-02", price: 120 },
     { date: "2026-11-03" },
+  ]);
+  assert.deepEqual(withinRange(all, o.response.range!, { start: "2026-11-02", end: "2026-11-02" }), [
+    { date: "2026-11-02", price: 120 },
   ]);
 });
 

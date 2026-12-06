@@ -19,6 +19,7 @@ import {
   readPath,
   returnedFields,
   splitPick,
+  withinRange,
 } from "../src/extract.js";
 import { ResponseSchema } from "../src/spec.js";
 
@@ -388,6 +389,32 @@ test("pick name=path~regex keeps group 1 (or the whole match) of a string; no ma
   ]);
   assert.deepEqual(pick({ a: { b: "v-12" } }, ["a.b~\\d+"]), { "a.b": "12" });
   assert.throws(() => ResponseSchema.parse({ pick: ["id=u~/in/(["] }), /regex after ~/);
+});
+
+test("withinRange keeps the dates the caller asked for, inclusive, and leaves a missing field or bound alone", () => {
+  const range = { field: "date", from: "start", to: "end" };
+  const items = [
+    { date: "2026-12-09", price: 1 },
+    { date: "2026-12-10", price: 2 },
+    { date: "2026-12-15", price: 3 },
+    { date: "2026-12-20", price: 4 },
+    { date: "2026-12-21", price: 5 },
+    { price: 6 },
+    { date: 20261217, price: 7 },
+    { date: "2027-01-01", price: 8 },
+  ];
+  assert.deepEqual(withinRange(items, range, { start: "2026-12-10", end: "2026-12-20" }), [
+    { date: "2026-12-10", price: 2 },
+    { date: "2026-12-15", price: 3 },
+    { date: "2026-12-20", price: 4 },
+    { price: 6 },
+    { date: 20261217, price: 7 },
+  ]);
+  // an answer that is not a list, or a bound the caller did not give, is not cut
+  assert.deepEqual(withinRange({ date: "2026-12-01" }, range, { start: "2026-12-10", end: "2026-12-20" }), {
+    date: "2026-12-01",
+  });
+  assert.equal(withinRange(items, range, { start: "2026-12-10" }), items);
 });
 
 test("--pick splits on commas, but not inside a regex's [], {} or (), nor an escaped \\,", () => {

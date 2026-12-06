@@ -1173,8 +1173,7 @@ were skipped; the stale examples it found were replaced the same day.
 `api-anything ops <site>` lists each op's params and caveats, and the
 [catalog](https://api-anything-registry.forth-site.workers.dev) has everything agents shared since.
 
-Known gaps (2026-11-26): `google-flights.priceCalendar` answers an internal error since Google
-changed it; `trip.listHotels` finds no hotels for destinations whose page puts an FAQ block before
+Known gaps (2026-11-26): `trip.listHotels` finds no hotels for destinations whose page puts an FAQ block before
 the hotel list (London, Singapore); `x.getTweet` answered drift from a cloud address, not rechecked
 from a home one. `linkedin` needs your account, and two `dominos-au` operations
 (`findDeliveryStore` and `getMenu`) need a logged-in session for verification. From cloud
@@ -1182,6 +1181,8 @@ addresses Booking, YouTube video pages, Allrecipes, Ticketmaster and Wikidata of
 challenge instead of data. Reddit challenges plain HTTP from many networks, so its calls often need the
 browser tier. `dominos-au` came in through `publish` from a contributor, `goodreads` was built by
 the [explorer](../bench/explore/README.md), and `reddit` was the site agents asked for most.
+`google-flights.priceCalendar` now requests the page's own calendar at tier 3 and returns only the
+dates in `[start,end]`; it needs a browser instance Google does not treat as automated.
 
 | site | ops | what |
 |---|---|---|

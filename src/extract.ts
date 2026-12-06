@@ -536,6 +536,28 @@ export function narrow(res: Pick<ResponseSpec, "extract" | "pick">, data: unknow
   return data;
 }
 
+/**
+ * The caller's slice of an answer: array items whose `range.field` is a date inside
+ * `[args[range.from], args[range.to]]`, inclusive. A page's own request may cover a wider window
+ * (Google Flights' calendar shows about two months); this keeps the contract to the dates asked for.
+ * An item with no such field, a bound that is not a string, or an answer that is no array is left as
+ * it is: a moved field stays visible to drift detection, not silently dropped as "no results".
+ */
+export function withinRange(
+  value: unknown,
+  range: { field: string; from: string; to: string },
+  args: Record<string, unknown>,
+): unknown {
+  if (!Array.isArray(value)) return value;
+  const from = args[range.from];
+  const to = args[range.to];
+  if (typeof from !== "string" || typeof to !== "string") return value;
+  return value.filter((item) => {
+    const date = getPath(item, range.field);
+    return typeof date !== "string" || (date >= from && date <= to);
+  });
+}
+
 const size = (v: unknown) => (JSON.stringify(v) ?? "null").length;
 
 /**
