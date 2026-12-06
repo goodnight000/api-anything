@@ -1515,7 +1515,7 @@ not a way past a bot wall: a wall seen through a proxy still answers `blocked`, 
 ## Response extraction and token efficiency
 
 `response.extract` (dot/bracket path; `[*]` maps the rest over an array and flattens one level, skipping items without it, undefined when none has it) → optional `pick` (list of paths kept per item, or per
-object; `name=path` renames, `name=path~regex` keeps what the regex's group 1 finds in a string; a picked item left empty, such as a shelf or an ad, is dropped) → a hard output cap (the
+object; `name=path` renames, `name=path~regex` keeps what the regex's group 1 finds in a string; a picked item left empty, such as a shelf or an ad, is dropped) → optional `range` (items whose `field` date is outside the caller's `[from,to]` params are dropped, inclusive; a site whose own request must cover a wider window than the caller asks for, such as a page's calendar, still answers exactly the requested dates) → a hard output cap (the
 result is never over it) with a truncation note that says what was cut. Arrays are cut at an item
 boundary, an item too big on its own is cut rather than dropped, strings are cut as strings, and
 objects stay objects: members above a common size cap are shortened, then trailing members are

@@ -18,7 +18,7 @@ import { type Changes, capChanges, changesOf } from "./changes.js";
 import { type Class, judge, signedInRead } from "./classify.js";
 import { asText, fillTemplate, templateRefs } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
-import { getPath, MAX_PAGE_ELEMENTS } from "./extract.js";
+import { getPath, MAX_PAGE_ELEMENTS, withinRange } from "./extract.js";
 import {
   type Attempt,
   challengePage,
@@ -775,7 +775,13 @@ const captured = (c: Pick<Ctx, "seen" | "seenValues">) => [
  */
 async function attempt(ctx: Ctx, op: Operation, tier: Tier): Promise<Attempt> {
   const before = sessionOrNone(ctx.site);
-  const a = await tryTier(ctx, op, tier);
+  const tried = await tryTier(ctx, op, tier);
+  // A response recipe may answer a wider window than the caller asked for (a page's own calendar).
+  // Cut it once, here: every tier, retry, check and heal's validation goes through this.
+  const a =
+    tried.class === "ok" && tried.data !== undefined && op.response.range
+      ? { ...tried, data: withinRange(tried.data, op.response.range, ctx.args) }
+      : tried;
   ctx.log.push(a);
   const sessions = [before, sessionOrNone(ctx.site), ...captured(ctx)];
   return {

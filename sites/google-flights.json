@@ -261,30 +261,6 @@
           ]
         },
         {
-          "param": "start",
-          "at": [
-            "form:f.req",
-            "json:/1",
-            "json:/2/0"
-          ]
-        },
-        {
-          "param": "end",
-          "at": [
-            "form:f.req",
-            "json:/1",
-            "json:/2/1"
-          ]
-        },
-        {
-          "param": "start",
-          "at": [
-            "form:f.req",
-            "json:/1",
-            "json:/1/13/0/6"
-          ]
-        },
-        {
           "param": "origin",
           "at": [
             "header:referer"
@@ -300,11 +276,31 @@
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20on%20{start}%20one%20way&hl=en-US&gl=US&curr=USD",
+        "url": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20one%20way&hl=en-US&gl=US&curr=USD",
         "steps": [
           {
             "action": "wait",
             "ms": 2000
+          },
+          {
+            "action": "wait",
+            "selector": "input[aria-label=\"Departure\"]",
+            "state": "visible",
+            "ms": 15000
+          },
+          {
+            "action": "goto",
+            "value": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20one%20way&hl=en-US&gl=US&curr=USD"
+          },
+          {
+            "action": "wait",
+            "selector": "input[aria-label=\"Departure\"]",
+            "state": "visible",
+            "ms": 15000
+          },
+          {
+            "action": "press",
+            "value": "Escape"
           },
           {
             "action": "click",
@@ -334,6 +330,11 @@
           "[]": "array",
           "[][]": "array",
           "[][][]": "string"
+        },
+        "range": {
+          "field": "date",
+          "from": "start",
+          "to": "end"
         }
       },
       "params": [
@@ -359,8 +360,8 @@
           "name": "start",
           "type": "string",
           "required": true,
-          "description": "first departure date",
-          "example": "2027-04-01",
+          "description": "first departure date to return",
+          "example": "2026-12-15",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
           "hint": "the first departure date, as YYYY-MM-DD"
         },
@@ -368,16 +369,16 @@
           "name": "end",
           "type": "string",
           "required": true,
-          "description": "last departure date, at most about 3 months after start",
-          "example": "2027-04-30",
+          "description": "last departure date to return, within the page's calendar (about two months from today)",
+          "example": "2027-01-31",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "hint": "the last departure date as YYYY-MM-DD, at most about 3 months after start"
+          "hint": "the last departure date as YYYY-MM-DD; dates past the page's calendar are not returned"
         }
       ],
       "readOnly": true,
-      "minTier": 1,
+      "minTier": 3,
       "learnedLoggedIn": false,
-      "description": "Cheapest one-way price per departure date between two airports, for every day from start to end (tested up to 3 months per call). Per item: date (YYYY-MM-DD), price (USD; missing when Google has no fare that day). Then call search/top with the cheapest date for the flights themselves."
+      "description": "Cheapest one-way price per departure date between two airports, for the days from start to end that the page's calendar covers (about two months from today). The page's own picker window is requested; the answer is cut to [start,end]. Per item: date (YYYY-MM-DD), price (USD; missing when Google has no fare that day). Needs a browser instance Google does not treat as automated (no Google sign-in required). Then call search/top with the cheapest date for the flights themselves."
     }
   ]
 }

@@ -135,6 +135,14 @@ export const HtmlRecipeSchema = z.object({
   empty: z.string().optional(),
 });
 
+export const RangeSchema = z.object({
+  /** the path, in each returned item, of its date (YYYY-MM-DD) */
+  field: z.string().min(1),
+  /** the params holding the first and last dates kept, inclusive */
+  from: z.string().min(1),
+  to: z.string().min(1),
+});
+
 export const ResponseSchema = z.object({
   format: z.enum(["json", "html", "embedded"]).default("json"),
   contentType: z.string().optional(),
@@ -158,6 +166,12 @@ export const ResponseSchema = z.object({
   embedded: z.object({ regex: z.string() }).optional(),
   /** the path, in each returned item, of the value that identifies it: what `changes` tells items apart by */
   key: z.string().min(1).optional(),
+  /**
+   * Keep only the items whose `field` date is within the caller's `[from,to]` params, inclusive.
+   * A site that answers a wider window than the caller asks for (a page's own calendar) still
+   * returns exactly the requested dates.
+   */
+  range: RangeSchema.optional(),
 });
 
 export const ParamSchema = z
