@@ -425,7 +425,7 @@ function registryEvidence(value?: unknown): RegistryEvidence {
 /** A site's verify record; a corrupt one says nothing, and must not cost the search its answer. */
 function siteRecord(site: string): ReturnType<typeof loadRecord> {
   try {
-    return loadRecord(site);
+    return loadRecord(site) ?? {};
   } catch {
     return {};
   }

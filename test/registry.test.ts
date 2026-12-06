@@ -20,7 +20,7 @@ import { createServer as createMcpServer, mcpNext } from "../src/mcp.js";
 import { type OpPlan, plan } from "../src/publish.js";
 import { pull, registryQuery, search, sharedName, summarize } from "../src/registry.js";
 import type { SearchMatch } from "../src/registry-api.js";
-import { loadSession, mergeCapture, saveSession, siteOf } from "../src/session.js";
+import { home, loadSession, mergeCapture, saveSession, siteOf, writePrivate } from "../src/session.js";
 import { type Operation, OperationSchema, parseSite, type Site } from "../src/spec.js";
 import { clearCoolDown, coolDown, loadSite, registryDir, saveSite, userSitesDir } from "../src/store.js";
 import {
@@ -2420,6 +2420,12 @@ test("local search retains registry health without replacing local metadata or v
     "unknown",
     "a same-name site on another domain cannot supply health",
   );
+});
+
+test("local search treats a null verification record as unknown", async () => {
+  writePrivate(join(home(), "checks", "bookshelf.json"), "null");
+  const result = (await search("bookshelf", { local: [books] })).matches[0]!.operations[0]!;
+  assert.deepEqual(result.local, { status: "unknown" });
 });
 
 test("pull carries health from old and new registries without putting the aggregates in the spec", async () => {
