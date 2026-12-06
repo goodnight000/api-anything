@@ -276,11 +276,17 @@
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20on%20{start}%20one%20way&hl=en-US&gl=US&curr=USD",
+        "url": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20one%20way&hl=en-US&gl=US&curr=USD",
         "steps": [
           {
             "action": "wait",
             "ms": 2000
+          },
+          {
+            "action": "wait",
+            "selector": "input[aria-label=\"Departure\"]",
+            "state": "visible",
+            "ms": 15000
           },
           {
             "action": "press",

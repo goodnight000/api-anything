@@ -84,9 +84,11 @@ list to the caller's dates, inclusive.
   200 with no cookies or `at`; only a signed-in-looking `bgr` was needed. If calls answer `error`
   13, use a browser instance Google does not flag (`API_ANYTHING_CDP` to an everyday Chrome, or a
   fresh profile), not a Google login.
-- The trigger presses Escape (an already-open picker would make the click close it), then clicks
-  Departure, so the page fires `GetCalendarPicker` every run. If a later `bl`/`bgr` lets plain HTTP
-  work again, a spec update can lower `minTier`; until then tier 3 is the reliable path.
+- The trigger opens the flights page without a date, so the picker shows its own current window. It
+  waits for the Departure box, presses Escape (an already-open picker would make the click close
+  it), then clicks Departure, so the page fires `GetCalendarPicker` every run. If a later
+  `bl`/`bgr` lets plain HTTP work again, a spec update can lower `minTier`; until then tier 3 is the
+  reliable path.
 - The session tokens in the calendar's `f.req` (`json:/0/3`) and `f.sid` are session-scoped, not
   per-request signatures. The export's base64 warning refers to that token. It is issued to every
   logged-out visitor, not a credential.

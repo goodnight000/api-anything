@@ -224,6 +224,15 @@ test("google-flights priceCalendar: the page's dates are cut to the caller's sta
   assert.ok(!o.slots.some((s) => s.param && s.at[0] === "header:x-goog-batchexecute-bgr"));
   assert.equal(o.minTier, 3);
   assert.deepEqual(o.response.range, { field: "date", from: "start", to: "end" });
+  // the trigger page has no date in its URL: the picker must show its own window, not a caller-anchored one
+  assert.ok(!o.trigger.url.includes("{start}"));
+  assert.match(o.trigger.url, /\{origin\}/);
+  assert.match(o.trigger.url, /\{destination\}/);
+  assert.ok(
+    o.trigger.steps?.some(
+      (s) => s.action === "wait" && s.selector === 'input[aria-label="Departure"]' && s.state === "visible",
+    ),
+  );
   assert.ok(o.trigger.steps?.some((s) => s.action === "press" && s.value === "Escape"));
   const payload = [
     [null, [[1]], 0, "x", "y"],
