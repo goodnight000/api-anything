@@ -94,7 +94,7 @@ export const hasWildcard = (path: string) => pathSteps(path).some((m) => m[2] !=
 export type PathStep = { key: string } | { index: number } | { all: true };
 
 /**
- * A path's steps exactly as `getPath` reads them, or undefined when it would skip part of the text
+ * Validate a path's syntax and return its steps, or undefined when `getPath` would skip part of the text
  * (a stray `.`, `]` or quote) or could not read a quoted key (`["\q"]`).
  */
 export function parsePath(path: string): PathStep[] | undefined {
@@ -119,18 +119,26 @@ export function parsePath(path: string): PathStep[] | undefined {
   return at === path.length && out.length ? out : undefined;
 }
 
-/** Compile a path leniently, mapping every regex match the same way `getPath` reads it. */
-export function compile(path: string): PathStep[] {
+type CompiledStep = Exclude<PathStep, { index: number }> | { error: unknown };
+
+/** Compile a path leniently, leaving a bad quoted key to fail only if the walker reaches it. */
+export function compile(path: string): CompiledStep[] {
   return pathSteps(path).map((m) => {
-    if (m[1] !== undefined) return { index: Number(m[1]) };
+    if (m[1] !== undefined) return { key: m[1] };
     if (m[2] !== undefined) return { all: true };
-    if (m[3] !== undefined) return { key: JSON.parse(`"${m[3]}"`) as string };
+    if (m[3] !== undefined) {
+      try {
+        return { key: JSON.parse(`"${m[3]}"`) as string };
+      } catch (error) {
+        return { error };
+      }
+    }
     return { key: m[0] };
   });
 }
 
-/** Read a path from an object using pre-parsed steps from `parsePath`. */
-export function readPath(obj: unknown, steps: PathStep[]): unknown {
+/** Read a path from an object using steps from `compile`. */
+export function readPath(obj: unknown, steps: CompiledStep[]): unknown {
   const walk = (cur: unknown, i: number): unknown => {
     for (; i < steps.length; i++) {
       const step = steps[i]!;
@@ -142,9 +150,9 @@ export function readPath(obj: unknown, steps: PathStep[]): unknown {
         // items present but none has the rest of the path: the path moved, not "no results"
         return cur.length && !found.length ? undefined : found.flat();
       }
-      const key = "index" in step ? step.index : step.key;
-      if (!Object.hasOwn(cur, key)) return undefined;
-      cur = (cur as Record<string, unknown>)[key];
+      if ("error" in step) throw step.error;
+      if (!Object.hasOwn(cur, step.key)) return undefined;
+      cur = (cur as Record<string, unknown>)[step.key];
     }
     return cur;
   };

@@ -142,6 +142,23 @@ test("lenient path reads the same through getPath and readPath(compile)", () => 
   assert.deepEqual(readPath(obj, compile(path)), 1);
 });
 
+test("bracket digits keep their spelling when read as a property key", () => {
+  const obj = { "01": "literal", "1": "normalized" };
+  assert.equal(getPath(obj, "[01]"), "literal");
+  assert.equal(readPath(obj, compile("[01]")), "literal");
+  assert.deepEqual(pick([obj], ["value=[01]"]), [{ value: "literal" }]);
+});
+
+test("a malformed quoted key throws only when the walker reaches an object at that step", () => {
+  const path = String.raw`a["\q"]`;
+  const steps = compile(path);
+  assert.equal(getPath({}, path), undefined);
+  assert.equal(readPath({ a: null }, steps), undefined);
+  assert.deepEqual(pick([{}], [`value=${path}`]), []);
+  assert.throws(() => getPath({ a: {} }, path), SyntaxError);
+  assert.throws(() => readPath({ a: {} }, steps), SyntaxError);
+});
+
 test("pick projects per item and per object", () => {
   const items = [
     { id: 1, user: { name: "a", bio: "long" }, x: 1 },
