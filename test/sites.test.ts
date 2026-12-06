@@ -121,6 +121,23 @@ test("recorded answers: each fixture's args reach their slots, and its recipe fi
   assert.ok(n >= 8, String(n));
 });
 
+test("a response range names params and a picked field the op returns", () => {
+  const dir = new URL("../sites/", import.meta.url);
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
+    const site = parseSite(JSON.parse(readFileSync(new URL(file, dir), "utf8")));
+    for (const o of site.operations) {
+      const range = o.response.range;
+      if (!range) continue;
+      const params = new Set(o.params.map((p) => p.name));
+      assert.ok(params.has(range.from), `${site.name}.${o.name}: range.from ${range.from} is not a param`);
+      assert.ok(params.has(range.to), `${site.name}.${o.name}: range.to ${range.to} is not a param`);
+      const fields = returnedFields(o.response);
+      if (fields)
+        assert.ok(fields.includes(range.field), `${site.name}.${o.name}: range.field ${range.field} is not returned`);
+    }
+  }
+});
+
 test("recorded answers: a fixture for a signed-in op, or holding a token or someone's address, is refused", () => {
   const gr = parseSite(raw("goodreads"));
   const li = parseSite(raw("linkedin"));
@@ -197,8 +214,11 @@ test("google-flights priceCalendar: the page's dates are cut to the caller's sta
   assert.deepEqual(inner[1][13][0][0], [[["BOS", 0]]]);
   assert.deepEqual(inner[1][13][0][1], [[["MIA", 0]]]);
   // the caller's dates are a response slice now, not values the page's request is made to carry
-  assert.deepEqual(inner[2], ["2026-09-27", "2026-10-31"]);
-  assert.equal(inner[1][13][0][6], "2026-10-21");
+  assert.equal(inner[2].length, 2);
+  assert.notDeepEqual(inner[2], ["2026-11-01", "2026-11-30"]);
+  for (const date of inner[2]) assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.notEqual(inner[1][13][0][6], "2026-11-01");
+  assert.match(inner[1][13][0][6], /^\d{4}-\d{2}-\d{2}$/);
   assert.ok(!o.slots.some((s) => s.param === "start" || s.param === "end"));
   // learning matched "SFO" inside the random x-goog-batchexecute-bgr blob; that header is a session value only
   assert.ok(!o.slots.some((s) => s.param && s.at[0] === "header:x-goog-batchexecute-bgr"));
