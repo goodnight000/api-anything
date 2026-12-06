@@ -9,7 +9,6 @@
  * (background.ts).
  */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { McpServer, type RegisteredTool, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -62,11 +61,10 @@ import { KEEP_SNAPSHOT_MS } from "./snapshots.js";
 import { type Operation, type Paging, readbackName } from "./spec.js";
 import { status } from "./status.js";
 import { listSites, loadSite, siteNotes } from "./store.js";
+import { VERSION } from "./version.js";
 import { badAddress, SHARED_NOTE } from "./vet.js";
 
-export const VERSION = (
-  JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }
-).version;
+export { VERSION };
 
 /**
  * The MCP spec's defaults for an unset hint are the pessimistic ones (a tool may write, destroy,
@@ -366,6 +364,103 @@ export type Reply = {
 export const outputSchema = (schema: JsonSchema) => z.looseObject({}).meta(schema);
 
 /**
+ * The fixed tools' input shapes and answer schemas, built once: `serve` makes a server per MCP
+ * session, and each would otherwise build (and register a meta for) every schema again.
+ */
+const INPUT = {
+  findSites: { query: z.string().describe("words, a domain or a URL") },
+  findContext: {
+    query: z.string().describe("the user's question or task: words, a domain or a URL"),
+    site: z.string().optional().describe("rank only this site, when the user already named it"),
+    budget: z.number().int().min(200).max(4000).optional().describe("characters of text to return (default 1600)"),
+  },
+  listOperations: {
+    site: z.string().describe("site name from list_sites or find_sites"),
+    prepare: z
+      .object({
+        op: z.string(),
+        link: z.number().int().min(0),
+        item: z.record(z.string(), z.unknown()),
+        args: z.record(z.string(), z.unknown()).optional(),
+      })
+      .optional(),
+  },
+  callOperation: {
+    site: z.string(),
+    op: z.string().describe("operation name from list_operations"),
+    args: z.record(z.string(), z.unknown()).optional().describe("param name -> value"),
+    view: viewSchema.optional(),
+    ...watchSchema,
+    maxTier: z
+      .union([z.literal(1), z.literal(2), z.literal(3)])
+      .optional()
+      .describe(
+        "highest transport tier: 1 plain HTTP, no browser; 2 a fetch from the site's page; 3 the page's own request (default)",
+      ),
+  },
+  callBatch: {
+    items: z.array(BatchItemSchema).max(20),
+    concurrency: z.number().int().min(1).max(BATCH_CONCURRENCY).optional(),
+    ...watchSchema,
+  },
+  getResult: {
+    resultId: z.string(),
+    offset: z.number().int().min(0).optional(),
+    ...viewSchema.shape,
+    format: z.literal("json").optional(),
+  },
+  callWrite: {
+    site: z.string(),
+    op: z.string().describe("a write operation's name from list_operations"),
+    args: z.record(z.string(), z.unknown()).optional().describe("param name -> value"),
+    view: viewSchema.optional(),
+    again: z
+      .boolean()
+      .optional()
+      .describe(
+        "send a write that was refused as a duplicate; only when the user checked the site and wants it sent again",
+      ),
+    idempotencyKey: z
+      .string()
+      .optional()
+      .describe(
+        "a key of your choosing for this write, passed on its first call: a repeat with it returns that call's record",
+      ),
+  },
+  getJob: { job: z.string().describe("the job id from a pending answer") },
+  siteStatus: { site: z.string().optional().describe("site name from list_sites") },
+  login: {
+    site: z
+      .string()
+      .optional()
+      .describe("site name from list_sites; with url, the name to keep a site not learned yet under"),
+    url: z.string().optional().describe("a full URL, if the site is not yet known (window mode only)"),
+    mode: z.enum(["import", "window"]).optional(),
+  },
+};
+const OUTPUT = {
+  findSites: outputSchema(findSitesSchema()),
+  findContext: outputSchema(findContextSchema()),
+  listOperations: outputSchema(listOperationsSchema()),
+  callResult: outputSchema(CALL_RESULT_SCHEMA),
+  callBatch: outputSchema(callBatchSchema()),
+  getResult: outputSchema(getResultSchema()),
+  getJob: outputSchema(jobResultSchema()),
+  siteStatus: outputSchema(siteStatusSchema()),
+  login: outputSchema(loginSchema()),
+};
+/** A raw input shape as the object schema REST checks input with, made once per shape. */
+const shapeSchemas = new WeakMap<object, z.ZodType>();
+const objectOf = (shape: z.ZodRawShape): z.ZodType => {
+  let s = shapeSchemas.get(shape);
+  if (!s) {
+    s = z.object(shape);
+    shapeSchemas.set(shape, s);
+  }
+  return s;
+};
+
+/**
  * The wire carries both the JSON text and the same object as structuredContent. A client normally
  * feeds its model one of the two (Codex and VS Code the structured one, Gemini CLI the text), so
  * neither costs tokens twice, and a program reads fields without parsing; payload measurements must
@@ -603,7 +698,7 @@ export function createToolset({
   server.registerTool = ((name: string, config: { inputSchema?: unknown }, cb: never) => {
     const tool = register(name, config as never, cb);
     const s = config.inputSchema;
-    const parse = s === undefined ? undefined : s instanceof z.ZodType ? s : z.object(s as z.ZodRawShape);
+    const parse = s === undefined ? undefined : s instanceof z.ZodType ? s : objectOf(s as z.ZodRawShape);
     tools.set(name, { tool, ...(parse ? { parse } : {}) });
     return tool;
   }) as typeof server.registerTool;
@@ -693,8 +788,8 @@ export function createToolset({
     {
       description:
         'Find websites someone already turned into operations: the shared registry and this machine\'s sites, best match first. Each op has params, matched/unmatched query words and separate registry health and local verification (unknown without evidence). Partial lexical matches do not guarantee the unmatched constraints: try the core capability or broaden before learning. query is words ("book ratings", "flight prices"), a domain or a URL. Check each match\'s domain is the site the user means: a name or description can imitate another site. list_operations shows notes before call_operation; a match with installed false is fetched on first use.',
-      inputSchema: { query: z.string().describe("words, a domain or a URL") },
-      outputSchema: outputSchema(findSitesSchema()),
+      inputSchema: INPUT.findSites,
+      outputSchema: OUTPUT.findSites,
       annotations: READ_HINTS,
     },
     ({ query }: { query: string }) =>
@@ -747,12 +842,8 @@ export function createToolset({
     {
       description:
         'One call from a question to the operations that answer it: this machine\'s catalog as a ranked, budgeted map (site, op, args, returned fields). Use it first when the user names a task rather than a site ("book ratings", "cheapest flight to rome"), instead of list_sites, then find_sites, then list_operations. Each site says why it matched: exact (its domain or its name), lexical (words in its own text), or inferred (reached only through the graph: a guess to check). A site-only question points to list_operations, not a guessed op; the first op otherwise names the call to make (call_write_operation for a write, only when the server allows it). It reads this machine only: find_sites asks the shared catalog when nothing fits.',
-      inputSchema: {
-        query: z.string().describe("the user's question or task: words, a domain or a URL"),
-        site: z.string().optional().describe("rank only this site, when the user already named it"),
-        budget: z.number().int().min(200).max(4000).optional().describe("characters of text to return (default 1600)"),
-      },
-      outputSchema: outputSchema(findContextSchema()),
+      inputSchema: INPUT.findContext,
+      outputSchema: OUTPUT.findContext,
       annotations: LOCAL_HINTS,
     },
     ({ query, site, budget }) =>
@@ -771,18 +862,8 @@ export function createToolset({
     {
       description:
         "List a site's operations, each with a JSON Schema of its args (inputSchema), output cardinality and field type hints (unknown when not recorded), links to other operations, and the site's notes. Call this before call_operation. An uninstalled shared site is pulled first (reads only). To prepare a linked call without executing it, set prepare to {op, link: <zero-based link index>, item: <one selected result object>, args?: <other required target args>}; returns nextCall with complete call_operation args. It never chooses an item or runs a link.",
-      inputSchema: {
-        site: z.string().describe("site name from list_sites or find_sites"),
-        prepare: z
-          .object({
-            op: z.string(),
-            link: z.number().int().min(0),
-            item: z.record(z.string(), z.unknown()),
-            args: z.record(z.string(), z.unknown()).optional(),
-          })
-          .optional(),
-      },
-      outputSchema: outputSchema(listOperationsSchema()),
+      inputSchema: INPUT.listOperations,
+      outputSchema: OUTPUT.listOperations,
       annotations: LOCAL_HINTS,
     },
     ({ site, prepare }) =>
@@ -911,20 +992,8 @@ export function createToolset({
     "call_operation",
     {
       description: `Call a site's read operation. For a site from find_sites, first check its match's domain is the site the user means. To watch something (new posts, a price), pass changes or changesOnly: changes {since, added, removed, changed, unchanged} compare with the previous ok answer for the same args, {first: true} the first time; maxAgeMs answers from a recent one without a request. ${RESULT}${allowWrites ? " A write goes through call_write_operation." : " Writes are disabled on this server."}`,
-      inputSchema: {
-        site: z.string(),
-        op: z.string().describe("operation name from list_operations"),
-        args: z.record(z.string(), z.unknown()).optional().describe("param name -> value"),
-        view: viewSchema.optional(),
-        ...watchSchema,
-        maxTier: z
-          .union([z.literal(1), z.literal(2), z.literal(3)])
-          .optional()
-          .describe(
-            "highest transport tier: 1 plain HTTP, no browser; 2 a fetch from the site's page; 3 the page's own request (default)",
-          ),
-      },
-      outputSchema: outputSchema(CALL_RESULT_SCHEMA),
+      inputSchema: INPUT.callOperation,
+      outputSchema: OUTPUT.callResult,
       annotations: READ_HINTS,
     },
     ({ maxTier, ...input }: CallInput & CallExtra) => callOperation(input, maxTier ? { maxTier } : {}),
@@ -936,12 +1005,8 @@ export function createToolset({
       description:
         "Call up to 20 reads of installed sites, with ordered results. Use list_operations first (it pulls missing sites); check each site's domain is the one the user means. Takes items {id?, site, op, args?, view?}; missing ids are 1-based positions; an item's view {fields?, maxChars?} shapes that item's answer. Returns {ok, results: [{id, site, op, ...callResult}]}. Partial failures do not stop the batch; writes answer input: writes are not batched, even on a writes-enabled server. concurrency defaults to 1, at most 4 across different sites; same-site calls remain sequential and respect pacing and cool-downs. maxAgeMs, changes and changesOnly apply to every item, as in call_operation. " +
         RESULT,
-      inputSchema: {
-        items: z.array(BatchItemSchema).max(20),
-        concurrency: z.number().int().min(1).max(BATCH_CONCURRENCY).optional(),
-        ...watchSchema,
-      },
-      outputSchema: outputSchema(callBatchSchema()),
+      inputSchema: INPUT.callBatch,
+      outputSchema: OUTPUT.callBatch,
       annotations: READ_HINTS,
     },
     ({ items, concurrency = 1, ...rest }) => {
@@ -987,13 +1052,8 @@ export function createToolset({
     {
       description:
         "Read or reshape a kept extracted answer locally, without requesting the site. Pass more unchanged to continue, or resultId and fields/maxChars to reproject from the start. offset counts items; with format json it counts characters and data is a JSON fragment (encoding json): concatenate fragments, then JSON.parse. Kept for 15 minutes, at most 20 answers. Changing fields in JSON-fragment mode requires restarting at offset 0.",
-      inputSchema: {
-        resultId: z.string(),
-        offset: z.number().int().min(0).optional(),
-        ...viewSchema.shape,
-        format: z.literal("json").optional(),
-      },
-      outputSchema: outputSchema(getResultSchema()),
+      inputSchema: INPUT.getResult,
+      outputSchema: OUTPUT.getResult,
       annotations: LOCAL_HINTS,
     },
     ({ resultId, ...opts }) => {
@@ -1009,25 +1069,8 @@ export function createToolset({
       "call_write_operation",
       {
         description: `Call a site's write operation (list_operations marks it write: true). ${WRITE_DESCRIPTION} The same write within 10 minutes is refused (class duplicate) unless again is true. ${RESULT}`,
-        inputSchema: {
-          site: z.string(),
-          op: z.string().describe("a write operation's name from list_operations"),
-          args: z.record(z.string(), z.unknown()).optional().describe("param name -> value"),
-          view: viewSchema.optional(),
-          again: z
-            .boolean()
-            .optional()
-            .describe(
-              "send a write that was refused as a duplicate; only when the user checked the site and wants it sent again",
-            ),
-          idempotencyKey: z
-            .string()
-            .optional()
-            .describe(
-              "a key of your choosing for this write, passed on its first call: a repeat with it returns that call's record",
-            ),
-        },
-        outputSchema: outputSchema(CALL_RESULT_SCHEMA),
+        inputSchema: INPUT.callWrite,
+        outputSchema: OUTPUT.callResult,
         annotations: WRITE_HINTS,
       },
       (input: WriteInput) => callWrite(input),
@@ -1061,7 +1104,7 @@ export function createToolset({
           // format and next step, as through call_operation, never the SDK's bare validation text.
           inputSchema: z.looseObject({}).meta(inputSchema(o)),
           // data stays open: the call runs the spec as it is then, which a re-add or a heal can change
-          outputSchema: outputSchema(CALL_RESULT_SCHEMA),
+          outputSchema: OUTPUT.callResult,
           annotations: o.readOnly ? READ_HINTS : WRITE_HINTS,
         },
         (args: Record<string, unknown>) => {
@@ -1083,8 +1126,8 @@ export function createToolset({
     {
       description:
         "Wait up to about 25 s for a job a tool answered class pending with, and return its result, or pending again while it runs. It never runs the call again. A finished job's result is kept for 15 minutes.",
-      inputSchema: { job: z.string().describe("the job id from a pending answer") },
-      outputSchema: outputSchema(jobResultSchema()),
+      inputSchema: INPUT.getJob,
+      outputSchema: OUTPUT.getJob,
       annotations: LOCAL_HINTS,
     },
     async ({ job: id }: { job: string }) => {
@@ -1109,8 +1152,8 @@ export function createToolset({
     {
       description:
         "This machine's record of how a site's operations have been doing, from local files only (nothing is sent): a cool-down, stale marks, the tier calls start at beside the op's own, the last heal and verify, writes of the last 24 h, and calls of the last 24 h and 7 days (count, ok rate, tiers, median ms). storage says whether session and capture files are sealed here. problems lists what needs a step, each with its next. Without site: every site with something on record. Use it when calls got slow or keep failing.",
-      inputSchema: { site: z.string().optional().describe("site name from list_sites") },
-      outputSchema: outputSchema(siteStatusSchema()),
+      inputSchema: INPUT.siteStatus,
+      outputSchema: OUTPUT.siteStatus,
       annotations: LOCAL_HINTS,
     },
     ({ site }: { site?: string }) =>
@@ -1127,15 +1170,8 @@ export function createToolset({
     {
       description:
         "Sign in to a site so its operations work; use after a call returns class 'auth'. mode 'import' (default) refreshes the session from the browser profile the user already chose with `api-anything login` (no password); 'window' opens a visible browser for the user to sign in and clear 2FA/captcha by hand, or answer a cookie-consent page (a call's wall 'consent'): tell the user to close that window when done. With API_ANYTHING_CDP set it is a new window of the browser the user runs. A window still open after about 25 s answers class pending with a job (get_job); a second login for the site meanwhile returns the same job, and the window closes by itself after 10 minutes.",
-      inputSchema: {
-        site: z
-          .string()
-          .optional()
-          .describe("site name from list_sites; with url, the name to keep a site not learned yet under"),
-        url: z.string().optional().describe("a full URL, if the site is not yet known (window mode only)"),
-        mode: z.enum(["import", "window"]).optional(),
-      },
-      outputSchema: outputSchema(loginSchema()),
+      inputSchema: INPUT.login,
+      outputSchema: OUTPUT.login,
       annotations: LOGIN_HINTS,
     },
     ({ site, url, mode }: { site?: string; url?: string; mode?: "import" | "window" }) =>
@@ -1294,16 +1330,25 @@ export function createToolset({
     schema(name) {
       const parse = tools.get(name)?.parse;
       if (!parse) return undefined;
-      const { $schema: _, ...rest } = z.toJSONSchema(parse, { io: "input", unrepresentable: "any" });
-      return rest;
+      let json = jsonSchemas.get(parse);
+      if (!json) {
+        const { $schema: _, ...rest } = z.toJSONSchema(parse, { io: "input", unrepresentable: "any" });
+        json = rest;
+        jsonSchemas.set(parse, json);
+      }
+      // a copy: a caller may change what it was given
+      return structuredClone(json);
     },
     callOperation,
     ...(allowWrites ? { callWrite } : {}),
   };
 }
 
+/** Each input schema as JSON Schema, converted once. */
+const jsonSchemas = new WeakMap<z.ZodType, Record<string, unknown>>();
+
 /** A schema's refusal in one line: each issue's path and message. */
-const oneLineIssues = (e: z.ZodError) =>
+export const oneLineIssues = (e: z.ZodError) =>
   e.issues.map((i) => `${i.path.length ? `${i.path.join(".")}: ` : ""}${i.message}`).join("; ");
 
 /**

@@ -23,46 +23,70 @@ const COOKIE_DBS = [
 ];
 
 /**
- * Whether the profile may hold a sign-in on one of the hosts' sites (any site when there are none): a
- * cookie whose name is not known to be anonymous (`mayCarryAccount`), even an expired or empty one, since
- * values are never read; or a profile it cannot read.
+ * The profile's cookie names by site, read once for many questions: `false` when there is no profile,
+ * `true` when it cannot be read or may hold cookies its files lack (any site may be signed in).
  */
-export function profileSignedIn(hosts: string[], loginCookies: string[] = [], guest: string[] = []): boolean {
+export type ProfileCookies = boolean | Map<string, string[]>;
+
+/** Every cookie database of the profile, read once; see `ProfileCookies`. */
+export function readProfileCookies(): ProfileCookies {
   const dir = profileDir();
   if (!present(dir)) return false;
   // A running Chrome may not have flushed new cookies yet.
   if (present(join(dir, "SingletonLock"))) return true;
-  const domains = new Set(hosts.map(siteOf));
-  const login = (name: string) => mayCarryAccount(name, loginCookies, guest);
   const files = COOKIE_DBS.map((parts) => join(dir, ...parts)).filter((file) => present(file));
   if (!files.length) return true;
-  return files.some((file) => holdsLogin(file, domains, login));
+  const bySite = new Map<string, string[]>();
+  for (const file of files) if (!readNames(file, bySite)) return true;
+  return bySite;
 }
 
-function holdsLogin(file: string, domains: Set<string>, login: (name: string) => boolean): boolean {
+/**
+ * Whether the profile may hold a sign-in on one of the hosts' sites (any site when there are none): a
+ * cookie whose name is not known to be anonymous (`mayCarryAccount`), even an expired or empty one, since
+ * values are never read; or a profile it cannot read. `cookies`: the profile as `readProfileCookies` read it.
+ */
+export function profileSignedIn(
+  hosts: string[],
+  loginCookies: string[] = [],
+  guest: string[] = [],
+  cookies: ProfileCookies = readProfileCookies(),
+): boolean {
+  if (typeof cookies === "boolean") return cookies;
+  const login = (name: string) => mayCarryAccount(name, loginCookies, guest);
+  const domains = new Set(hosts.map(siteOf));
+  if (!domains.size) return [...cookies.values()].some((names) => names.some(login));
+  return [...domains].some((d) => cookies.get(d)?.some(login) ?? false);
+}
+
+/** Adds the file's cookie names to `bySite`; false when the file cannot be trusted to hold them all. */
+function readNames(file: string, bySite: Map<string, string[]>): boolean {
   // A pending journal or WAL holds cookies the file lacks.
-  if (present(`${file}-wal`, true) || present(`${file}-journal`, true)) return true;
+  if (present(`${file}-wal`, true) || present(`${file}-journal`, true)) return false;
   try {
     // SQLite creates -shm and -wal beside a WAL-mode database even read-only: its header says so, unopened.
     const header = Buffer.alloc(20);
     const fd = openSync(file, "r");
     try {
       if (readSync(fd, header, 0, header.length, 0) < header.length || header[18] === 2 || header[19] === 2)
-        return true;
+        return false;
     } finally {
       closeSync(fd);
     }
     const db = openReadOnly(file);
     try {
       for (const { host_key, name } of db.prepare("SELECT host_key, name FROM cookies").iterate()) {
-        if (typeof host_key !== "string" || typeof name !== "string") return true;
-        if (login(name) && (!domains.size || domains.has(siteOf(host_key.replace(/^\./, ""))))) return true;
+        if (typeof host_key !== "string" || typeof name !== "string") return false;
+        const site = siteOf(host_key.replace(/^\./, ""));
+        const names = bySite.get(site);
+        if (names) names.push(name);
+        else bySite.set(site, [name]);
       }
     } finally {
       db.close();
     }
   } catch {
-    return true;
+    return false;
   }
-  return false;
+  return true;
 }

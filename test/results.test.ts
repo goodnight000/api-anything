@@ -362,6 +362,83 @@ test("a call that keeps nothing does not read a fresh store, and clears one whos
   assert.equal(readFileSync(store, "utf8"), "[]", "the store's answers are all past their TTL");
 });
 
+test("a call that keeps nothing never asks the key store about a fresh sealed store, but still seals a plaintext one", () => {
+  const sealed = mkdtempSync(join(tmpdir(), "aa-results-tidy-"));
+  const store = join(sealed, "results.json");
+  const key: { held?: Buffer } = {};
+  let asked = 0;
+  const counting: KeyStore = {
+    name: "counting",
+    get: () => {
+      asked++;
+      return key.held;
+    },
+    put: (k) => {
+      key.held ??= k;
+    },
+  };
+  process.env.API_ANYTHING_HOME = sealed;
+  const value = Array.from({ length: 20 }, (_, id) => ({ id, body: "row ".repeat(30) }));
+  try {
+    setKeyStore(counting);
+    const t = Date.now();
+    assert.ok(resultView(value, { maxChars: 256 }, t).resultId);
+    assert.ok(isSealedText(readFileSync(store, "utf8")));
+    // a failure is never cached, so every question would reach this store
+    setKeyStore({
+      name: "refusing",
+      get() {
+        asked++;
+        throw new Error("locked keychain");
+      },
+      put() {},
+    });
+    asked = 0;
+    const before = readFileSync(store, "utf8");
+    assert.deepEqual(resultView([1], {}, t), { data: [1] });
+    assert.equal(asked, 0, "a fresh sealed store needs no key");
+    assert.equal(readFileSync(store, "utf8"), before);
+    // once every answer has expired the store is tidied, which needs the key
+    const old = new Date(t - RESULT_TTL_MS - 1);
+    utimesSync(store, old, old);
+    assert.deepEqual(resultView([1], {}, t), { data: [1] });
+    assert.ok(asked > 0, "an expired store asks for the key");
+
+    // a plaintext store in a home that seals is sealed by a call that keeps nothing
+    setKeyStore(counting);
+    const plain = { id: "0f0e0d0c-0b0a-4908-8706-050403020100", expiresAt: t + RESULT_TTL_MS, data: value };
+    writeFileSync(store, JSON.stringify([plain]), { mode: 0o600 });
+    assert.deepEqual(resultView([1], {}, t), { data: [1] });
+    assert.ok(isSealedText(readFileSync(store, "utf8")), "the plaintext store is sealed");
+    assert.equal(statSync(store).mode & 0o777, 0o600);
+    assert.equal(getResult(plain.id, {}, t).ok, true);
+  } finally {
+    process.env.API_ANYTHING_HOME = HOME;
+    setKeyStore(undefined);
+    rmSync(sealed, { recursive: true, force: true });
+  }
+});
+
+test("a JSON fragment of a long answer is the same as one cut from all of it", () => {
+  const value = Array.from({ length: 400 }, (_, id) => ({ id, text: `quote " and \\ backslash ${id}` }));
+  const r = resultView(value, { maxChars: 256 });
+  assert.ok(r.resultId);
+  let json = "";
+  let more: ResultCursor | undefined = { resultId: r.resultId!, offset: 0, format: "json", maxChars: 300 };
+  let fragments = 0;
+  while (more) {
+    const next = getResult(more.resultId, more);
+    assert.equal(next.ok, true);
+    if (!next.ok) return;
+    assert.ok(JSON.stringify(next.data).length <= 300);
+    json += next.data as string;
+    more = next.more;
+    fragments++;
+  }
+  assert.ok(fragments > 10);
+  assert.deepEqual(JSON.parse(json), value);
+});
+
 test("a store that cannot be opened is an empty one and is written over: another key's, a damaged one, one that is no list", () => {
   const home = mkdtempSync(join(tmpdir(), "aa-results-rekey-"));
   const store = join(home, "results.json");

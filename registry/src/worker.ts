@@ -19,7 +19,7 @@ import { domainOf } from "../../src/search.js";
 import type { Operation } from "../../src/spec.js";
 import { aliasProblems, badAddress, interfaceAddress, MAX_INTERFACE_URL, uploadProblems } from "../../src/vet.js";
 import { networksOf, searcherOf, sha256Hex, signatureHeaders, signer } from "./auth.js";
-import { catalog, confirmed, entryOf, related, search } from "./catalog.js";
+import { CACHE_SECONDS, catalog, confirmed, entryOf, forgetCatalog, related, search } from "./catalog.js";
 import { CSP, homePage, sitemap, sitePage } from "./pages.js";
 import { replaySkipped } from "./replay.js";
 import { nextStatus, type Thresholds, thresholds, toArchive } from "./rules.js";
@@ -35,9 +35,10 @@ import {
   claimsOf,
   count,
   type D1Database,
+  type D1Statement,
   demandFor,
   demandList,
-  facts,
+  factsOf,
   failedOn,
   forgetDemand,
   getKey,
@@ -45,11 +46,12 @@ import {
   getVersion,
   holders,
   interfacesOf,
-  markPending,
+  type JudgeRow,
+  keyTouch,
+  pendingUpdates,
   pendingVersions,
   putClaim,
   putReport,
-  putStats,
   recountAll,
   reportInterface,
   reseed,
@@ -58,15 +60,16 @@ import {
   setStatus,
   siteHeld,
   sitesOn,
+  statsUpdate,
+  statusUpdate,
   touchKey,
   touchOk,
   unverified,
-  type VersionRow,
   versionsIn,
   wantDomain,
   wantedClaims,
 } from "./store.js";
-import { exampleArgs, tryApi, tryable } from "./try.js";
+import { edgeCache, exampleArgs, readCapped, tryApi, tryable } from "./try.js";
 import {
   HASH,
   matchSig,
@@ -149,26 +152,7 @@ async function readBody(request: Request, max: number): Promise<Uint8Array<Array
   if (request.method === "GET" || request.method === "HEAD" || !request.body) return new Uint8Array();
   const tooBig = () => new HttpError(413, `the body is over ${max / 1024} KB`);
   if (Number(request.headers.get("content-length") ?? 0) > max) throw tooBig();
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > max) {
-      await reader.cancel();
-      throw tooBig();
-    }
-    chunks.push(value);
-  }
-  const body = new Uint8Array(size);
-  let at = 0;
-  for (const c of chunks) {
-    body.set(c, at);
-    at += c.byteLength;
-  }
-  return body;
+  return readCapped(request.body, max, tooBig);
 }
 
 function parseJson(body: Uint8Array): unknown {
@@ -208,8 +192,10 @@ async function spend(c: Ctx, kind: "upload" | "report", key: string, prefix: str
   const max = kind === "upload" ? c.t.uploadsPerHour : c.t.reportsPerHour;
   const hour = Math.floor(c.now / HOUR);
   const next = (hour + 1) * HOUR;
-  const byKey = await count(c.env.DB, `key:${key}`, kind, hour, n);
-  const byNet = await count(c.env.DB, `net:${prefix}`, kind, hour, n);
+  const [byKey, byNet] = await Promise.all([
+    count(c.env.DB, `key:${key}`, kind, hour, n),
+    count(c.env.DB, `net:${prefix}`, kind, hour, n),
+  ]);
   if (byKey > max || byNet > max) throw tooMany(`over ${max} ${kind}s an hour`, next, c.now);
   if (kind === "upload" && (await count(c.env.DB, "all", kind, hour, n)) > c.t.uploadsPerHourAll)
     throw tooMany(`the registry takes at most ${c.t.uploadsPerHourAll} uploads an hour; try later`, next, c.now);
@@ -223,31 +209,60 @@ async function newKeyLimit(c: Ctx, key: string) {
     throw tooMany(`a key new this hour uploads at most ${c.t.newKeyUploads} versions`, seen + HOUR, c.now);
 }
 
-const recompute = (c: Ctx, v: VersionRow) => judge(c.env.DB, c.t, c.now, v);
-
 /**
- * Applies what the version's reports now say to its status, and keeps their counts beside it. Counting
- * reads every report of the version, so one that many installs report is recounted at most every
+ * Applies what the versions' reports now say to their statuses, and keeps their counts beside them.
+ * Counting reads every report of a version, so one that many installs report is recounted at most every
  * `statsSeconds`, otherwise each report would cost as many reads as the version has installs. A report
  * in between marks it pending, and the job every minute recounts it (`force`), so no status change
- * waits on another report coming.
+ * waits on another report coming. `first`: writes to commit with the pending marks, before anything is
+ * counted (the reports themselves). Answers each version's status.
  */
-async function judge(db: D1Database, t: Thresholds, at: number, v: VersionRow, force = false): Promise<Status> {
-  const counted = v.stats_at ? Date.parse(v.stats_at) : 0;
-  if (!force && v.reporters >= t.statsLiveUpTo && at - counted < t.statsSeconds * 1000) {
-    if (!v.pending) await markPending(db, v.hash, true);
-    return v.status;
+async function judge(
+  db: D1Database,
+  t: Thresholds,
+  at: number,
+  versions: readonly JudgeRow[],
+  o: { force?: boolean; first?: D1Statement[] } = {},
+): Promise<Map<string, Status>> {
+  const out = new Map<string, Status>();
+  const held: JudgeRow[] = [];
+  const counted: JudgeRow[] = [];
+  for (const v of versions) {
+    const last = v.stats_at ? Date.parse(v.stats_at) : 0;
+    if (!o.force && v.reporters >= t.statsLiveUpTo && at - last < t.statsSeconds * 1000) held.push(v);
+    else counted.push(v);
   }
-  // cleared before counting: a report held back while this counts marks it again
-  if (v.pending) await markPending(db, v.hash, false);
+  const first = [
+    ...(o.first ?? []),
+    ...pendingUpdates(
+      db,
+      held.filter((v) => !v.pending).map((v) => v.hash),
+      true,
+    ),
+    // cleared before counting: a report held back while this counts marks it again
+    ...pendingUpdates(
+      db,
+      counted.filter((v) => v.pending).map((v) => v.hash),
+      false,
+    ),
+  ];
+  if (first.length) await db.batch(first);
+  for (const v of held) out.set(v.hash, v.status);
+  if (!counted.length) return out;
   const since = new Date(at - t.recentDays * DAY).toISOString();
   const weekAgo = new Date(at - 7 * DAY).toISOString();
   const now = new Date(at).toISOString();
-  const f = await facts(db, v, since, t.degradeWindow, weekAgo);
-  await putStats(db, v.hash, f.stats, now);
-  const status = nextStatus(v.status, f, t);
-  if (status !== v.status) await setStatus(db, v.hash, status, now);
-  return status;
+  const facts = await factsOf(db, counted, since, t.degradeWindow, weekAgo);
+  const writes: D1Statement[] = [];
+  for (const v of counted) {
+    const f = facts.get(v.hash)!;
+    writes.push(statsUpdate(db, v.hash, f.stats, now));
+    const status = nextStatus(v.status, f, t);
+    if (status !== v.status) writes.push(statusUpdate(db, v.hash, status, now));
+    out.set(v.hash, status);
+  }
+  await db.batch(writes);
+  return out;
 }
 
 /* ------------------------------------------------------------------ reads */
@@ -324,7 +339,8 @@ async function demandApi(c: Ctx) {
 
 /** Aggregate counts only: no key, no network hash. */
 async function statsApi(c: Ctx) {
-  return json(await publicStats(c.env.DB, await catalog(c.env.DB), c.now, demandSince(c)));
+  const [sites, by] = await Promise.all([catalog(c.env.DB), community(c.env.DB)]);
+  return json(await publicStats(c.env.DB, sites, c.now, demandSince(c), by));
 }
 
 async function siteApi(c: Ctx, name: string) {
@@ -408,11 +424,18 @@ async function upload(c: Ctx) {
   await newKeyLimit(c, key);
   await spend(c, "upload", key, prefix, 1);
   const now = new Date(c.now).toISOString();
-  await touchKey(c.env.DB, key, now, 1, 0);
-  const u = await readUpload(parseJson(c.body));
-  if ("errors" in u) throw new HttpError(422, "the version is refused", u.errors);
   const db = c.env.DB;
-  const bound = await getSite(db, u.site.name);
+  // the key is counted whatever the body holds, so both run to the end before either answer counts
+  const [touched, read] = await Promise.allSettled([
+    touchKey(db, key, now, 1, 0),
+    (async () => readUpload(parseJson(c.body)))(),
+  ]);
+  if (touched.status === "rejected") throw touched.reason;
+  if (read.status === "rejected") throw read.reason;
+  const u = read.value;
+  if ("errors" in u) throw new HttpError(422, "the version is refused", u.errors);
+  // the version is read beside the site when a claim cannot change its hash
+  const [bound, early] = await Promise.all([getSite(db, u.site.name), u.claim ? undefined : getVersion(db, u.hash)]);
   if (bound && bound.domain !== u.site.domain)
     throw new HttpError(409, "the version is refused", [`the name ${u.site.name} is bound to ${bound.domain}`]);
   const squat = bound ? undefined : nameRefusal(u.site.name, u.site.domain);
@@ -425,21 +448,26 @@ async function upload(c: Ctx) {
     u.site = { name: u.site.name, domain: u.site.domain, baseUrl: u.site.baseUrl };
   }
 
-  const held = await getVersion(db, u.hash);
+  const held = u.claim ? await getVersion(db, u.hash) : early;
   if (held) {
     // the same version again: its uploader's confirmation
-    await db.batch([
-      putReport(db, { hash: u.hash, key, network, outcome: "ok", at: now }),
-      touchOk(db, u.hash, key, now),
-      activateKey(db, key, now),
-    ]);
-    const status = await recompute(c, held);
+    const judged = await judge(db, c.t, c.now, [held], {
+      first: [
+        putReport(db, { hash: u.hash, key, network, outcome: "ok", at: now }),
+        touchOk(db, u.hash, key, now),
+        activateKey(db, key, now),
+      ],
+    });
+    const status = judged.get(held.hash) ?? held.status;
     const reasons = held.reasons ? (JSON.parse(held.reasons) as string[]) : undefined;
     return json({ hash: u.hash, status, duplicate: true, ...(reasons ? { reasons } : {}) } satisfies UploadResult);
   }
 
-  const reasons = reviewReasons(u.site, u.operation, u.evidence, await siteHeld(db, u.site, bound, u.operation.name));
-  const heal = await isHeal(c, u.evidence.healedFrom, u.site.name, u.operation.name, key);
+  const [siteNow, heal] = await Promise.all([
+    siteHeld(db, u.site, bound, u.operation.name),
+    isHeal(c, u.evidence.healedFrom, u.site.name, u.operation.name, key),
+  ]);
+  const reasons = reviewReasons(u.site, u.operation, u.evidence, siteNow);
   if (claimed) reasons.push(claimed.reason);
   const status: Status = reasons.length ? "review" : "candidate";
   // an uploaded title could claim any brand: a site nobody seeded is titled by its domain
@@ -540,10 +568,12 @@ async function reports(c: Ctx) {
   await spend(c, "report", key, prefix, Math.max(1, list.data.length));
   const db = c.env.DB;
   const now = new Date(c.now).toISOString();
-  const versions = new Map((await versionsIn(db, [...new Set(list.data.map((r) => r.hash))])).map((v) => [v.hash, v]));
-  const known: Report[] = list.data.filter((r) => versions.has(r.hash));
-  if (known.length)
-    await db.batch([
+  const versions = await versionsIn(db, [...new Set(list.data.map((r) => r.hash))]);
+  const held = new Set(versions.map((v) => v.hash));
+  const known: Report[] = list.data.filter((r) => held.has(r.hash));
+  // the reports, the call counts and the key are written with the pending marks, before any recount
+  await judge(db, c.t, c.now, versions, {
+    first: [
       ...known.flatMap((r) => [
         putReport(db, { ...r, key, network, at: now }),
         ...(r.outcome === "ok" ? [touchOk(db, r.hash, key, now)] : []),
@@ -553,16 +583,16 @@ async function reports(c: Ctx) {
         c.now,
         known.map((r) => r.outcome),
       ),
-    ]);
-  for (const v of versions.values()) await recompute(c, v);
-  await touchKey(
-    db,
-    key,
-    now,
-    0,
-    known.length,
-    known.some((r) => r.outcome === "ok"),
-  );
+      keyTouch(
+        db,
+        key,
+        now,
+        0,
+        known.length,
+        known.some((r) => r.outcome === "ok"),
+      ),
+    ],
+  });
   return json({ accepted: known.length, ignored: list.data.length - known.length });
 }
 
@@ -592,16 +622,21 @@ async function adminVersion(c: Ctx, hash: string) {
  * domain later would otherwise fail every reseed of the site.
  */
 async function aliasCollisions(db: D1Database, name: string, aliases: string[]): Promise<string[]> {
-  const out: string[] = [];
-  for (const a of aliases) {
-    const owner = await aliasOwner(db, a);
-    if (owner === name) continue;
-    if (owner) out.push(`${a} is already an alias of ${owner}`);
-    for (const other of await sitesOn(db, a))
-      if (other !== name && (await catalog(db, undefined, other)).length)
-        out.push(`${a} is the domain of the served site ${other}`);
-  }
-  return out;
+  if (!aliases.length) return [];
+  const [served, found] = await Promise.all([
+    catalog(db).then((sites) => new Set(sites.map((s) => s.name))),
+    Promise.all(aliases.map(async (a) => ({ a, owner: await aliasOwner(db, a), on: await sitesOn(db, a) }))),
+  ]);
+  return found.flatMap(({ a, owner, on }) =>
+    owner === name
+      ? []
+      : [
+          ...(owner ? [`${a} is already an alias of ${owner}`] : []),
+          ...on
+            .filter((other) => other !== name && served.has(other))
+            .map((other) => `${a} is the domain of the served site ${other}`),
+        ],
+  );
 }
 
 /** A maintainer sets the domains a site is known by: they replace its aliases, and [] clears them. */
@@ -679,13 +714,15 @@ async function adminSeed(c: Ctx) {
 /* ------------------------------------------------------------------ pages */
 
 async function home(c: Ctx) {
-  const sites = await catalog(c.env.DB);
   const q = c.url.searchParams.get("q")?.trim();
   // a site nobody but its uploader vouched for may say it is any brand: it is reached by name or domain only
   if (!q) {
-    const demand = await demandOf(c, 10);
-    // the strip is only shown when its counts are; the page never fails for it
-    const by = await community(c.env.DB).catch(() => undefined);
+    const [sites, demand, by] = await Promise.all([
+      catalog(c.env.DB),
+      demandOf(c, 10),
+      // the strip is only shown when its counts are; the page never fails for it
+      community(c.env.DB).catch(() => undefined),
+    ]);
     const stats = by && (await publicStats(c.env.DB, sites, c.now, demandSince(c), by).catch(() => undefined));
     return html(
       homePage(sites.filter(confirmed), c.url.origin, undefined, demand, {
@@ -694,6 +731,7 @@ async function home(c: Ctx) {
       }),
     );
   }
+  const sites = await catalog(c.env.DB);
   const byName = new Map(sites.map((s) => [s.name, s]));
   const found = search(sites, q, 20).map((m) => byName.get(m.name)!);
   return html(homePage(found, c.url.origin, q));
@@ -722,18 +760,21 @@ async function landing(c: Ctx, name: string) {
  */
 async function wanted(c: Ctx, domain: string) {
   if (!cleanDomain(domain)) throw new HttpError(404, "no wanted page for that domain");
-  const known = await aliasOwner(c.env.DB, domain);
-  for (const name of [...(await sitesOn(c.env.DB, domain)), ...(known ? [known] : [])])
-    if ((await catalog(c.env.DB, undefined, name)).length)
-      return new Response(null, { status: 301, headers: { location: `/sites/${encodeURIComponent(name)}` } });
+  const [known, on, sites] = await Promise.all([
+    aliasOwner(c.env.DB, domain),
+    sitesOn(c.env.DB, domain),
+    catalog(c.env.DB),
+  ]);
+  const served = new Set(sites.map((s) => s.name));
+  const name = [...on, ...(known ? [known] : [])].find((n) => served.has(n));
+  if (name) return new Response(null, { status: 301, headers: { location: `/sites/${encodeURIComponent(name)}` } });
   const networks = await demandFor(c.env.DB, domain, demandSince(c));
   if (!networks) throw new HttpError(404, "no wanted page for that domain");
   return html(wantedPage({ domain, networks }, c.url.origin, DEMAND_DAYS));
 }
 
 async function sitemapXml(c: Ctx) {
-  const sites = await catalog(c.env.DB);
-  const demand = await demandOf(c, 50);
+  const [sites, demand] = await Promise.all([catalog(c.env.DB), demandOf(c, 50)]);
   return new Response(
     sitemap(
       sites.filter(confirmed).map((s) => s.name),
@@ -796,21 +837,23 @@ async function route(request: Request, env: Env, now: number): Promise<Response>
   if (hit.auth === "admin") await admin(request, env);
   const t = thresholds(env);
   const body = await readBody(request, hit.max ?? MAX_BODY);
-  return hit.handler({ request, env, url, now, t, body }, hit.param);
+  if (!CHANGES_CATALOG.has(hit.handler)) return hit.handler({ request, env, url, now, t, body }, hit.param);
+  // dropped before, so the route reads what is stored, and after, so no read made meanwhile outlives it
+  forgetCatalog(env.DB);
+  try {
+    return await hit.handler({ request, env, url, now, t, body }, hit.param);
+  } finally {
+    forgetCatalog(env.DB);
+  }
 }
 
-/** The Workers Cache API's default cache, absent outside Workers (tests may stand one in). */
-interface EdgeCache {
-  match(request: Request): Promise<Response | undefined>;
-  put(request: Request, response: Response): Promise<void>;
-}
-const edgeCache = () => (globalThis as { caches?: { default?: EdgeCache } }).caches?.default;
+/** The routes whose writes can change what the catalog serves: statuses, counts, sites, aliases. */
+const CHANGES_CATALOG = new Set<Handler>([upload, reports, adminVersion, adminSeed, adminAliases]);
 
-/** Public reads, the same for every unsigned caller: cached 60 s by URL. */
+/** Public reads, the same for every unsigned caller: cached CACHE_SECONDS by URL. */
 const CACHED = new RegExp(
   `^/(v1/search|v1/sites/${NAME}|v1/index|v1/demand|v1/stats|sites/${NAME}/?|wanted/${DOMAIN}/?|sitemap\\.xml)?$`,
 );
-const CACHE_SECONDS = 60;
 
 function cacheable(request: Request): boolean {
   if (request.method !== "GET") return false;
@@ -830,6 +873,40 @@ async function answer(request: Request, env: Env): Promise<Response> {
   }
 }
 
+/**
+ * Every minute: recount the versions whose recount a report found held back, then replay a few
+ * versions held only for a skipped clean replay (replay.ts). Daily: archive stale
+ * candidates and degraded versions, and degraded versions a newer live one replaced; delete what was
+ * archived over 30 days ago, with its reports; recount every version as reports age out.
+ */
+async function jobs(controller: { scheduledTime: number; cron?: string }, env: Env): Promise<void> {
+  const now = controller.scheduledTime;
+  const t = thresholds(env);
+  if (controller.cron === EVERY_MINUTE) {
+    await judge(env.DB, t, now, await pendingVersions(env.DB), { force: true });
+    // a site's answer never holds the recounts up, and a failure here is the next minute's to retry
+    try {
+      await replaySkipped(env, now);
+    } catch (e) {
+      console.error(e);
+    }
+    return;
+  }
+  const cutoff = new Date(now - t.recentDays * DAY).toISOString();
+  const gone = toArchive(await archiveCandidates(env.DB), cutoff);
+  await archive(
+    env.DB,
+    gone.map((v) => v.hash),
+    new Date(now).toISOString(),
+    Math.floor(now / HOUR),
+    new Date(now - 30 * DAY).toISOString(),
+  );
+  await forgetDemand(env.DB, new Date(now - 90 * DAY).toISOString());
+  await forgetCalls(env.DB, now - 90 * DAY);
+  await recountAll(env.DB, cutoff, new Date(now).toISOString());
+  console.log(`archived ${gone.length} versions`);
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const cache = cacheable(request) ? edgeCache() : undefined;
@@ -845,37 +922,12 @@ export default {
     return res;
   },
 
-  /**
-   * Every minute: recount the versions whose recount a report found held back, then replay a few
-   * versions held only for a skipped clean replay (replay.ts). Daily: archive stale
-   * candidates and degraded versions, and degraded versions a newer live one replaced; delete what was
-   * archived over 30 days ago, with its reports; recount every version as reports age out.
-   */
   async scheduled(controller: { scheduledTime: number; cron?: string }, env: Env): Promise<void> {
-    const now = controller.scheduledTime;
-    const t = thresholds(env);
-    if (controller.cron === EVERY_MINUTE) {
-      for (const v of await pendingVersions(env.DB)) await judge(env.DB, t, now, v, true);
-      // a site's answer never holds the recounts up, and a failure here is the next minute's to retry
-      try {
-        await replaySkipped(env, now);
-      } catch (e) {
-        console.error(e);
-      }
-      return;
+    try {
+      await jobs(controller, env);
+    } finally {
+      // the jobs change statuses and counts
+      forgetCatalog(env.DB);
     }
-    const cutoff = new Date(now - t.recentDays * DAY).toISOString();
-    const gone = toArchive(await archiveCandidates(env.DB), cutoff);
-    await archive(
-      env.DB,
-      gone.map((v) => v.hash),
-      new Date(now).toISOString(),
-      Math.floor(now / HOUR),
-      new Date(now - 30 * DAY).toISOString(),
-    );
-    await forgetDemand(env.DB, new Date(now - 90 * DAY).toISOString());
-    await forgetCalls(env.DB, now - 90 * DAY);
-    await recountAll(env.DB, cutoff, new Date(now).toISOString());
-    console.log(`archived ${gone.length} versions`);
   },
 };

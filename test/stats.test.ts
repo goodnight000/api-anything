@@ -1,12 +1,13 @@
 /** `stats` and its `--card`: totals over a window of the local call log, and nothing else read or sent. */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BROWSER_MS_PER_CALL, card, stats } from "../src/stats.js";
+import { BROWSER_MS_PER_CALL, card, median, stats } from "../src/stats.js";
 import type { CallRecord } from "../src/store.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -142,4 +143,42 @@ test("the CLI prints the JSON, or the card with --card, and refuses a window the
   }
   assert.match((await cli("stats", "--help")).stdout, /--card/);
   assert.match((await cli("--help")).stdout, /api-anything stats \[--days n\] \[--card\]/);
+});
+
+test("stats over a large log answers as before: sites grouped in one pass", () => {
+  const lines: string[] = [];
+  for (let i = 0; i < 400; i++)
+    lines.push(
+      JSON.stringify({
+        at: new Date(NOW - (i % 25) * DAY - i * 1000).toISOString(),
+        site: `s-${i % 4}`,
+        op: `o-${i % 3}`,
+        class: i % 13 === 0 ? "error" : "ok",
+        ...(i % 6 === 0 ? {} : { tier: i % 10 === 0 ? 2 : 1 }),
+        ms: 5 + ((i * 37) % 400),
+        ...(i % 50 === 0 ? { healed: true } : {}),
+        ...(i % 70 === 0 ? { write: "accepted" } : {}),
+      }),
+    );
+  writeFileSync(join(home, "calls.jsonl"), `${lines.join("\n")}\n`);
+  const s = stats(30, NOW);
+  assert.equal(s.calls, 400);
+  assert.deepEqual(s.topSites, [
+    { site: "s-0", calls: 100, okRate: 0.92 },
+    { site: "s-1", calls: 100, okRate: 0.92 },
+    { site: "s-2", calls: 100, okRate: 0.92 },
+    { site: "s-3", calls: 100, okRate: 0.93 },
+  ]);
+  // the digest of the answer before the one-pass grouping
+  assert.equal(
+    createHash("sha256").update(JSON.stringify(s)).digest("hex"),
+    "1c749a2cc842babffdb56d0663f08ff92f49c1b5eccc9ee983a7e83a41afccc2",
+  );
+});
+
+test("median: the middle value, two middles averaged and rounded, none for no values", () => {
+  assert.equal(median([]), undefined);
+  assert.equal(median([3, 1, 2]), 2);
+  assert.equal(median([4, 1, 2, 3]), 3);
+  assert.equal(median([1, 2]), 2);
 });

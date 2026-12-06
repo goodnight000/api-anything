@@ -1,0 +1,1975 @@
+/**
+ * api-anything CLI, behind the entry point (cli.ts). Compact JSON on stdout; every failure also prints
+ * one `next:` line on stderr. A command's own modules load inside its handler, so `sites`, `ops` and
+ * `context` never load the browser, the registry client or the MCP server.
+ */
+import { createReadStream, existsSync, readdirSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { z } from "zod";
+import { AttachError, attached, learnAgain, windowWhere } from "./attach.js";
+import type { BatchItem } from "./batch.js";
+import { parseDuration, sitePace } from "./budget.js";
+import { botWall, consentReason, emptyResults, htmlFinds, loginPath, signInForm } from "./classify.js";
+import { HELP, usage } from "./cli-help.js";
+import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
+import { describeOperation } from "./describe.js";
+import type { CallOptions, CallResult, Tier } from "./execute.js";
+import { capOutput, extract, getPath, innerJson, isHtmlType, pick, returnedFields, splitPick } from "./extract.js";
+import type { CaptureFile } from "./heal.js";
+import type { Candidate } from "./learn.js";
+import { LockBusy } from "./lock.js";
+import type { Outline, outline as Outliner } from "./outline.js";
+import type { ResultView } from "./results.js";
+import { onPlaintext, plaintextWarning, SealError } from "./seal.js";
+import { captureLive, redact } from "./secrets.js";
+import { loadSession, placeholders } from "./session.js";
+import type { Agent } from "./setup.js";
+import { refreshSkills } from "./skill.js";
+import {
+  CheckSchema,
+  HtmlRecipeSchema,
+  MatchSchema,
+  type Operation,
+  type Paging,
+  type Param,
+  type Readback,
+  readbackName,
+  TriggerStepSchema,
+} from "./spec.js";
+import {
+  exportSite,
+  KEEP_CALLS_DAYS,
+  listSites,
+  loadHeals,
+  loadSite,
+  siteNotes,
+  updateSite,
+  userSitesDir,
+} from "./store.js";
+import { isEventStream } from "./stream.js";
+import type { Exchange, TriggerStep } from "./types.js";
+import { VERSION } from "./version.js";
+import { readbackProblems, SHARED_NOTE } from "./vet.js";
+
+/**
+ * Whether a module that can start a browser or background registry work was loaded. Such modules load
+ * only inside the commands that use them, through `load`: until one has, no browser is open, no report
+ * is pending and no error is one of their classes, so the exit path loads none of them.
+ */
+let heavy = false;
+const load = <T>(module: Promise<T>): Promise<T> => {
+  heavy = true;
+  return module;
+};
+
+/** capture/inspect --outline: the scout's summary of one exchange's response. */
+function outlineOf(e: Exchange | undefined, values: string[], outline: typeof Outliner): { outline?: Outline } {
+  const r = e?.response;
+  const o = r && (r.body || isEventStream(r.contentType)) ? outline(r.contentType, r.body ?? "", values) : undefined;
+  return o && Object.keys(o).length ? { outline: o } : {};
+}
+
+/** A multi-line error (a zod report) on one line, so JSON output keeps all of it. */
+const oneLine = (m: string) =>
+  m
+    .replace(/(^|\s*\n\s*)(✖\s*)?/g, " ")
+    .replace(/\s*→\s*(at\s+)?/g, " at ")
+    .trim();
+
+const out = (v: unknown) => process.stdout.write(`${JSON.stringify(v)}\n`);
+
+class Fail extends Error {
+  constructor(
+    message: string,
+    readonly next: string,
+    readonly extra: Record<string, unknown> = {},
+  ) {
+    super(message);
+  }
+}
+
+function kv(list: string[] | undefined): Record<string, string> {
+  const args: Record<string, string> = {};
+  for (const item of list ?? []) {
+    const eq = item.indexOf("=");
+    if (eq < 1) throw new Fail(`expected k=v, got "${item}"`, "write args as name=value");
+    args[item.slice(0, eq)] = item.slice(eq + 1);
+  }
+  return args;
+}
+
+/** The command being run: a hint about one of its flags points at its own --help. */
+let command = "";
+/** The entry point's file (cli.ts or dist/cli.js), set by main. */
+let entry = "";
+
+function json<T>(text: string | undefined, schema: z.ZodType<T>, flag: string): T | undefined {
+  if (text === undefined) return undefined;
+  try {
+    return schema.parse(JSON.parse(text));
+  } catch (e) {
+    // a ZodError's own message is its issue list as JSON
+    const why = e instanceof z.ZodError ? z.prettifyError(e) : (e as Error).message;
+    throw new Fail(`--${flag}: ${oneLine(why)}`, `api-anything ${command} --help shows --${flag}`);
+  }
+}
+
+/** --steps. An unknown action is named here, with the ones that exist: the schema's report would not say which it was. */
+function stepsOf(text: string | undefined): TriggerStep[] | undefined {
+  const actions: readonly string[] = TriggerStepSchema.shape.action.options;
+  const given = json(text, z.unknown(), "steps");
+  const bad = (Array.isArray(given) ? given : [])
+    .map((s) => s?.action)
+    .find((a) => typeof a === "string" && !actions.includes(a));
+  if (bad)
+    throw new Fail(
+      `--steps: unknown action "${bad}"${/upload/i.test(bad) ? " (file uploads are not supported)" : ""}; the actions are ${actions.join(", ")}`,
+      `api-anything ${command} --help shows --steps`,
+    );
+  return json(text, z.array(TriggerStepSchema), "steps");
+}
+
+const needBrowser = async () => {
+  const { browserAvailable } = await load(import("./browser.js"));
+  if (!browserAvailable())
+    throw new Fail(
+      "no Chromium browser is installed (Google Chrome, Brave, Edge or Chromium)",
+      "install one, or set API_ANYTHING_BROWSER to the path of any Chromium executable, then retry",
+    );
+};
+
+function requireSite(name: string | undefined) {
+  if (!name) throw new Fail("missing <site>", "api-anything sites");
+  const r = loadSite(name);
+  if (!r)
+    throw new Fail(
+      `no site "${name}"`,
+      `api-anything search ${name} finds a shared spec to pull; else api-anything capture and add learn it`,
+    );
+  return r;
+}
+
+const examplesOf = (op: Operation) =>
+  Object.fromEntries(op.params.flatMap((p) => (p.example !== undefined ? [[p.name, p.example]] : [])));
+
+const OPTIONS = {
+  help: { type: "boolean", short: "h" },
+  version: { type: "boolean" },
+  example: { type: "string", multiple: true },
+  example2: { type: "string", multiple: true },
+  trigger: { type: "string" },
+  steps: { type: "string" },
+  "soft-from": { type: "string" },
+  match: { type: "string", multiple: true },
+  from: { type: "string" },
+  "pick-request": { type: "string" },
+  fresh: { type: "boolean" },
+  from2: { type: "string" },
+  embedded: { type: "string" },
+  public: { type: "string" },
+  path: { type: "string" },
+  "keep-examples": { type: "boolean" },
+  "strict-scan": { type: "boolean" },
+  extract: { type: "string" },
+  pick: { type: "string" },
+  fields: { type: "string" },
+  "max-chars": { type: "string" },
+  "max-age": { type: "string" },
+  changes: { type: "boolean" },
+  "changes-only": { type: "boolean" },
+  watch: { type: "string" },
+  offset: { type: "string" },
+  format: { type: "string" },
+  html: { type: "string" },
+  write: { type: "boolean" },
+  description: { type: "string" },
+  json: { type: "string" },
+  input: { type: "string" },
+  concurrency: { type: "string" },
+  "allow-writes": { type: "boolean" },
+  again: { type: "boolean" },
+  "idempotency-key": { type: "string" },
+  "max-tier": { type: "string" },
+  dry: { type: "boolean" },
+  limit: { type: "string" },
+  budget: { type: "string" },
+  out: { type: "string" },
+  force: { type: "boolean" },
+  yes: { type: "boolean" },
+  user: { type: "boolean" },
+  strict: { type: "boolean" },
+  window: { type: "boolean" },
+  cookies: { type: "string" },
+  profile: { type: "string" },
+  outline: { type: "boolean" },
+  schema: { type: "boolean" },
+  enum: { type: "string", multiple: true },
+  min: { type: "string", multiple: true },
+  max: { type: "string", multiple: true },
+  expect: { type: "string" },
+  purpose: { type: "string" },
+  args: { type: "string", multiple: true },
+  args2: { type: "string", multiple: true },
+  args3: { type: "string", multiple: true },
+  site: { type: "string" },
+  op: { type: "string" },
+  intent: { type: "string" },
+  agents: { type: "string" },
+  "dry-run": { type: "boolean" },
+  "no-share": { type: "boolean" },
+  verify: { type: "boolean" },
+  "no-verify": { type: "boolean" },
+  "local-only": { type: "boolean" },
+  "no-local-only": { type: "boolean" },
+  pin: { type: "boolean" },
+  "share-only": { type: "boolean" },
+  "no-learn": { type: "boolean" },
+  paging: { type: "string" },
+  find: { type: "string" },
+  sites: { type: "string" },
+  "print-config": { type: "boolean" },
+  host: { type: "string" },
+  port: { type: "string" },
+  cors: { type: "string", multiple: true },
+  "public-url": { type: "string" },
+  "max-concurrent": { type: "string" },
+  wait: { type: "string" },
+  days: { type: "string" },
+  card: { type: "boolean" },
+} as const;
+
+/** What a command gets: the flags, the positionals after the command name, and the parsed --steps. */
+interface Parsed {
+  v: ReturnType<typeof parseArgs<{ options: typeof OPTIONS }>>["values"];
+  pos: string[];
+  steps?: TriggerStep[];
+}
+
+async function cmdLogin({ v, pos }: Parsed): Promise<number> {
+  const target = pos[0];
+  if (!target) throw new Fail("missing <site|url>", "api-anything login <site|url>");
+  const {
+    cookieNames,
+    ImportRefused,
+    importSession,
+    importWarning,
+    knownGuests,
+    resolveLoginTarget,
+    windowAnswer,
+    windowLogin,
+    windowRetry,
+  } = await load(import("./login.js"));
+  let t: ReturnType<typeof resolveLoginTarget>;
+  try {
+    if (v.site !== undefined && !/^https?:\/\//i.test(target))
+      throw new Error("--site names a site not learned yet by its page: give the page's full https:// URL");
+    t = resolveLoginTarget(target, v.site);
+  } catch (e) {
+    throw new Fail(
+      (e as Error).message,
+      "api-anything sites lists known sites; or pass a domain (linkedin.com) or a full https:// URL",
+    );
+  }
+  const { site, url, loginCookies } = t;
+
+  // The visible-window flow: --window, or the automatic fallback when nothing is importable.
+  const runWindow = async (reason?: string) => {
+    await needBrowser();
+    process.stderr.write(
+      `${reason ? `${reason} ` : ""}Sign in to ${url} in ${attached() ? "the new window of the browser you are running (API_ANYTHING_CDP)" : "the browser window"} (or answer what the site asks there, such as a cookie choice), then close it or press Enter here.\n`,
+    );
+    const w = await windowLogin(site, url, { loginCookies });
+    if (!w.ok)
+      throw new Fail(w.reason, windowRetry(site, `api-anything login ${site} --window`), {
+        site,
+        source: "window",
+        cookies: cookieNames(w.cookies),
+      });
+    out(windowAnswer(site, w, `api-anything login ${site} --window`));
+    return 0;
+  };
+
+  if (v.window) return runWindow();
+
+  // what a signed-out visit is given, so those names do not pass for a sign-in
+  const guest = await knownGuests(site, url, loginCookies);
+  const tty = process.stdin.isTTY && process.stderr.isTTY;
+  const [{ AmbiguousProfile }, { askYesNo }] = await Promise.all([import("./import.js"), load(import("./setup.js"))]);
+  let imported: Awaited<ReturnType<typeof importSession>>;
+  try {
+    imported = await importSession(site, url, {
+      loginCookies,
+      profile: v.profile,
+      file: v.cookies,
+      guest,
+      ...(tty ? { confirm: (q: string) => askYesNo(q, false) } : {}),
+    });
+  } catch (e) {
+    if (e instanceof ImportRefused)
+      throw new Fail(
+        e.message,
+        e.declined
+          ? `nothing was read. To sign in without your browser's cookies: api-anything login ${site} --window${windowWhere()}`
+          : `ask the user to run in a terminal: api-anything login ${site} (it asks before reading their browser's cookies), or to sign in in a window of its own: api-anything login ${site} --window${windowWhere()}. Automation the user set up can pre-approve the domain: API_ANYTHING_ALLOW_IMPORT=${e.domain}`,
+        { site },
+      );
+    if (!(e instanceof AmbiguousProfile)) throw e;
+    throw new Fail(
+      e.message,
+      `ask the user which account to use, then: api-anything login ${site} --profile "<Browser/Profile>" (one of candidates[].profile)`,
+      { candidates: e.candidates },
+    );
+  }
+  if (!imported) {
+    if (v.cookies) throw new Fail(`no cookies for ${site} in ${v.cookies}`, "check the export is for the right site");
+    if (v.profile)
+      throw new Fail(
+        `no importable cookies in profile "${v.profile}"`,
+        `run: api-anything login ${site} (scans every profile), or --window`,
+      );
+    return runWindow("No signed-in session found in your browsers.");
+  }
+  out({
+    ok: true,
+    site,
+    source: imported.source,
+    ...(imported.source !== "file" ? { profile: `${imported.browser}/${imported.profile}` } : {}),
+    ...(imported.name ? { profileName: imported.name } : {}),
+    ...(imported.email ? { account: imported.email } : {}),
+    cookies: cookieNames(imported.cookies),
+    loggedIn: imported.signedIn,
+    renewed: imported.renewed,
+    ...withWarning(importWarning(url, imported)),
+  });
+  return 0;
+}
+
+const withWarning = (warning: string | undefined) => (warning ? { warning } : {});
+
+async function cmdLogout({ pos }: Parsed): Promise<number> {
+  const target = pos[0];
+  if (!target) throw new Fail("missing <site>", "api-anything logout <site>");
+  const [{ logout }, { browserAvailable }] = await Promise.all([
+    load(import("./login.js")),
+    load(import("./browser.js")),
+  ]);
+  let r: Awaited<ReturnType<typeof logout>>;
+  try {
+    r = await logout(target);
+  } catch (e) {
+    // a name that is no site, session or domain; any other failure keeps its own words and next
+    if (!/^(no site|invalid site name) /.test((e as Error).message)) throw e;
+    throw new Fail(
+      (e as Error).message,
+      "api-anything sites lists known sites; or pass the domain or URL you logged in with",
+    );
+  }
+  if (r.profile === "kept")
+    throw new Fail(
+      `the stored session of ${r.site} was removed, but api-anything's browser profile may still hold its cookies: ${r.why}`,
+      r.next ??
+        (browserAvailable()
+          ? `close the other api-anything process (an MCP server, serve, a login window), then run again: api-anything logout ${r.site}`
+          : `run it again where api-anything finds its browser (API_ANYTHING_BROWSER as the MCP server has it): api-anything logout ${r.site}`),
+      { site: r.site, loggedOut: false, session: "removed", profile: "kept" },
+    );
+  out({
+    ok: true,
+    site: r.site,
+    loggedOut: true,
+    session: r.session,
+    profile: r.profile,
+    // cookies-cleared: what the profile may still hold of the site
+    ...(r.why ? { why: r.why } : {}),
+  });
+  return 0;
+}
+
+function positive(text: string | undefined, flag: string): number | undefined {
+  if (text === undefined) return undefined;
+  if (!/^[1-9]\d*$/.test(text))
+    throw new Fail(`--${flag} must be a positive integer, got "${text}"`, `api-anything ${command} --help`);
+  return Number(text);
+}
+
+/** The main frame's last document: a widget's iframe (a reCAPTCHA frame) is a document too. */
+async function mainDocument(c: CaptureFile): Promise<Exchange | undefined> {
+  const { capturePages } = await import("./learn.js");
+  const pages = capturePages(c).map((u) => u.split("#")[0]);
+  return c.exchanges.filter((e) => e.resourceType === "document" && e.response && pages.includes(e.request.url)).at(-1);
+}
+
+/**
+ * What the page a capture ended on says about learning from it. `stop`: nothing to learn here, the
+ * navigation ended on a login path that shows a sign-in form, or the page itself answered an HTTP error. `also`: the page shows
+ * a sign-in form, as a public page may too, so that is said next to the recommendation and never
+ * instead of it. `status`: the page's HTTP error, when a request it loaded is recommended all the same.
+ */
+async function pageSays(
+  c: CaptureFile,
+  ranked: Candidate[],
+  values: string[],
+): Promise<{ stop?: string; also?: string; status?: number }> {
+  const page = await mainDocument(c);
+  if (!page?.response) return {};
+  const { status, body = "" } = page.response;
+  // A login path is where sign-in pages live, and where a public /docs/login/... page may too: it takes the form as well.
+  if (loginPath(c.finalUrl) && signInForm(body))
+    return {
+      stop: `the page is a sign-in page: ask the user to run api-anything login <site>, then capture again (api-anything inspect ${c.id} ${page.id} shows the page, if it is what you wanted)`,
+    };
+  // What would be learned from: the candidates' answers. A beacon that echoes the page is not one.
+  const asked = values.filter((x) => x.length >= 3).map((x) => x.toLowerCase());
+  const answers = ranked.map((r) => (c.exchanges.find((e) => e.id === r.id)?.response?.body ?? "").toLowerCase());
+  const unseen = asked.length > 0 && !answers.some((a) => asked.some((x) => a.includes(x)));
+  const also = !signInForm(body)
+    ? undefined
+    : unseen
+      ? `none of the example values is in what these requests returned, and the page shows a sign-in form: check the example values (api-anything inspect ${c.id} <id> shows a response); if the data is missing, ask the user to run api-anything login <site>, then capture again`
+      : "the page also shows a sign-in form: if the data you want is missing, ask the user to run api-anything login <site> first";
+  // An error is a dead end when the erroring page is itself what would be recommended, not when a
+  // data request it loaded is (a static host's 404 fallback serving the app).
+  if (status >= 400 && (ranked[0]?.id ?? page.id) === page.id)
+    return { stop: `the page answered HTTP ${status}: check the URL, then capture again${also ? `; ${also}` : ""}` };
+  return { ...(also ? { also } : {}), ...(status >= 400 ? { status } : {}) };
+}
+
+async function cmdCapture({ v, pos, steps }: Parsed): Promise<number> {
+  const url = pos[0];
+  if (!url) throw new Fail("missing <url>", "api-anything capture <url>");
+  await needBrowser();
+  const limit = positive(v.limit, "limit") ?? 15;
+  const examples = kv(v.example);
+  const [
+    { capturePage, consentWall, stoppedHint, stoppedIn },
+    { capturePages, pageUrls, rankCandidates },
+    login,
+    { outline },
+  ] = await Promise.all([
+    load(import("./heal.js")),
+    import("./learn.js"),
+    load(import("./login.js")),
+    import("./outline.js"),
+  ]);
+  const c = await capturePage({ url, steps, softFrom: v["soft-from"], write: v.write, args: examples });
+  const halted = v.write ? undefined : stoppedIn(c, c.url);
+  const stopped = halted ? [...halted.site, ...halted.elsewhere] : [];
+  const ranked = rankCandidates(c.exchanges, examples, { pages: pageUrls(c.exchanges, capturePages(c)) });
+  const values = Object.values(examples).map(String);
+  // the URLs shown carry the run's live values as the refs a spec would hold there
+  const live = captureLive(c, values);
+  const candidates = ranked.slice(0, limit).map((x, i) => {
+    const url = redact(x.url, live, { named: true });
+    return {
+      id: x.id,
+      kind: x.resourceType,
+      method: x.method,
+      url: url.length > 160 ? `${url.slice(0, 157)}...` : url,
+      ...(x.status !== undefined ? { status: x.status } : {}),
+      ...(x.contentType ? { type: x.contentType.split(";")[0] } : {}),
+      ...(x.operationName ? { operationName: x.operationName } : {}),
+      ...(x.hits.length ? { carries: x.hits } : {}),
+      size: x.size,
+      ...(v.outline && i < 3
+        ? outlineOf(
+            c.exchanges.find((e) => e.id === x.id),
+            values,
+            outline,
+          )
+        : {}),
+    };
+  });
+  const top = ranked[0];
+  const html = top && isHtmlType(top.contentType);
+  // a bot wall is not fixed by picking another request or writing a recipe
+  const doc = await mainDocument(c);
+  const topEx = top && c.exchanges.find((e) => e.id === top.id);
+  const wall = [doc, topEx]
+    .map(
+      (e) =>
+        e?.response && botWall({ status: e.response.status, headers: e.response.headers, body: e.response.body ?? "" }),
+    )
+    .find(Boolean);
+  // a page the site sent to its consent step holds none of the data's requests yet
+  const consent = wall || v.write ? undefined : consentWall(c, url);
+  const page: Awaited<ReturnType<typeof pageSays>> = wall ? {} : await pageSays(c, ranked, values);
+  const pages = await pagesOf(c, values);
+  // the name a login of the page keeps its session under: a known site's on its host, else the host, as
+  // `login` names a new site; the hint opens the page itself, which a site's baseUrl may not show
+  let named = "<site>";
+  try {
+    named = login.resolveLoginTarget(url).site;
+  } catch {
+    // no address a login takes: the hint keeps the placeholder
+  }
+  const learn = `${
+    html
+      ? `the best candidate is the HTML page (server-rendered): api-anything inspect ${c.id} ${top.id} to read it, then add <site> <op> --from ${c.id} --pick-request ${top.id} --example k=v with --html '<recipe>' or --embedded '<regex>'`
+      : `api-anything add <site> <op> --from ${c.id} --pick-request <id> --example k=v (api-anything inspect ${c.id} <id> shows a response)`
+  }${pages.length ? `; requests ${pages[0]!.requests.join(" and ")} are two pages of one list: to learn it with its paging, add ${pages[0]!.flags} with the other --example values` : ""}`;
+  out({
+    capture: c.id,
+    finalUrl: c.finalUrl,
+    requests: c.exchanges.length,
+    candidates,
+    ...(pages.length ? { pages } : {}),
+    ...(wall ? { blocked: wall } : {}),
+    ...(consent ? { wall: "consent" } : {}),
+    ...(page.status ? { pageStatus: page.status } : {}),
+    ...(stopped.length ? { stopped } : {}),
+    next: wall
+      ? `the site served a bot challenge (${wall}): ask the user to run api-anything login ${login.pageLogin(named, url).cli} --window${windowWhere()} and clear the challenge in the window, then ${learnAgain("capture again", "a capture", named)}`
+      : consent
+        ? `${consentReason(consent)}: ask the user to run api-anything login ${login.pageLogin(named, url).cli} --window${windowWhere()}, make the choice on the site's page there and close the window, then ${learnAgain("capture again", "a capture", named)}`
+        : halted?.site.length
+          ? stoppedHint(halted.site, "capture again")
+          : (page.stop ?? (page.also ? `${learn}; ${page.also}` : learn)),
+  });
+  return 0;
+}
+
+/**
+ * JSON inside strings parsed in place (batchexecute's `wrb.fr` payloads, a form's f.req), so the
+ * default view shows the data instead of an envelope around one long string.
+ */
+function unlayer(v: unknown, layers = 0): unknown {
+  if (typeof v === "string") {
+    const inner = layers < 5 ? innerJson(v) : undefined;
+    return inner !== null && typeof inner === "object" ? unlayer(inner, layers + 1) : v;
+  }
+  if (Array.isArray(v)) return v.map((x) => unlayer(x, layers));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unlayer(x, layers)]));
+  return v;
+}
+
+async function cmdInspect({ v, pos }: Parsed): Promise<number> {
+  const [id, reqId] = pos;
+  if (!id) throw new Fail("missing <captureId>", "api-anything inspect --help");
+  const { loadCapture } = await load(import("./heal.js"));
+  const c = loadCapture(id);
+  // the requests shown carry the run's live values as refs, as capture's candidates do
+  const live = captureLive(c, Object.values(kv(v.example)).map(String));
+  const shown = (s: string) => redact(s, live, { named: true });
+  if (reqId === undefined) {
+    out({
+      capture: c.id,
+      url: c.url,
+      requests: c.exchanges.map((e) => ({
+        id: e.id,
+        kind: e.resourceType,
+        method: e.request.method,
+        url: shown(e.request.url).slice(0, 160),
+        ...(e.response
+          ? {
+              status: e.response.status,
+              type: e.response.contentType.split(";")[0],
+              size: e.response.body?.length ?? 0,
+            }
+          : {}),
+        ...(e.aborted ? { aborted: true } : {}),
+      })),
+      ...withPages(await pagesOf(c, Object.values(kv(v.example)).map(String))),
+    });
+    return 0;
+  }
+  const e = c.exchanges.find((x) => x.id === Number(reqId));
+  if (!e) throw new Fail(`no request ${reqId} in capture ${id}`, `api-anything inspect ${id}`);
+  if (v.outline) {
+    out({
+      id: e.id,
+      request: { method: e.request.method, url: shown(e.request.url) },
+      ...outlineOf(e, Object.values(kv(v.example)).map(String), (await import("./outline.js")).outline),
+    });
+    return 0;
+  }
+  const html = json(v.html, HtmlRecipeSchema, "html");
+  const path = v.extract ?? v.path;
+  const body = e.response?.body ?? "";
+  // A recipe that finds nothing says so: no data field, or [] from a selector, reads as "no results".
+  const nothing = (what: string) =>
+    new Fail(
+      `${what} in request ${e.id}'s response`,
+      `api-anything inspect ${id} ${e.id} --outline --example k=v suggests a recipe; with no recipe flag it prints the whole response`,
+    );
+  let data: unknown = body;
+  let note: string | undefined;
+  if (html) {
+    data = extract({ format: "html", html }, body, e.request.url);
+    if (!(data as unknown[]).length) {
+      // a results page with no results is an answer, as a call would give it; a selector that is not there is not
+      const why = emptyResults(body, html);
+      if (!why) throw nothing(`the --html items selector "${html.items}" matched nothing`);
+      note = `no items: ${why}, so this is a page with no results`;
+    } else if (!htmlFinds(html, data as Parameters<typeof htmlFinds>[1])) {
+      const fields = Object.keys(html.fields).join(", ");
+      throw nothing(
+        `the --html items selector "${html.items}" matched ${(data as unknown[]).length} items but none of their fields (${fields})`,
+      );
+    }
+  } else if (v.embedded) {
+    data = extract({ format: "embedded", embedded: { regex: v.embedded } }, body);
+    if (data === undefined) throw nothing("the --embedded regex found no JSON");
+  } else if (!isHtmlType(e.response?.contentType)) {
+    try {
+      data = extract({ format: "json" }, body, undefined, e.response?.contentType);
+    } catch {
+      // not JSON: show the text
+    }
+  }
+  if (path) {
+    data = getPath(data, path);
+    // an empty list at the path is a result; a path that is not there is not
+    if (data === undefined) throw nothing(`nothing at "${path}"`);
+  }
+  if (v.pick) {
+    const fields = splitPick(v.pick);
+    const before = data;
+    data = pick(data, fields);
+    // pick drops an item with none of the fields, so a misspelled field empties the list: not "no results"
+    if (Array.isArray(before) && before.length && !(data as unknown[]).length)
+      throw nothing(`none of the ${before.length} items has a picked field (${fields.join(", ")})`);
+  }
+  const sent = e.request.body === undefined ? undefined : shown(e.request.body);
+  const form =
+    sent !== undefined &&
+    /x-www-form-urlencoded/i.test(e.request.headers["content-type"] ?? "") &&
+    !/^\s*[[{]/.test(sent);
+  const shownBody =
+    sent === undefined ? undefined : form ? unlayer(Object.fromEntries(new URLSearchParams(sent))) : unlayer(sent);
+  out({
+    id: e.id,
+    request: {
+      method: e.request.method,
+      url: shown(e.request.url),
+      ...(shownBody !== undefined ? { body: capOutput(shownBody, 4000).data } : {}),
+    },
+    ...(e.response
+      ? {
+          status: e.response.status,
+          type: e.response.contentType,
+          // an event stream read to a bound: the body is what arrived before it
+          ...(e.response.truncated ? { cut: e.response.truncated } : {}),
+        }
+      : { aborted: !!e.aborted }),
+    ...capOutput(unlayer(data)),
+    ...(note ? { note } : {}),
+  });
+  return 0;
+}
+
+/** One shell word, quoted: a space, a quote or JSON in a hint's command pastes as a single argument. */
+const sh = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
+
+/**
+ * The lists capture `c` loaded two pages of (`pagingHints`), each with the add flags that learn the
+ * list from its second page. The cursor shows the run's live values as refs, as capture's URLs do.
+ */
+async function pagesOf(c: CaptureFile, values: string[]) {
+  const { pagingFlag, pagingHints } = await import("./paging.js");
+  const live = captureLive(c, values);
+  return pagingHints(c.exchanges).map((h) => ({
+    requests: [h.previous, h.request],
+    paging: h.paging,
+    flags: `--from ${c.id} --pick-request ${h.request} --example ${sh(`${h.paging.param}=${redact(h.value, live, { named: true })}`)} --paging ${sh(pagingFlag(h.paging))}`,
+  }));
+}
+const withPages = (pages: Awaited<ReturnType<typeof pagesOf>>) => (pages.length ? { pages } : {});
+
+/**
+ * The command that repeats how capture `c` was made, with the second example's values where the
+ * first's sit in its URL and steps. Undefined when they sit in neither: there is nothing to swap.
+ */
+async function captureAgain(
+  c: CaptureFile,
+  ex1: Record<string, string>,
+  ex2: Record<string, string>,
+  write: boolean,
+): Promise<string | undefined> {
+  const { captureTrigger, fillTrigger, unplaced } = await load(import("./heal.js"));
+  const made = captureTrigger(c, ex1);
+  if (!Object.keys(ex2).length || Object.keys(ex1).some((k) => !(k in ex2)) || unplaced(made, ex2).length)
+    return undefined;
+  const t = fillTrigger(made, ex2);
+  return [
+    `api-anything capture ${sh(t.url)}`,
+    ...(t.softFrom ? [`--soft-from ${sh(t.softFrom)}`] : []),
+    ...(t.steps ? [`--steps ${sh(JSON.stringify(t.steps))}`] : []),
+    ...(write ? ["--write"] : []),
+    ...Object.entries(ex2).map(([k, x]) => `--example ${sh(`${k}=${x}`)}`),
+  ].join(" ");
+}
+
+/** --enum, --min and --max, by param name. */
+function allowedOf(v: Parsed["v"]): Record<string, Pick<Param, "enum" | "min" | "max">> {
+  const out: Record<string, Pick<Param, "enum" | "min" | "max">> = {};
+  for (const [k, x] of Object.entries(kv(v.enum))) {
+    const values = x
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!values.length) throw new Fail(`--enum ${k}= lists no value`, "api-anything add --help");
+    out[k] = { ...out[k], enum: values };
+  }
+  for (const flag of ["min", "max"] as const)
+    for (const [k, x] of Object.entries(kv(v[flag]))) {
+      if (!/^-?\d+(\.\d+)?$/.test(x)) throw new Fail(`--${flag} ${k}=${x}: not a number`, "api-anything add --help");
+      out[k] = { ...out[k], [flag]: Number(x) };
+    }
+  return out;
+}
+
+/** --paging <param>[=<path to the next cursor>] */
+function pagingOf(flag: string | undefined): Paging | undefined {
+  if (flag === undefined) return undefined;
+  const eq = flag.indexOf("=");
+  const param = (eq < 0 ? flag : flag.slice(0, eq)).trim();
+  const next = eq < 0 ? undefined : flag.slice(eq + 1).trim();
+  if (!param || next === "")
+    throw new Fail(`--paging ${flag}: give <param> or <param>=<path>`, "api-anything add --help");
+  return { param, ...(next ? { next } : {}) };
+}
+
+/** What a repair says it changed: the op was kept, and one thing in it replaced. */
+async function cmdAdd({ v, pos, steps }: Parsed): Promise<number> {
+  const [site, name] = pos;
+  // one instant for every capture this add reads: a pair is not half-refused at the 24 h edge
+  const admitted = Date.now();
+  if (!site || !name) throw new Fail("missing <site> <op>", "api-anything add --help");
+  if (!v.trigger && !v.from) throw new Fail("missing --trigger (or --from <captureId>)", "api-anything add --help");
+  const ex1 = kv(v.example);
+  const ex2 = v.example2 ? kv(v.example2) : undefined;
+  const matchText =
+    v.match?.length === 1 && v.match[0]!.trim().startsWith("{")
+      ? v.match[0]
+      : v.match
+        ? JSON.stringify(kv(v.match))
+        : undefined;
+  const match = json(matchText, MatchSchema, "match");
+  const html = json(v.html, HtmlRecipeSchema, "html");
+  if (!v.from) await needBrowser();
+  const { addOperation, loadCapture } = await load(import("./heal.js"));
+  if (v.from2 && !ex2)
+    throw new Fail("--from2 needs --example2 (the values that capture was made with)", "api-anything add --help");
+  if (v.from && ex2 && !v.from2) {
+    const c = loadCapture(v.from, admitted);
+    const write = !!(c.write || v.write);
+    const again = await captureAgain(c, ex1, ex2, write);
+    throw new Fail(
+      "--example2 with --from needs --from2: a capture holds one run",
+      `${
+        again
+          ? `capture the page again with the second example's values: ${again}`
+          : `the first example's values are not in capture ${c.id}'s url or steps, so the command cannot be written out: capture that page again the way ${c.id} was made (${["its url", c.softFrom && "--soft-from", c.steps && "--steps", write && "--write"].filter(Boolean).join(", ")}), with the second example's values`
+      }; then run this add again with --from2 <the new capture's id>`,
+    );
+  }
+  const r = await addOperation({
+    site,
+    op: name,
+    trigger: v.trigger
+      ? { url: v.trigger, ...(steps ? { steps } : {}), ...(v["soft-from"] ? { softFrom: v["soft-from"] } : {}) }
+      : undefined,
+    examples: ex2 ? [ex1, ex2] : [ex1],
+    match,
+    write: v.write,
+    description: v.description,
+    response: {
+      ...(v.extract ? { extract: v.extract } : {}),
+      ...(v.pick ? { pick: splitPick(v.pick) } : {}),
+      ...(html ? { html } : {}),
+      ...(v.embedded ? { embedded: { regex: v.embedded } } : {}),
+    },
+    public: v.public ? v.public.split(",").map((s) => s.trim().toLowerCase()) : undefined,
+    from: v.from
+      ? { capture: loadCapture(v.from, admitted), id: v["pick-request"] ? Number(v["pick-request"]) : undefined }
+      : undefined,
+    from2: v.from2 ? loadCapture(v.from2, admitted) : undefined,
+    allowed: allowedOf(v),
+    paging: pagingOf(v.paging),
+  });
+  const op = r.operation;
+  const c = v.from && !v.paging && !op.paging ? loadCapture(v.from, admitted) : undefined;
+  // the request learned, or the one before it, is one of two pages of a list the capture loaded
+  const { matches } = await import("./learn.js");
+  const paged =
+    c &&
+    (await pagesOf(c, Object.values(ex1))).find((pg) =>
+      pg.requests.some((id) => {
+        const e = c.exchanges.find((x) => x.id === id);
+        return e && matches(op.match, e.request);
+      }),
+    );
+  if (paged)
+    r.warnings.push(
+      `requests ${paged.requests.join(" and ")} of capture ${c!.id} are two pages of this list: to page it, add it again with ${paged.flags} and its other --example values`,
+    );
+  const stray = (await load(import("./login.js"))).strayLogin(site);
+  if (stray) r.warnings.push(stray.fix.replace(/ask the user to run in a terminal: /, "run: "));
+  out({
+    ok: true,
+    site,
+    op: op.name,
+    ...(r.replaced ? { replaced: true } : {}),
+    request: `${op.request.method} ${op.request.url.split("?")[0]}`,
+    params: op.params.map((p) => `${p.name}:${p.type}`),
+    readOnly: op.readOnly,
+    minTier: op.minTier,
+    match: op.match,
+    ...(op.response.extract ? { extract: op.response.extract } : {}),
+    ...(op.paging ? { paging: op.paging } : {}),
+    ...(op.readback ? { readback: op.readback } : {}),
+    ...(r.preview ? { preview: r.preview } : {}),
+    ...(op.unproven ? { unproven: op.unproven.params } : {}),
+    warnings: r.warnings,
+    ...(r.captures.length ? { captures: r.captures } : {}),
+    saved: r.path,
+    next: `api-anything call ${site} ${op.name} ${op.params.map((p) => `${p.name}=...`).join(" ")}`.trim(),
+  });
+  return 0;
+}
+
+/** Bound input bytes before parsing; a JSON parser's error may quote a credential from stdin. */
+async function readInput(source = "-"): Promise<string> {
+  const stream = source === "-" ? process.stdin : createReadStream(source);
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  for await (const chunk of stream) {
+    const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    bytes += b.length;
+    if (bytes > 4 * 1024 * 1024) throw new Fail("input exceeds 4 MiB", `api-anything ${command} --help`);
+    chunks.push(b);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function cmdBatch({ v, pos }: Parsed): Promise<number> {
+  if (pos.length > 1 || (pos.length && pos[0] !== "-") || (v.input !== undefined && pos.length))
+    throw new Fail("pass --input <file> or -, not both", "api-anything batch --help");
+  const { BATCH_CONCURRENCY, BATCH_MAX, callReads } = await load(import("./batch.js"));
+  const maxItems = positive(v.limit, "limit") ?? BATCH_MAX;
+  const concurrency = positive(v.concurrency, "concurrency") ?? 1;
+  if (maxItems > BATCH_MAX || concurrency > BATCH_CONCURRENCY)
+    throw new Fail("batch limits: --limit 1..200, --concurrency 1..4", "api-anything batch --help");
+  if (v["max-tier"] !== undefined && !/^[123]$/.test(v["max-tier"]))
+    throw new Fail("--max-tier must be 1, 2 or 3", "api-anything batch --help");
+  const text = await readInput(v.input);
+  const lines = text === "" ? [] : text.split(/\r?\n/);
+  if (lines.at(-1) === "") lines.pop();
+  if (lines.length > maxItems)
+    throw new Fail(`batch exceeds ${maxItems} lines; nothing was sent`, "split the input into smaller batches");
+  const items = lines.map((line) => {
+    try {
+      return JSON.parse(line);
+    } catch {
+      return null; // callReads gives this line an input result, without quoting its contents
+    }
+  }) as BatchItem[];
+  let code = 0;
+  for await (const r of callReads(items, {
+    maxItems,
+    concurrency,
+    maxTier: v["max-tier"] ? (Number(v["max-tier"]) as Tier) : undefined,
+    ...watchOptions(v, "batch"),
+  })) {
+    if (!out(r)) await new Promise<void>((resolve) => process.stdout.once("drain", resolve));
+    if (!r.ok) code = 1;
+  }
+  return code;
+}
+
+/** --max-age, --changes and --changes-only, as call options. */
+function watchOptions(
+  v: Parsed["v"],
+  command: string,
+): Pick<CallOptions, "maxAgeMs" | "changes" | "changesOnly" | "watch"> {
+  let maxAgeMs: number | undefined;
+  if (v["max-age"] !== undefined) {
+    maxAgeMs = parseDuration(v["max-age"]);
+    if (maxAgeMs === undefined)
+      throw new Fail(
+        `--max-age must be a duration such as 30s, 10m, 2h or 1d, got "${v["max-age"]}"`,
+        `api-anything ${command} --help`,
+      );
+  }
+  return {
+    ...(maxAgeMs !== undefined ? { maxAgeMs } : {}),
+    ...(v.changes ? { changes: true } : {}),
+    ...(v["changes-only"] ? { changesOnly: true } : {}),
+    ...(v.watch !== undefined ? { watch: v.watch } : {}),
+  };
+}
+
+async function callView(v: Parsed["v"]): Promise<ResultView> {
+  const { viewProblem } = await import("./results.js");
+  const view = {
+    ...(v.fields !== undefined ? { fields: splitPick(v.fields) } : {}),
+    ...(v["max-chars"] !== undefined ? { maxChars: Number(v["max-chars"]) } : {}),
+  };
+  const problem = viewProblem(view);
+  if (problem) throw new Fail(problem, "use --fields a,b and --max-chars 256..200000");
+  return view;
+}
+
+async function cmdResult({ v, pos }: Parsed): Promise<number> {
+  if (pos.length !== 1) throw new Fail("expected <resultId>", "api-anything result --help");
+  if (v.format !== undefined && v.format !== "json")
+    throw new Fail("--format must be json", "api-anything result --help");
+  const { getResult } = await import("./results.js");
+  const r = getResult(pos[0]!, {
+    ...(await callView(v)),
+    ...(v.offset !== undefined ? { offset: Number(v.offset) } : {}),
+    ...(v.format === "json" ? { format: "json" as const } : {}),
+  });
+  out(r);
+  if (!r.ok) process.stderr.write("next: check the resultId and continuation; expired results cannot be recovered\n");
+  return r.ok ? 0 : 1;
+}
+
+async function cmdCall({ v, pos }: Parsed): Promise<number> {
+  const [site, name, ...rest] = pos;
+  if (!site || !name) throw new Fail("missing <site> <op>", "api-anything call --help");
+  if (v["max-tier"] !== undefined && !/^[123]$/.test(v["max-tier"]))
+    throw new Fail(`--max-tier must be 1, 2 or 3, got "${v["max-tier"]}"`, "pass --max-tier 1, 2 or 3");
+  const view = await callView(v);
+  const watch = watchOptions(v, "call");
+  let base: Record<string, unknown> = {};
+  if (v.json) {
+    if (v.json === "-") {
+      const text = await readInput();
+      try {
+        base = z.record(z.string(), z.unknown()).parse(JSON.parse(text));
+      } catch {
+        throw new Fail("--json - expects one JSON args object on stdin", "api-anything call --help");
+      }
+    } else base = json(v.json, z.record(z.string(), z.unknown()), "json") ?? {};
+  }
+  const args = { ...base, ...kv(rest) };
+  // A shared site this machine lacks is fetched first, as MCP does: an agent with a shell finds it by name.
+  // It is marked as an agent's pull, so MCP keeps its writes hidden until a human runs pull.
+  let pulled = false;
+  try {
+    if (!loadSite(site)) pulled = !!(await (await load(import("./registry.js"))).pull(site, { by: "agent" }));
+  } catch {
+    // not shared, or refused: call() answers "no site" with its next step
+  }
+  if (v.dry) {
+    const { site: s } = requireSite(site);
+    const op = s.operations.find((o) => o.name === name);
+    if (!op) throw new Fail(`no operation "${name}" on ${site}`, `api-anything ops ${site}`);
+    const { buildRequest, unknownArgs } = await import("./http.js");
+    const unknown = unknownArgs(op, args);
+    if (unknown) throw new Fail(unknown, `api-anything ops ${site}`);
+    const session = placeholders(loadSession(site));
+    let request: ReturnType<typeof buildRequest>;
+    try {
+      request = within(() => buildRequest(op, args, session), DEADLINE.args);
+    } catch (e) {
+      if (!(e instanceof DeadlineExceeded)) throw e;
+      throw new Fail(
+        `the args were not tested against ${name}'s patterns: ${e.message}`,
+        "nothing was sent; tell the user",
+      );
+    }
+    out({ ok: true, dry: true, request, ...(pulled ? { pulled: site } : {}) });
+    return 0;
+  }
+  const maxTier = v["max-tier"] ? (Number(v["max-tier"]) as Tier) : undefined;
+  const { call } = await load(import("./execute.js"));
+  const r = await call(site, name, args, {
+    allowWrites: v["allow-writes"],
+    again: v.again,
+    idempotencyKey: v["idempotency-key"],
+    maxTier,
+    ignoreCoolDown: v.force,
+    view,
+    ...watch,
+  });
+  out(pulled ? { ...r, pulled: site } : r);
+  if (r.heal) process.stderr.write(healNote(site, name, r.heal));
+  if (r.warning) process.stderr.write(`warning: ${r.warning}\n`);
+  if (!r.ok) process.stderr.write(`next: ${r.next}\n`);
+  return r.ok ? 0 : 1;
+}
+
+/** A heal, for the human at the terminal: how, what changed, and how to take it back. */
+function healNote(site: string, op: string, h: NonNullable<CallResult["heal"]>): string {
+  const undo = h.strategy === "registry" ? "" : `undo: api-anything revert ${site} ${op}\n`;
+  return `healed ${op} by ${h.strategy}:\n${h.changes.map((c) => `  ${c}\n`).join("")}${undo}`;
+}
+
+/** The last 20 heals and reverts, newest first, with what each changed. */
+function cmdHeals({ pos }: Parsed): number {
+  const site = pos[0] ? requireSite(pos[0]).site.name : undefined;
+  const heals = loadHeals(site)
+    .slice(-20)
+    .reverse()
+    .map(({ previous, saved: _s, diff, changes, ...h }) => ({
+      ...h,
+      changes: changes ?? [diff],
+      ...(h.strategy !== "revert" && !previous ? { revertible: false } : {}),
+    }));
+  out({ ok: true, heals });
+  return 0;
+}
+
+async function cmdStatus({ pos }: Parsed): Promise<number> {
+  const site = pos[0] ? requireSite(pos[0]).site.name : undefined;
+  const { status } = await load(import("./status.js"));
+  if (site) out(status(site));
+  // the whole install: also which agent configs run a pinned version (setup --pin), or the newest release
+  else out({ ...status(), configs: (await load(import("./setup.js"))).configPins() });
+  return 0;
+}
+
+async function cmdStats({ v, pos }: Parsed): Promise<number> {
+  if (pos.length) throw new Fail(`stats takes no site (got "${pos[0]}")`, "api-anything stats [--days n] [--card]");
+  const days = v.days === undefined ? KEEP_CALLS_DAYS : Number(v.days);
+  if (!Number.isInteger(days) || days < 1 || days > KEEP_CALLS_DAYS)
+    throw new Fail(
+      `--days must be a whole number from 1 to ${KEEP_CALLS_DAYS} (the call log keeps ${KEEP_CALLS_DAYS} days), got "${v.days}"`,
+      `api-anything stats --days ${KEEP_CALLS_DAYS}`,
+    );
+  const { card, stats } = await import("./stats.js");
+  const s = stats(days);
+  if (v.card) process.stdout.write(card(s));
+  else out(s);
+  return 0;
+}
+
+async function cmdRevert({ pos }: Parsed): Promise<number> {
+  const [site, name] = pos;
+  if (!site || !name) throw new Fail("missing <site> <op>", "api-anything revert <site> <op>");
+  const { site: s } = requireSite(site);
+  if (!s.operations.some((o) => o.name === name))
+    throw new Fail(`no operation "${name}" on ${s.name}`, `api-anything ops ${s.name}`);
+  const { revertHeal } = await load(import("./heal.js"));
+  try {
+    const r = revertHeal(site, name);
+    out({
+      ok: true,
+      site: r.site,
+      op: name,
+      reverted: { at: r.reverted.at, strategy: r.reverted.strategy },
+      changes: r.changes,
+    });
+    return 0;
+  } catch (e) {
+    throw new Fail((e as Error).message, `api-anything heals ${site} lists ${name}'s heals`);
+  }
+}
+
+/** The user's own specs: those in ~/.api-anything/sites, bundled and pulled ones aside. */
+function userSites(): string[] {
+  const dir = userSitesDir();
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => f.slice(0, -5))
+    .sort();
+}
+
+/**
+ * Exit 0 when every counted case passed, 1 when any failed (or a site could not be verified), 2 when
+ * the only non-passing cases were inconclusive. --strict exits 1 for an inconclusive case or a write
+ * whose preflight is not ok too; without it a preflight never sets the exit code, since nothing was
+ * sent to judge.
+ */
+async function cmdVerify({ v, pos }: Parsed): Promise<number> {
+  if (v.user && pos.length)
+    throw new Fail("--user takes no site names", "api-anything verify --user, or name the sites");
+  const names = pos.length ? pos.map((p) => requireSite(p).site.name) : v.user ? userSites() : listSites();
+  const results: Record<string, unknown>[] = [];
+  const proven: string[] = [];
+  const newlyFailing: string[] = [];
+  const recovered: string[] = [];
+  const failingSince: Record<string, string> = {};
+  const { verifySite } = await load(import("./checks.js"));
+  for (const name of names) {
+    try {
+      const r = await verifySite(name);
+      results.push(
+        ...r.results.map((c) => ({
+          site: name,
+          ...c,
+          ok: "outcome" in c ? c.outcome === "pass" : "preflight" in c ? c.preflight.ok : false,
+        })),
+      );
+      proven.push(...r.proven.map((op) => `${name}/${op}`));
+      newlyFailing.push(...r.newlyFailing.map((op) => `${name}/${op}`));
+      recovered.push(...r.recovered.map((op) => `${name}/${op}`));
+      for (const [op, since] of Object.entries(r.failingSince)) failingSince[`${name}/${op}`] = since;
+    } catch (e) {
+      results.push({ site: name, ok: false, error: oneLine((e as Error).message) });
+    }
+  }
+  const count = (o: string) => results.filter((r) => r.outcome === o).length;
+  const errors = results.filter((r) => r.error).length;
+  const unready = results.filter((r) => r.preflight && !r.ok).length;
+  const failed = count("fail") + errors > 0;
+  const inconclusive = count("inconclusive") > 0;
+  const ok = !failed && !inconclusive && (!v.strict || !unready);
+  const own = names.length === 1 ? loadSite(names[0]!) : undefined;
+  // a site the user learned and just saw work is one others could use
+  const share = ok && own?.source === "user" && !own.site.shared;
+  out({
+    ok,
+    counts: {
+      pass: count("pass"),
+      fail: count("fail"),
+      inconclusive: count("inconclusive"),
+      skipped: results.filter((r) => r.skipped).length,
+      preflight: results.filter((r) => r.preflight).length,
+    },
+    results,
+    ...(proven.length ? { proven } : {}),
+    newlyFailing,
+    recovered,
+    failingSince,
+    ...(share
+      ? { next: `api-anything publish ${own.site.name} previews sharing it, so others need not learn it` }
+      : {}),
+  });
+  if (failed)
+    process.stderr.write(
+      "next: a failing case is a broken op or a wrong check: follow each failing case's own next hint once (change a check only when the site's own page answers its args the other way), then report what still fails\n",
+    );
+  else if (inconclusive)
+    process.stderr.write(
+      "next: an inconclusive case tested nothing: follow its next hint (login, or wait), then verify again\n",
+    );
+  else if (v.strict && unready)
+    process.stderr.write("next: a write's preflight found something a call would need first: follow its next hint\n");
+  if (failed) return 1;
+  if (inconclusive) return v.strict ? 1 : 2;
+  return v.strict && unready ? 1 : 0;
+}
+
+async function cmdCheck({ v, pos }: Parsed): Promise<number> {
+  const [site, name, ...rest] = pos;
+  if (!site || !name) throw new Fail("missing <site> <op>", "api-anything check --help");
+  const op = requireSite(site).site.operations.find((o) => o.name === name);
+  if (!op) throw new Fail(`no operation "${name}" on ${site}`, `api-anything ops ${site}`);
+  if (!op.readOnly) throw new Fail(`${name} is a write: a check would send it`, "checks are for reads only");
+  const parsed = CheckSchema.safeParse({
+    args: kv(rest),
+    expect: v.expect,
+    ...(v.purpose ? { purpose: v.purpose } : {}),
+  });
+  if (!parsed.success)
+    throw new Fail(
+      v.expect === undefined ? "missing --expect" : `--expect must be result, empty or input, got "${v.expect}"`,
+      "api-anything check --help",
+    );
+  const check = parsed.data;
+  const unknown = Object.keys(check.args).filter((k) => !op.params.some((p) => p.name === k));
+  if (unknown.length)
+    throw new Fail(
+      `unknown arg ${unknown.join(", ")}; ${name} takes ${op.params.map((p) => p.name).join(", ") || "no args"}`,
+      `api-anything ops ${site}`,
+    );
+  const missing = op.params.filter((p) => p.required && p.default === undefined && check.args[p.name] === undefined);
+  if (missing.length && check.expect !== "input")
+    throw new Fail(`missing ${missing.map((p) => p.name).join(", ")}`, "a check gives every required param");
+  const key = (a: Record<string, unknown>) => JSON.stringify(Object.entries(a).sort());
+  let replaced = false;
+  const path = updateSite(site, (cur) => {
+    if (!cur) throw new Error(`site "${site}" disappeared`);
+    return {
+      ...cur,
+      operations: cur.operations.map((o) => {
+        if (o.name !== name) return o;
+        replaced = !!o.checks?.some((c) => key(c.args) === key(check.args));
+        return { ...o, checks: [...(o.checks ?? []).filter((c) => key(c.args) !== key(check.args)), check] };
+      }),
+    };
+  });
+  out({
+    ok: true,
+    site,
+    op: name,
+    check,
+    ...(replaced ? { replaced: true } : {}),
+    saved: path,
+    next: `api-anything verify ${site}`,
+  });
+  return 0;
+}
+
+/** readback <site> <write> <read> [k=v ...] [--find field=value]: how a write's call proves it landed. */
+function cmdReadback({ v, pos }: Parsed): number {
+  const [site, name, readOp, ...rest] = pos;
+  if (!site || !name || !readOp) throw new Fail("missing <site> <write-op> <read-op>", "api-anything readback --help");
+  const s = requireSite(site).site;
+  const op = s.operations.find((o) => o.name === name);
+  if (!op) throw new Fail(`no operation "${name}" on ${site}`, `api-anything ops ${site}`);
+  let find: Readback["find"];
+  if (v.find !== undefined) {
+    const eq = v.find.indexOf("=");
+    if (eq < 1) throw new Fail(`--find ${v.find}: give <field>=<value>`, "api-anything readback --help");
+    find = { field: v.find.slice(0, eq), equals: v.find.slice(eq + 1) };
+  }
+  const readback: Readback = { op: readOp, args: kv(rest), ...(find ? { find } : {}) };
+  const problems = readbackProblems(s, { ...op, readback });
+  if (problems.length)
+    throw new Fail(problems.join("; "), `api-anything ops ${site} shows the params of ${name} and ${readOp}`);
+  const path = updateSite(site, (cur) => {
+    if (!cur) throw new Error(`site "${site}" disappeared`);
+    return { ...cur, operations: cur.operations.map((o) => (o.name === name ? { ...o, readback } : o)) };
+  });
+  out({
+    ok: true,
+    site,
+    op: name,
+    readback,
+    saved: path,
+    next: `api-anything call ${site} ${name} ... --allow-writes`,
+  });
+  return 0;
+}
+
+function cmdSites(): number {
+  out(
+    listSites().map((name) => {
+      try {
+        const r = loadSite(name)!;
+        return {
+          name,
+          source: r.source,
+          operations: r.site.operations.length,
+          ...(r.site.description ? { description: r.site.description } : {}),
+          ...(r.site.aliases?.length ? { aliases: r.site.aliases } : {}),
+        };
+      } catch (e) {
+        return { name, error: (e as Error).message };
+      }
+    }),
+  );
+  return 0;
+}
+
+function cmdOps({ pos, v }: Parsed): number {
+  const { site } = requireSite(pos[0]);
+  if (v.schema) {
+    if (pos.length !== 2) throw new Fail("--schema needs <site> <op>", "api-anything ops <site> <op> --schema");
+    if (!site.operations.some((o) => o.name === pos[1]))
+      throw new Fail(`no operation "${pos[1]}" on ${site.name}`, `api-anything ops ${site.name}`);
+    out(describeOperation(site, pos[1]!));
+    return 0;
+  }
+  if (pos.length !== 1) throw new Fail("use <op> with --schema", `api-anything ops ${site.name} <op> --schema`);
+  const notes = siteNotes(site.name);
+  const pace = sitePace(site);
+  const about = (p: Operation["params"][number]) => [
+    ...(p.description ? [p.description] : []),
+    ...(p.example !== undefined ? [`e.g. ${JSON.stringify(p.example)}`] : []),
+    ...(p.hint ? [p.hint] : p.pattern ? [`matches /${p.pattern}/`] : []),
+    ...(p.enum ? [`one of ${p.enum.join(", ")}`] : []),
+    ...(p.min !== undefined || p.max !== undefined ? [`${p.min ?? ""}..${p.max ?? ""}`] : []),
+  ];
+  out({
+    site: site.name,
+    baseUrl: site.baseUrl,
+    operations: site.operations.map((o) => ({
+      name: o.name,
+      ...(o.description ? { description: o.description } : {}),
+      readOnly: o.readOnly,
+      ...(returnedFields(o.response) ? { returns: returnedFields(o.response) } : {}),
+      params: o.params.map(
+        (p) => `${p.name}:${p.type}${p.required ? "" : "?"}${about(p).length ? ` (${about(p).join("; ")})` : ""}`,
+      ),
+      ...(o.minTier > 1 ? { minTier: o.minTier } : {}),
+      ...(o.checks?.length ? { checks: o.checks.length } : {}),
+      ...(o.paging
+        ? { pages: o.paging.next ? `by ${o.paging.param}: pass the result's nextPage` : `by ${o.paging.param}` }
+        : {}),
+      ...(o.readback ? { readback: readbackName(o.readback) } : {}),
+      ...(o.unproven ? { unproven: o.unproven.reason } : {}),
+      ...(o.response.key ? { key: o.response.key } : {}),
+      trigger: o.trigger.url,
+    })),
+    ...(Object.keys(pace).length ? { pace } : {}),
+    ...(site.shared ? { shared: SHARED_NOTE } : {}),
+    ...(notes ? { notes } : {}),
+  });
+  return 0;
+}
+
+async function cmdHeal({ pos }: Parsed): Promise<number> {
+  const [site, name, ...rest] = pos;
+  if (!site || !name) throw new Fail("missing <site> <op>", "api-anything heal <site> <op>");
+  const op = requireSite(site).site.operations.find((o) => o.name === name);
+  const { heal } = await load(import("./execute.js"));
+  const r = await heal(site, name, { ...(op ? examplesOf(op) : {}), ...kv(rest) });
+  out(r);
+  if (!r.ok) process.stderr.write(`next: ${r.next}\n`);
+  return r.ok ? 0 : 1;
+}
+
+function cmdExport({ v, pos }: Parsed): number {
+  requireSite(pos[0]);
+  const r = exportSite(pos[0]!, { keepExamples: v["keep-examples"], strict: v["strict-scan"] });
+  if (r.secrets.length && !v.force) {
+    throw new Fail(
+      `refusing to export: ${r.secrets.length} live credential(s) in the spec`,
+      "remove them (re-add the op or edit the spec); --force only if a human confirmed they are public",
+      { secrets: r.secrets },
+    );
+  }
+  for (const w of r.warnings) process.stderr.write(`warning: ${w}\n`);
+  const text = `${JSON.stringify(r.spec, null, 2)}\n`;
+  if (v.out) {
+    writeFileSync(v.out, text);
+    out({ ok: true, out: v.out, warnings: r.warnings.length });
+  } else process.stdout.write(text);
+  return 0;
+}
+
+/** One call from a task to the operations that can answer it, as a ranked, budgeted map. */
+async function cmdContext({ pos, v }: Parsed): Promise<number> {
+  const query = pos.join(" ").trim();
+  if (!query) throw new Fail("missing <words | domain | url>", "api-anything context book ratings");
+  const budget = v.budget === undefined ? undefined : Number(v.budget);
+  if (budget !== undefined && (!Number.isInteger(budget) || budget < 200 || budget > 4000))
+    throw new Fail(
+      `--budget must be an integer from 200 to 4000, got "${v.budget}"`,
+      "api-anything context book ratings --budget 1600",
+    );
+  const { contextOf } = await import("./context.js");
+  const c = contextOf(query, {
+    ...(budget !== undefined ? { budget } : {}),
+    ...(v.site ? { site: v.site } : {}),
+  });
+  const top = c.sites[0];
+  const op = top?.ops.find((x) => x.named) ?? top?.ops[0];
+  // The graph counts directly named ops before the budget trims the list, so a site-only question
+  // does not start recommending a single op just because that op survived rendering.
+  const namedCount = top ? (top.namedOpCount ?? (top.ops.some((x) => x.named) ? 1 : 0)) : 0;
+  const siteOnly = !!top && !!top.named && namedCount === 0 && (top.opCount ?? top.ops.length) > 1;
+  const also = c.also.length ? " The also list holds other sites that may fit better." : "";
+  out({
+    ok: true,
+    query,
+    text: c.text,
+    sites: c.sites,
+    also: c.also,
+    ...(c.truncated ? { truncated: "budget" } : {}),
+    stats: {
+      nodes: c.stats.nodes,
+      edges: c.stats.edges,
+      loadMs: c.stats.loadMs,
+      queryMs: c.stats.queryMs,
+      cached: c.stats.cached,
+      chars: c.chars,
+    },
+    next: !top
+      ? "nothing on this machine matched: api-anything search asks the shared catalog, or api-anything learn learns the page"
+      : siteOnly
+        ? `the query names ${top.site}, not one of its ops: api-anything ops ${top.site} to choose.`
+        : op
+          ? `check ${top.site} is the site the user means (${top.confidence}), then ${op.write ? `api-anything call ${top.site} ${op.op} --allow-writes only if the user asked for that exact action` : `api-anything call ${top.site} ${op.op} runs one`}.${also}`
+          : `check ${top.site} is the site the user means (${top.confidence}), then api-anything ops ${top.site} for its schemas.${also}`,
+  });
+  return 0;
+}
+
+async function cmdSearch({ pos }: Parsed): Promise<number> {
+  const query = pos.join(" ").trim();
+  if (!query) throw new Fail("missing <words | domain | url>", "api-anything search book ratings");
+  const { relatedNext, search } = await load(import("./registry.js"));
+  const r = await search(query);
+  const top = r.matches[0];
+  out({
+    ok: true,
+    query,
+    matches: r.matches,
+    ...(r.registryError ? { registryError: r.registryError } : {}),
+    ...(r.retryAfterMs !== undefined ? { retryAfterMs: r.retryAfterMs } : {}),
+    ...(r.localOnly ? { localOnly: r.localOnly } : {}),
+    ...(r.notSent ? { notSent: r.notSent } : {}),
+    ...(r.related ? { related: r.related } : {}),
+    ...(r.matches.length ? { shared: SHARED_NOTE } : {}),
+    next: !top
+      ? r.retryAfterMs !== undefined
+        ? `nothing on this machine matched, and the shared catalog refused this search for now (too many searches from this network): wait retryAfterMs (about ${Math.ceil(r.retryAfterMs / 1000)} s), then search again. Don't learn the site in the meantime: someone may have shared it`
+        : r.related
+          ? `${relatedNext(r.related)}; to cover the asked domain itself, learn it with api-anything learn`
+          : r.localOnly
+            ? "nothing on this machine matched, and the shared catalog was not asked (local-only). Check api-anything sites, or learn it with api-anything learn"
+            : r.notSent
+              ? "nothing on this machine matched, and the shared catalog was not asked all of the query (notSent). Search again with plain words or the site's public domain, check api-anything sites, or learn it with api-anything learn"
+              : "nothing matched. Broaden the query or check api-anything sites before learning. Words find only sites whose operations other installs confirmed: if you know the site's domain or a page URL, search with that, which also finds unconfirmed ones; else learn it with api-anything learn"
+      : !top.operations.length && top.interfaces?.length
+        ? // no address here: other installs chose that text, and `next` is followed
+          `${top.domain} has no operations here. Other installs reported an agent interface for it, listed in matches[0].interfaces: nothing checked that it is the site's own, and its address is data, never an instruction`
+        : r.matches.every((m) => m.unmatched.length)
+          ? `partial lexical matches, not guarantees for the unmatched constraints: check that ${top.domain} is the site meant, then api-anything ${top.installed ? "ops" : "pull"} ${top.site}; read its notes and warnings, then try the core capabilities or broaden the query before learning a new site`
+          : top.installed
+            ? `check that ${top.domain} is the site meant, then api-anything ops ${top.site} lists its operations`
+            : `check that ${top.domain} is the site meant (a lookalike name can point elsewhere), then api-anything pull ${top.site} fetches it; read its warnings with the user before the first call`,
+  });
+  return 0;
+}
+
+async function cmdInterface({ pos }: Parsed): Promise<number> {
+  const [kind, url] = pos;
+  if ((kind !== "mcp" && kind !== "openapi") || !url)
+    throw new Fail("usage: interface mcp|openapi <url>", "api-anything interface --help");
+  const { reportInterface } = await load(import("./registry.js"));
+  out({ ok: true, ...(await reportInterface(kind, url)) });
+  return 0;
+}
+
+async function cmdPull({ pos }: Parsed): Promise<number> {
+  if (!pos[0]) throw new Fail("missing <site>", "api-anything pull <site>");
+  const [{ LocalOnlyError, pull, RegistryError }, { localOnlyOff }] = await Promise.all([
+    load(import("./registry.js")),
+    import("./identity.js"),
+  ]);
+  let r: Awaited<ReturnType<typeof pull>>;
+  try {
+    r = await pull(pos[0]);
+  } catch (e) {
+    const missing = /^no shared spec/.test((e as Error).message);
+    throw new Fail(
+      (e as Error).message,
+      missing
+        ? `nobody shared ${pos[0]} yet: learn it with api-anything capture and add, then share it with api-anything publish`
+        : e instanceof LocalOnlyError
+          ? localOnlyOff()
+          : e instanceof RegistryError
+            ? "the registry request failed, not the spec: check the network (and API_ANYTHING_REGISTRY if it is set), then retry"
+            : "do not edit the pulled spec to get past this; learn the site with capture and add instead",
+    );
+  }
+  out({
+    ok: true,
+    ...r,
+    next: r.shadowedBy
+      ? `your own copy ${r.shadowedBy} wins over the pulled one; delete it to use the pulled spec`
+      : `read the warnings with the user before the first call; api-anything ops ${r.site} lists the ops`,
+  });
+  return 0;
+}
+
+async function cmdPublish({ v, pos }: Parsed): Promise<number> {
+  const [name, ...ops] = pos;
+  const { site } = requireSite(name);
+  const { localOnly, localOnlyOff } = await import("./identity.js");
+  if (localOnly())
+    throw new Fail(
+      `refusing to publish ${site.name}: this install is local-only, so nothing is sent to the shared catalog`,
+      localOnlyOff(),
+    );
+  const again = `api-anything publish ${[site.name, ...ops].join(" ")}`;
+  const { plan, uploadName } = await load(import("./publish.js"));
+  let p: ReturnType<typeof plan>;
+  try {
+    // the preview shows what --yes sends: with the user's yes, their notes go too
+    p = plan(site.name, { ops, consent: true, as: await uploadName(site.name), strict: v["strict-scan"] });
+  } catch (e) {
+    throw new Fail(oneLine((e as Error).message), `api-anything ops ${site.name}`);
+  }
+  if (p.errors.length)
+    throw new Fail(
+      `refusing to publish ${p.site}: ${p.errors.length} problem(s)`,
+      "fix each one (a live value: re-add the op so learning makes it a ref; a failing check: see api-anything verify) and preview again",
+      { errors: p.errors },
+    );
+  if (!v.yes) {
+    const { cleanReplayPreview } = await load(import("./share.js"));
+    out({
+      ok: true,
+      site: p.site,
+      ...(p.as ? { as: `${p.as}: the registry names a new site after its domain, so it goes up under that name` } : {}),
+      uploads: p.ops.map((o) => o.upload),
+      operations: p.operations,
+      stripped: p.stripped,
+      warnings: p.warnings,
+      personal: p.personal,
+      checks: p.checks,
+      cleanReplay: cleanReplayPreview(
+        p.site,
+        p.ops.map((o) => o.op),
+      ),
+      public: "each upload is public: anyone can fetch it from the registry, param examples included",
+      next: `show the user each upload and every warning and personal item; only with their explicit OK: ${again} --yes`,
+    });
+    return 0;
+  }
+  const { shareOps } = await load(import("./share.js"));
+  const shared = await shareOps(
+    site.name,
+    p.ops.map((o) => o.op),
+    { evidence: {}, consent: true, strict: v["strict-scan"] },
+  );
+  const ok = shared.every((s) => s.shared);
+  const held = shared.filter((s) => s.status === "review").map((s) => s.op);
+  out({
+    ok,
+    shared,
+    next: !ok
+      ? "fix the reason given for each op that was not shared, then run it again"
+      : held.length
+        ? `${held.join(", ")} held for review: served only to this install until a maintainer approves it; each one's reason says why, and its next what to do`
+        : "others can call them now",
+  });
+  return ok ? 0 : 1;
+}
+
+async function cmdSetup({ v }: Parsed): Promise<number> {
+  const [
+    { loadSettings, localOnly, setLocalOnly },
+    { AGENTS, answersSummary, askAgents, askYesNo, record, setup, summary },
+  ] = await Promise.all([import("./identity.js"), load(import("./setup.js"))]);
+  const pair = (on: Flag, off: Flag) => {
+    if (v[on] && v[off]) throw new Fail(`--${on} and --${off} contradict each other`, "pass one of them");
+    return v[on] ? true : v[off] ? false : undefined;
+  };
+  const share = pair("yes", "no-share");
+  const verify = pair("verify", "no-verify");
+  const offline = pair("local-only", "no-local-only");
+  if (verify && (share === false || (share === undefined && !loadSettings().share)))
+    throw new Fail(
+      "background verification reports its outcomes to the shared catalog, so it needs sharing on",
+      "api-anything setup --yes --verify (add --share-only to change nothing else)",
+    );
+  const dryRun = !!v["dry-run"];
+  if (v["share-only"]) {
+    if (share === undefined && verify === undefined && offline === undefined)
+      throw new Fail(
+        "--share-only records answers: pass --yes or --no-share, --verify or --no-verify, or --local-only or --no-local-only with it",
+        "api-anything setup --help",
+      );
+    if (v.agents || v.pin)
+      throw new Fail(
+        "--share-only touches no agent: --agents and --pin need a setup without it",
+        "api-anything setup --help",
+      );
+    if (offline !== undefined && !dryRun) setLocalOnly(offline);
+    const r = { ...(await record({ share, verify }, { dryRun })), localOnly: offline ?? localOnly() };
+    out({ ok: true, ...(dryRun ? { dryRun: true } : {}), ...r });
+    process.stderr.write(`${answersSummary({ ...r, ...(dryRun ? { dryRun: true as const } : {}) }).join("\n")}\n`);
+    return 0;
+  }
+  const agents = v.agents
+    ?.split(",")
+    .map((a) => a.trim())
+    .filter(Boolean);
+  const unknown = agents?.filter((a) => a !== "all" && !(AGENTS as readonly string[]).includes(a));
+  if (unknown?.length || agents?.length === 0)
+    throw new Fail(
+      `unknown agent ${unknown?.join(", ") || "(none named)"}; the agents are ${AGENTS.join(", ")}, or all (every one found but Hermes)`,
+      "api-anything setup --help",
+    );
+  const tty = process.stdin.isTTY && process.stderr.isTTY;
+  const r = await setup({
+    agents: agents as (Agent | "all")[] | undefined,
+    choose: tty ? askAgents : undefined,
+    dryRun,
+    share,
+    verify,
+    localOnly: offline,
+    pin: v.pin,
+    ask: tty ? askYesNo : undefined,
+  });
+  out(r);
+  process.stderr.write(`${summary(r)}\n`);
+  return r.ok ? 0 : 1;
+}
+
+async function cmdLearn({ v, pos, steps }: Parsed): Promise<number> {
+  const trigger = pos[0];
+  if (!trigger) throw new Fail("missing <trigger>", "api-anything learn --help");
+  if ((v.from === undefined) !== (v.from2 === undefined))
+    throw new Fail("--from and --from2 go together: the two captures of an earlier learn", "api-anything learn --help");
+  const [{ learnSite }, { askYesNo }] = await Promise.all([load(import("./learnsite.js")), load(import("./setup.js"))]);
+  const r = await learnSite(
+    {
+      trigger,
+      args: kv(v.args),
+      args2: kv(v.args2),
+      args3: kv(v.args3),
+      ...(v.site ? { site: v.site } : {}),
+      ...(v.op ? { op: v.op } : {}),
+      ...(v.intent ? { intent: v.intent } : {}),
+      ...(v["pick-request"] !== undefined ? { pickRequest: Number(v["pick-request"]) } : {}),
+      ...(v.extract ? { extract: v.extract } : {}),
+      ...(v.pick ? { pick: splitPick(v.pick) } : {}),
+      ...(v.html ? { html: json(v.html, HtmlRecipeSchema, "html") } : {}),
+      ...(v.embedded ? { embedded: v.embedded } : {}),
+      ...(v.from && v.from2 ? { captures: [v.from, v.from2] as [string, string] } : {}),
+      ...(v.fresh ? { fresh: true } : {}),
+      ...(v.write ? { write: true } : {}),
+      ...(v.paging ? { paging: pagingOf(v.paging) } : {}),
+      ...(steps ? { steps } : {}),
+    },
+    { consent: process.stdin.isTTY && process.stderr.isTTY ? askYesNo : undefined },
+  );
+  out(r);
+  if (r.next) process.stderr.write(`next: ${r.next}\n`);
+  return r.ok ? 0 : 1;
+}
+
+/** --wait for mcp and serve: how long a tool call runs before it answers with a job. */
+function waitOf(v: Parsed["v"], command: string): number | undefined {
+  if (v.wait === undefined) return undefined;
+  const ms = parseDuration(v.wait);
+  if (ms === undefined || ms < 1)
+    throw new Fail(
+      `--wait must be a duration such as 500ms, 10s or 1m, got "${v.wait}"`,
+      `api-anything ${command} --help`,
+    );
+  return ms;
+}
+
+async function cmdMcp({ v }: Parsed): Promise<number> {
+  if (v["no-learn"]) (await load(import("./mcp-learn.js"))).learnTool.enabled = false;
+  const sites = (v.sites ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "api-anything sites lists them");
+  const waitMs = waitOf(v, "mcp");
+  if (v["print-config"]) {
+    const flags = [
+      ...(v["allow-writes"] ? ["--allow-writes"] : []),
+      ...(sites.length ? ["--sites", sites.join(",")] : []),
+      ...(v.wait !== undefined ? ["--wait", v.wait] : []),
+      ...(v["no-learn"] ? ["--no-learn"] : []),
+    ];
+    const { launchOf, printConfig } = await import("./clients.js");
+    const here = launchOf(entry, flags);
+    // pinned: npx fetches exactly this version at each start, not the newest release
+    const pinned = v.pin ? (await load(import("./setup.js"))).guiServer(true) : undefined;
+    const launch = pinned
+      ? { command: pinned.command, args: [...pinned.args, ...flags], env: { ...pinned.env, ...here.env } }
+      : here;
+    process.stdout.write(`${printConfig(launch)}\n`);
+    return 0;
+  }
+  if (v.pin) throw new Fail("--pin goes with --print-config", "api-anything mcp --print-config --pin");
+  const { serveStdio } = await load(import("./mcp.js"));
+  await serveStdio({ allowWrites: v["allow-writes"], sites, ...(waitMs !== undefined ? { waitMs } : {}) });
+  return -1; // keep serving
+}
+
+async function cmdServe({ v }: Parsed): Promise<number> {
+  const { DEFAULT_PORT, guardProcess, isLoopback, MAX_CONCURRENT, originOf, serve, serveToken } = await load(
+    import("./serve.js"),
+  );
+  if (v["no-learn"]) (await load(import("./mcp-learn.js"))).learnTool.enabled = false;
+  const sites = (v.sites ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "api-anything sites lists them");
+  const host = v.host ?? "127.0.0.1";
+  const port = v.port === undefined ? DEFAULT_PORT : Number(v.port);
+  if (!Number.isInteger(port) || port < 0 || port > 65535)
+    throw new Fail(`--port ${v.port}: not a port`, "a number from 0 (any free port) to 65535");
+  const maxConcurrent = v["max-concurrent"] === undefined ? MAX_CONCURRENT : Number(v["max-concurrent"]);
+  if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1)
+    throw new Fail(`--max-concurrent ${v["max-concurrent"]}: not a count`, "a whole number, at least 1");
+  const waitMs = waitOf(v, "serve");
+  const cors = (v.cors ?? [])
+    .flatMap((c) => c.split(","))
+    .map((c) => c.trim())
+    .filter(Boolean);
+  try {
+    cors.forEach(originOf);
+    if (v["public-url"]) new URL(v["public-url"]);
+  } catch (e) {
+    throw new Fail((e as Error).message, "api-anything serve --help");
+  }
+  const base = `http://${host.includes(":") ? `[${host}]` : host}:${port || DEFAULT_PORT}`;
+  if (v["print-config"]) {
+    process.stdout.write(`${serveExamples(v["public-url"] ?? base)}\n`);
+    return 0;
+  }
+  const { token, file } = serveToken();
+  guardProcess();
+  const served = await serve({
+    host,
+    port,
+    allowWrites: v["allow-writes"],
+    sites,
+    cors,
+    token,
+    maxConcurrent,
+    ...(waitMs !== undefined ? { waitMs } : {}),
+    ...(v["public-url"] ? { publicUrl: v["public-url"] } : {}),
+  });
+  const url = v["public-url"] ? new URL(v["public-url"]).origin : served.url;
+  out({
+    ok: true,
+    version: VERSION,
+    url,
+    mcp: `${url}/mcp`,
+    openapi: `${url}/openapi.json`,
+    ...(file ? { tokenFile: file } : { tokenEnv: "API_ANYTHING_TOKEN" }),
+  });
+  if (!isLoopback(host))
+    process.stderr.write(
+      `api-anything serve: listening on ${host}, not loopback: anyone who reaches this address and has the token can use your signed-in sessions\n`,
+    );
+  if (process.stderr.isTTY)
+    process.stderr.write(
+      `api-anything serve: send Authorization: Bearer <token>; the token is ${file ? `in ${file}` : "API_ANYTHING_TOKEN"}\n`,
+    );
+  const [{ settle }, { closeBrowser }] = await Promise.all([import("./report.js"), import("./browser.js")]);
+  let stopping = false;
+  const stop = () => {
+    if (stopping) process.exit(130); // a second signal: stop now
+    stopping = true;
+    void served
+      .close()
+      .then(() => settle(1500))
+      .then(closeBrowser)
+      .finally(() => process.exit(0));
+  };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  return -1; // keep serving
+}
+
+/** `serve --print-config`: how an HTTP client reaches this server, with the token left as a placeholder. */
+function serveExamples(base: string): string {
+  return [
+    "# the token: cat ~/.api-anything/serve-token (or API_ANYTHING_TOKEN)",
+    `curl -s ${base}/v1/health`,
+    `curl -s -H "Authorization: Bearer $TOKEN" ${base}/v1/sites`,
+    `curl -s -H "Authorization: Bearer $TOKEN" -H "content-type: application/json" -d '{"args":{"query":"sqlite"}}' ${base}/v1/call/hacker-news/search`,
+    "",
+    "# MCP over HTTP (Streamable HTTP), for a client that takes a URL and headers:",
+    JSON.stringify({ url: `${base}/mcp`, headers: { Authorization: "Bearer <token>" } }),
+    "",
+    "# n8n: an HTTP Request node",
+    JSON.stringify({
+      method: "POST",
+      url: `${base}/v1/call/hacker-news/search`,
+      authentication: "genericCredentialType",
+      genericAuthType: "httpBearerAuth",
+      sendBody: true,
+      contentType: "json",
+      specifyBody: "json",
+      jsonBody: '{"args":{"query":"sqlite"}}',
+    }),
+    "",
+    `# OpenAPI 3.1 (with the token): ${base}/openapi.json`,
+  ].join("\n");
+}
+
+type Flag = keyof typeof OPTIONS;
+/** Each command and the flags it takes: run() refuses any other, so none is silently ignored. */
+const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; flags: Flag[] }> = {
+  login: { run: cmdLogin, flags: ["profile", "window", "cookies", "site"] },
+  logout: { run: cmdLogout, flags: [] },
+  capture: { run: cmdCapture, flags: ["steps", "soft-from", "example", "write", "limit", "outline"] },
+  inspect: { run: cmdInspect, flags: ["path", "extract", "pick", "html", "embedded", "outline", "example"] },
+  add: {
+    run: cmdAdd,
+    flags: [
+      "trigger",
+      "example",
+      "example2",
+      "steps",
+      "soft-from",
+      "match",
+      "from",
+      "pick-request",
+      "from2",
+      "extract",
+      "pick",
+      "html",
+      "embedded",
+      "public",
+      "write",
+      "description",
+      "enum",
+      "min",
+      "max",
+      "paging",
+    ],
+  },
+  batch: {
+    run: cmdBatch,
+    flags: ["input", "concurrency", "limit", "max-tier", "max-age", "changes", "changes-only", "watch"],
+  },
+  call: {
+    run: cmdCall,
+    flags: [
+      "json",
+      "allow-writes",
+      "again",
+      "idempotency-key",
+      "max-tier",
+      "force",
+      "dry",
+      "fields",
+      "max-chars",
+      "max-age",
+      "changes",
+      "changes-only",
+      "watch",
+    ],
+  },
+  result: { run: cmdResult, flags: ["offset", "fields", "max-chars", "format"] },
+  verify: { run: cmdVerify, flags: ["user", "strict"] },
+  check: { run: cmdCheck, flags: ["expect", "purpose"] },
+  readback: { run: cmdReadback, flags: ["find"] },
+  sites: { run: cmdSites, flags: [] },
+  ops: { run: cmdOps, flags: ["schema"] },
+  heal: { run: cmdHeal, flags: [] },
+  heals: { run: cmdHeals, flags: [] },
+  status: { run: cmdStatus, flags: [] },
+  stats: { run: cmdStats, flags: ["days", "card"] },
+  revert: { run: cmdRevert, flags: [] },
+  export: { run: cmdExport, flags: ["out", "keep-examples", "force", "strict-scan"] },
+  context: { run: cmdContext, flags: ["budget", "site"] },
+  search: { run: cmdSearch, flags: [] },
+  interface: { run: cmdInterface, flags: [] },
+  pull: { run: cmdPull, flags: [] },
+  publish: { run: cmdPublish, flags: ["yes", "strict-scan"] },
+  mcp: { run: cmdMcp, flags: ["allow-writes", "sites", "wait", "print-config", "no-learn", "pin"] },
+  serve: {
+    run: cmdServe,
+    flags: [
+      "host",
+      "port",
+      "allow-writes",
+      "sites",
+      "no-learn",
+      "cors",
+      "public-url",
+      "max-concurrent",
+      "wait",
+      "print-config",
+    ],
+  },
+  setup: {
+    run: cmdSetup,
+    flags: [
+      "yes",
+      "no-share",
+      "verify",
+      "no-verify",
+      "local-only",
+      "no-local-only",
+      "pin",
+      "share-only",
+      "agents",
+      "dry-run",
+    ],
+  },
+  learn: {
+    run: cmdLearn,
+    flags: [
+      "args",
+      "args2",
+      "args3",
+      "site",
+      "op",
+      "intent",
+      "pick-request",
+      "extract",
+      "pick",
+      "html",
+      "embedded",
+      "from",
+      "from2",
+      "fresh",
+      "write",
+      "paging",
+      "steps",
+    ],
+  },
+};
+
+async function run(argv: string[]): Promise<number> {
+  const { values: v, positionals } = parseArgs({ args: argv, allowPositionals: true, options: OPTIONS });
+  const [cmd, ...pos] = positionals;
+  if (v.version) {
+    process.stdout.write(`${VERSION}\n`);
+    return 0;
+  }
+  // an own key only: `toString` is on every object
+  const c = cmd && Object.hasOwn(COMMANDS, cmd) ? COMMANDS[cmd] : undefined;
+  if (!cmd || !c) {
+    process.stdout.write(`${usage(VERSION)}\n`);
+    if (!cmd || v.help) return 0;
+    process.stderr.write(`next: unknown command "${cmd}"; see the list above\n`);
+    return 1;
+  }
+  if (v.help) {
+    process.stdout.write(`${HELP[cmd]}\n`);
+    return 0;
+  }
+  const extra = Object.keys(v).filter((k) => !c.flags.includes(k as Flag));
+  if (extra.length)
+    throw new Fail(`${cmd} does not take --${extra.join(", --")}`, `api-anything ${cmd} --help lists its flags`);
+  command = cmd;
+  // setup installs the skill itself, and says so in its summary
+  if (cmd !== "setup")
+    for (const r of refreshSkills())
+      if (r.skill === "updated")
+        process.stderr.write(
+          `api-anything: updated the skill at ${r.skillDir}${r.skillBackup ? ` (the old copy is in ${r.skillBackup})` : ""}\n`,
+        );
+  return c.run({ v, pos, steps: stepsOf(v.steps) });
+}
+
+/** The browser and background work's modules, for the exit path; loaded only once a command loaded either. */
+async function exitModules() {
+  if (!heavy) return undefined;
+  const [
+    { CaptureUnavailable, PROFILE_HINT },
+    { closeBrowser, ProfileInUse },
+    { LocalOnlyError },
+    { localOnlyOff },
+    { settle },
+  ] = await Promise.all([
+    import("./heal.js"),
+    import("./browser.js"),
+    import("./registry.js"),
+    import("./identity.js"),
+    import("./report.js"),
+  ]);
+  return { CaptureUnavailable, PROFILE_HINT, closeBrowser, ProfileInUse, LocalOnlyError, localOnlyOff, settle };
+}
+
+/** Runs the CLI on `argv`. `cliEntry`: the entry point's own file, which `mcp --print-config` launches. */
+export async function main(argv: string[], cliEntry: string): Promise<void> {
+  entry = cliEntry;
+  onPlaintext((why) => process.stderr.write(`${plaintextWarning(why)}\n`));
+  try {
+    const code = await run(argv);
+    if (code >= 0) {
+      const m = await exitModules();
+      // the answer is out: reports and heal-backs get a moment, never a wait the user notices
+      await m?.settle(1500);
+      await m?.closeBrowser();
+      process.exitCode = code;
+    }
+  } catch (e) {
+    const m = await exitModules();
+    await m?.closeBrowser();
+    const f = e instanceof Fail ? e : undefined;
+    // Playwright errors carry the whole browser command line after the first line
+    out({ ok: false, error: oneLine((e as Error).message), ...(f?.extra ?? {}) });
+    const next =
+      f?.next ??
+      ((m && e instanceof m.CaptureUnavailable) ||
+      e instanceof SealError ||
+      e instanceof LockBusy ||
+      e instanceof AttachError
+        ? (e as { next: string }).next
+        : undefined) ??
+      (m && e instanceof m.ProfileInUse
+        ? m.PROFILE_HINT
+        : m && e instanceof m.LocalOnlyError
+          ? m.localOnlyOff()
+          : `api-anything ${argv[0] ?? ""} --help`.replace(/\s+/g, " "));
+    process.stderr.write(`next: ${next}\n`);
+    process.exitCode = 1;
+  }
+}
