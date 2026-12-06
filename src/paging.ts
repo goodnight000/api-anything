@@ -5,9 +5,8 @@
  * counts up by one is a page number.
  */
 import { asText, getAt, type Leaf, setAt, walk } from "./codec.js";
-import { innerJson, parseBody } from "./extract.js";
+import { escapeRe, innerJson, parseBody, step } from "./extract.js";
 import type { Args } from "./learn.js";
-import { step } from "./outline.js";
 import type { Operation, Paging } from "./spec.js";
 import type { Exchange } from "./types.js";
 
@@ -29,20 +28,60 @@ const PAGE_KEY = /next|cursor|after|token|continu/i;
 const NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
 const PAGED = new Set(["document", "xhr", "fetch", "eventsource"]);
 
-/** The places a request sends values. Headers are left out: a trace id differs on every request. */
-function placesOf(e: Exchange): Map<string, Leaf> {
-  const out = new Map<string, Leaf>();
-  for (const l of walk(e.request)) if (!l.at[0]!.startsWith("header:")) out.set(l.at.join(" > "), l);
-  return out;
+/**
+ * `make()`, kept for `key` while every one of `deps` is the same value: a capture's exchanges are read
+ * by several lookups, and one recorded while it was still going can have a field replaced since.
+ */
+function kept<K extends object, V>(
+  cache: WeakMap<K, { deps: unknown[]; value: V }>,
+  key: K,
+  deps: unknown[],
+  make: () => V,
+): V {
+  const hit = cache.get(key);
+  if (hit && hit.deps.length === deps.length && hit.deps.every((d, i) => d === deps[i])) return hit.value;
+  const value = make();
+  cache.set(key, { deps, value });
+  return value;
 }
 
-const endpoint = (e: Exchange) => {
-  try {
-    const u = new URL(e.request.url);
-    return `${e.request.method.toUpperCase()} ${u.origin} ${u.pathname.split("/").length}`;
-  } catch {
-    return undefined;
-  }
+type Req = Exchange["request"];
+type Res = NonNullable<Exchange["response"]>;
+// what walk reads of a request: the multipart boundary is in a header
+const requestDeps = (r: Req) => [r.method, r.url, r.headers, r.body];
+
+const places = new WeakMap<Req, { deps: unknown[]; value: Map<string, Leaf> }>();
+/** The places a request sends values. Headers are left out: a trace id differs on every request. */
+function placesOf(e: Exchange): Map<string, Leaf> {
+  return kept(places, e.request, requestDeps(e.request), () => {
+    const out = new Map<string, Leaf>();
+    for (const l of walk(e.request)) if (!l.at[0]!.startsWith("header:")) out.set(l.at.join(" > "), l);
+    return out;
+  });
+}
+
+const endpoints = new WeakMap<Req, { deps: unknown[]; value: string | undefined }>();
+const endpoint = (e: Exchange) =>
+  kept(endpoints, e.request, [e.request.method, e.request.url], () => {
+    try {
+      const u = new URL(e.request.url);
+      return `${e.request.method.toUpperCase()} ${u.origin} ${u.pathname.split("/").length}`;
+    } catch {
+      return undefined;
+    }
+  });
+
+const bodies = new WeakMap<Res, { deps: unknown[]; value: { root: unknown } | undefined }>();
+/** An answer's body parsed, or undefined when it does not parse. */
+const answerOf = (res: Res | undefined) => {
+  const read = () => {
+    try {
+      return { root: parseBody(res?.body ?? "", undefined, res?.contentType) };
+    } catch {
+      return undefined;
+    }
+  };
+  return res ? kept(bodies, res, [res.body, res.contentType], read) : read();
 };
 
 /** Paths (getPath syntax) to the values in `root` that `hit` accepts, stepping into JSON strings. */
@@ -68,7 +107,6 @@ function pathsWhere(root: unknown, hit: (v: string | number, path: string) => bo
 
 const lastKey = (path: string) =>
   /(?:^|\.)([^.[\]]+)$|\["((?:[^"\\]|\\.)*)"\]$|\[\d+\]$/.exec(path)?.slice(1).find(Boolean) ?? "";
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // The path into the list's own items holds the same cursor per item (GraphQL's edges[i].cursor): the one outside them wins.
 const rank = (p: string) => [(p.match(/\[\d+\]/g) ?? []).length, p.length];
 const best = (paths: string[]) =>
@@ -94,12 +132,9 @@ function nameAt(steps: string[]): string | undefined {
 
 /** Where `first`'s answer gives `value`: a path to it, or `path~regex` into a next-page URL that carries it as `key`. */
 function nextAt(first: Exchange, value: string, steps: string[]): string | undefined {
-  let root: unknown;
-  try {
-    root = parseBody(first.response?.body ?? "", undefined, first.response?.contentType);
-  } catch {
-    return undefined;
-  }
+  const answer = answerOf(first.response);
+  if (!answer) return undefined;
+  const root = answer.root;
   if (!root || typeof root !== "object") return undefined;
   const weak = value.length < 4 || /^\d+$/.test(value);
   const named = (p: string) => (!weak && !/\[\d+\]/.test(p)) || PAGE_KEY.test(lastKey(p));
@@ -159,11 +194,35 @@ function pairOf(first: Exchange, request: Exchange): PagingHint | undefined {
   return undefined;
 }
 
+const hintsFound = new WeakMap<Exchange[], { deps: unknown[]; value: PagingHint[] }>();
+// everything of an exchange that findHints reads
+const hintDeps = (e: Exchange) => [
+  e,
+  e.id,
+  e.resourceType,
+  e.aborted,
+  e.request,
+  ...requestDeps(e.request),
+  e.response,
+  e.response?.status,
+  e.response?.body,
+  e.response?.contentType,
+];
+
 /**
  * Every list in the capture that pages, once each: for a request, the latest earlier request it is
  * the next page of. Three pages of one list give the same hint twice; the first is kept.
  */
 export function pagingHints(exchanges: Exchange[]): PagingHint[] {
+  // a fresh copy each time: a caller that changes a hint must not change the next caller's
+  return kept(hintsFound, exchanges, exchanges.flatMap(hintDeps), () => findHints(exchanges)).map((h) => ({
+    ...h,
+    at: [...h.at],
+    paging: { ...h.paging },
+  }));
+}
+
+function findHints(exchanges: Exchange[]): PagingHint[] {
   const pages = exchanges.filter(
     (e) => PAGED.has(e.resourceType) && !e.aborted && e.response && e.response.status < 300 && endpoint(e),
   );

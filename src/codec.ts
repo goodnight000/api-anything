@@ -61,13 +61,17 @@ export function jsonValueEnd(s: string, i: number): number {
   return i + m[0].length;
 }
 
-/** Visit each member/element of the container at i as (key, valueStart). Return true to stop. */
+/**
+ * Visit each member/element of the container at i as (key, valueStart). The visitor returns true to
+ * stop, or the index just past the value when it read it (so it is not scanned again). Returns the
+ * index just past the container, or the stopped child's start.
+ */
 // biome-ignore lint/suspicious/noConfusingVoidType: a visitor that never stops returns nothing
-function eachChild(s: string, i: number, fn: (key: string, start: number) => boolean | void): void {
+function eachChild(s: string, i: number, fn: (key: string, start: number) => boolean | number | void): number {
   const obj = s[i] === "{";
   const close = obj ? "}" : "]";
   i = skipWs(s, i + 1);
-  if (s[i] === close) return;
+  if (s[i] === close) return i + 1;
   for (let idx = 0; ; idx++) {
     let key = String(idx);
     if (obj) {
@@ -77,10 +81,11 @@ function eachChild(s: string, i: number, fn: (key: string, start: number) => boo
       if (s[i] !== ":") throw new SyntaxError(`expected ':' at ${i}`);
       i = skipWs(s, i + 1);
     }
-    if (fn(key, i) === true) return;
-    i = skipWs(s, jsonValueEnd(s, i));
+    const done = fn(key, i);
+    if (done === true) return i;
+    i = skipWs(s, typeof done === "number" ? done : jsonValueEnd(s, i));
     if (s[i] === ",") i = skipWs(s, i + 1);
-    else if (s[i] === close) return;
+    else if (s[i] === close) return i + 1;
     else throw new SyntaxError(`expected ',' or '${close}' at ${i}`);
   }
 }
@@ -310,8 +315,12 @@ interface MultipartPart {
   hasFilename: boolean;
 }
 
+/** The request's Content-Type, whatever case its header name has; "" without one. */
+const contentTypeOf = (req: Request) =>
+  Object.entries(req.headers).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";
+
 function multipartBoundary(req: Request): string | undefined {
-  const ct = Object.entries(req.headers).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";
+  const ct = contentTypeOf(req);
   const m = /(?:^|[;\s])boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(ct);
   return (m?.[1] ?? m?.[2])?.trim() || undefined;
 }
@@ -386,12 +395,10 @@ function multipartParts(req: Request): MultipartPart[] | undefined {
 }
 
 export function isFormBody(req: Request): boolean {
-  const ct = Object.entries(req.headers).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";
-  return /application\/x-www-form-urlencoded/i.test(ct);
+  return /application\/x-www-form-urlencoded/i.test(contentTypeOf(req));
 }
 function isMultipartBody(req: Request): boolean {
-  const ct = Object.entries(req.headers).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";
-  return /multipart\/form-data/i.test(ct);
+  return /multipart\/form-data/i.test(contentTypeOf(req));
 }
 
 function parseStep(step: Step): [string, string, number] {
@@ -580,19 +587,24 @@ function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf): boole
   } catch {
     return false;
   }
-  const visit = (i: number, ptr: string) => {
+  // returns the index just past the value at i, so each byte is scanned once however deep it sits
+  const visit = (i: number, ptr: string): number => {
     const c = s[i];
     if (c === "{" || c === "[") {
       const seen = new Set<string>();
       return eachChild(s, i, (key, child) => {
         const p = `${ptr}/${escapeToken(key)}`;
         // noted where the object is walked: a repeated key may hold no leaf at all ({} twice)
-        if (c === "{" && seen.has(key)) holder.repeated = [...(holder.repeated ?? []), [...at, `json:${p}`]];
+        if (c === "{" && seen.has(key)) {
+          holder.repeated ??= [];
+          holder.repeated.push([...at, `json:${p}`]);
+        }
         seen.add(key);
-        visit(child, p);
+        return visit(child, p);
       });
     }
-    const span = s.slice(i, jsonValueEnd(s, i));
+    const end = jsonValueEnd(s, i);
+    const span = s.slice(i, end);
     const steps = [...at, `json:${ptr}`];
     if (c === '"') {
       const leaf: Leaf = { at: steps, value: JSON.parse(span) as string, type: "string" };
@@ -601,6 +613,7 @@ function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf): boole
     } else {
       out.push({ at: steps, value: span, type: c === "t" || c === "f" ? "boolean" : c === "n" ? "null" : "number" });
     }
+    return end;
   };
   visit(start, "");
   return true;

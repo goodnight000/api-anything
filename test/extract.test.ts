@@ -12,6 +12,7 @@ import {
   PageTooLarge,
   parseBody,
   parsePage,
+  parseShown,
   pick,
   returnedFields,
   splitPick,
@@ -463,4 +464,72 @@ test("a page with a few unclosed elements parses as the parser's own default doe
     "<html><body><p>closed</p></body></html>\n",
   ])
     assert.equal(parsePage(page).toString(), parseHtml(page).toString(), page.slice(0, 60));
+});
+
+test("capOutput keeps an array's leading items themselves, as many as fit, sizing none past the cap", () => {
+  const rows = Array.from({ length: 5000 }, (_, i) => ({ id: `item-${i}`, title: `Title ${i}`, n: i }));
+  // what the cap keeps: the longest run of whole items whose JSON fits
+  const fits = (list: unknown[], max: number) => {
+    let used = 2;
+    let n = 0;
+    for (const item of list) {
+      const add = (JSON.stringify(item) ?? "null").length + (n ? 1 : 0);
+      if (used + add > max) break;
+      used += add;
+      n++;
+    }
+    return n;
+  };
+  for (const max of [20_000, 1_000, 61, 30]) {
+    const { data, truncated } = capOutput(rows, max);
+    const kept = data as unknown[];
+    const n = fits(rows, max);
+    assert.equal(kept.length, Math.max(n, 1), `cap ${max}`);
+    for (let i = 0; i < n; i++) assert.equal(kept[i], rows[i], "a kept item is the same object");
+    assert.ok(JSON.stringify(kept).length <= max);
+    const cut = n === 0 ? " (the last one cut to fit)" : "";
+    assert.equal(
+      truncated,
+      `showing ${kept.length} of ${rows.length} items${cut} (cap ${max} chars); narrow with pick or extract`,
+    );
+  }
+  // not even an empty object fits beside the brackets: nothing is shown, and the note says so
+  assert.deepEqual(capOutput(rows, 3), {
+    data: [],
+    truncated: `showing 0 of ${rows.length} items (cap 3 chars); narrow with pick or extract`,
+  });
+  // an array that fits exactly, holes and undefined read as null, comes back as it is
+  const exact = [undefined, 1, "ab", { a: null }];
+  const length = JSON.stringify(exact).length;
+  assert.equal(capOutput(exact, length).data, exact);
+  assert.equal(
+    capOutput(exact, length - 1).truncated,
+    `showing 3 of 4 items (cap ${length - 1} chars); narrow with pick or extract`,
+  );
+  assert.deepEqual(capOutput([], 2), { data: [] });
+  // one item over the cap on its own is cut, never dropped
+  const big = capOutput([{ text: "x".repeat(500) }, 1], 100);
+  assert.equal((big.data as unknown[]).length, 1);
+  assert.match(big.truncated!, /^showing 1 of 2 items \(the last one cut to fit\)/);
+});
+
+test("parseShown takes out 10,000 hidden siblings in one pass and leaves the page as removing each would", () => {
+  const visible: string[] = [];
+  const all: string[] = [];
+  for (let i = 0; i < 10_000; i++) {
+    all.push(`<li hidden>h${i}</li>`, `<span style="display:none">s${i}</span>`);
+    if (i % 1000 === 0) {
+      const shown = `<li class="v"><b>v${i}</b><template>t</template></li>`;
+      all.push(shown);
+      visible.push(`<li class="v"><b>v${i}</b></li>`);
+    }
+  }
+  const doc = parseShown(`<html><body><ul>${all.join("")}</ul><script>x()</script></body></html>`);
+  assert.equal(doc.toString(), parsePage(`<html><body><ul>${visible.join("")}</ul></body></html>`).toString());
+  const ul = doc.querySelector("ul")!;
+  assert.equal(ul.childNodes.length, 10);
+  for (const c of ul.childNodes) assert.equal(c.parentNode, ul, "a kept child still names its parent");
+  // a parent with nothing to take out keeps its own list
+  const plain = parseShown("<div><p>a</p><p>b</p></div>");
+  assert.equal(plain.toString(), "<div><p>a</p><p>b</p></div>");
 });

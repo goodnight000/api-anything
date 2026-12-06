@@ -182,3 +182,50 @@ test("a short page value gets a stand-in at the place paging found, and the op g
   assert.equal(standIn(paging, [{ q: "serde", page: "abcd" }], { capture: r1, id }, undefined), undefined);
   assert.equal(standIn({ param: "page" }, [{ q: "serde", page: "2" }], { capture: r1, id }, undefined), undefined);
 });
+
+test("pagingHints over many GraphQL posts: only the page pair is a hint, and each call gets its own copy", () => {
+  const gql = (body: unknown, answer: unknown) =>
+    ex(`${API}/graphql`, answer, { method: "POST", body: JSON.stringify(body) });
+  const exchanges = Array.from({ length: 20 }, (_, i) =>
+    gql(
+      { operationName: `Op${i}`, variables: { filter: `f-${i}`, nested: { a: i, b: "hello", c: [1, 2, 3] } } },
+      { data: { items: [{ id: i }], pageInfo: { endCursor: `cur-${i}` } } },
+    ),
+  );
+  const page1 = gql(
+    { operationName: "FeedPage", variables: { after: "cur-init", limit: 20 } },
+    { data: { feed: [{ id: 1 }], pageInfo: { nextCursor: "cur-page-2" } } },
+  );
+  const page2 = gql(
+    { operationName: "FeedPage", variables: { after: "cur-page-2", limit: 20 } },
+    { data: { feed: [{ id: 2 }], pageInfo: { nextCursor: "cur-page-3" } } },
+  );
+  exchanges.push(page1, page2);
+  const expected = [
+    {
+      previous: page1.id,
+      request: page2.id,
+      at: ["body", "json:/variables/after"],
+      value: "cur-page-2",
+      paging: { param: "after", next: "data.pageInfo.nextCursor" },
+    },
+  ];
+  const hints = pagingHints(exchanges);
+  assert.deepEqual(hints, expected);
+  // a caller that changes what it was given changes nothing for the next one
+  hints[0]!.at.push("b64");
+  hints[0]!.paging.param = "x";
+  assert.deepEqual(pagingHints(exchanges), expected);
+  // an answer replaced since, or its body, is read again
+  page1.response = { ...page1.response!, body: JSON.stringify({ data: { next: "cur-page-2" } }) };
+  assert.equal(pagingHints(exchanges)[0]!.paging.next, "data.next");
+  page1.response.body = JSON.stringify({ data: { more: { cursor: "cur-page-2" } } });
+  assert.equal(pagingHints(exchanges)[0]!.paging.next, "data.more.cursor");
+  // and so is a request whose body changed, or an exchange added to the capture
+  page2.request.body = JSON.stringify({ operationName: "FeedPage", variables: { after: "cur-nowhere", limit: 20 } });
+  assert.deepEqual(pagingHints(exchanges), []);
+  exchanges.push(
+    gql({ operationName: "FeedPage", variables: { after: "cur-page-2", limit: 20 } }, { data: { feed: [{ id: 3 }] } }),
+  );
+  assert.equal(pagingHints(exchanges).length, 1);
+});
