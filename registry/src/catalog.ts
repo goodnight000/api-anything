@@ -273,57 +273,56 @@ async function loadPublic(db: D1Database, at: number): Promise<Public> {
  * shared with a load in flight: a Worker's request may not wait on another's I/O. A load a write overtook
  * is served to its own request only.
  */
-async function publicCatalog(db: D1Database, now: number): Promise<Public> {
+async function publicCatalog(db: D1Database, now: number): Promise<{ data: Public; fresh: boolean }> {
   const s = stateOf(db);
-  if (s.data && s.data.at <= now && now - s.data.at < CACHE_SECONDS * 1000) return s.data;
+  if (s.data && s.data.at <= now && now - s.data.at < CACHE_SECONDS * 1000) return { data: s.data, fresh: false };
   const gen = s.gen;
   const data = await loadPublic(db, now);
   if (s.gen === gen) s.data = data;
-  return data;
+  return { data, fresh: true };
 }
 
 const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
-/** Remaining whole seconds before the isolate's public catalog expires, bounded by CACHE_SECONDS. */
-export function catalogTtlSeconds(db: D1Database, now = Date.now()): number {
-  const data = held.get(db)?.data;
-  if (!data || data.at > now || now - data.at >= CACHE_SECONDS * 1000) return CACHE_SECONDS;
-  return Math.floor((CACHE_SECONDS * 1000 - (now - data.at)) / 1000);
-}
 
 /**
  * The sites with something to serve this viewer, by name; `name` narrows to one. Everything served to all
  * comes from the isolate's public catalog; a signed read adds its own review versions, read on their own
  * and ranked with the public ones of their sites, so nothing of one viewer's ever reaches another.
  */
-export async function catalog(db: D1Database, viewer?: string, name?: string, now = Date.now()): Promise<ServedSite[]> {
-  const [pub, own] = await Promise.all([publicCatalog(db, now), viewer ? ownReview(db, viewer, name) : []]);
+export async function catalog(
+  db: D1Database,
+  viewer?: string,
+  name?: string,
+  onUse?: (at: number, fresh: boolean) => void,
+): Promise<ServedSite[]> {
+  const [pub, own] = await Promise.all([publicCatalog(db, Date.now()), viewer ? ownReview(db, viewer, name) : []]);
+  onUse?.(pub.data.at, pub.fresh);
   if (!own.length) {
-    if (name === undefined) return [...pub.served];
-    const one = pub.servedByName.get(name);
+    if (name === undefined) return [...pub.data.served];
+    const one = pub.data.servedByName.get(name);
     return one ? [one] : [];
   }
   const mine = bySiteOf(own);
   // a site made since the public catalog was read
   const fresh = await Promise.all(
     [...mine.keys()]
-      .filter((n) => !pub.siteByName.has(n))
+      .filter((n) => !pub.data.siteByName.has(n))
       .map(async (n) => ({ row: await getSite(db, n), aliases: await aliasesBySite(db, n) })),
   );
   const rows = [...mine.keys()].flatMap((n) => {
-    const row = pub.siteByName.get(n) ?? fresh.find((f) => f.row?.name === n)?.row;
+    const row = pub.data.siteByName.get(n) ?? fresh.find((f) => f.row?.name === n)?.row;
     return row ? [row] : [];
   });
-  const aliases = new Map(pub.aliases);
+  const aliases = new Map(pub.data.aliases);
   for (const f of fresh) for (const [n, list] of f.aliases) aliases.set(n, list);
   const redone = await serve(
     db,
     rows,
     aliases,
-    new Map([...mine].map(([n, list]) => [n, [...(pub.bySite.get(n) ?? []), ...list]])),
+    new Map([...mine].map(([n, list]) => [n, [...(pub.data.bySite.get(n) ?? []), ...list]])),
   );
   const out = new Map<string, ServedSite>();
-  for (const s of pub.served) if (name === undefined || s.name === name) out.set(s.name, s);
+  for (const s of pub.data.served) if (name === undefined || s.name === name) out.set(s.name, s);
   for (const n of mine.keys()) out.delete(n);
   for (const s of redone) out.set(s.name, s);
   return [...out.values()].sort((a, b) => byName(a.name, b.name));

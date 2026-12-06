@@ -19,7 +19,7 @@ import { domainOf } from "../../src/search.js";
 import type { Operation } from "../../src/spec.js";
 import { aliasProblems, badAddress, interfaceAddress, MAX_INTERFACE_URL, uploadProblems } from "../../src/vet.js";
 import { networksOf, searcherOf, sha256Hex, signatureHeaders, signer } from "./auth.js";
-import { catalog, catalogTtlSeconds, confirmed, entryOf, forgetCatalog, related, search } from "./catalog.js";
+import { CACHE_SECONDS, catalog, confirmed, entryOf, forgetCatalog, related, search } from "./catalog.js";
 import { CSP, homePage, sitemap, sitePage } from "./pages.js";
 import { replaySkipped } from "./replay.js";
 import { nextStatus, type Thresholds, thresholds, toArchive } from "./rules.js";
@@ -138,6 +138,11 @@ const html = (body: string, status = 200) =>
     },
   });
 
+interface CatalogUse {
+  at?: number;
+  fresh?: boolean;
+}
+
 interface Ctx {
   request: Request;
   env: Env;
@@ -145,7 +150,15 @@ interface Ctx {
   now: number;
   t: Thresholds;
   body: Uint8Array<ArrayBuffer>;
+  catalogUsed?: CatalogUse;
 }
+
+const readCatalog = (c: Ctx, viewer?: string, name?: string) =>
+  catalog(c.env.DB, viewer, name, (at, fresh) => {
+    if (!c.catalogUsed) return;
+    c.catalogUsed.at = c.catalogUsed.at === undefined ? at : Math.min(c.catalogUsed.at, at);
+    c.catalogUsed.fresh = (c.catalogUsed.fresh ?? true) && fresh;
+  });
 
 /** The body, read as a stream that stops at `max`: a declared length or a stream past it is a 413. */
 async function readBody(request: Request, max: number): Promise<Uint8Array<ArrayBuffer>> {
@@ -292,7 +305,7 @@ async function searchApi(c: Ctx) {
   if (!q) throw new HttpError(400, "search takes q: words, a domain or a URL");
   if (q.length > MAX_SEARCH_QUERY) throw new HttpError(400, `q is longer than ${MAX_SEARCH_QUERY} characters`);
   const limit = Math.min(Math.max(Number(c.url.searchParams.get("limit")) || 5, 1), 20);
-  const sites = await catalog(c.env.DB, await keyOf(c, false), undefined, c.now);
+  const sites = await readCatalog(c, await keyOf(c, false));
   const matches = await withInterfaces(c, search(sites, q, limit));
   const asked = domainOf(q);
   // a site with only its own agent interface is found by its domain
@@ -345,12 +358,12 @@ async function demandApi(c: Ctx) {
 
 /** Aggregate counts only: no key, no network hash. */
 async function statsApi(c: Ctx) {
-  const [sites, by] = await Promise.all([catalog(c.env.DB, undefined, undefined, c.now), community(c.env.DB)]);
+  const [sites, by] = await Promise.all([readCatalog(c), community(c.env.DB)]);
   return json(await publicStats(c.env.DB, sites, c.now, demandSince(c), by));
 }
 
 async function siteApi(c: Ctx, name: string) {
-  const [site] = await catalog(c.env.DB, await keyOf(c, false), name, c.now);
+  const [site] = await readCatalog(c, await keyOf(c, false), name);
   if (!site) throw new HttpError(404, `no shared site ${name}`);
   const own = (await interfacesOf(c.env.DB, [site.domain], interfaceKeys(c))).get(site.domain);
   return json(own ? { ...site, interfaces: own } : site);
@@ -391,7 +404,7 @@ async function addInterface(c: Ctx) {
 }
 
 async function indexApi(c: Ctx) {
-  const sites = await catalog(c.env.DB, await keyOf(c, false), undefined, c.now);
+  const sites = await readCatalog(c, await keyOf(c, false));
   return json({ generated: new Date(c.now).toISOString(), sites: sites.filter(confirmed).map(entryOf) });
 }
 
@@ -627,10 +640,10 @@ async function adminVersion(c: Ctx, hash: string) {
  * registry serves (a search by it finds that one). One the site already holds stays: a site shared on that
  * domain later would otherwise fail every reseed of the site.
  */
-async function aliasCollisions(db: D1Database, name: string, aliases: string[], now = Date.now()): Promise<string[]> {
+async function aliasCollisions(db: D1Database, name: string, aliases: string[]): Promise<string[]> {
   if (!aliases.length) return [];
   const [served, found] = await Promise.all([
-    catalog(db, undefined, undefined, now).then((sites) => new Set(sites.map((s) => s.name))),
+    catalog(db).then((sites) => new Set(sites.map((s) => s.name))),
     Promise.all(aliases.map(async (a) => ({ a, owner: await aliasOwner(db, a), on: await sitesOn(db, a) }))),
   ]);
   return found.flatMap(({ a, owner, on }) =>
@@ -654,7 +667,7 @@ async function adminAliases(c: Ctx, name: string) {
   const aliases = [...r.data.aliases].sort();
   const refused = [
     ...aliasProblems({ baseUrl: row.base_url, aliases }),
-    ...(await aliasCollisions(c.env.DB, name, aliases, c.now)),
+    ...(await aliasCollisions(c.env.DB, name, aliases)),
   ];
   if (refused.length) throw new HttpError(422, "the aliases are refused", refused);
   await setAliases(c.env.DB, name, aliases);
@@ -678,7 +691,7 @@ async function adminSeed(c: Ctx) {
   const refused = [
     ...ops.flatMap(uploadProblems),
     ...refusals(site, ops),
-    ...(await aliasCollisions(db, site.name, aliases, c.now)),
+    ...(await aliasCollisions(db, site.name, aliases)),
   ];
   if (refused.length) throw new HttpError(422, "the seed is refused", refused);
   const now = new Date(c.now).toISOString();
@@ -724,7 +737,7 @@ async function home(c: Ctx) {
   // a site nobody but its uploader vouched for may say it is any brand: it is reached by name or domain only
   if (!q) {
     const [sites, demand, by] = await Promise.all([
-      catalog(c.env.DB, undefined, undefined, c.now),
+      readCatalog(c),
       demandOf(c, 10),
       // the strip is only shown when its counts are; the page never fails for it
       community(c.env.DB).catch(() => undefined),
@@ -737,14 +750,14 @@ async function home(c: Ctx) {
       }),
     );
   }
-  const sites = await catalog(c.env.DB, undefined, undefined, c.now);
+  const sites = await readCatalog(c);
   const byName = new Map(sites.map((s) => [s.name, s]));
   const found = search(sites, q, 20).map((m) => byName.get(m.name)!);
   return html(homePage(found, c.url.origin, q));
 }
 
 async function landing(c: Ctx, name: string) {
-  const [site] = await catalog(c.env.DB, undefined, name, c.now);
+  const [site] = await readCatalog(c, undefined, name);
   if (!site) return html(homePage([], c.url.origin, name), 404);
   const by = await community(c.env.DB, name);
   return html(
@@ -769,7 +782,7 @@ async function wanted(c: Ctx, domain: string) {
   const [known, on, sites] = await Promise.all([
     aliasOwner(c.env.DB, domain),
     sitesOn(c.env.DB, domain),
-    catalog(c.env.DB, undefined, undefined, c.now),
+    readCatalog(c),
   ]);
   const served = new Set(sites.map((s) => s.name));
   const name = [...on, ...(known ? [known] : [])].find((n) => served.has(n));
@@ -780,7 +793,7 @@ async function wanted(c: Ctx, domain: string) {
 }
 
 async function sitemapXml(c: Ctx) {
-  const [sites, demand] = await Promise.all([catalog(c.env.DB, undefined, undefined, c.now), demandOf(c, 50)]);
+  const [sites, demand] = await Promise.all([readCatalog(c), demandOf(c, 50)]);
   return new Response(
     sitemap(
       sites.filter(confirmed).map((s) => s.name),
@@ -825,7 +838,7 @@ const ROUTES: [method: string, path: RegExp, handler: Handler, auth?: Auth, maxB
   ["GET", /^\/sitemap\.xml$/, sitemapXml],
 ];
 
-async function route(request: Request, env: Env, now: number): Promise<Response> {
+async function route(request: Request, env: Env, now: number, catalogUsed?: CatalogUse): Promise<Response> {
   const url = new URL(request.url);
   const matches = ROUTES.flatMap(([method, re, handler, auth, max]) => {
     const m = re.exec(url.pathname);
@@ -843,11 +856,12 @@ async function route(request: Request, env: Env, now: number): Promise<Response>
   if (hit.auth === "admin") await admin(request, env);
   const t = thresholds(env);
   const body = await readBody(request, hit.max ?? MAX_BODY);
-  if (!CHANGES_CATALOG.has(hit.handler)) return hit.handler({ request, env, url, now, t, body }, hit.param);
+  const ctx: Ctx = { request, env, url, now, t, body, ...(catalogUsed ? { catalogUsed } : {}) };
+  if (!CHANGES_CATALOG.has(hit.handler)) return hit.handler(ctx, hit.param);
   // dropped before, so the route reads what is stored, and after, so no read made meanwhile outlives it
   forgetCatalog(env.DB);
   try {
-    return await hit.handler({ request, env, url, now, t, body }, hit.param);
+    return await hit.handler(ctx, hit.param);
   } finally {
     forgetCatalog(env.DB);
   }
@@ -868,9 +882,9 @@ function cacheable(request: Request): boolean {
   return CACHED.test(new URL(request.url).pathname);
 }
 
-async function answer(request: Request, env: Env, now = Date.now()): Promise<Response> {
+async function answer(request: Request, env: Env, catalogUsed?: CatalogUse): Promise<Response> {
   try {
-    return await route(request, env, now);
+    return await route(request, env, Date.now(), catalogUsed);
   } catch (e) {
     if (e instanceof HttpError)
       return json({ error: e.message, ...(e.reasons ? { reasons: e.reasons } : {}) }, e.status, e.headers);
@@ -920,10 +934,17 @@ export default {
     const key = new Request(request.url, { method: "GET" });
     const hit = await cache?.match(key);
     if (hit) return hit;
-    const now = Date.now();
-    const res = await answer(request, env, now);
+    const used: CatalogUse = {};
+    const res = await answer(request, env, used);
     if (!mayCache || res.status !== 200 || res.headers.get("cache-control") === "no-store") return res;
-    const ttl = catalogTtlSeconds(env.DB, now);
+    let ttl = CACHE_SECONDS;
+    if (used.at !== undefined) {
+      const elapsed = Math.max(0, Date.now() - used.at);
+      if (!(used.fresh && elapsed < 1000)) {
+        const leftMs = CACHE_SECONDS * 1000 - elapsed;
+        ttl = leftMs > 0 ? Math.floor(leftMs / 1000) : 0;
+      }
+    }
     if (ttl <= 0) {
       res.headers.set("cache-control", "no-store");
       return res;

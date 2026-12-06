@@ -628,6 +628,30 @@ describe("the isolate's catalog", () => {
       "searchBooks",
     ]);
   });
+
+  test("search checks catalog freshness after rate-limiter waits", async () => {
+    const { env, raw } = registry();
+    await seed(env, { site: books, operations: [op()] });
+    let fakeNow = 1_765_000_000_000;
+    const origNow = Date.now;
+    Date.now = () => fakeNow;
+    try {
+      await send(env, "GET", "/v1/index");
+      raw.prepare("UPDATE versions SET status = 'blocked' WHERE site = ?").run(books.name);
+      fakeNow += 59_000;
+      const slowLimiter = {
+        async limit() {
+          fakeNow += 2000;
+          return { success: true };
+        },
+      };
+      const got = await send({ ...env, SEARCH_LIMITER: slowLimiter }, "GET", "/v1/search?q=books");
+      assert.equal(got.status, 200);
+      assert.deepEqual(got.body.matches, []);
+    } finally {
+      Date.now = origNow;
+    }
+  });
 });
 
 describe("indexes", () => {
