@@ -584,6 +584,8 @@ function carriesArgs(op: Operation, e: Exchange, args: Args): boolean {
     );
     // a param only a derived slot's lookup takes reaches this request as the value it looked up: not checkable here
     if (!slots.length && op.slots.some((s) => s.from?.slots.some((l) => l.param === p.name))) return true;
+    // a response range's bounds are the caller's slice, not the page's own request (its calendar covers more)
+    if (!slots.length && (op.response.range?.from === p.name || op.response.range?.to === p.name)) return true;
     return (
       slots.length > 0 &&
       slots.every((s) => {
@@ -2313,6 +2315,7 @@ export async function healOperation(
       pick: op.response.pick,
       html: op.response.html,
       embedded: op.response.embedded,
+      ...(op.response.range ? { range: op.response.range } : {}),
     },
   };
   const wrote = becameWrite(op, candidate);
