@@ -244,6 +244,7 @@ export async function pull(name: string, o: { by?: "agent" | "upgrade"; signal?:
   if (!o.by && local?.source === "user" && local.site.shared?.by)
     updateSite(name, (s) => ({ ...s!, shared: { from: s!.shared!.from, sha256: s!.shared!.sha256 } }));
 
+  const record = siteRecord(name);
   return {
     site: name,
     from,
@@ -252,7 +253,7 @@ export async function pull(name: string, o: { by?: "agent" | "upgrade"; signal?:
       ...summarize(op),
       ...(op.version ? { status: op.version.status } : {}),
       registry: registryEvidence(served.operations.find((o) => o.operation.name === op.name)),
-      local: localEvidence(name, op),
+      local: localEvidence(record, op),
     })),
     warnings,
     ...(before ? { changed: changes(before, site) } : {}),
@@ -421,13 +422,17 @@ function registryEvidence(value?: unknown): RegistryEvidence {
   };
 }
 
-function localEvidence(site: string, op: Operation): LocalEvidence {
-  let r: ReturnType<typeof loadRecord>[string] | undefined;
+/** A site's verify record; a corrupt one says nothing, and must not cost the search its answer. */
+function siteRecord(site: string): ReturnType<typeof loadRecord> {
   try {
-    r = loadRecord(site)[op.name];
+    return loadRecord(site);
   } catch {
-    // a corrupt record says nothing, and must not cost the search its answer
+    return {};
   }
+}
+
+function localEvidence(record: ReturnType<typeof loadRecord>, op: Operation): LocalEvidence {
+  const r = Object.hasOwn(record, op.name) ? record[op.name] : undefined;
   if (!r || r.hash !== opHash(op) || !r.results?.length) return { status: "unknown" };
   const outcomes = r.results.map((c) => c.outcome);
   return {
@@ -690,38 +695,41 @@ function localSites(): Site[] {
   });
 }
 
-const localFound = (s: Site): Found => ({
-  site: s.name,
-  domain: siteOf(new URL(s.baseUrl).hostname),
-  ...(s.displayName ? { displayName: s.displayName } : {}),
-  ...(s.description ? { description: s.description } : {}),
-  ...(s.aliases?.length ? { aliases: s.aliases } : {}),
-  installed: true,
-  matched: [],
-  unmatched: [],
-  operations: s.operations.map((op) => ({
-    name: op.name,
-    signature: summarize(op).op,
-    ...(op.description ? { description: op.description } : {}),
-    ...(op.version ? { status: op.version.status } : {}),
-    registry: registryEvidence(),
-    local: localEvidence(s.name, op),
+function localFound(s: Site): Found {
+  const record = siteRecord(s.name);
+  return {
+    site: s.name,
+    domain: siteOf(new URL(s.baseUrl).hostname),
+    ...(s.displayName ? { displayName: s.displayName } : {}),
+    ...(s.description ? { description: s.description } : {}),
+    ...(s.aliases?.length ? { aliases: s.aliases } : {}),
+    installed: true,
     matched: [],
     unmatched: [],
-    ...(op.learnedLoggedIn ? { login: true as const } : {}),
-    ...(op.readOnly ? {} : { write: true as const }),
-    params: op.params.map((p) => ({
-      name: p.name,
-      type: p.type,
-      required: p.required,
-      ...(p.description ? { description: p.description } : {}),
-      ...(p.hint ? { hint: p.hint } : {}),
-      ...(["string", "number", "boolean"].includes(typeof p.example)
-        ? { example: p.example as string | number | boolean }
-        : {}),
+    operations: s.operations.map((op) => ({
+      name: op.name,
+      signature: summarize(op).op,
+      ...(op.description ? { description: op.description } : {}),
+      ...(op.version ? { status: op.version.status } : {}),
+      registry: registryEvidence(),
+      local: localEvidence(record, op),
+      matched: [],
+      unmatched: [],
+      ...(op.learnedLoggedIn ? { login: true as const } : {}),
+      ...(op.readOnly ? {} : { write: true as const }),
+      params: op.params.map((p) => ({
+        name: p.name,
+        type: p.type,
+        required: p.required,
+        ...(p.description ? { description: p.description } : {}),
+        ...(p.hint ? { hint: p.hint } : {}),
+        ...(["string", "number", "boolean"].includes(typeof p.example)
+          ? { example: p.example as string | number | boolean }
+          : {}),
+      })),
     })),
-  })),
-});
+  };
+}
 
 /**
  * The sites that answer a query, best first: the registry's matches merged with the specs on this machine
@@ -826,41 +834,47 @@ export async function search(
   // registry's match, whatever made it one (a domain a newer version calls, an alias): it is shown as
   // the installed site, in the row's place.
   const standIn = new Map(mine.filter((x) => x.same && !placed.has(x.site.name)).map((x) => [x.site.name, x]));
+  // ranked by name and score alone: a match's full entry (each op's local evidence) is made only for
+  // the `limit` shown
   const scored = [
     ...mine
       .filter((x) => placed.has(x.site.name))
-      .map((x) => ({ found: withInterfaces(localFound(x.site)), match: x.own, local: true })),
+      .map((x) => ({ site: x.site.name, found: () => withInterfaces(localFound(x.site)), match: x.own, local: true })),
     ...remote
       .filter((m) => !installed.has(m.name) || standIn.has(m.name))
       .map((m) => {
         const s = standIn.get(m.name);
         return s
-          ? { found: withInterfaces(localFound(s.site)), match: s.match, local: false }
+          ? { site: m.name, found: () => withInterfaces(localFound(s.site)), match: s.match, local: false }
           : {
-              found: remoteFound(m),
+              site: m.name,
+              found: () => remoteFound(m),
               match: matchQuery(entryOf(m), query),
               local: false,
             };
       }),
   ];
   const byScore = (a: (typeof scored)[number], b: (typeof scored)[number]) =>
-    b.match.score - a.match.score || a.found.site.localeCompare(b.found.site);
+    b.match.score - a.match.score || a.site.localeCompare(b.site);
   // This machine's specs take the places their score gives them; the registry's matches fill the rest in
   // the order the registry gave them, which already ranked them (catalog.ts: confirmed first by domain).
   const ranked = scored.sort(byScore);
   const theirs = scored.filter((x) => !x.local);
   const order = new Map(remote.map((m, i) => [m.name, i]));
-  theirs.sort((a, b) => order.get(a.found.site)! - order.get(b.found.site)!);
+  theirs.sort((a, b) => order.get(a.site)! - order.get(b.site)!);
   for (let i = 0, j = 0; i < ranked.length; i++) if (!ranked[i]!.local) ranked[i] = theirs[j++]!;
-  const matches = ranked.slice(0, limit).map(({ found, match }) => ({
-    ...found,
-    matched: match.matched,
-    unmatched: match.unmatched,
-    operations: found.operations.map((op) => ({
-      ...op,
-      ...operationMatch({ op: op.signature, description: op.description }, query),
-    })),
-  }));
+  const matches = ranked.slice(0, limit).map(({ found: make, match }) => {
+    const found = make();
+    return {
+      ...found,
+      matched: match.matched,
+      unmatched: match.unmatched,
+      operations: found.operations.map((op) => ({
+        ...op,
+        ...operationMatch({ op: op.signature, description: op.description }, query),
+      })),
+    };
+  });
   const uncovered = matches.length ? undefined : domainOf(query);
   const related = uncovered ? relatedSites(uncovered, local, remoteRelated) : [];
   return {
