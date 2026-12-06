@@ -39,6 +39,7 @@ import {
 import {
   exportSite,
   KEEP_CALLS_DAYS,
+  listResolved,
   listSites,
   loadHeals,
   loadSite,
@@ -1229,19 +1230,16 @@ function cmdReadback({ v, pos }: Parsed): number {
 
 function cmdSites(): number {
   out(
-    listSites().map((name) => {
-      try {
-        const r = loadSite(name)!;
-        return {
-          name,
-          source: r.source,
-          operations: r.site.operations.length,
-          ...(r.site.description ? { description: r.site.description } : {}),
-          ...(r.site.aliases?.length ? { aliases: r.site.aliases } : {}),
-        };
-      } catch (e) {
-        return { name, error: (e as Error).message };
-      }
+    listResolved().map((item) => {
+      if ("error" in item) return { name: item.name, error: item.error.message };
+      const r = item.resolved;
+      return {
+        name: item.name,
+        source: r.source,
+        operations: r.site.operations.length,
+        ...(r.site.description ? { description: r.site.description } : {}),
+        ...(r.site.aliases?.length ? { aliases: r.site.aliases } : {}),
+      };
     }),
   );
   return 0;

@@ -21,12 +21,11 @@ import { homedir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { home } from "./session.js";
+import { VERSION } from "./version.js";
 
 const NAME = "api-anything";
 const SOURCE = fileURLToPath(new URL("../skills/api-anything/", import.meta.url));
 const STAMP = ".api-anything.json";
-const VERSION = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string })
-  .version;
 
 /** Where agents read user skills: Claude Code its own folder; Codex, Cursor, Gemini CLI and VS Code ~/.agents/skills. */
 export const skillDirs = {

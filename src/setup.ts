@@ -23,6 +23,9 @@ import {
   VERIFY_QUESTION,
 } from "./identity.js";
 import { installSkill, recordSkillDirs, type SkillResult, skillDirs } from "./skill.js";
+import { VERSION } from "./version.js";
+
+export { VERSION };
 
 export interface Entry {
   command: string;
@@ -30,9 +33,6 @@ export interface Entry {
   env?: Record<string, string>;
 }
 const NAME = "api-anything";
-export const VERSION = (
-  JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }
-).version;
 
 /** The npx entry, unpinned (`npx` fetches the newest release at each start) or pinned to this version. */
 export const serverEntry = (pin = false): Entry => ({

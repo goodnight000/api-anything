@@ -20,17 +20,17 @@ import {
   triggerSig,
 } from "./registry-api.js";
 import {
-  domainOf,
   indexEntry,
   matchQuery,
   operationMatch,
+  prepareQuery,
   type QueryMatch,
   relatedDomain,
   summarize,
 } from "./search.js";
 import { dropUnbound, home, loadSession, readJson, safeName, siteOf, writePrivate } from "./session.js";
 import { type Operation, parseSite, type Site } from "./spec.js";
-import { listSites, loadSite, registryDir, updateSite } from "./store.js";
+import { listResolved, loadSite, registryDir, updateSite } from "./store.js";
 import { badAddress, cleanDomain, interfaceAddress, LIMITS, MAX_INTERFACE_URL, vetShared } from "./vet.js";
 
 export { summarize };
@@ -685,14 +685,7 @@ function relatedSites(asked: string, local: Site[], remote: z.infer<typeof Relat
 
 /** This machine's specs; one that does not load is left out, as `sites` reports it. */
 function localSites(): Site[] {
-  return listSites().flatMap((name) => {
-    try {
-      const r = loadSite(name);
-      return r ? [r.site] : [];
-    } catch {
-      return [];
-    }
-  });
+  return listResolved().flatMap((item) => ("resolved" in item ? [item.resolved.site] : []));
 }
 
 function localFound(s: Site): Found {
@@ -816,18 +809,19 @@ export async function search(
     domains: [m.domain],
     operations: m.operations.map((x) => ({ ...x, op: x.signature })),
   });
+  const q = prepareQuery(query);
   const shared = new Map(remote.map((m) => [m.name, m]));
   const mine = local.map((s) => {
-    const own = matchQuery(indexEntry(s, ""), query);
+    const own = matchQuery(indexEntry(s, ""), q);
     // the registry's row of this very site (its name and domain)
     const theirs = shared.get(s.name);
     const same = theirs && theirs.domain === siteOf(new URL(s.baseUrl).hostname) ? theirs : undefined;
     // the registry's copy may be found by more (an alias added since this copy): shown with that match,
     // but placed by its own, so a site found only through the registry keeps the registry's place
-    const also = same ? matchQuery(entryOf(same), query) : undefined;
+    const also = same ? matchQuery(entryOf(same), q) : undefined;
     return { site: s, same, own, match: also && also.score > own.score ? also : own };
   });
-  const best = Math.max(0, ...mine.map((x) => x.own.score), ...remote.map((m) => matchQuery(entryOf(m), query).score));
+  const best = Math.max(0, ...mine.map((x) => x.own.score), ...remote.map((m) => matchQuery(entryOf(m), q).score));
   // a local site far behind the best answer matched a stray word; the registry already chose its own
   const placed = new Set(mine.filter((x) => x.own.score > 0 && x.own.score * 3 >= best).map((x) => x.site.name));
   // A registry row of an installed site this machine's own match does not place is still the
@@ -849,7 +843,7 @@ export async function search(
           : {
               site: m.name,
               found: () => remoteFound(m),
-              match: matchQuery(entryOf(m), query),
+              match: matchQuery(entryOf(m), q),
               local: false,
             };
       }),
@@ -871,11 +865,11 @@ export async function search(
       unmatched: match.unmatched,
       operations: found.operations.map((op) => ({
         ...op,
-        ...operationMatch({ op: op.signature, description: op.description }, query),
+        ...operationMatch({ op: op.signature, description: op.description }, q),
       })),
     };
   });
-  const uncovered = matches.length ? undefined : domainOf(query);
+  const uncovered = matches.length ? undefined : q.domain;
   const related = uncovered ? relatedSites(uncovered, local, remoteRelated) : [];
   return {
     matches,

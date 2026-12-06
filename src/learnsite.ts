@@ -4,7 +4,6 @@
  * value as example 2, the request and recipe taken from run 1's outline unless the agent chose them;
  * then a holdout call through call(), a replay with no cookies, and shareOps.
  */
-import { readFileSync } from "node:fs";
 import { AttachError, learnAgain, windowWhere } from "./attach.js";
 import { browserAvailable, ProfileInUse } from "./browser.js";
 import { type Proof, recordCases } from "./checks.js";
@@ -46,10 +45,8 @@ import { CheckSchema, type Operation, type Paging } from "./spec.js";
 import { loadSite, updateSite } from "./store.js";
 import { isEventStream } from "./stream.js";
 import type { Exchange, TriggerStep } from "./types.js";
+import { VERSION } from "./version.js";
 import { badAddress, LIMITS, notARead } from "./vet.js";
-
-const VERSION = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string })
-  .version;
 
 export type Recipe = Pick<NonNullable<AddInput["response"]>, "extract" | "pick" | "html" | "embedded">;
 

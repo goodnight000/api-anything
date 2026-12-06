@@ -33,7 +33,7 @@ import { callResultSchema, type JsonSchema, opDataSchema } from "./schema.js";
 import { captureLive, redact } from "./secrets.js";
 import { accountCookies, home, loadSession, placeholders, type Session, sessionFile } from "./session.js";
 import type { Operation, Request, Site, Trigger } from "./spec.js";
-import { listSites, loadSite, type Resolved, rememberedTier, siteNotes } from "./store.js";
+import { listResolved, loadSite, type Resolved, rememberedTier, siteNotes } from "./store.js";
 import type { StoredCookie } from "./types.js";
 
 /** A callable operation and the trigger-page prefixes a host can match against browser URLs. */
@@ -310,14 +310,7 @@ export function hostSites(): HostSite[] {
     cookies ??= readProfileCookies();
     return cookies;
   };
-  return listSites().flatMap((name) => {
-    try {
-      const r = loadSite(name);
-      return r ? [summary(r, logins, profile)] : [];
-    } catch {
-      return [];
-    }
-  });
+  return listResolved().flatMap((item) => ("resolved" in item ? [summary(item.resolved, logins, profile)] : []));
 }
 
 /** Describe one installed site and its caller notes, without pulling, calling or opening a browser. */

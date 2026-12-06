@@ -60,7 +60,7 @@ import { SealError } from "./seal.js";
 import { KEEP_SNAPSHOT_MS } from "./snapshots.js";
 import { type Operation, type Paging, readbackName } from "./spec.js";
 import { status } from "./status.js";
-import { listSites, loadSite, siteNotes } from "./store.js";
+import { listResolved, listSites, loadSite, siteNotes } from "./store.js";
 import { VERSION } from "./version.js";
 import { badAddress, SHARED_NOTE } from "./vet.js";
 
@@ -758,19 +758,16 @@ export function createToolset({
 
   /** Every installed site with the count of operations this server offers: list_sites and the sites resource. */
   const catalog = () =>
-    listSites().map((name) => {
-      try {
-        const s = loadSite(name)!.site;
-        const writes = allowWrites && !agentPulled(name);
-        return {
-          name,
-          ...(s.description ? { description: s.description } : {}),
-          ...(s.aliases?.length ? { aliases: s.aliases } : {}),
-          operations: s.operations.filter((o) => writes || o.readOnly).length,
-        };
-      } catch (e) {
-        return { name, error: (e as Error).message };
-      }
+    listResolved().map((item) => {
+      if ("error" in item) return { name: item.name, error: item.error.message };
+      const s = item.resolved.site;
+      const writes = allowWrites && s.shared?.by !== "agent";
+      return {
+        name: item.name,
+        ...(s.description ? { description: s.description } : {}),
+        ...(s.aliases?.length ? { aliases: s.aliases } : {}),
+        operations: s.operations.filter((o) => writes || o.readOnly).length,
+      };
     });
 
   server.registerTool(

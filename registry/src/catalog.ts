@@ -14,6 +14,7 @@ import {
   indexEntry,
   matchQuery,
   operationMatch,
+  prepareQuery,
   relatedDomain,
   summarize,
 } from "../../src/search.js";
@@ -363,11 +364,12 @@ export const confirmed = (s: ServedSite) => s.operations.some((o) => o.status ==
  * URL query naming its own domain, and a confirmed site always ranks above it.
  */
 export function search(sites: readonly ServedSite[], query: string, limit: number): SearchMatch[] {
-  const byDomain = domainOf(query) !== undefined;
+  const q = prepareQuery(query);
+  const byDomain = q.domain !== undefined;
   const scored = sites
     .flatMap((s) => {
       const live = confirmed(s);
-      return byDomain || live ? [{ s, live, ...matchQuery(entryOf(s), query) }] : [];
+      return byDomain || live ? [{ s, live, ...matchQuery(entryOf(s), q) }] : [];
     })
     .sort((a, b) => Number(b.live) - Number(a.live) || b.score - a.score || a.s.name.localeCompare(b.s.name));
   // a site far behind the best answer matched a stray word
@@ -387,7 +389,7 @@ export function search(sites: readonly ServedSite[], query: string, limit: numbe
         const signature = summaryOf(o.operation).op;
         return {
           ...foundOp(o, signature),
-          ...operationMatch({ op: signature, description: o.operation.description }, query),
+          ...operationMatch({ op: signature, description: o.operation.description }, q),
         };
       }),
     }));
