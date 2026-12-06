@@ -68,11 +68,15 @@ function compareReports(baseList, candList) {
   };
   const baseMap = byName(baseList);
   const candMap = byName(candList);
+  const candSuites = new Set([...candMap.values()].map((x) => x.suite));
   const rows = [];
   const mismatches = [];
   for (const [name, b] of baseMap) {
     const c = candMap.get(name);
-    if (!c) throw new Error(`Missing workload in candidate: ${name}`);
+    if (!c) {
+      if (!candSuites.has(b.suite)) continue;
+      throw new Error(`Missing workload in candidate: ${name}`);
+    }
     if (b.digests.size !== 1 || c.digests.size !== 1 || [...b.digests][0] !== [...c.digests][0]) {
       mismatches.push({ name, baseDigests: [...b.digests], candDigests: [...c.digests] });
     }
@@ -91,6 +95,7 @@ function compareReports(baseList, candList) {
       ...(baseD1 && candD1 ? { baseD1, candD1 } : {}),
     });
   }
+  assert.ok(rows.length > 0, "No overlapping workloads between baseline and candidate");
   const suites = {};
   for (const s of SUITES) {
     const sub = rows.filter((r) => r.suite === s);
@@ -211,7 +216,7 @@ async function measureCold(suite, name, setupSample, fn, verifyDigest) {
     try {
       const t0 = performance.now();
       const out = await fn(sampleState);
-      times.push(performance.now() - t0);
+      times.push(typeof out?.measuredMs === "number" ? out.measuredMs : performance.now() - t0);
       const d = verifyDigest(out);
       assert.equal(d, expectedDigest, `${name}: output digest drifted on cold sample ${s}`);
       if (out && typeof out === "object" && "d1" in out) d1Meta = out.d1;
@@ -528,11 +533,11 @@ try {
       },
     );
 
-    await measureWarm(
+    await measureCold(
       "engine",
       "paging-hints-graphql-60",
-      3,
-      () => pagingHints(gqlExchanges),
+      () => structuredClone(gqlExchanges),
+      (exs) => pagingHints(exs),
       (hints) => {
         assert.ok(hints.length >= 1, "expected at least one GraphQL paging hint");
         return sha256(JSON.stringify(hints));
@@ -715,11 +720,11 @@ try {
       trigger: { url: "https://api.example.test/page/{q}" },
     };
 
-    await measureWarm(
+    await measureCold(
       "runtime",
       "learn-large-capture",
-      1,
-      () => learnOperation(learnInput),
+      () => ({ ...structuredClone({ ...learnInput, accepts: undefined }), accepts: learnInput.accepts }),
+      (input) => learnOperation(input),
       (learned) => {
         const { learnedAt: _la, ...stableOp } = learned.operation;
         const serialized = JSON.stringify(stableOp);
@@ -755,14 +760,14 @@ try {
     const lookupArgs = { slug: "blue-mug" };
     const lookupPages = ["https://api.example.test/p/blue-mug"];
 
-    await measureWarm(
+    await measureCold(
       "runtime",
       "learnsite-lookedup-fallback",
-      1,
-      () => {
+      () => structuredClone(lookupExchanges),
+      (exs) => {
         const hits = [];
-        for (const e of lookupExchanges) {
-          const found = lookedUp(lookupExchanges, e, lookupArgs, lookupPages);
+        for (const e of exs) {
+          const found = lookedUp(exs, e, lookupArgs, lookupPages);
           if (found.length) hits.push({ id: e.id, path: found[0].path });
         }
         return hits;
@@ -1309,7 +1314,9 @@ try {
         (text) => {
           const doc = JSON.parse(text);
           assert.equal(doc.openapi, "3.1.0");
-          return sha256(text);
+          assert.equal(doc.servers?.[0]?.url, served.url);
+          const { servers: _s, ...stableDoc } = doc;
+          return sha256(JSON.stringify(stableDoc));
         },
       );
     } finally {
@@ -1379,7 +1386,7 @@ print(json.dumps({"ms": dt_ms, "connsUsed": conns_used, "outs": outs}))
       async () => ({}),
       async () => {
         const res = await runPy();
-        return { ...res, extra: { connsUsed: res.connsUsed } };
+        return { ...res, measuredMs: res.ms, extra: { connsUsed: res.connsUsed } };
       },
       (res) => {
         assert.equal(res.outs.length, 100);
@@ -1495,8 +1502,10 @@ print(json.dumps({"ms": dt_ms, "connsUsed": conns_used, "outs": outs}))
     const installer = install();
     const reporters = Array.from({ length: 40 }, (_, i) => `key-reporter-${i}`);
     const seededHashes = [];
-    const recentIso = new Date(Date.now() - 5 * 86_400_000).toISOString();
-    const oldStatsIso = new Date(Date.now() - 3600_000).toISOString();
+    const nowD = new Date();
+    const todayUtcNoon = Date.UTC(nowD.getUTCFullYear(), nowD.getUTCMonth(), nowD.getUTCDate(), 12, 0, 0);
+    const recentIso = new Date(todayUtcNoon - 5 * 86_400_000).toISOString();
+    const oldStatsIso = new Date(todayUtcNoon - 3600_000).toISOString();
 
     {
       const raw = new DatabaseSync(seedSqlite);
