@@ -1,3 +1,4 @@
+import gc
 import json
 import os
 import re
@@ -5,6 +6,7 @@ import socket
 import threading
 import time
 import unittest
+import warnings
 from datetime import timedelta
 from typing import Any, Dict, List, Optional, Tuple
 from unittest import mock
@@ -388,7 +390,7 @@ class KeepAlive(Isolated):
         c = self.client(s)
         c.call("forum", "search")
         c.close()
-        self.assertEqual(c._owned, set())
+        self.assertEqual(set(c._owned), set())
         self.assertTrue(c.call("forum", "search").ok)
         self.assertEqual(s.connections, 2)
 
@@ -404,6 +406,21 @@ class KeepAlive(Isolated):
         self.assertEqual(done, [True])
         self.assertEqual(s.connections, 2)
         self.assertEqual([i for i, _, _, _ in s.requests], [1, 2, 1])
+
+    def test_exited_thread_connections_are_released_without_closing_client(self) -> None:
+        s = self.server()
+        c = self.client(s)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", ResourceWarning)
+            for _ in range(12):
+                ok: List[bool] = []
+                t = threading.Thread(target=lambda out=ok: out.append(c.call("forum", "search").ok))
+                t.start()
+                t.join()
+                self.assertEqual(ok, [True])
+            gc.collect()
+        self.assertEqual(len(c._owned), 0)
+        self.assertEqual([w for w in caught if issubclass(w.category, ResourceWarning)], [])
 
     def test_a_get_on_a_socket_closed_under_it_is_sent_once_more_on_a_new_one(self) -> None:
         s = self.server(drop_after=1)

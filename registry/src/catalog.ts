@@ -81,11 +81,23 @@ function parse(hash: string, json: string): Parsed {
 const parsedOf = (r: Ranked): Parsed | undefined =>
   parsed.get(r.hash) ?? (r.operation !== undefined ? parse(r.hash, r.operation) : undefined);
 
-/** Reads the operations of the versions in `rows` not parsed yet. */
-async function parseMissing(db: D1Database, rows: Ranked[]) {
-  const missing = [...new Set(rows.filter((r) => r.operation === undefined && !parsed.has(r.hash)).map((r) => r.hash))];
-  if (!missing.length) return;
-  for (const r of await operationsIn(db, missing)) parse(r.hash, r.operation);
+/** Reads and parses any operations of `rows` not already held, keeping all winners for this request. */
+async function resolveParsed(db: D1Database, rows: Ranked[]): Promise<Map<string, Parsed>> {
+  const out = new Map<string, Parsed>();
+  const missing: string[] = [];
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const p = parsed.get(r.hash) ?? (r.operation !== undefined ? parse(r.hash, r.operation) : undefined);
+    if (p) out.set(r.hash, p);
+    else if (!seen.has(r.hash)) {
+      seen.add(r.hash);
+      missing.push(r.hash);
+    }
+  }
+  if (missing.length) {
+    for (const r of await operationsIn(db, missing)) out.set(r.hash, parse(r.hash, r.operation));
+  }
+  return out;
 }
 
 const servedOp = (r: Ranked, operation: Operation): ServedOp => {
@@ -133,10 +145,10 @@ function winners(rows: Ranked[]): Ranked[] {
 }
 
 /** Of the winners, as many as a pull accepts, live first, then the oldest; by op name. */
-function kept(best: Ranked[], overhead: number): ServedOp[] {
+function kept(best: Ranked[], overhead: number, loaded?: Map<string, Parsed>): ServedOp[] {
   const oldest = best
     .flatMap((row) => {
-      const p = parsedOf(row);
+      const p = loaded ? loaded.get(row.hash) : parsedOf(row);
       // none when the version was deleted between the two reads
       return p ? [{ op: servedOp(row, p.operation), n: p.bytes, createdAt: row.created_at }] : [];
     })
@@ -168,7 +180,13 @@ function kept(best: Ranked[], overhead: number): ServedOp[] {
  * Each row carries its `operation` unless the isolate parsed it already.
  */
 export function bestPerOp(rows: Ranked[], overhead = 0): ServedOp[] {
-  return kept(winners(rows), overhead);
+  const best = winners(rows);
+  const local = new Map<string, Parsed>();
+  for (const r of best) {
+    const p = parsedOf(r);
+    if (p) local.set(r.hash, p);
+  }
+  return kept(best, overhead, local);
 }
 
 const bySiteOf = (rows: Ranked[]) => {
@@ -193,12 +211,12 @@ async function serve(
     const site = { ...context(s), ...(known ? { aliases: known } : {}) };
     return { site, best: winners(bySite.get(s.name) ?? []) };
   });
-  await parseMissing(
+  const loaded = await resolveParsed(
     db,
     plans.flatMap((p) => p.best),
   );
   return plans.flatMap(({ site, best }) => {
-    const operations = kept(best, contextBytes(site));
+    const operations = kept(best, contextBytes(site), loaded);
     // none when every version it has is over the size alone
     return operations.length ? [{ ...site, operations }] : [];
   });
@@ -266,13 +284,20 @@ async function publicCatalog(db: D1Database, now: number): Promise<Public> {
 
 const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+/** Remaining whole seconds before the isolate's public catalog expires, bounded by CACHE_SECONDS. */
+export function catalogTtlSeconds(db: D1Database, now = Date.now()): number {
+  const data = held.get(db)?.data;
+  if (!data || data.at > now || now - data.at >= CACHE_SECONDS * 1000) return CACHE_SECONDS;
+  return Math.floor((CACHE_SECONDS * 1000 - (now - data.at)) / 1000);
+}
+
 /**
  * The sites with something to serve this viewer, by name; `name` narrows to one. Everything served to all
  * comes from the isolate's public catalog; a signed read adds its own review versions, read on their own
  * and ranked with the public ones of their sites, so nothing of one viewer's ever reaches another.
  */
-export async function catalog(db: D1Database, viewer?: string, name?: string): Promise<ServedSite[]> {
-  const [pub, own] = await Promise.all([publicCatalog(db, Date.now()), viewer ? ownReview(db, viewer, name) : []]);
+export async function catalog(db: D1Database, viewer?: string, name?: string, now = Date.now()): Promise<ServedSite[]> {
+  const [pub, own] = await Promise.all([publicCatalog(db, now), viewer ? ownReview(db, viewer, name) : []]);
   if (!own.length) {
     if (name === undefined) return [...pub.served];
     const one = pub.servedByName.get(name);

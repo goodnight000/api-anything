@@ -19,7 +19,7 @@ import { domainOf } from "../../src/search.js";
 import type { Operation } from "../../src/spec.js";
 import { aliasProblems, badAddress, interfaceAddress, MAX_INTERFACE_URL, uploadProblems } from "../../src/vet.js";
 import { networksOf, searcherOf, sha256Hex, signatureHeaders, signer } from "./auth.js";
-import { CACHE_SECONDS, catalog, confirmed, entryOf, forgetCatalog, related, search } from "./catalog.js";
+import { catalog, catalogTtlSeconds, confirmed, entryOf, forgetCatalog, related, search } from "./catalog.js";
 import { CSP, homePage, sitemap, sitePage } from "./pages.js";
 import { replaySkipped } from "./replay.js";
 import { nextStatus, type Thresholds, thresholds, toArchive } from "./rules.js";
@@ -232,6 +232,7 @@ async function judge(
     if (!o.force && v.reporters >= t.statsLiveUpTo && at - last < t.statsSeconds * 1000) held.push(v);
     else counted.push(v);
   }
+  const cleared = counted.filter((v) => v.pending).map((v) => v.hash);
   const first = [
     ...(o.first ?? []),
     ...pendingUpdates(
@@ -240,11 +241,7 @@ async function judge(
       true,
     ),
     // cleared before counting: a report held back while this counts marks it again
-    ...pendingUpdates(
-      db,
-      counted.filter((v) => v.pending).map((v) => v.hash),
-      false,
-    ),
+    ...pendingUpdates(db, cleared, false),
   ];
   if (first.length) await db.batch(first);
   for (const v of held) out.set(v.hash, v.status);
@@ -252,16 +249,25 @@ async function judge(
   const since = new Date(at - t.recentDays * DAY).toISOString();
   const weekAgo = new Date(at - 7 * DAY).toISOString();
   const now = new Date(at).toISOString();
-  const facts = await factsOf(db, counted, since, t.degradeWindow, weekAgo);
   const writes: D1Statement[] = [];
-  for (const v of counted) {
-    const f = facts.get(v.hash)!;
-    writes.push(statsUpdate(db, v.hash, f.stats, now));
-    const status = nextStatus(v.status, f, t);
-    if (status !== v.status) writes.push(statusUpdate(db, v.hash, status, now));
-    out.set(v.hash, status);
+  try {
+    const facts = await factsOf(db, counted, since, t.degradeWindow, weekAgo);
+    for (const v of counted) {
+      const f = facts.get(v.hash)!;
+      writes.push(statsUpdate(db, v.hash, f.stats, now));
+      const status = nextStatus(v.status, f, t);
+      if (status !== v.status) writes.push(statusUpdate(db, v.hash, status, now));
+      out.set(v.hash, status);
+    }
+    await db.batch(writes);
+  } catch (e) {
+    if (cleared.length) {
+      try {
+        await db.batch(pendingUpdates(db, cleared, true));
+      } catch {}
+    }
+    throw e;
   }
-  await db.batch(writes);
   return out;
 }
 
@@ -286,7 +292,7 @@ async function searchApi(c: Ctx) {
   if (!q) throw new HttpError(400, "search takes q: words, a domain or a URL");
   if (q.length > MAX_SEARCH_QUERY) throw new HttpError(400, `q is longer than ${MAX_SEARCH_QUERY} characters`);
   const limit = Math.min(Math.max(Number(c.url.searchParams.get("limit")) || 5, 1), 20);
-  const sites = await catalog(c.env.DB, await keyOf(c, false));
+  const sites = await catalog(c.env.DB, await keyOf(c, false), undefined, c.now);
   const matches = await withInterfaces(c, search(sites, q, limit));
   const asked = domainOf(q);
   // a site with only its own agent interface is found by its domain
@@ -339,12 +345,12 @@ async function demandApi(c: Ctx) {
 
 /** Aggregate counts only: no key, no network hash. */
 async function statsApi(c: Ctx) {
-  const [sites, by] = await Promise.all([catalog(c.env.DB), community(c.env.DB)]);
+  const [sites, by] = await Promise.all([catalog(c.env.DB, undefined, undefined, c.now), community(c.env.DB)]);
   return json(await publicStats(c.env.DB, sites, c.now, demandSince(c), by));
 }
 
 async function siteApi(c: Ctx, name: string) {
-  const [site] = await catalog(c.env.DB, await keyOf(c, false), name);
+  const [site] = await catalog(c.env.DB, await keyOf(c, false), name, c.now);
   if (!site) throw new HttpError(404, `no shared site ${name}`);
   const own = (await interfacesOf(c.env.DB, [site.domain], interfaceKeys(c))).get(site.domain);
   return json(own ? { ...site, interfaces: own } : site);
@@ -385,7 +391,7 @@ async function addInterface(c: Ctx) {
 }
 
 async function indexApi(c: Ctx) {
-  const sites = await catalog(c.env.DB, await keyOf(c, false));
+  const sites = await catalog(c.env.DB, await keyOf(c, false), undefined, c.now);
   return json({ generated: new Date(c.now).toISOString(), sites: sites.filter(confirmed).map(entryOf) });
 }
 
@@ -621,10 +627,10 @@ async function adminVersion(c: Ctx, hash: string) {
  * registry serves (a search by it finds that one). One the site already holds stays: a site shared on that
  * domain later would otherwise fail every reseed of the site.
  */
-async function aliasCollisions(db: D1Database, name: string, aliases: string[]): Promise<string[]> {
+async function aliasCollisions(db: D1Database, name: string, aliases: string[], now = Date.now()): Promise<string[]> {
   if (!aliases.length) return [];
   const [served, found] = await Promise.all([
-    catalog(db).then((sites) => new Set(sites.map((s) => s.name))),
+    catalog(db, undefined, undefined, now).then((sites) => new Set(sites.map((s) => s.name))),
     Promise.all(aliases.map(async (a) => ({ a, owner: await aliasOwner(db, a), on: await sitesOn(db, a) }))),
   ]);
   return found.flatMap(({ a, owner, on }) =>
@@ -648,7 +654,7 @@ async function adminAliases(c: Ctx, name: string) {
   const aliases = [...r.data.aliases].sort();
   const refused = [
     ...aliasProblems({ baseUrl: row.base_url, aliases }),
-    ...(await aliasCollisions(c.env.DB, name, aliases)),
+    ...(await aliasCollisions(c.env.DB, name, aliases, c.now)),
   ];
   if (refused.length) throw new HttpError(422, "the aliases are refused", refused);
   await setAliases(c.env.DB, name, aliases);
@@ -672,7 +678,7 @@ async function adminSeed(c: Ctx) {
   const refused = [
     ...ops.flatMap(uploadProblems),
     ...refusals(site, ops),
-    ...(await aliasCollisions(db, site.name, aliases)),
+    ...(await aliasCollisions(db, site.name, aliases, c.now)),
   ];
   if (refused.length) throw new HttpError(422, "the seed is refused", refused);
   const now = new Date(c.now).toISOString();
@@ -718,7 +724,7 @@ async function home(c: Ctx) {
   // a site nobody but its uploader vouched for may say it is any brand: it is reached by name or domain only
   if (!q) {
     const [sites, demand, by] = await Promise.all([
-      catalog(c.env.DB),
+      catalog(c.env.DB, undefined, undefined, c.now),
       demandOf(c, 10),
       // the strip is only shown when its counts are; the page never fails for it
       community(c.env.DB).catch(() => undefined),
@@ -731,14 +737,14 @@ async function home(c: Ctx) {
       }),
     );
   }
-  const sites = await catalog(c.env.DB);
+  const sites = await catalog(c.env.DB, undefined, undefined, c.now);
   const byName = new Map(sites.map((s) => [s.name, s]));
   const found = search(sites, q, 20).map((m) => byName.get(m.name)!);
   return html(homePage(found, c.url.origin, q));
 }
 
 async function landing(c: Ctx, name: string) {
-  const [site] = await catalog(c.env.DB, undefined, name);
+  const [site] = await catalog(c.env.DB, undefined, name, c.now);
   if (!site) return html(homePage([], c.url.origin, name), 404);
   const by = await community(c.env.DB, name);
   return html(
@@ -763,7 +769,7 @@ async function wanted(c: Ctx, domain: string) {
   const [known, on, sites] = await Promise.all([
     aliasOwner(c.env.DB, domain),
     sitesOn(c.env.DB, domain),
-    catalog(c.env.DB),
+    catalog(c.env.DB, undefined, undefined, c.now),
   ]);
   const served = new Set(sites.map((s) => s.name));
   const name = [...on, ...(known ? [known] : [])].find((n) => served.has(n));
@@ -774,7 +780,7 @@ async function wanted(c: Ctx, domain: string) {
 }
 
 async function sitemapXml(c: Ctx) {
-  const [sites, demand] = await Promise.all([catalog(c.env.DB), demandOf(c, 50)]);
+  const [sites, demand] = await Promise.all([catalog(c.env.DB, undefined, undefined, c.now), demandOf(c, 50)]);
   return new Response(
     sitemap(
       sites.filter(confirmed).map((s) => s.name),
@@ -862,9 +868,9 @@ function cacheable(request: Request): boolean {
   return CACHED.test(new URL(request.url).pathname);
 }
 
-async function answer(request: Request, env: Env): Promise<Response> {
+async function answer(request: Request, env: Env, now = Date.now()): Promise<Response> {
   try {
-    return await route(request, env, Date.now());
+    return await route(request, env, now);
   } catch (e) {
     if (e instanceof HttpError)
       return json({ error: e.message, ...(e.reasons ? { reasons: e.reasons } : {}) }, e.status, e.headers);
@@ -909,13 +915,21 @@ async function jobs(controller: { scheduledTime: number; cron?: string }, env: E
 
 export default {
   async fetch(request: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
-    const cache = cacheable(request) ? edgeCache() : undefined;
+    const mayCache = cacheable(request);
+    const cache = mayCache ? edgeCache() : undefined;
     const key = new Request(request.url, { method: "GET" });
     const hit = await cache?.match(key);
     if (hit) return hit;
-    const res = await answer(request, env);
-    if (!cache || res.status !== 200 || res.headers.get("cache-control") === "no-store") return res;
-    res.headers.set("cache-control", `public, max-age=${CACHE_SECONDS}`);
+    const now = Date.now();
+    const res = await answer(request, env, now);
+    if (!mayCache || res.status !== 200 || res.headers.get("cache-control") === "no-store") return res;
+    const ttl = catalogTtlSeconds(env.DB, now);
+    if (ttl <= 0) {
+      res.headers.set("cache-control", "no-store");
+      return res;
+    }
+    res.headers.set("cache-control", `public, max-age=${ttl}`);
+    if (!cache) return res;
     const put = cache.put(key, res.clone());
     if (ctx) ctx.waitUntil(put);
     else await put;

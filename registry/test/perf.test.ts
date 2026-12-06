@@ -264,6 +264,44 @@ describe("batched recount", () => {
     // the key and the call counts were written in the same batch
     assert.equal(after.raw.prepare("SELECT reports FROM keys WHERE key = ?").get(as.key)?.reports, 50);
   });
+
+  test("a transient recount failure restores pending on queued versions", async () => {
+    const now = Date.parse("2026-11-20T12:00:00.000Z");
+    const iso = new Date(now - DAY).toISOString();
+    const { env, raw } = registry();
+    insertSite(raw, "perf", iso);
+    for (const h of ["h1", "h2", "h3"]) {
+      insertVersion(raw, { hash: h, site: "perf", status: "live", uploader: "u", at: iso, pending: 1 });
+      insertReport(raw, h, "k1", "n1", "ok", iso);
+    }
+    const failingDb: D1Database = {
+      prepare(sql) {
+        const s = env.DB.prepare(sql);
+        if (!sql.includes("FROM reports")) return s;
+        const fail: D1Statement = {
+          bind: () => fail,
+          first: async () => {
+            throw new Error("transient D1 read error");
+          },
+          all: async () => {
+            throw new Error("transient D1 read error");
+          },
+          run: async () => s.run(),
+        };
+        return fail;
+      },
+      batch: (list) => env.DB.batch(list),
+    };
+    await assert.rejects(
+      () => worker.scheduled({ scheduledTime: now, cron: "* * * * *" }, { ...env, DB: failingDb }),
+      /transient D1 read error/,
+    );
+    const pending = raw.prepare("SELECT hash FROM versions WHERE pending = 1 ORDER BY hash").all();
+    assert.deepEqual(
+      pending.map((r) => r.hash),
+      ["h1", "h2", "h3"],
+    );
+  });
 });
 
 describe("daily recount", () => {
@@ -505,6 +543,90 @@ describe("the isolate's catalog", () => {
       assert.equal(r.status, 200);
     }
     assert.equal(await status(), "live");
+  });
+
+  test("edge max-age never outlives the isolate snapshot and skips caching past expiry", async () => {
+    const { env, raw } = registry();
+    await seed(env, { site: books, operations: [op()] });
+    const store = new Map<string, { res: Response; expiresAt: number }>();
+    let fakeNow = 1_765_000_000_000;
+    const g = globalThis as { caches?: unknown };
+    const prevCaches = g.caches;
+    const origNow = Date.now;
+    Date.now = () => fakeNow;
+    g.caches = {
+      default: {
+        async match(req: Request) {
+          const hit = store.get(req.url);
+          if (!hit) return undefined;
+          if (fakeNow >= hit.expiresAt) {
+            store.delete(req.url);
+            return undefined;
+          }
+          return hit.res.clone();
+        },
+        async put(req: Request, res: Response) {
+          const cc = res.headers.get("cache-control") ?? "";
+          const m = /max-age=(\d+)/.exec(cc);
+          const sec = m ? Number(m[1]) : 0;
+          if (sec > 0) store.set(req.url, { res: res.clone(), expiresAt: fakeNow + sec * 1000 });
+        },
+      },
+    };
+    try {
+      const hit = await send(env, "GET", "/v1/index");
+      assert.equal(hit.status, 200);
+      assert.equal(hit.headers.get("cache-control"), "public, max-age=60");
+
+      fakeNow += 1000;
+      raw.prepare("UPDATE versions SET status = 'blocked' WHERE site = ?").run(books.name);
+
+      fakeNow += 58_000;
+      const near = await send(env, "GET", "/v1/sites/example-com");
+      assert.equal(near.status, 200);
+      assert.equal(near.headers.get("cache-control"), "public, max-age=1");
+
+      fakeNow += 500;
+      const lastHalf = await send(env, "GET", "/v1/search?q=books");
+      assert.equal(lastHalf.status, 200);
+      assert.equal(lastHalf.headers.get("cache-control"), "no-store");
+      assert.equal(store.has("https://registry.test/v1/search?q=books"), false);
+
+      fakeNow += 50_000;
+      const expired = await send(env, "GET", "/v1/sites/example-com");
+      assert.equal(expired.status, 404);
+    } finally {
+      Date.now = origNow;
+      if (prevCaches === undefined) delete g.caches;
+      else g.caches = prevCaches;
+    }
+  });
+
+  test("parsed-cache eviction does not silently drop valid winning operations from catalog", async () => {
+    const { env, raw } = registry();
+    const aaa = { ...books, name: "aaa-books" };
+    assert.equal((await seed(env, { site: aaa, operations: [op(), author] })).status, 200);
+
+    const now = "2026-01-01T00:00:00.000Z";
+    const padJson = JSON.stringify(op());
+    raw.exec("BEGIN");
+    insertSite(raw, "zzz-pad", now);
+    const ins = raw.prepare(
+      `INSERT INTO versions (hash, site, op_name, sig, operation, heal, status, uploader, evidence, created_at, updated_at,
+        live_since, pending, reporters, stats_at, confirmations, oks, bad)
+      VALUES (?, 'zzz-pad', ?, ?, ?, 0, 'live', 'u', '{}', ?, ?, ?, 0, 1, NULL, 1, 1, 0)`,
+    );
+    for (let i = 0; i < 20_005; i++)
+      ins.run(`pad-hash-${i}`, `p_${i}`, `GET:zzz-pad.test:/${i}`, padJson, now, now, now);
+    raw.exec("COMMIT");
+    forgetCatalog(env.DB);
+
+    const got = await send(env, "GET", "/v1/sites/aaa-books");
+    assert.equal(got.status, 200);
+    assert.deepEqual(got.body.operations.map((o: { operation: { name: string } }) => o.operation.name).sort(), [
+      "getAuthor",
+      "searchBooks",
+    ]);
   });
 });
 

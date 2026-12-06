@@ -12,8 +12,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import weakref
 from datetime import timedelta
-from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple, Union, cast
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union, cast
 
 from ._version import __version__
 from .errors import (
@@ -124,6 +125,22 @@ def _segment(value: str) -> str:
     return urllib.parse.quote(value, safe="")
 
 
+class _HTTPConnection(http.client.HTTPConnection):
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
+class _HTTPSConnection(http.client.HTTPSConnection):
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
 class Client:
     """Talks to a running `api-anything serve`.
 
@@ -148,10 +165,10 @@ class Client:
         # the proxies urllib's opener would use, read once as its ProxyHandler does
         self._proxies = urllib.request.getproxies()
         self._tool_index: Dict[str, Tuple[str, str, bool]] = {}
-        # one keep-alive connection per thread; every one made, so close() reaches all of them
+        # one keep-alive connection per thread; weakly tracked so exited threads free sockets via GC
         self._local = threading.local()
         self._lock = threading.Lock()
-        self._owned: Set[http.client.HTTPConnection] = set()
+        self._owned: weakref.WeakSet[http.client.HTTPConnection] = weakref.WeakSet()
 
     # --- lifecycle -------------------------------------------------------------------------------
 
@@ -299,7 +316,7 @@ class Client:
                 self._discard(conn)
                 conn = None
         if conn is None:
-            cls = http.client.HTTPSConnection if split.scheme == "https" else http.client.HTTPConnection
+            cls = _HTTPSConnection if split.scheme == "https" else _HTTPConnection
             conn = cls(split.hostname or "", split.port, timeout=wait)
             with self._lock:
                 self._owned.add(conn)

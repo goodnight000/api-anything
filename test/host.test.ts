@@ -1428,3 +1428,14 @@ test("discovery reads the own profile once for all sites, each answering as when
   edit("DROP TABLE cookies");
   assert.equal(agree("no cookies table").get("fixture"), true, "missing schema is not proof of sign-out");
 });
+
+test("hostSites skips a site whose session file is corrupt instead of failing every site", () => {
+  const dir = join(home, "extra");
+  mkdirSync(dir);
+  writeFileSync(join(dir, "healthy.json"), JSON.stringify({ ...site, name: "healthy" }));
+  setBundledDir(dir);
+  mkdirSync(join(home, "sessions"), { recursive: true });
+  writeFileSync(sessionFile("fixture"), "{not valid json");
+  const listed = hostSites().map((s) => s.name);
+  assert.deepEqual(listed, ["healthy"]);
+});

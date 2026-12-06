@@ -310,7 +310,14 @@ export function hostSites(): HostSite[] {
     cookies ??= readProfileCookies();
     return cookies;
   };
-  return listResolved().flatMap((item) => ("resolved" in item ? [summary(item.resolved, logins, profile)] : []));
+  return listResolved().flatMap((item) => {
+    if (!("resolved" in item)) return [];
+    try {
+      return [summary(item.resolved, logins, profile)];
+    } catch {
+      return [];
+    }
+  });
 }
 
 /** Describe one installed site and its caller notes, without pulling, calling or opening a browser. */
