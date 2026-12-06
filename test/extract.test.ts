@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { parse as parseHtml } from "node-html-parser";
 import {
   capOutput,
+  compile,
   extract,
   extractEmbedded,
   extractHtml,
@@ -12,8 +13,10 @@ import {
   PageTooLarge,
   parseBody,
   parsePage,
+  parsePath,
   parseShown,
   pick,
+  readPath,
   returnedFields,
   splitPick,
 } from "../src/extract.js";
@@ -129,6 +132,31 @@ test("getPath [*]: results split across sections (an ad section first) are all c
   );
   assert.equal(getPath({ contents: {} }, path), undefined);
   assert.deepEqual(getPath({ a: [{ b: 1 }, { c: 2 }, { b: 3 }] }, "a[*].b"), [1, 3]);
+});
+
+test("lenient path reads the same through getPath and readPath(compile)", () => {
+  const obj = { a: { b: 1 } };
+  const path = "a..b";
+  assert.equal(parsePath(path), undefined);
+  assert.equal(getPath(obj, path), 1);
+  assert.deepEqual(readPath(obj, compile(path)), 1);
+});
+
+test("bracket digits keep their spelling when read as a property key", () => {
+  const obj = { "01": "literal", "1": "normalized" };
+  assert.equal(getPath(obj, "[01]"), "literal");
+  assert.equal(readPath(obj, compile("[01]")), "literal");
+  assert.deepEqual(pick([obj], ["value=[01]"]), [{ value: "literal" }]);
+});
+
+test("a malformed quoted key throws only when the walker reaches an object at that step", () => {
+  const path = String.raw`a["\q"]`;
+  const steps = compile(path);
+  assert.equal(getPath({}, path), undefined);
+  assert.equal(readPath({ a: null }, steps), undefined);
+  assert.deepEqual(pick([{}], [`value=${path}`]), []);
+  assert.throws(() => getPath({ a: {} }, path), SyntaxError);
+  assert.throws(() => readPath({ a: {} }, steps), SyntaxError);
 });
 
 test("pick projects per item and per object", () => {

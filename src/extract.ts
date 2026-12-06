@@ -83,7 +83,7 @@ export function innerJson(s: string): unknown {
  */
 export function getPath(obj: unknown, path?: string): unknown {
   if (!path) return obj;
-  return atPath(obj, pathSteps(path));
+  return readPath(obj, compile(path));
 }
 
 const pathSteps = (path: string) => [...path.matchAll(/\[(\d+)\]|\[(\*)\]|\["((?:[^"\\]|\\.)*)"\]|[^.[\]]+/g)];
@@ -94,7 +94,7 @@ export const hasWildcard = (path: string) => pathSteps(path).some((m) => m[2] !=
 export type PathStep = { key: string } | { index: number } | { all: true };
 
 /**
- * A path's steps exactly as `getPath` reads them, or undefined when it would skip part of the text
+ * Validate a path's syntax and return its steps, or undefined when `getPath` would skip part of the text
  * (a stray `.`, `]` or quote) or could not read a quoted key (`["\q"]`).
  */
 export function parsePath(path: string): PathStep[] | undefined {
@@ -119,21 +119,40 @@ export function parsePath(path: string): PathStep[] | undefined {
   return at === path.length && out.length ? out : undefined;
 }
 
-function atPath(obj: unknown, steps: RegExpMatchArray[]): unknown {
+type CompiledStep = Exclude<PathStep, { index: number }> | { error: unknown };
+
+/** Compile a path leniently, leaving a bad quoted key to fail only if the walker reaches it. */
+export function compile(path: string): CompiledStep[] {
+  return pathSteps(path).map((m) => {
+    if (m[1] !== undefined) return { key: m[1] };
+    if (m[2] !== undefined) return { all: true };
+    if (m[3] !== undefined) {
+      try {
+        return { key: JSON.parse(`"${m[3]}"`) as string };
+      } catch (error) {
+        return { error };
+      }
+    }
+    return { key: m[0] };
+  });
+}
+
+/** Read a path from an object using steps from `compile`. */
+export function readPath(obj: unknown, steps: CompiledStep[]): unknown {
   const walk = (cur: unknown, i: number): unknown => {
     for (; i < steps.length; i++) {
-      const m = steps[i]!;
+      const step = steps[i]!;
       if (typeof cur === "string") cur = innerJson(cur);
       if (cur == null || typeof cur !== "object") return undefined;
-      if (m[2]) {
+      if ("all" in step) {
         if (!Array.isArray(cur)) return undefined;
         const found = cur.map((x) => walk(x, i + 1)).filter((v) => v !== undefined);
         // items present but none has the rest of the path: the path moved, not "no results"
         return cur.length && !found.length ? undefined : found.flat();
       }
-      const key = m[1] ?? (m[3] !== undefined ? (JSON.parse(`"${m[3]}"`) as string) : m[0]);
-      if (!Object.hasOwn(cur, key)) return undefined;
-      cur = (cur as Record<string, unknown>)[key];
+      if ("error" in step) throw step.error;
+      if (!Object.hasOwn(cur, step.key)) return undefined;
+      cur = (cur as Record<string, unknown>)[step.key];
     }
     return cur;
   };
@@ -230,13 +249,13 @@ export function returnedFields(r: Pick<ResponseSpec, "format" | "pick" | "html" 
 export function pick(value: unknown, paths: string[], keepEmpty = false): unknown {
   const named = paths.map((p) => {
     const entry = pickEntry(p);
-    return { ...entry, steps: pathSteps(entry.path) };
+    return { ...entry, steps: compile(entry.path) };
   });
   const one = (item: unknown) => {
     if (!item || typeof item !== "object") return item;
     const out: Record<string, unknown> = {};
     for (const { name, steps, re } of named) {
-      let v = atPath(item, steps);
+      let v = readPath(item, steps);
       if (re) v = found(v, re);
       if (v !== undefined) {
         if (name === "__proto__")
