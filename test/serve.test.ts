@@ -684,6 +684,36 @@ test("serve: /openapi.json is a well-formed OpenAPI 3.1 document, and its per-op
   }
 });
 
+test("serve: /openapi.json is kept between requests and made again once a spec or its notes change", async () => {
+  const s = await started({ sites: [SITE] });
+  const specFile = join(home, "sites", `${SITE}.json`);
+  const notesFile = join(home, "sites", `${SITE}.md`);
+  const spec = readFileSync(specFile, "utf8");
+  const get = async () => (await http(s, "GET", "/openapi.json")).body;
+  const about = (d: Doc, op: string) => d.paths[`/v1/call/${SITE}/${op}`].post.description;
+  try {
+    const first = await get();
+    assert.deepEqual(await get(), first, "an unchanged install answers the same document");
+    assert.doesNotMatch(about(first, "user"), /Notes:/);
+
+    writeFileSync(notesFile, "Names are case-sensitive.\n");
+    assert.match(about(await get(), "user"), /Notes: Names are case-sensitive\./, "new notes show at once");
+    writeFileSync(notesFile, "Names are lowercase, with no spaces.\n");
+    assert.match(about(await get(), "user"), /Notes: Names are lowercase, with no spaces\./, "notes edited in place");
+    rmSync(notesFile);
+    assert.doesNotMatch(about(await get(), "user"), /Notes:/, "removed notes are gone at once");
+
+    // the spec edited in place, as a person in an editor does it
+    const edited = JSON.parse(spec);
+    edited.operations.find((o: { name: string }) => o.name === "items").description = "every item there is";
+    writeFileSync(specFile, JSON.stringify(edited));
+    assert.match(about(await get(), "items"), /every item there is/, "an edited spec shows at once");
+  } finally {
+    writeFileSync(specFile, spec);
+    rmSync(notesFile, { force: true });
+    await s.close();
+  }
+});
 test("serve: MCP over Streamable HTTP lists the tools and calls one, answering as REST does", async () => {
   const s = await started();
   const client = new Client({ name: "probe", version: "0" });

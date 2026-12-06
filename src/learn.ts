@@ -18,6 +18,7 @@ import {
   walk,
 } from "./codec.js";
 import { getPath, inferShape, innerJson, isHtmlType, parseBody, xssiOf } from "./extract.js";
+import { matches, operationNameOf, tryGet } from "./match.js";
 import {
   besideHoles,
   besideOrigins,
@@ -55,6 +56,8 @@ import {
 import { isEventStream } from "./stream.js";
 import type { CaptureResult, Exchange, StoredCookie } from "./types.js";
 import { DERIVED_VALUE, METHOD_OVERRIDE } from "./vet.js";
+
+export { matches, operationNameOf };
 
 export type Args = Record<string, unknown>;
 
@@ -296,8 +299,7 @@ function isAck(e: Exchange): boolean {
 
 /** An answer without data that does not carry an example value either: however small, an answer with one is data. */
 function dataless(e: Exchange, args: Args): boolean {
-  const answer = (e.response?.body ?? "").toLowerCase();
-  return isAck(e) && !exampleValues(args).some(([, v]) => v.length >= 3 && answer.includes(v));
+  return isAck(e) && !exampleValues(args).some(([, v]) => v.length >= 3 && lowerBodyOf(e).includes(v));
 }
 
 /** A data answer: a captured 2xx that is not data-less. A request nobody answered, or an error, is not one. */
@@ -351,7 +353,7 @@ function shortCarrier(examples: [string, string][], short: [string, string][], s
     });
   const run2 = (short.length ? (second?.exchanges ?? []) : []).map((e) => ({
     ...endpoint(e),
-    leaves: new Map(walk(e.request).map((l) => [key(l.at), l.value.toLowerCase()])),
+    leaves: new Map(leavesOf(e).map((l) => [key(l.at), l.value.toLowerCase()])),
   }));
   return (e: Exchange, leaves: Leaf[], k: string, v: string) => {
     const whole = leaves.filter((l) => l.value.toLowerCase() === v);
@@ -373,6 +375,69 @@ function tryParse(body: string | undefined, contentType?: string): unknown {
     return undefined;
   }
 }
+
+/**
+ * What learning reads of one captured exchange, worked out once: ranking, lookups and the two-run diff
+ * read the same exchanges many times over. A capture is never changed once taken, so the exchange is
+ * the key. Every value here is shared: read it, never change it.
+ */
+interface Indexed {
+  /** `walk` of its request */
+  leaves?: Leaf[];
+  /** the leaves that can be evidence (NOT_EVIDENCE left out) */
+  evidenceLeaves?: Leaf[];
+  /** its answer, parsed (`tryParse`) */
+  parsed?: { value: unknown };
+  lowerBody?: string;
+  /** `scalarPaths` of a JSON answer; null for an answer that is not JSON */
+  scalarPaths?: Map<string, string> | null;
+}
+
+const indexed = new WeakMap<Exchange, Indexed>();
+
+function indexOf(e: Exchange): Indexed {
+  let i = indexed.get(e);
+  if (!i) {
+    i = {};
+    indexed.set(e, i);
+  }
+  return i;
+}
+
+const leavesOf = (e: Exchange): Leaf[] => {
+  const i = indexOf(e);
+  i.leaves ??= walk(e.request);
+  return i.leaves;
+};
+
+const evidenceLeavesOf = (e: Exchange): Leaf[] => {
+  const i = indexOf(e);
+  i.evidenceLeaves ??= leavesOf(e).filter((l) => !NOT_EVIDENCE.has(l.at[0]!));
+  return i.evidenceLeaves;
+};
+
+const parsedOf = (e: Exchange): unknown => {
+  const i = indexOf(e);
+  i.parsed ??= { value: tryParse(e.response?.body, e.response?.contentType) };
+  return i.parsed.value;
+};
+
+const isJsonAnswer = (e: Exchange): boolean => {
+  const data = parsedOf(e);
+  return data !== null && typeof data === "object";
+};
+
+const lowerBodyOf = (e: Exchange): string => {
+  const i = indexOf(e);
+  i.lowerBody ??= (e.response?.body ?? "").toLowerCase();
+  return i.lowerBody;
+};
+
+const scalarPathsOf = (e: Exchange): Map<string, string> | null => {
+  const i = indexOf(e);
+  if (i.scalarPaths === undefined) i.scalarPaths = isJsonAnswer(e) ? scalarPaths(parsedOf(e)) : null;
+  return i.scalarPaths;
+};
 
 /**
  * Noise-filtered requests, best first: carries the example values, succeeded, returned JSON.
@@ -398,7 +463,7 @@ export function rankCandidates(
   return exchanges
     .filter((e) => (o.all ? e.request.method.toUpperCase() !== "OPTIONS" : !isNoise(e)))
     .map((e) => {
-      const all = walk(e.request).filter((l) => !NOT_EVIDENCE.has(l.at[0]!));
+      const all = evidenceLeavesOf(e);
       const leaves = (v: string) => all.filter((l) => !echoes(l.value, v, locs));
       const has = (v: string, ls: Leaf[]) => ls.some((l) => l.value.toLowerCase().includes(v));
       // a URL-valued example (a link preview's ?url=) is evidence in a URL-valued leaf
@@ -408,10 +473,9 @@ export function rankCandidates(
         .map(([k]) => k);
       const urlHits = values.filter(([k, v]) => !hits.includes(k) && has(v, leaves(v))).length;
       const body = e.response?.body ?? "";
-      const parsed = tryParse(body, e.response?.contentType);
-      const json = parsed !== null && typeof parsed === "object";
+      const json = isJsonAnswer(e);
       const status = e.response?.status;
-      const lower = values.length ? body.toLowerCase() : "";
+      const lower = values.length ? lowerBodyOf(e) : "";
       const score =
         hits.length * 1000 +
         urlHits * 50 +
@@ -440,64 +504,11 @@ export function rankCandidates(
 
 /* ------------------------------------------------------------------ match */
 
-function tryGet(req: Request, at: Step[]): unknown {
-  try {
-    return getAt(req, at);
-  } catch {
-    return undefined;
-  }
-}
-
-const GQL_NAME = /(?:^|\})\s*(?:query|mutation|subscription)\s+([A-Za-z_]\w*)/;
-
-/**
- * GraphQL-ish operation name from the body (a batch's first op too), form, query, or Meta's
- * friendly-name header; else the name in the query text (`query SearchProducts(...)`).
- */
-export function operationNameOf(req: Request): string | undefined {
-  const fields = [
-    ["body", "json:/operationName"],
-    ["body", "json:/0/operationName"],
-    ["form:fb_api_req_friendly_name"],
-    ["form:operationName"],
-    ["query:operationName"],
-    ["header:x-fb-friendly-name"],
-  ];
-  for (const at of fields) {
-    const v = tryGet(req, at);
-    if (typeof v === "string" && v) return v;
-  }
-  for (const at of [["body", "json:/query"], ["body", "json:/0/query"], ["form:query"], ["query:query"]]) {
-    const v = tryGet(req, at);
-    const m = typeof v === "string" ? GQL_NAME.exec(v) : null;
-    if (m) return m[1];
-  }
-  return undefined;
-}
-
 /** camelCase/PascalCase/snake/kebab words ("UserByScreenName") are names, not hashes. */
 const wordy = (s: string) =>
   !/\d/.test(s) && s.split(/[_-]|(?=[A-Z])/).every((w) => w === "" || /^[A-Z]?[a-z]+$/.test(w));
 /** Long random-looking token: a queryId/hash, never a word. A digit is not required (~2% of base64url ids lack one). */
 export const hashLike = (s: string) => s.length >= 16 && /^[A-Za-z0-9_-]+$/.test(s) && /[A-Za-z]/.test(s) && !wordy(s);
-
-export function matches(m: Match, req: Request): boolean {
-  let u: URL;
-  try {
-    u = new URL(req.url);
-  } catch {
-    return false;
-  }
-  if (m.method && m.method.toUpperCase() !== req.method.toUpperCase()) return false;
-  if (m.host && m.host.toLowerCase() !== u.hostname.toLowerCase()) return false;
-  if (m.path) {
-    const want = m.path.split("/");
-    const got = u.pathname.split("/");
-    if (want.length !== got.length || want.some((w, i) => w !== "*" && w !== got[i])) return false;
-  }
-  if (m.operationName && operationNameOf(req) !== m.operationName) return false;
-  return true;
-}
 
 /**
  * Stable identity, with filled and hash-like path segments wildcarded. A segment a ref fills is
@@ -1816,6 +1827,20 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
  * session, is not one.
  */
 function generatedPlaces(input: LearnInput, first: Exchange, second: Exchange, slots: Slot[]): Step[][] {
+  const run2 = new Map(walk(templateOf(second)).map((l) => [key(l.at), l.value]));
+  // the UUIDs that differ between the runs first: most requests have none, and the texts below are a whole capture
+  const changed = walk(templateOf(first)).flatMap((leaf) => {
+    const other = run2.get(key(leaf.at));
+    if (leaf.container || leaf.type !== "string" || other === undefined || other === leaf.value) return [];
+    if (leaf.at[0] === "header:cookie" || !UUID.test(leaf.value) || !UUID.test(other)) return [];
+    const taken = slots.some((s) =>
+      s.ref !== undefined && s.template === undefined
+        ? covers(s.at, leaf.at)
+        : key(s.at) === key(leaf.at) || covers(s.at, leaf.at),
+    );
+    return taken ? [] : [{ at: leaf.at, value: leaf.value, other }];
+  });
+  if (!changed.length) return [];
   const known = (pool: Exchange[], e: Exchange, held: string[]) => {
     const texts = [
       ...held,
@@ -1831,18 +1856,7 @@ function generatedPlaces(input: LearnInput, first: Exchange, second: Exchange, s
     ...Object.values(input.storage ?? {}),
   ]);
   const seen2 = known(input.exchanges2 ?? [], second, []);
-  const run2 = new Map(walk(templateOf(second)).map((l) => [key(l.at), l.value]));
-  return walk(templateOf(first)).flatMap((leaf) => {
-    const other = run2.get(key(leaf.at));
-    if (leaf.container || leaf.type !== "string" || other === undefined || other === leaf.value) return [];
-    if (leaf.at[0] === "header:cookie" || !UUID.test(leaf.value) || !UUID.test(other)) return [];
-    const taken = slots.some((s) =>
-      s.ref !== undefined && s.template === undefined
-        ? covers(s.at, leaf.at)
-        : key(s.at) === key(leaf.at) || covers(s.at, leaf.at),
-    );
-    return taken || seen1(leaf.value) || seen2(other) ? [] : [leaf.at];
-  });
+  return changed.flatMap((c) => (seen1(c.value) || seen2(c.other) ? [] : [c.at]));
 }
 
 /**
@@ -1955,7 +1969,7 @@ export function scalarPaths(root: unknown, budget = 50_000): Map<string, string>
 }
 
 const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).hostname.toLowerCase() : "");
-const pathOf = (url: string) => (URL.canParse(url) ? new URL(url).pathname : url);
+export const pathOf = (url: string) => (URL.canParse(url) ? new URL(url).pathname : url);
 // where a derived value may sit: the URL path, the query, a form or JSON body; never a header, where credentials go
 const DERIVABLE = /^((path|query|form)(\[\d+\])?:|body$)/;
 
@@ -1968,6 +1982,44 @@ export interface LookedUp {
   path: string;
   /** the params whose example it carries */
   params: string[];
+}
+
+/** Every GET of a capture that may be a lookup (`lookedUp`), and the params each request carries. */
+interface LookupIndex {
+  carried: Map<number, string[]>;
+  /** the GETs that carry example values and answered 2xx JSON, in capture order */
+  gets: { x: Exchange; host: string }[];
+}
+
+const lookupIndexes = new WeakMap<Exchange[], { items: Exchange[]; key: string; index: LookupIndex }>();
+
+/**
+ * `lookedUp`'s view of a capture, built once per capture, args and pages: whether a request carries
+ * an example value does not depend on what else is in the pool (no second run is given), so one pass
+ * over the whole capture answers for each request's earlier ones. The capture array is the key, checked
+ * element by element, since a caller may reuse it.
+ */
+function lookupIndex(exchanges: Exchange[], args: Args, pages: string[]): LookupIndex {
+  const k = JSON.stringify([exampleValues(args), [...shortParams(args)], pages]);
+  const hit = lookupIndexes.get(exchanges);
+  if (hit && hit.key === k && hit.items.length === exchanges.length && hit.items.every((x, i) => x === exchanges[i]))
+    return hit.index;
+  const carried = new Map(rankCandidates(exchanges, args, { pages }).map((c) => [c.id, c.hits]));
+  const gets = exchanges
+    .filter((x) => {
+      const status = x.response?.status ?? 0;
+      return (
+        x.request.method.toUpperCase() === "GET" &&
+        !!carried.get(x.id)?.length &&
+        status >= 200 &&
+        status < 300 &&
+        isJsonAnswer(x)
+      );
+    })
+    .map((x) => ({ x, host: hostOf(x.request.url) }));
+  const index = { carried, gets };
+  lookupIndexes.set(exchanges, { items: [...exchanges], key: k, index });
+  return index;
 }
 
 /**
@@ -1983,23 +2035,10 @@ export function lookedUp(
   live: (v: string) => boolean = () => false,
 ): LookedUp[] {
   const host = hostOf(e.request.url);
-  const earlier = exchanges.filter((x) => x.id < e.id);
-  const carried = new Map(rankCandidates(earlier, args, { pages }).map((c) => [c.id, c.hits]));
-  const lookups = earlier
-    .filter((x) => {
-      const status = x.response?.status ?? 0;
-      return (
-        x.request.method.toUpperCase() === "GET" &&
-        hostOf(x.request.url) === host &&
-        !!carried.get(x.id)?.length &&
-        status >= 200 &&
-        status < 300
-      );
-    })
-    .flatMap((x) => {
-      const data = tryParse(x.response?.body, x.response?.contentType);
-      return data !== null && typeof data === "object" ? [{ x, paths: scalarPaths(data) }] : [];
-    })
+  const { carried, gets } = lookupIndex(exchanges, args, pages);
+  const lookups = gets
+    .filter((g) => g.x.id < e.id && g.host === host)
+    .map(({ x }) => ({ x, paths: scalarPathsOf(x)! }))
     .reverse();
   if (!lookups.length) return [];
   const values = exampleValues(args).map(([, v]) => v);

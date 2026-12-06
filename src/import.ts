@@ -13,7 +13,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { createDecipheriv, pbkdf2Sync } from "node:crypto";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -162,7 +162,39 @@ interface Candidate {
   dbPath: string;
   /** cookie names present for the site (plaintext, no decryption) */
   names: Set<string>;
+  /** the site's rows as the names were read, for `read` while the database is unchanged */
+  rows?: Snapshot;
 }
+
+/**
+ * A database's rows for the site, read from the temporary copy its names came from, with the state of
+ * its files then (`dbStamp`): `read` takes them while that state holds, and copies the database again
+ * once it changed. Chromium's values stay encrypted until `read` has the key.
+ */
+type Snapshot = { stamp: string } & ({ chromium: ChromiumRows } | { firefox: StoredCookie[] });
+
+/** The state of a cookie database and the files beside it that hold its pending writes. */
+function dbStamp(dbPath: string): string {
+  return ["", "-wal", "-journal"]
+    .map((ext) => {
+      try {
+        const st = statSync(dbPath + ext, { bigint: true });
+        return `${st.size}:${st.mtimeNs}:${st.ctimeNs}:${st.ino}`;
+      } catch {
+        return "-";
+      }
+    })
+    .join("|");
+}
+
+/**
+ * Rows whose host may belong to the site (`belongs` decides): it contains the site, in ASCII letters of
+ * any case, or it holds a character outside printable ASCII, which LIKE does not fold, or it is not
+ * text at all (`belongs` throws on it, as it did before the filter).
+ */
+const SITE_ROWS = (column: string) =>
+  `(${column} LIKE ? ESCAPE '\\' OR ${column} GLOB '*[^ -~]*' OR typeof(${column}) != 'text')`;
+const likeSite = (site: string) => `%${site.replace(/[\\%_]/g, "\\$&")}%`;
 
 /** Every profile of every browser that holds at least one cookie for the site's registrable domain. */
 function candidatesFor(site: string, pin?: ImportPin): Candidate[] {
@@ -174,8 +206,9 @@ function candidatesFor(site: string, pin?: ImportPin): Candidate[] {
         if (pin && entry !== pin.profile) continue;
         const db = join(root.root, entry, "cookies.sqlite");
         if (!existsSync(db)) continue;
-        const names = firefoxNames(db, site);
-        if (names.size) out.push({ browser: root.name, profile: entry, family: "firefox", root, dbPath: db, names });
+        const { names, rows } = siteNames(db, site, "firefox");
+        if (names.size)
+          out.push({ browser: root.name, profile: entry, family: "firefox", root, dbPath: db, names, rows });
       }
       continue;
     }
@@ -184,8 +217,9 @@ function candidatesFor(site: string, pin?: ImportPin): Candidate[] {
       const profileDir = join(root.root, entry);
       const db = chromiumCookieDb(profileDir);
       if (!db) continue;
-      const names = chromiumNames(db, site);
-      if (names.size) out.push({ browser: root.name, profile: entry, family: "chromium", root, dbPath: db, names });
+      const { names, rows } = siteNames(db, site, "chromium");
+      if (names.size)
+        out.push({ browser: root.name, profile: entry, family: "chromium", root, dbPath: db, names, rows });
     }
   }
   return out;
@@ -207,17 +241,37 @@ export const belongs = (host: string, site: string) => {
   return h === site || h.endsWith(`.${site}`) || siteOf(h) === site;
 };
 
-function chromiumNames(dbPath: string, site: string): Set<string> {
+/**
+ * The site's cookie names in a database, with its rows (`Snapshot`) when the same copy can give them;
+ * when it cannot, `read` copies the database again and reports why.
+ */
+function siteNames(
+  dbPath: string,
+  site: string,
+  family: "chromium" | "firefox",
+): { names: Set<string>; rows?: Snapshot } {
+  const stamp = dbStamp(dbPath);
+  const [table, column] = family === "chromium" ? ["cookies", "host_key"] : ["moz_cookies", "host"];
   return withDb(dbPath, (db) => {
-    const rows = db.prepare("SELECT host_key, name FROM cookies").all() as { host_key: string; name: string }[];
-    return new Set(rows.filter((r) => belongs(r.host_key, site)).map((r) => r.name));
-  });
-}
-
-function firefoxNames(dbPath: string, site: string): Set<string> {
-  return withDb(dbPath, (db) => {
-    const rows = db.prepare("SELECT host, name FROM moz_cookies").all() as { host: string; name: string }[];
-    return new Set(rows.filter((r) => belongs(r.host, site)).map((r) => r.name));
+    const rows = db
+      .prepare(`SELECT ${column} AS host, name FROM ${table} WHERE ${SITE_ROWS(column)}`)
+      .all(likeSite(site)) as {
+      host: string;
+      name: string;
+    }[];
+    const names = new Set(rows.filter((r) => belongs(r.host, site)).map((r) => r.name));
+    if (!names.size) return { names };
+    try {
+      return {
+        names,
+        rows:
+          family === "chromium"
+            ? { stamp, chromium: chromiumRows(db, site) }
+            : { stamp, firefox: firefoxRows(db, site) },
+      };
+    } catch {
+      return { names };
+    }
   });
 }
 
@@ -245,80 +299,90 @@ function decryptChromium(raw: Uint8Array, key: Buffer, metaVersion: number): str
   }
 }
 
-function readChromium(root: BrowserRoot, dbPath: string, site: string): StoredCookie[] {
+/** The site's rows of a chromium database, values still encrypted, and its meta version. */
+interface ChromiumRows {
+  metaVersion: number;
+  rows: {
+    host_key: string;
+    name: string;
+    value: string;
+    encrypted_value: Uint8Array;
+    path: string;
+    expires_utc: bigint;
+    is_secure: bigint;
+    is_httponly: bigint;
+    samesite: bigint;
+  }[];
+}
+
+function chromiumRows(db: DatabaseSync, site: string): ChromiumRows {
+  const metaRow = db.prepare("SELECT value FROM meta WHERE key = 'version'").get() as
+    | { value: string | number }
+    | undefined;
+  const stmt = db.prepare(
+    `SELECT host_key, name, value, encrypted_value, path, expires_utc, is_secure, is_httponly, samesite FROM cookies WHERE ${SITE_ROWS("host_key")}`,
+  );
+  // expires_utc (microseconds since 1601) overflows a JS number; read every integer as BigInt.
+  stmt.setReadBigInts(true);
+  const rows = stmt.all(likeSite(site)) as unknown as ChromiumRows["rows"];
+  return { metaVersion: metaRow ? Number(metaRow.value) : 0, rows: rows.filter((r) => belongs(r.host_key, site)) };
+}
+
+function readChromium(root: BrowserRoot, dbPath: string, site: string, snapshot?: ChromiumRows): StoredCookie[] {
   const iterations = root.iterations ?? (process.platform === "linux" ? 1 : 1003);
   const password = root.password ?? keychainPassword(root.name);
   const key = deriveKey(password, iterations);
-  return withDb(dbPath, (db) => {
-    const metaRow = db.prepare("SELECT value FROM meta WHERE key = 'version'").get() as
-      | { value: string | number }
-      | undefined;
-    const metaVersion = metaRow ? Number(metaRow.value) : 0;
-    const stmt = db.prepare(
-      "SELECT host_key, name, value, encrypted_value, path, expires_utc, is_secure, is_httponly, samesite FROM cookies",
-    );
-    // expires_utc (microseconds since 1601) overflows a JS number; read every integer as BigInt.
-    stmt.setReadBigInts(true);
-    const rows = stmt.all() as unknown as {
-      host_key: string;
-      name: string;
-      value: string;
-      encrypted_value: Uint8Array;
-      path: string;
-      expires_utc: bigint;
-      is_secure: bigint;
-      is_httponly: bigint;
-      samesite: bigint;
-    }[];
-    const out: StoredCookie[] = [];
-    for (const r of rows) {
-      if (!belongs(r.host_key, site)) continue;
-      const value = r.value || decryptChromium(r.encrypted_value, key, metaVersion);
-      if (value === undefined || value === "") continue;
-      out.push({
-        name: r.name,
-        value,
-        domain: r.host_key,
-        path: r.path || "/",
-        expires: r.expires_utc > 0n ? Math.floor(Number(r.expires_utc) / 1_000_000 - CHROME_EPOCH_OFFSET) : -1,
-        httpOnly: !!Number(r.is_httponly),
-        secure: !!Number(r.is_secure),
-        sameSite: SAMESITE[Number(r.samesite)],
-      });
-    }
-    return out;
-  });
+  const { metaVersion, rows } = snapshot ?? withDb(dbPath, (db) => chromiumRows(db, site));
+  const out: StoredCookie[] = [];
+  for (const r of rows) {
+    const value = r.value || decryptChromium(r.encrypted_value, key, metaVersion);
+    if (value === undefined || value === "") continue;
+    out.push({
+      name: r.name,
+      value,
+      domain: r.host_key,
+      path: r.path || "/",
+      expires: r.expires_utc > 0n ? Math.floor(Number(r.expires_utc) / 1_000_000 - CHROME_EPOCH_OFFSET) : -1,
+      httpOnly: !!Number(r.is_httponly),
+      secure: !!Number(r.is_secure),
+      sameSite: SAMESITE[Number(r.samesite)],
+    });
+  }
+  return out;
 }
 
-function readFirefox(dbPath: string, site: string): StoredCookie[] {
-  return withDb(dbPath, (db) => {
-    const rows = db
-      .prepare("SELECT host, name, value, path, expiry, isSecure, isHttpOnly, sameSite FROM moz_cookies")
-      .all() as {
-      host: string;
-      name: string;
-      value: string;
-      path: string;
-      expiry: number;
-      isSecure: number;
-      isHttpOnly: number;
-      sameSite: number;
-    }[];
-    return rows
-      .filter((r) => belongs(r.host, site))
-      .map((r) => ({
-        name: r.name,
-        value: r.value,
-        domain: r.host,
-        path: r.path || "/",
-        expires: r.expiry || -1, // Firefox expiry is unix seconds
-        httpOnly: !!r.isHttpOnly,
-        secure: !!r.isSecure,
-        sameSite: SAMESITE[r.sameSite],
-      }));
-  });
+function firefoxRows(db: DatabaseSync, site: string): StoredCookie[] {
+  const rows = db
+    .prepare(
+      `SELECT host, name, value, path, expiry, isSecure, isHttpOnly, sameSite FROM moz_cookies WHERE ${SITE_ROWS("host")}`,
+    )
+    .all(likeSite(site)) as {
+    host: string;
+    name: string;
+    value: string;
+    path: string;
+    expiry: number;
+    isSecure: number;
+    isHttpOnly: number;
+    sameSite: number;
+  }[];
+  return rows
+    .filter((r) => belongs(r.host, site))
+    .map((r) => ({
+      name: r.name,
+      value: r.value,
+      domain: r.host,
+      path: r.path || "/",
+      expires: r.expiry || -1, // Firefox expiry is unix seconds
+      httpOnly: !!r.isHttpOnly,
+      secure: !!r.isSecure,
+      sameSite: SAMESITE[r.sameSite],
+    }));
 }
 
+function readFirefox(dbPath: string, site: string, snapshot?: StoredCookie[]): StoredCookie[] {
+  return snapshot ? snapshot.map((c) => ({ ...c })) : withDb(dbPath, (db) => firefoxRows(db, site));
+}
 export interface ImportPin {
   browser?: string;
   profile: string;
@@ -421,8 +485,13 @@ export function chooseProfile(o: ProfileQuery): ChosenProfile | undefined {
     browser: chosen.browser,
     profile: chosen.profile,
     ...profileInfo(chosen),
-    read: () =>
-      chosen.family === "chromium" ? readChromium(chosen.root, chosen.dbPath, site) : readFirefox(chosen.dbPath, site),
+    read: () => {
+      // the rows read with the names, while the database has not changed since
+      const rows = chosen.rows && chosen.rows.stamp === dbStamp(chosen.dbPath) ? chosen.rows : undefined;
+      return chosen.family === "chromium"
+        ? readChromium(chosen.root, chosen.dbPath, site, rows && "chromium" in rows ? rows.chromium : undefined)
+        : readFirefox(chosen.dbPath, site, rows && "firefox" in rows ? rows.firefox : undefined);
+    },
   };
 }
 

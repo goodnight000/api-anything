@@ -10,7 +10,7 @@
  * bound to loopback, no Host but the loopback names (DNS rebinding).
  */
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { chmodSync, linkSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer as httpServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -24,6 +24,7 @@ import {
   createServer,
   createToolset,
   isBusy,
+  oneLineIssues,
   type Reply,
   recordsAnswer,
   type ServerOptions,
@@ -32,6 +33,7 @@ import {
 import { openApiDocument } from "./openapi.js";
 import { armSitePool } from "./proxy.js";
 import { ensureDir, home } from "./session.js";
+import { bundledDir, registryDir, userSitesDir } from "./store.js";
 
 export const DEFAULT_PORT = 8787;
 export const BODY_MAX = 1024 * 1024;
@@ -259,9 +261,6 @@ const objectBody = (v: unknown): Record<string, unknown> => {
   return v as Record<string, unknown>;
 };
 
-const issues = (e: z.ZodError) =>
-  e.issues.map((i) => `${i.path.length ? `${i.path.join(".")}: ` : ""}${i.message}`).join("; ");
-
 /** A read's cache and comparison: call_operation's and call_batch's own schemas check them. */
 const WATCH = {
   maxAgeMs: z.unknown().optional(),
@@ -283,8 +282,35 @@ const BatchBody = z.strictObject({ calls: z.unknown(), concurrency: z.unknown().
 
 function parse<T>(schema: z.ZodType<T>, v: unknown): T {
   const r = schema.safeParse(v);
-  if (!r.success) throw new HttpError(400, issues(r.error));
+  if (!r.success) throw new HttpError(400, oneLineIssues(r.error));
   return r.data;
+}
+
+/**
+ * Every spec and notes file the OpenAPI document is made from, as its name and stat, in the three
+ * site folders: a save, a pull, a removal or an edit in place of any of them changes it.
+ */
+function sitesStamp(): string {
+  const parts: string[] = [];
+  for (const dir of [userSitesDir(), registryDir(), bundledDir()]) {
+    parts.push(dir);
+    let names: string[];
+    try {
+      names = readdirSync(dir).sort();
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!name.endsWith(".json") && !name.endsWith(".md")) continue;
+      try {
+        const st = statSync(join(dir, name), { throwIfNoEntry: false });
+        if (st) parts.push(`${name}:${st.size}:${st.mtimeMs}:${st.ino}`);
+      } catch {
+        // unreadable: as absent, which is how the document's own loading treats it
+      }
+    }
+  }
+  return parts.join("\n");
 }
 
 export async function serve(o: ServeOptions = {}): Promise<Served> {
@@ -325,16 +351,23 @@ export async function serve(o: ServeOptions = {}): Promise<Served> {
   let allowedHosts = new Set<string>();
   let base = "";
 
-  const send = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
+  /** `json`: the answer already serialized, as text or its UTF-8 bytes */
+  const sendJson = (
+    res: ServerResponse,
+    status: number,
+    json: string | Buffer,
+    headers: Record<string, string> = {},
+  ) => {
     if (res.headersSent) return void res.end();
-    const text = JSON.stringify(body);
     res.writeHead(status, {
       "content-type": "application/json",
-      "content-length": Buffer.byteLength(text),
+      "content-length": Buffer.byteLength(json),
       ...headers,
     });
-    res.end(text);
+    res.end(json);
   };
+  const send = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) =>
+    sendJson(res, status, JSON.stringify(body), headers);
   const fail = (res: ServerResponse, status: number, error: string, headers?: Record<string, string>) =>
     send(res, status, { ok: false, error }, headers);
 
@@ -353,6 +386,21 @@ export async function serve(o: ServeOptions = {}): Promise<Served> {
       : send(res, 200, withNextRequest(recordsAnswer(r), has));
   const runTool = async (res: ServerResponse, name: string, value: unknown) =>
     answer(res, await tools.run(name, input(name, value)));
+
+  /**
+   * The OpenAPI document as sent (serialized and UTF-8 encoded), kept until its inputs change: building
+   * it converts every read's schemas and reads every site's notes, while checking the files costs a
+   * stat each.
+   */
+  let openapi: { key: string; body: Buffer } | undefined;
+  const openApiBody = () => {
+    const key = JSON.stringify([base, allowWrites, learn, o.sites ?? null, sitesStamp()]);
+    if (openapi?.key !== key) {
+      const doc = openApiDocument(tools, { url: base, version: VERSION, allowWrites, learn, sites: o.sites });
+      openapi = { key, body: Buffer.from(JSON.stringify(doc)) };
+    }
+    return openapi.body;
+  };
 
   async function mcp(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const sid = req.headers["mcp-session-id"];
@@ -402,11 +450,7 @@ export async function serve(o: ServeOptions = {}): Promise<Served> {
     if (path === "/mcp") return mcp(req, res);
     if (path === "/openapi.json") {
       only("GET");
-      return send(
-        res,
-        200,
-        openApiDocument(tools, { url: base, version: VERSION, allowWrites, learn, sites: o.sites }),
-      );
+      return sendJson(res, 200, openApiBody());
     }
     if (parts[0] !== "v1") throw new HttpError(404, "not found");
     const [, what, a, b, ...rest] = parts;

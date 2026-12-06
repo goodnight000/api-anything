@@ -4,6 +4,8 @@
   "compatibility_date": "2026-06-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
+  // run near D1 rather than near each caller: a request reads the database several times in a row
+  "placement": { "mode": "smart" },
   // off: request logs would keep URLs, and a search URL holds what someone looked for
   "observability": { "enabled": false, "logs": { "enabled": false } },
   "d1_databases": [

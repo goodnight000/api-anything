@@ -774,10 +774,16 @@ const captured = (c: Pick<Ctx, "seen" | "seenValues">) => [
  * sent on the next hop, then rotated again), with the snippet's cut end treated as cut.
  */
 async function attempt(ctx: Ctx, op: Operation, tier: Tier): Promise<Attempt> {
-  const before = sessionOrNone(ctx.site);
-  const a = await tryTier(ctx, op, tier);
+  // A tier-1 or tier-2 call that sends the session reads the jar just before the send (`tryTier`): that
+  // read is the jar as it was before it, so it is not read twice. Any other call reads it here.
+  const own = tier < 3 && !bareCall(ctx, op);
+  const held: { jar?: Session } = {};
+  const before = own ? undefined : sessionOrNone(ctx.site);
+  const a = await tryTier(ctx, op, tier, held);
   ctx.log.push(a);
-  const sessions = [before, sessionOrNone(ctx.site), ...captured(ctx)];
+  // A success's reason never reaches the caller (`success` leaves it out) and it has no note: nothing to hide.
+  if (a.class === "ok" && !a.note) return a;
+  const sessions = [own ? held.jar : before, sessionOrNone(ctx.site), ...captured(ctx)];
   return {
     ...a,
     reason: hide(a.reason, sessions, true),
@@ -809,7 +815,15 @@ const slowArgs = (op: Operation, e: DeadlineExceeded) => ({
   step: "report" as const,
 });
 
-async function tryTier(ctx: Ctx, op: Operation, tier: Tier): Promise<Attempt> {
+/**
+ * `work`, which tests the call's args against the op's params, held to DEADLINE.args when a param has a
+ * pattern: the spec's own regex is the only part of it whose time the args can stretch. The rest is
+ * linear in the args, so it runs without the cost of the deadline.
+ */
+export const checkingArgs = <T>(op: Pick<Operation, "params">, work: () => T): T =>
+  op.params.some((p) => p.pattern !== undefined) ? within(work, DEADLINE.args) : work();
+
+async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Session } = {}): Promise<Attempt> {
   try {
     if (tier === 3) {
       // An arg that would make the page another address: the caller's to fix, before any pacing, budget or browser.
@@ -883,7 +897,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier): Promise<Attempt> {
     const guarded = !!ctx.shared || !!op.publicOnly;
     // `run` tested the call's own op and args; a heal's candidate and the example args come here untested
     try {
-      within(() => requestArgs(op, ctx.args), DEADLINE.args);
+      checkingArgs(op, () => requestArgs(op, ctx.args));
     } catch (e) {
       // any other fault of the args is the request's to report where it is built
       if (e instanceof DeadlineExceeded) return { tier, ...slowArgs(op, e), unsent: true };
@@ -892,6 +906,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier): Promise<Attempt> {
     // a logout while this request is out wins over the cookies its answer sets (mergeCapture's `since`)
     const loaded = Date.now();
     const session = none ? NO_SESSION : loadSession(ctx.site);
+    if (!none) held.jar = session;
     let r: Sent | PageFetchResult;
     if (tier === 1) {
       const sent = await sendDerived(op, ctx.args, session, {
@@ -1833,7 +1848,7 @@ async function run(
   }
   // the args as the request takes them: one that cannot go is refused before any kept answer is looked up
   try {
-    within(() => buildRequest(op, args, session), DEADLINE.args);
+    checkingArgs(op, () => buildRequest(op, args, session));
   } catch (e) {
     return done(unsendable(siteName, op, e));
   }

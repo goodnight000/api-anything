@@ -1,5 +1,5 @@
 /** Turn a response body into the compact value an agent sees: parse, extract, pick, cap. */
-import { type HTMLElement, parse as parseHtml } from "node-html-parser";
+import { type HTMLElement, type Node, parse as parseHtml } from "node-html-parser";
 import { jsonValueEnd, parseJson } from "./codec.js";
 import type { ResponseSpec } from "./spec.js";
 import { parseEventStream, readsAsEventStream } from "./stream.js";
@@ -139,6 +139,13 @@ function atPath(obj: unknown, steps: RegExpMatchArray[]): unknown {
   };
   return walk(obj, 0);
 }
+
+/** `path` one key deeper, in getPath syntax */
+export const step = (path: string, k: string) =>
+  /^[A-Za-z_$][\w$-]*$/.test(k) ? (path ? `${path}.${k}` : k) : `${path}[${JSON.stringify(k)}]`;
+
+/** `s` as a regex that matches it literally. */
+export const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** --pick fields: commas separate them, except inside [], {} or () of a regex, or escaped as \, */
 export function splitPick(s: string): string[] {
@@ -396,9 +403,22 @@ export function parsePage(body: string): HTMLElement {
 export function parseShown(body: string): HTMLElement {
   const doc = parsePage(body);
   const stack = [doc];
-  for (let el = stack.pop(); el; el = stack.pop())
-    for (const c of [...el.childNodes])
-      if (c.nodeType === 1) unshown(c as HTMLElement) ? c.remove() : stack.push(c as HTMLElement);
+  for (let el = stack.pop(); el; el = stack.pop()) {
+    // one new child list per parent, as `remove()` leaves it: removing one at a time copies the list for each
+    let kept: Node[] | undefined;
+    const children = el.childNodes;
+    for (let i = 0; i < children.length; i++) {
+      const c = children[i]!;
+      if (c.nodeType === 1 && unshown(c as HTMLElement)) {
+        kept ??= children.slice(0, i);
+        (c as { parentNode: HTMLElement | null }).parentNode = null;
+        continue;
+      }
+      kept?.push(c);
+      if (c.nodeType === 1) stack.push(c as HTMLElement);
+    }
+    if (kept) el.childNodes = kept;
+  }
   return doc;
 }
 
@@ -431,7 +451,15 @@ export function extractHtml(
   recipe: { items: string; fields: Record<string, string> },
   base?: string,
 ): Record<string, string | string[] | undefined>[] {
-  const doc = parseShown(body);
+  return extractHtmlFrom(parseShown(body), recipe, base);
+}
+
+/** extractHtml on a page already parsed by `parseShown`, which it only reads. */
+export function extractHtmlFrom(
+  doc: HTMLElement,
+  recipe: { items: string; fields: Record<string, string> },
+  base?: string,
+): Record<string, string | string[] | undefined>[] {
   base &&= documentBase(doc, base);
   const fields = Object.entries(recipe.fields).map(([name, field]) => {
     const { all, css, attr } = fieldSelector(field);
@@ -479,12 +507,33 @@ export function extract(res: ResponseSpec, body: string, base?: string, contentT
   if (res.format === "html") data = res.html ? extractHtml(body, res.html, base) : body;
   else if (res.format === "embedded") data = res.embedded ? extractEmbedded(body, res.embedded.regex) : undefined;
   else data = parseBody(body, res.xssiPrefix, contentType);
+  return narrow(res, data);
+}
+
+/** What `extract` keeps of the value read from the body: the extract path, then the pick. */
+export function narrow(res: Pick<ResponseSpec, "extract" | "pick">, data: unknown): unknown {
   if (res.extract && data !== undefined) data = getPath(data, res.extract);
   if (res.pick?.length && data !== undefined) data = pick(data, res.pick);
   return data;
 }
 
 const size = (v: unknown) => (JSON.stringify(v) ?? "null").length;
+
+/**
+ * An array's JSON length, item by item, stopping at the first item past `budget`: `total` is exact when
+ * it fits, else just past the budget, and `sizes` holds every item read, so none is serialized again.
+ */
+function arraySize(v: unknown[], budget: number): { total: number; sizes: number[] } {
+  const sizes: number[] = [];
+  let total = 2;
+  for (let i = 0; i < v.length; i++) {
+    const n = size(v[i]);
+    sizes.push(n);
+    total += n + (i > 0 ? 1 : 0);
+    if (total > budget) break;
+  }
+  return { total, sizes };
+}
 // A member at most this big is kept whole or dropped, never shortened: a number or a short string can't be.
 const ATOM = 200;
 
@@ -493,7 +542,7 @@ const ATOM = 200;
  * item while one fits), objects keep their members in order with the biggest ones shortened to a
  * common cap, then drop trailing members. undefined when not even an empty container fits.
  */
-function cut(v: unknown, budget: number, total = size(v)): unknown {
+function cut(v: unknown, budget: number, total = size(v), sizes?: number[]): unknown {
   if (total <= budget) return v;
   if (typeof v === "string") {
     let s = v.slice(0, Math.max(0, budget - 2));
@@ -504,8 +553,9 @@ function cut(v: unknown, budget: number, total = size(v)): unknown {
   if (Array.isArray(v)) {
     const out: unknown[] = [];
     let used = 2;
-    for (const item of v) {
-      const n = size(item);
+    for (let i = 0; i < v.length; i++) {
+      const item = v[i];
+      const n = sizes?.[i] ?? size(item);
       if (used + n + (out.length ? 1 : 0) > budget) {
         if (!out.length) {
           const one = cut(item, budget - 2, n);
@@ -564,9 +614,10 @@ export function capOutput(
   maxChars = 20_000,
   hint = "narrow with pick or extract",
 ): { data: unknown; truncated?: string } {
-  const total = size(value);
+  const sized = Array.isArray(value) ? arraySize(value, maxChars) : undefined;
+  const total = sized ? sized.total : size(value);
   if (total <= maxChars) return { data: value };
-  const data = cut(value, maxChars, total) ?? null;
+  const data = cut(value, maxChars, total, sized?.sizes) ?? null;
   if (Array.isArray(value)) {
     const n = (data as unknown[]).length;
     const whole = n > 0 && (data as unknown[])[n - 1] === value[n - 1];

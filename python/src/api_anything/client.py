@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
+import select
 import socket
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import timedelta
-from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union, cast
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple, Union, cast
 
 from ._version import __version__
 from .errors import (
@@ -30,6 +33,9 @@ if TYPE_CHECKING:
 
 DEFAULT_URL = "http://127.0.0.1:8787"
 LOOPBACK = {"127.0.0.1", "localhost", "::1", "[::1]"}
+# Node's server closes a keep-alive socket idle for 5 s: one idle longer than this is not reused, so a
+# request is not sent into a socket the server is closing at that moment
+_REUSE_IDLE_S = 4.0
 
 Fields = Union[str, Sequence[str]]
 Seconds = Union[int, float, timedelta]
@@ -46,11 +52,57 @@ def default_token() -> Optional[str]:
     token = os.environ.get("API_ANYTHING_TOKEN")
     if token:
         return token
+    return _token_file(os.path.join(home_dir(), "serve-token"))
+
+
+# the token file's contents at the stat they were read at: a request costs a stat, and a new token
+# (a rewrite changes the size, the modification time or the inode) is read at once
+_token_cache: Optional[Tuple[Tuple[str, int, int, int], Optional[str]]] = None
+
+
+def _token_file(path: str) -> Optional[str]:
+    global _token_cache
     try:
-        with open(os.path.join(home_dir(), "serve-token"), encoding="utf-8") as f:
-            return f.read().strip() or None
+        st = os.stat(path)
     except OSError:
         return None
+    key = (path, st.st_mtime_ns, st.st_size, st.st_ino)
+    cached = _token_cache
+    if cached is not None and cached[0] == key:
+        return cached[1]
+    try:
+        with open(path, encoding="utf-8") as f:
+            token = f.read().strip() or None
+    except OSError:
+        return None
+    _token_cache = (key, token)
+    return token
+
+
+def _ack_at_once(sock: Optional[socket.socket]) -> None:
+    """On a kept connection Linux delays the ACK of an answer's first packet (up to 40 ms), and a server
+    with Nagle's algorithm on holds the rest of the answer until that ACK comes: every call would wait
+    it out. Quick ACKs while the answer arrives keep the two from stalling each other."""
+    quickack = getattr(socket, "TCP_QUICKACK", None)
+    if quickack is None or sock is None:
+        return
+    try:
+        sock.setsockopt(socket.IPPROTO_TCP, quickack, 1)
+    except OSError:
+        pass
+
+
+def _closed(sock: socket.socket) -> bool:
+    """Whether an idle keep-alive socket has something to read: the server closed it (or sent bytes
+    nobody asked for). Either way it is not reused."""
+    try:
+        if hasattr(select, "poll"):
+            poller = select.poll()
+            poller.register(sock, select.POLLIN)
+            return bool(poller.poll(0))
+        return bool(select.select([sock], [], [], 0)[0])
+    except (OSError, ValueError):
+        return True
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -76,8 +128,9 @@ class Client:
     """Talks to a running `api-anything serve`.
 
     `base_url` defaults to `API_ANYTHING_URL`, else http://127.0.0.1:8787. `token` defaults to
-    `API_ANYTHING_TOKEN`, else `~/.api-anything/serve-token` (`API_ANYTHING_HOME` moves the folder), read
-    again on each request so a server started after the client still works. `timeout` (seconds) bounds
+    `API_ANYTHING_TOKEN`, else `~/.api-anything/serve-token` (`API_ANYTHING_HOME` moves the folder), checked
+    again on each request so a server started after the client, or a new token, still works. Each thread
+    keeps one connection open to the server; `close()` closes them. `timeout` (seconds) bounds
     each request and, for a call that answers `pending`, the whole wait for its job.
     """
 
@@ -92,7 +145,13 @@ class Client:
             # a proxy from the environment would see the token and could not reach this machine anyway
             handlers.append(urllib.request.ProxyHandler({}))
         self._opener = urllib.request.build_opener(*handlers)
+        # the proxies urllib's opener would use, read once as its ProxyHandler does
+        self._proxies = urllib.request.getproxies()
         self._tool_index: Dict[str, Tuple[str, str, bool]] = {}
+        # one keep-alive connection per thread; every one made, so close() reaches all of them
+        self._local = threading.local()
+        self._lock = threading.Lock()
+        self._owned: Set[http.client.HTTPConnection] = set()
 
     # --- lifecycle -------------------------------------------------------------------------------
 
@@ -113,7 +172,13 @@ class Client:
         return self._server
 
     def close(self) -> None:
-        """Stop the server `start()` spawned. A client for a server it did not start has nothing to close."""
+        """Close the client's connections, and stop the server `start()` spawned. The client may still be
+        used: a later request opens a new connection."""
+        with self._lock:
+            owned = list(self._owned)
+            self._owned.clear()
+        for conn in owned:
+            conn.close()
         if self._server is not None:
             self._server.stop()
             self._server = None
@@ -154,8 +219,111 @@ class Client:
         token = self._auth_token() if auth else None
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        request = urllib.request.Request(url, data=data, method=method, headers=headers)
         wait = self.timeout if timeout is None else timeout
+        split = urllib.parse.urlsplit(url)
+        if not self._direct(split):
+            return self._send_urllib(method, path, url, data, headers, wait)
+        selector = (split.path or "/") + (f"?{split.query}" if split.query else "")
+        for attempt in (1, 2):
+            conn, reused = self._connection(split, wait)
+            # a GET is sent again once when a reused socket turned out to be closed before any answer
+            # came; a POST never is, since the server may have acted on it
+            again = reused and method == "GET" and attempt == 1
+            try:
+                conn.request(method, selector, body=data, headers=headers)
+            except OSError as e:
+                self._discard(conn)
+                if again:
+                    continue
+                if isinstance(e, socket.timeout):
+                    raise self._timeout(method, path, wait) from None
+                if reused:
+                    raise self._dropped(e) from None
+                raise self._unavailable(e) from None
+            _ack_at_once(conn.sock)
+            try:
+                response = conn.getresponse()
+            except (http.client.BadStatusLine, ConnectionError) as e:
+                self._discard(conn)
+                if again:
+                    continue
+                if not isinstance(e, ConnectionError):
+                    raise
+                raise self._dropped(e) from None
+            except (socket.timeout, TimeoutError):
+                self._discard(conn)
+                raise self._timeout(method, path, wait) from None
+            except BaseException:
+                self._discard(conn)
+                raise
+            try:
+                raw = response.read()
+            except (socket.timeout, TimeoutError):
+                self._discard(conn)
+                raise self._timeout(method, path, wait) from None
+            except ConnectionError as e:
+                self._discard(conn)
+                raise self._dropped(e) from None
+            except BaseException:
+                self._discard(conn)
+                raise
+            self._local.used = time.monotonic()
+            return response.status, _parse(raw)
+        raise AssertionError("unreachable: the second attempt never sends again")
+
+    def _direct(self, split: urllib.parse.SplitResult) -> bool:
+        """Whether a request goes on a kept connection: http(s) to loopback, or to a host no proxy is
+        set for. A proxied request goes through urllib's opener, which speaks to the proxy."""
+        if split.scheme not in ("http", "https") or not split.hostname:
+            return False
+        try:
+            port = split.port
+        except ValueError:
+            return False  # urllib says what is wrong with it
+        host = split.hostname
+        if host in LOOPBACK or f"[{host}]" in LOOPBACK:
+            return True
+        hostport = f"{host}:{port}" if port else host
+        return not self._proxies.get(split.scheme) or bool(urllib.request.proxy_bypass(hostport))
+
+    def _connection(self, split: urllib.parse.SplitResult, wait: float) -> Tuple[http.client.HTTPConnection, bool]:
+        """This thread's connection to `split`'s server, and whether its open socket is reused."""
+        key = (split.scheme, split.hostname, split.port)
+        local = self._local
+        conn: Optional[http.client.HTTPConnection] = getattr(local, "conn", None)
+        if conn is not None:
+            with self._lock:
+                owned = conn in self._owned
+            if not owned or local.key != key:
+                # closed by close(), or base_url changed: the old server's socket is never reused
+                self._discard(conn)
+                conn = None
+        if conn is None:
+            cls = http.client.HTTPSConnection if split.scheme == "https" else http.client.HTTPConnection
+            conn = cls(split.hostname or "", split.port, timeout=wait)
+            with self._lock:
+                self._owned.add(conn)
+            local.conn, local.key, local.used = conn, key, time.monotonic()
+        reused = conn.sock is not None
+        if reused and (time.monotonic() - local.used > _REUSE_IDLE_S or _closed(conn.sock)):
+            conn.close()  # the next request opens a new socket on it
+            reused = False
+        conn.timeout = wait
+        if conn.sock is not None:
+            conn.sock.settimeout(wait)
+        return conn, reused
+
+    def _discard(self, conn: http.client.HTTPConnection) -> None:
+        conn.close()
+        with self._lock:
+            self._owned.discard(conn)
+        if getattr(self._local, "conn", None) is conn:
+            self._local.conn = None
+
+    def _send_urllib(
+        self, method: str, path: str, url: str, data: Optional[bytes], headers: Dict[str, str], wait: float
+    ) -> Tuple[int, Any]:
+        request = urllib.request.Request(url, data=data, method=method, headers=headers)
         try:
             with self._opener.open(request, timeout=wait) as response:
                 return response.status, _parse(response.read())
@@ -167,15 +335,24 @@ class Client:
             return e.code, _parse(raw)
         except urllib.error.URLError as e:
             if isinstance(e.reason, socket.timeout):
-                raise Timeout(f"{method} {path}: no answer from {self.base_url} within {wait:g} s") from None
-            raise ServerUnavailable(
-                f"no api-anything server at {self.base_url} ({e.reason}). Start one with "
-                "`api-anything serve`, or use Client.start()"
-            ) from None
+                raise self._timeout(method, path, wait) from None
+            raise self._unavailable(e.reason) from None
         except (socket.timeout, TimeoutError):
-            raise Timeout(f"{method} {path}: no answer from {self.base_url} within {wait:g} s") from None
+            raise self._timeout(method, path, wait) from None
         except ConnectionError as e:
-            raise ServerUnavailable(f"the api-anything server at {self.base_url} dropped the connection: {e}") from None
+            raise self._dropped(e) from None
+
+    def _timeout(self, method: str, path: str, wait: float) -> Timeout:
+        return Timeout(f"{method} {path}: no answer from {self.base_url} within {wait:g} s")
+
+    def _unavailable(self, reason: object) -> ServerUnavailable:
+        return ServerUnavailable(
+            f"no api-anything server at {self.base_url} ({reason}). Start one with "
+            "`api-anything serve`, or use Client.start()"
+        )
+
+    def _dropped(self, e: BaseException) -> ServerUnavailable:
+        return ServerUnavailable(f"the api-anything server at {self.base_url} dropped the connection: {e}")
 
     def _json(
         self, method: str, path: str, body: Any = None, query: Optional[Mapping[str, Any]] = None, auth: bool = True

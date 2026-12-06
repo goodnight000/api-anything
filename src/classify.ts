@@ -1,14 +1,17 @@
 /** Classify every response, never by status code alone. See DESIGN.md "Failure classifier". */
 import type { HTMLElement } from "node-html-parser";
 import { BodyTooDeep, templateRefs } from "./codec.js";
+import { siteOf } from "./domain.js";
 import {
-  extract,
+  escapeRe,
   extractEmbedded,
-  extractHtml,
+  type extractHtml,
+  extractHtmlFrom,
   getPath,
   getPathRegex,
   inferShape,
   isHtmlType,
+  narrow,
   PageTooLarge,
   parseBody,
   parsePage,
@@ -18,7 +21,6 @@ import {
   splitRegex,
   tagsOf,
 } from "./extract.js";
-import { siteOf } from "./session.js";
 import type { Operation, ResponseSpec } from "./spec.js";
 import { readsAsEventStream, type StreamEvent } from "./stream.js";
 
@@ -218,16 +220,12 @@ export function htmlFinds(recipe: HtmlRecipe, items: ReturnType<typeof extractHt
 }
 
 /** The html/embedded recipe finds data here (a non-empty list, or a value). Never throws. */
-function recipeFinds(
-  op: Operation,
-  body: string,
-  readHtml: (recipe: HtmlRecipe) => ReturnType<typeof extractHtml>,
-): boolean {
+function recipeFinds(op: Operation, read: Reads): boolean {
   try {
     if (op.response.format === "html")
-      return !!op.response.html && htmlFinds(op.response.html, readHtml(op.response.html));
+      return !!op.response.html && htmlFinds(op.response.html, read.html(op.response.html));
     if (op.response.format === "embedded") {
-      const d = extract(op.response, body);
+      const d = narrow(op.response, read.embedded());
       return d !== undefined && !(Array.isArray(d) && !d.length);
     }
   } catch {
@@ -269,13 +267,17 @@ function containerOf(selector: string): { container: string; item: string } | un
  * the items' tag (any element, when the selector names no tag). Items there under another class are
  * a renamed selector (drift), not zero results.
  */
-export function emptyResults(body: string, recipe: { items: string; empty?: string }): string | undefined {
+export function emptyResults(
+  body: string,
+  recipe: { items: string; empty?: string },
+  pages: Pages = parsed(body),
+): string | undefined {
   try {
     // shown, as the items are: a no-results message a page keeps hidden under its list says nothing
-    if (recipe.empty && parseShown(body).querySelector(recipe.empty)) return `"${recipe.empty}" is on the page`;
+    if (recipe.empty && pages.shown().querySelector(recipe.empty)) return `"${recipe.empty}" is on the page`;
     const parts = containerOf(recipe.items);
     if (!parts) return undefined;
-    const box = parsePage(body).querySelector(parts.container);
+    const box = pages.page().querySelector(parts.container);
     if (!box) return undefined;
     const tag = /^[a-z][a-z0-9-]*/i.exec(parts.item)?.[0];
     return box.querySelector(tag ?? "*") ? undefined : `the container of "${recipe.items}" is on the page and empty`;
@@ -289,9 +291,9 @@ export function emptyResults(body: string, recipe: { items: string; empty?: stri
  * when the shown page matched none: the answer still holds the data, in markup a script later reveals
  * (a hidden container or a template). Any such answer re-learns to the same hidden copy.
  */
-function hiddenItems(body: string, items: string): number {
+function hiddenItems(page: () => HTMLElement, items: string): number {
   try {
-    return parsePage(body).querySelectorAll(items).length;
+    return page().querySelectorAll(items).length;
   } catch {
     return 0;
   }
@@ -507,7 +509,7 @@ function onForm(op: Operation, url: string | undefined): boolean {
   try {
     const t = new URL(op.trigger.url.replace(/\{[^{}]+\}/g, "0p0"));
     const u = new URL(url);
-    const path = t.pathname.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replaceAll("0p0", "[^/]+");
+    const path = escapeRe(t.pathname).replaceAll("0p0", "[^/]+");
     return u.origin === t.origin && new RegExp(`^${path}/?$`).test(u.pathname);
   } catch {
     return false;
@@ -751,24 +753,76 @@ function mentionsParam(op: Operation, body: string): boolean {
     const name = tokens.reverse().find((t) => t && !/^\d+$/.test(t));
     if (name) names.add(name);
   }
-  return [...names].some((n) => n && new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(body));
+  return [...names].some((n) => n && new RegExp(`\\b${escapeRe(n)}\\b`, "i").test(body));
 }
 
 export function classify(op: Operation, r: Observed): Classified {
-  return classifyResponse(op, r, () => parseBody(r.body ?? "", op.response.xssiPrefix, r.headers["content-type"]));
+  return classifyResponse(op, r, reads(op, r));
+}
+
+/** A value made on its first use and kept. */
+function once<T>(make: () => T): () => T {
+  let made: { value: T } | undefined;
+  return () => {
+    made ??= { value: make() };
+    return made.value;
+  };
+}
+
+/** A page's two parses: as it is (`parsePage`), and without what it does not show (`parseShown`). */
+export interface Pages {
+  page: () => HTMLElement;
+  shown: () => HTMLElement;
+}
+
+const parsed = (body: string): Pages => ({ page: once(() => parsePage(body)), shown: once(() => parseShown(body)) });
+
+/**
+ * One answer read each way the verdict and the extraction need, each at most once per call: a page
+ * parse or the embedded JSON costs far more than the checks that ask for it. Never shared between
+ * calls, so a call stopped part way leaves nothing behind.
+ */
+interface Reads {
+  json: () => unknown;
+  /** the extract path's value in the data: the first data asked about is the only one */
+  target: (data: unknown) => unknown;
+  /** the pick of the data: the first data asked about is the only one */
+  picked: (data: unknown) => unknown;
+  html: (recipe: HtmlRecipe) => ReturnType<typeof extractHtml>;
+  pages: Pages;
+  /** the embedded recipe's JSON, whole */
+  embedded: () => unknown;
+}
+
+/** `base`: the page's final address, which a relative @href/@src is resolved against. */
+function reads(op: Operation, r: Observed, base?: string): Reads {
+  const body = r.body ?? "";
+  const pages = parsed(body);
+  let target: { value: unknown } | undefined;
+  let projected: { value: unknown } | undefined;
+  let items: ReturnType<typeof extractHtml> | undefined;
+  return {
+    json: once(() => parseBody(body, op.response.xssiPrefix, r.headers["content-type"])),
+    target: (data) => {
+      target ??= { value: getPath(data, op.response.extract) };
+      return target.value;
+    },
+    picked: (data) => {
+      projected ??= { value: data !== undefined && op.response.pick?.length ? pick(data, op.response.pick) : data };
+      return projected.value;
+    },
+    html: (recipe) => {
+      items ??= extractHtmlFrom(pages.shown(), recipe, base);
+      return items;
+    },
+    pages,
+    embedded: once(() => (op.response.embedded ? extractEmbedded(body, op.response.embedded.regex) : undefined)),
+  };
 }
 
 /** A read's missing data on a page it was redirected to is the site's consent step when that page is one. */
-function classifyResponse(
-  op: Operation,
-  r: Observed,
-  readJson: () => unknown,
-  readTarget = (data: unknown) => getPath(data, op.response.extract),
-  readPicked = (data: unknown) =>
-    op.response.pick?.length && data !== undefined ? pick(data, op.response.pick) : data,
-  readHtml = (recipe: HtmlRecipe) => extractHtml(r.body ?? "", recipe),
-): Classified {
-  const c = classifyBody(op, r, readJson, readTarget, readPicked, readHtml);
+function classifyResponse(op: Operation, r: Observed, read: Reads): Classified {
+  const c = classifyBody(op, r, read);
   if (c.class !== "drift") return c;
   // the part of a stream read before a bound may hold no data yet: nothing moved, and a heal would read the same
   return (
@@ -796,14 +850,8 @@ function streamVerdict(r: Observed, data: unknown): Classified | undefined {
   return undefined;
 }
 
-function classifyBody(
-  op: Operation,
-  r: Observed,
-  readJson: () => unknown,
-  readTarget: (data: unknown) => unknown,
-  readPicked: (data: unknown) => unknown,
-  readHtml: (recipe: HtmlRecipe) => ReturnType<typeof extractHtml>,
-): Classified {
+function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
+  const { json: readJson, target: readTarget, picked: readPicked, html: readHtml } = read;
   const body = r.body ?? "";
   const ct = (r.headers["content-type"] ?? "").toLowerCase();
   const isHtml = isHtmlType(ct) || /^\s*<(!doctype|html)/i.test(body);
@@ -811,7 +859,7 @@ function classifyBody(
 
   // sent to a consent address, the page is judged as every tier judges it there (consentPage)
   const atConsent = !!r.redirected && !!r.url && consentStep(op.request.url, r.url, body);
-  const wall = botWall(r, wantsJson || atConsent, () => recipeFinds(op, body, readHtml));
+  const wall = botWall(r, wantsJson || atConsent, () => recipeFinds(op, read));
   if (wall) return is("blocked", wall);
 
   const { text: wait, ms: waitMs } = retryAfter(r.headers);
@@ -975,11 +1023,11 @@ function classifyBody(
     const items = readHtml(op.response.html);
     if (htmlFinds(op.response.html, items)) return ok();
     if (loginPage(body)) return is("auth", "login page instead of content");
-    if (emptyResults(body, op.response.html)) return ok("no results");
+    if (emptyResults(body, op.response.html, read.pages)) return ok("no results");
     if (!items.length) {
       // The answer still holds the items, but only where the page keeps them hidden: SSR a script
       // reveals. A re-learn of this same answer finds the hidden copy again, so execute does not heal it.
-      const hidden = hiddenItems(body, op.response.html.items);
+      const hidden = hiddenItems(read.pages.page, op.response.html.items);
       if (hidden)
         return {
           ...missing(
@@ -996,7 +1044,7 @@ function classifyBody(
     );
   }
   if (op.response.format === "embedded") {
-    const found = extract({ ...op.response, pick: undefined }, body);
+    const found = narrow({ extract: op.response.extract }, read.embedded());
     const emptied = pickEmptied(op, found, readPicked);
     if (found !== undefined && !emptied) return ok();
     if (loginPage(body)) return is("auth", "login page instead of content");
@@ -1048,12 +1096,12 @@ export interface Judged extends Classified {
  * What the whole answer says about the next page. Nothing at the path says nothing: a moved path
  * must not read as the last page.
  */
-function pageOf(op: Operation, body: string, json: () => unknown): Pick<Judged, "nextPage" | "hasMore"> {
+function pageOf(op: Operation, read: Reads): Pick<Judged, "nextPage" | "hasMore"> {
   const at = op.paging?.next;
   const res = op.response;
   if (!at || res.format === "html") return {};
   try {
-    const whole = res.format === "embedded" ? res.embedded && extractEmbedded(body, res.embedded.regex) : json();
+    const whole = res.format === "embedded" ? res.embedded && read.embedded() : read.json();
     // `path~regex` reads the cursor out of a string (a next-page URL); null, "" or false there is still the last page
     const raw = getPath(whole, splitRegex(at).path);
     const v = raw === null || raw === "" || raw === false ? raw : getPathRegex(whole, at);
@@ -1067,35 +1115,11 @@ function pageOf(op: Operation, body: string, json: () => unknown): Pick<Judged, 
 
 /** classify, then extract when ok. Never throws: a bad selector or regex in the spec is an error. */
 export function judge(op: Operation, r: Observed): Judged {
-  let parsed: unknown;
-  let read = false;
-  let target: unknown;
-  let selected = false;
-  let projected: { data: unknown } | undefined;
-  let items: ReturnType<typeof extractHtml> | undefined;
-  const readJson = () => {
-    if (!read) {
-      parsed = parseBody(r.body ?? "", op.response.xssiPrefix, r.headers["content-type"]);
-      read = true;
-    }
-    return parsed;
-  };
-  const readTarget = (data: unknown) => {
-    if (!selected) {
-      target = getPath(data, op.response.extract);
-      selected = true;
-    }
-    return target;
-  };
-  const readPicked = (data: unknown) => {
-    if (!projected)
-      projected = { data: data !== undefined && op.response.pick?.length ? pick(data, op.response.pick) : data };
-    return projected.data;
-  };
-  const readHtml = (recipe: HtmlRecipe) => (items ??= extractHtml(r.body ?? "", recipe, r.url));
+  // r.url is the page's final address (redirects included): it is where a relative @href/@src lives
+  const read = reads(op, r, r.url);
   let c: Classified;
   try {
-    c = classifyResponse(op, r, readJson, readTarget, readPicked, readHtml);
+    c = classifyResponse(op, r, read);
   } catch (e) {
     // nothing was compared, and the same page comes back: an error, with its own words
     if (e instanceof PageTooLarge) return is("error", e.message);
@@ -1104,15 +1128,15 @@ export function judge(op: Operation, r: Observed): Judged {
   if (c.class !== "ok" && !c.lost) return c;
   try {
     // from the whole answer, before extract and pick throw the rest away
-    const page = { ...pageOf(op, r.body, readJson), ...(r.truncated ? { truncated: r.truncated } : {}) };
-    // r.url is the page's final address (redirects included): it is where a relative @href/@src lives
+    const page = { ...pageOf(op, read), ...(r.truncated ? { truncated: r.truncated } : {}) };
+    // the pick of what the verdict found, when it picked it already
     if (op.response.format === "embedded")
-      return { ...c, data: projected ? projected.data : extract(op.response, r.body, r.url), ...page };
+      return { ...c, data: read.picked(narrow({ extract: op.response.extract }, read.embedded())), ...page };
     const data =
       op.response.format === "html"
-        ? readTarget(op.response.html ? readHtml(op.response.html) : r.body)
-        : readTarget(readJson());
-    return { ...c, data: readPicked(data), ...page };
+        ? read.target(op.response.html ? read.html(op.response.html) : r.body)
+        : read.target(read.json());
+    return { ...c, data: read.picked(data), ...page };
   } catch (e) {
     // a write's non-JSON answer: hand back its text
     if (!op.readOnly) return { ...c, data: r.body.trim() ? r.body.slice(0, 1000) : null };

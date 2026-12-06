@@ -10,7 +10,7 @@ holds the evidence behind it, including the api-anything bugs that must not come
 | `src/types.ts` | contract between the browser layer and the core; add optional fields only |
 | `src/spec.ts` | zod schema of a site spec |
 | `src/codec.ts` | read and write values through decoded request layers; untouched bytes stay identical |
-| `src/learn.ts` | exchanges + example args -> Operation |
+| `src/learn.ts`, `src/match.ts` | exchanges + example args -> Operation, URL matching and parameter extraction |
 | `src/paging.ts` | paging found in a capture (two pages of one list), and the stand-in for a short page value |
 | `src/confirm.ts` | a write's recorded `confirm()` dialogs: the digest, and which ones a tier-3 run accepts |
 | `src/secrets.ts` | what counts as a credential, the scan that finds one in a spec, and `redact` for messages |
@@ -47,7 +47,7 @@ holds the evidence behind it, including the api-anything bugs that must not come
 | `src/setup.ts` | `setup`: connect the MCP server and the skill to each agent, the key, the one question |
 | `src/skill.ts` | the skill folder's copies: install, the stamp, and refreshing an untouched older copy |
 | `src/login.ts`, `src/import.ts` | sign in by importing the everyday browser's cookies; re-import on `auth` |
-| `src/cli.ts`, `src/mcp.ts`, `src/mcp-learn.ts`, `src/index.ts`, `src/host.ts` | entry points; `mcp-learn.ts` is the MCP `learn_site` tool; `host.ts` is `api-anything/host`, call-only (docs/HOST.md) |
+| `src/cli.ts`, `src/cli-main.ts`, `src/cli-help.ts`, `src/mcp.ts`, `src/mcp-learn.ts`, `src/index.ts`, `src/host.ts`, `src/version.ts` | entry points (thin CLI dispatcher + lazy command implementation and help), package version; `mcp-learn.ts` is the MCP `learn_site` tool; `host.ts` is `api-anything/host`, call-only (docs/HOST.md) |
 | `src/profile-state.ts`, `src/sqlite.ts` | whether api-anything's own Chrome profile may hold a site's sign-in: a cookie name not known to be anonymous, offline; node:sqlite loaded without its warning |
 | `src/serve.ts`, `src/openapi.ts` | `serve`: MCP over HTTP, REST endpoints that run the MCP tools' own handlers (`createToolset`), the token, Origin and Host guards; the OpenAPI 3.1 document (docs/SERVE.md) |
 | `src/jobs.ts` | an MCP call still running at its deadline answers with a job; identical calls join it |

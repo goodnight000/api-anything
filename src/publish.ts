@@ -3,7 +3,7 @@
  * param examples kept), a live-secret scan no `public` name waives, the shared rules, and what may be
  * the publisher's own, for them to look at. `api-anything publish` previews it; share.ts sends it.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type Gate, gate, proofOf } from "./checks.js";
 import { slugOf } from "./domain.js";
@@ -26,11 +26,10 @@ import { accountCookies, loadSession, type Session, safeName, siteOf } from "./s
 import type { Operation, Site } from "./spec.js";
 import { bundledDir, exportSite, loadSite, siteNotes } from "./store.js";
 import type { StoredCookie } from "./types.js";
+import { VERSION } from "./version.js";
 import { LIMITS, readbackProblems, uploadProblems, vetShared } from "./vet.js";
 
-export const CLIENT_VERSION = (
-  JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }
-).version;
+export const CLIENT_VERSION = VERSION;
 
 const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/;
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;

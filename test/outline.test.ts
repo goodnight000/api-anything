@@ -171,3 +171,48 @@ test("the media type alone says HTML: a parameter that spells it does not make a
   for (const type of ["text/html", "TEXT/HTML; charset=utf-8", "application/xhtml+xml"])
     assert.equal(isHtmlType(type), true);
 });
+
+test("scout reads into a subtree whose text holds the example only once cut: a final sigma, an entity split by a tag", () => {
+  // ΟΔΟΣ alone lower-cases to οδος, with a final ς; inside ΟΔΟΣΑ its Σ is a σ, so the row's text never holds it
+  const greek = `<html><body><ul class="streets">${[1, 2, 3]
+    .map((i) => `<li class="row"><b>ΟΔΟΣ</b>Α ${i}</li>`)
+    .join("")}</ul></body></html>`;
+  const sigma = outline("text/html", greek, ["ΟΔΟΣ"]);
+  assert.equal(sigma?.list?.items, "li.row");
+  assert.equal(sigma.list.count, 3);
+  // the row's text decodes `x&amp;y` to `x&y`, while its <i> alone keeps `x&am`
+  const split = `<html><body><ul class="codes">${[1, 2, 3]
+    .map((i) => `<li class="row"><i>x&am</i>p;y ${i}</li>`)
+    .join("")}</ul></body></html>`;
+  const entity = outline("text/html", split, ["x&am"]);
+  assert.equal(entity?.list?.items, "li.row");
+  assert.equal(entity.list.count, 3);
+});
+
+test("scout finds the list in a large page where most subtrees hold no example, as a full reading does", () => {
+  const cards = Array.from(
+    { length: 600 },
+    (_, i) =>
+      `<article class="card"><h3 class="title">${i % 150 === 0 ? "target-example item" : `Other item ${i}`}</h3><p class="body">${"word ".repeat(10)}</p><a class="more" href="/item/${i}">View ${i}</a></article>`,
+  ).join("");
+  const o = outline("text/html", `<html><body><section class="results">${cards}</section></body></html>`, [
+    "target-example",
+  ]);
+  // as the reading of every element's text found it before subtrees were passed over
+  assert.equal(
+    JSON.stringify(o),
+    JSON.stringify({
+      list: {
+        items: "article.card",
+        count: 600,
+        fields: { title: "h3.title", body: "p.body", moreUrl: "a.more@href", more: "a.more" },
+        sample: {
+          title: "target-example item",
+          body: "word word word word word word word word word word",
+          moreUrl: "/item/0",
+          more: "View 0",
+        },
+      },
+    }),
+  );
+});

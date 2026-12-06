@@ -57,18 +57,25 @@ export interface PublicStats {
 
 const STATUSES: Status[] = ["candidate", "live", "degraded", "review", "archived", "blocked"];
 
-async function uploadFunnel(db: D1Database, since: string): Promise<PublicStats["uploads"]> {
+/** The uploads since `since`; `all`: every one of them, whatever its status. */
+async function uploadFunnel(db: D1Database, since: string): Promise<PublicStats["uploads"] & { all: number }> {
   const byStatus = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<Status, number>;
-  const rows = await db
-    .prepare("SELECT status, COUNT(*) AS n FROM versions WHERE created_at >= ? AND uploader <> ? GROUP BY status")
-    .bind(since, SEED)
-    .all<{ status: Status; n: number }>();
-  for (const r of rows.results) if (Object.hasOwn(byStatus, r.status)) byStatus[r.status] = r.n;
+  const [rows, held] = await Promise.all([
+    db
+      .prepare("SELECT status, COUNT(*) AS n FROM versions WHERE created_at >= ? AND uploader <> ? GROUP BY status")
+      .bind(since, SEED)
+      .all<{ status: Status; n: number }>(),
+    db
+      .prepare("SELECT reasons FROM versions WHERE status = 'review' AND created_at >= ? AND uploader <> ?")
+      .bind(since, SEED)
+      .all<{ reasons: string | null }>(),
+  ]);
+  let all = 0;
+  for (const r of rows.results) {
+    all += r.n;
+    if (Object.hasOwn(byStatus, r.status)) byStatus[r.status] = r.n;
+  }
   const reviewReasons = Object.fromEntries(REVIEW_CATEGORIES.map((c) => [c, 0])) as Record<ReviewCategory, number>;
-  const held = await db
-    .prepare("SELECT reasons FROM versions WHERE status = 'review' AND created_at >= ? AND uploader <> ?")
-    .bind(since, SEED)
-    .all<{ reasons: string | null }>();
   for (const r of held.results) {
     let reasons: unknown;
     try {
@@ -79,7 +86,7 @@ async function uploadFunnel(db: D1Database, since: string): Promise<PublicStats[
     const found = new Set(Array.isArray(reasons) ? reasons.map((x) => reviewCategory(String(x))) : []);
     for (const c of found) reviewReasons[c]++;
   }
-  return { last30Days: Object.values(byStatus).reduce((a, b) => a + b, 0), byStatus, reviewReasons };
+  return { last30Days: Object.values(byStatus).reduce((a, b) => a + b, 0), byStatus, reviewReasons, all };
 }
 
 const DAY = 86_400_000;
@@ -101,19 +108,20 @@ export function countCalls(db: D1Database, at: number, outcomes: string[]) {
 export const forgetCalls = (db: D1Database, before: number) =>
   db.prepare("DELETE FROM calls WHERE day < ?").bind(utcDay(before)).run();
 
-async function activeInstalls(db: D1Database, since: string): Promise<number> {
+/** Distinct installs that reported, uploaded, claimed or reported an interface since `week`, and since `month`. */
+async function activeInstalls(db: D1Database, week: string, month: string): Promise<{ week: number; month: number }> {
   const row = await db
     .prepare(
-      `SELECT COUNT(*) AS n FROM (
-        SELECT key FROM reports WHERE at >= ?
-        UNION SELECT uploader FROM versions WHERE created_at >= ? AND uploader <> ?
-        UNION SELECT key FROM claims WHERE at >= ?
-        UNION SELECT key FROM interface_reports WHERE at >= ?
+      `SELECT COUNT(DISTINCT CASE WHEN at >= ? THEN key END) AS week, COUNT(DISTINCT key) AS month FROM (
+        SELECT key, at FROM reports WHERE at >= ?
+        UNION ALL SELECT uploader, created_at FROM versions WHERE created_at >= ? AND uploader <> ?
+        UNION ALL SELECT key, at FROM claims WHERE at >= ?
+        UNION ALL SELECT key, at FROM interface_reports WHERE at >= ?
       )`,
     )
-    .bind(since, since, SEED, since, since)
-    .first<{ n: number }>();
-  return row?.n ?? 0;
+    .bind(week, month, month, SEED, month, month)
+    .first<{ week: number; month: number }>();
+  return { week: row?.week ?? 0, month: row?.month ?? 0 };
 }
 
 const FUNNEL_SECONDS = 3600;
@@ -149,46 +157,49 @@ async function countFunnel(db: D1Database, now: number): Promise<Funnel> {
     .all<{ day: string; n: number }>();
   const byDay = new Map(days.results.map((r) => [r.day, r.n]));
   const perDay = days30(now).map((day) => ({ day, new: byDay.get(day) ?? 0 }));
-  const reported = (since: string, ok: boolean) =>
-    n(db, `SELECT COUNT(DISTINCT key) AS n FROM reports WHERE at >= ?${ok ? " AND outcome = 'ok'" : ""}`, since);
+  const [seen, activated, activatedOk, reported, sharing] = await Promise.all([
+    // some report and upload keys have no `keys` row, so count every key the registry holds
+    n(
+      db,
+      "SELECT COUNT(*) AS n FROM (SELECT key FROM keys UNION SELECT key FROM reports UNION SELECT uploader FROM versions WHERE uploader <> ?)",
+      SEED,
+    ),
+    // keys.reports and keys.activated_at outlive the report rows a purged version takes with it
+    n(
+      db,
+      "SELECT COUNT(*) AS n FROM (SELECT key FROM keys WHERE reports > 0 OR activated_at IS NOT NULL UNION SELECT key FROM reports)",
+    ),
+    // a report row holds only the latest outcome, so an ok then a fail would read as never ok
+    n(
+      db,
+      "SELECT COUNT(*) AS n FROM (SELECT key FROM keys WHERE activated_at IS NOT NULL UNION SELECT key FROM reports WHERE outcome = 'ok')",
+    ),
+    db
+      .prepare(
+        `SELECT COUNT(DISTINCT CASE WHEN at >= ? THEN key END) AS week, COUNT(DISTINCT key) AS month,
+          COUNT(DISTINCT CASE WHEN at >= ? AND outcome = 'ok' THEN key END) AS weekOk,
+          COUNT(DISTINCT CASE WHEN outcome = 'ok' THEN key END) AS monthOk
+        FROM reports WHERE at >= ?`,
+      )
+      .bind(ago(7), ago(7), ago(30))
+      .first<{ week: number; month: number; weekOk: number; monthOk: number }>(),
+    n(
+      db,
+      "SELECT COUNT(*) AS n FROM (SELECT key FROM reports WHERE at >= ? UNION SELECT uploader FROM versions WHERE created_at >= ? AND uploader <> ?)",
+      ago(30),
+      ago(30),
+      SEED,
+    ),
+  ]);
   return {
-    seen: {
-      // some report and upload keys have no `keys` row, so count every key the registry holds
-      total: await n(
-        db,
-        "SELECT COUNT(*) AS n FROM (SELECT key FROM keys UNION SELECT key FROM reports UNION SELECT uploader FROM versions WHERE uploader <> ?)",
-        SEED,
-      ),
-      last30Days: perDay.reduce((s, d) => s + d.new, 0),
-      perDay,
-    },
+    seen: { total: seen, last30Days: perDay.reduce((s, d) => s + d.new, 0), perDay },
     activated: {
-      // keys.reports and keys.activated_at outlive the report rows a purged version takes with it
-      total: await n(
-        db,
-        "SELECT COUNT(*) AS n FROM (SELECT key FROM keys WHERE reports > 0 OR activated_at IS NOT NULL UNION SELECT key FROM reports)",
-      ),
-      last7Days: await reported(ago(7), false),
-      last30Days: await reported(ago(30), false),
-      ok: {
-        // a report row holds only the latest outcome, so an ok then a fail would read as never ok
-        total: await n(
-          db,
-          "SELECT COUNT(*) AS n FROM (SELECT key FROM keys WHERE activated_at IS NOT NULL UNION SELECT key FROM reports WHERE outcome = 'ok')",
-        ),
-        last7Days: await reported(ago(7), true),
-        last30Days: await reported(ago(30), true),
-      },
+      total: activated,
+      last7Days: reported?.week ?? 0,
+      last30Days: reported?.month ?? 0,
+      ok: { total: activatedOk, last7Days: reported?.weekOk ?? 0, last30Days: reported?.monthOk ?? 0 },
     },
-    sharing: {
-      last30Days: await n(
-        db,
-        "SELECT COUNT(*) AS n FROM (SELECT key FROM reports WHERE at >= ? UNION SELECT uploader FROM versions WHERE created_at >= ? AND uploader <> ?)",
-        ago(30),
-        ago(30),
-        SEED,
-      ),
-    },
+    sharing: { last30Days: sharing },
     countedAt: new Date(now).toISOString(),
   };
 }
@@ -239,16 +250,18 @@ export async function funnel(db: D1Database, now: number): Promise<Funnel> {
 /** Sites an install first shared, and the served versions installs uploaded; `site` narrows to one site. */
 export async function community(db: D1Database, site?: string): Promise<{ sites: Set<string>; hashes: Set<string> }> {
   const only = site ? " AND name = ?" : "";
-  const sites = await db
-    .prepare(`SELECT name FROM sites WHERE first_uploader <> ?${only}`)
-    .bind(SEED, ...(site ? [site] : []))
-    .all<{ name: string }>();
-  const hashes = await db
-    .prepare(
-      `SELECT hash FROM versions WHERE uploader <> ? AND status IN (${SERVED.map(() => "?").join(", ")})${site ? " AND site = ?" : ""}`,
-    )
-    .bind(SEED, ...SERVED, ...(site ? [site] : []))
-    .all<{ hash: string }>();
+  const [sites, hashes] = await Promise.all([
+    db
+      .prepare(`SELECT name FROM sites WHERE first_uploader <> ?${only}`)
+      .bind(SEED, ...(site ? [site] : []))
+      .all<{ name: string }>(),
+    db
+      .prepare(
+        `SELECT hash FROM versions WHERE uploader <> ? AND status IN (${SERVED.map(() => "?").join(", ")})${site ? " AND site = ?" : ""}`,
+      )
+      .bind(SEED, ...SERVED, ...(site ? [site] : []))
+      .all<{ hash: string }>(),
+  ]);
   return { sites: new Set(sites.results.map((r) => r.name)), hashes: new Set(hashes.results.map((r) => r.hash)) };
 }
 
@@ -261,43 +274,40 @@ export async function publicStats(
   by?: { sites: Set<string>; hashes: Set<string> },
 ): Promise<PublicStats> {
   const ago = (days: number) => new Date(now - days * DAY).toISOString();
-  const calls = await db
-    .prepare(
-      `SELECT COALESCE(SUM(n), 0) AS total, COALESCE(SUM(CASE WHEN outcome = 'ok' THEN n END), 0) AS ok,
-        COALESCE(SUM(CASE WHEN outcome IN ('fail', 'wrong') THEN n END), 0) AS bad FROM calls WHERE day >= ?`,
-    )
-    .bind(utcDay(now - 6 * DAY))
-    .first<{ total: number; ok: number; bad: number }>();
-  const uploads = await db
-    .prepare("SELECT COUNT(*) AS n FROM versions WHERE created_at >= ? AND uploader <> ?")
-    .bind(ago(30), SEED)
-    .first<{ n: number }>();
-  const wanted = await db
-    .prepare(
-      `SELECT COUNT(DISTINCT d.domain) AS n FROM demand d
-       WHERE d.at >= ? AND ${UNCOVERED}`,
-    )
-    .bind(demandSince)
-    .first<{ n: number }>();
-  const taught = by ?? (await community(db));
+  const [calls, wanted, taught, active, counted, { all: uploaded, ...uploads }] = await Promise.all([
+    db
+      .prepare(
+        `SELECT COALESCE(SUM(n), 0) AS total, COALESCE(SUM(CASE WHEN outcome = 'ok' THEN n END), 0) AS ok,
+          COALESCE(SUM(CASE WHEN outcome IN ('fail', 'wrong') THEN n END), 0) AS bad FROM calls WHERE day >= ?`,
+      )
+      .bind(utcDay(now - 6 * DAY))
+      .first<{ total: number; ok: number; bad: number }>(),
+    db
+      .prepare(
+        `SELECT COUNT(DISTINCT d.domain) AS n FROM demand d
+         WHERE d.at >= ? AND ${UNCOVERED}`,
+      )
+      .bind(demandSince)
+      .first<{ n: number }>(),
+    by ?? community(db),
+    activeInstalls(db, ago(7), ago(30)),
+    funnel(db, now),
+    uploadFunnel(db, ago(30)),
+  ]);
   const live = sites.filter(confirmed);
   const liveOps = live.flatMap((s) => s.operations.filter((o) => o.status === "live"));
   const rate = successRate(calls?.ok ?? 0, calls?.bad ?? 0);
   return {
     generated: new Date(now).toISOString(),
-    installs: {
-      last7Days: await activeInstalls(db, ago(7)),
-      last30Days: await activeInstalls(db, ago(30)),
-      ...(await funnel(db, now)),
-    },
+    installs: { last7Days: active.week, last30Days: active.month, ...counted },
     calls: { last7Days: calls?.total ?? 0, ok: calls?.ok ?? 0, ...(rate !== undefined ? { okRate: rate } : {}) },
     sites: { live: live.length, operations: liveOps.length },
     community: {
       sites: live.filter((s) => taught.sites.has(s.name)).length,
       operations: liveOps.filter((o) => taught.hashes.has(o.hash)).length,
-      uploadsLast30Days: uploads?.n ?? 0,
+      uploadsLast30Days: uploaded,
     },
     wanted: wanted?.n ?? 0,
-    uploads: await uploadFunnel(db, ago(30)),
+    uploads,
   };
 }
