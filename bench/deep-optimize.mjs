@@ -1405,326 +1405,420 @@ print(json.dumps({"ms": dt_ms, "connsUsed": conns_used, "outs": outs}))
       loadRel("registry/src/worker.ts"),
     ]);
     const migrationsDir = join(repo, "registry/migrations");
-
-    function createInstrumentedD1(dbPath) {
-      const raw = new DatabaseSync(dbPath);
-      const stats = { statements: 0, batches: 0, rowsRead: 0, bytesRead: 0, sequentialDepth: 0 };
-      let waveOpen = false;
-      const markWave = () => {
-        if (!waveOpen) {
-          waveOpen = true;
-          stats.sequentialDepth += 1;
-          queueMicrotask(() => {
-            waveOpen = false;
-          });
-        }
-      };
-      const value = (v) => {
-        if (v === undefined) throw new Error("D1_TYPE_ERROR: undefined");
-        return typeof v === "boolean" ? (v ? 1 : 0) : v;
-      };
-      const byteLen = (rows) => Buffer.byteLength(JSON.stringify(rows));
-      const stmt = (sql, vals = []) => ({
-        sql,
-        vals,
-        bind: (...v) => stmt(sql, v.map(value)),
-        first: async () => {
-          markWave();
-          stats.statements += 1;
-          const r = raw.prepare(sql).get(...vals) ?? null;
-          if (r) {
-            stats.rowsRead += 1;
-            stats.bytesRead += byteLen(r);
+    const origDateNow = Date.now;
+    Date.now = () => FIXED_NOW;
+    try {
+      function createInstrumentedD1(dbPath) {
+        const raw = new DatabaseSync(dbPath);
+        const stats = { statements: 0, batches: 0, rowsRead: 0, bytesRead: 0, sequentialDepth: 0 };
+        let waveOpen = false;
+        const markWave = () => {
+          if (!waveOpen) {
+            waveOpen = true;
+            stats.sequentialDepth += 1;
+            queueMicrotask(() => {
+              waveOpen = false;
+            });
           }
-          return r;
-        },
-        all: async () => {
-          markWave();
-          stats.statements += 1;
-          const results = raw.prepare(sql).all(...vals);
-          stats.rowsRead += results.length;
-          stats.bytesRead += byteLen(results);
-          return { results };
-        },
-        run: async () => {
-          markWave();
-          stats.statements += 1;
-          const r = raw.prepare(sql).run(...vals);
-          return {
-            success: true,
-            results: [],
-            meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) },
-          };
-        },
-      });
-      const db = {
-        prepare: (sql) => stmt(sql),
-        async batch(stmts) {
-          markWave();
-          stats.batches += 1;
-          stats.statements += stmts.length;
-          raw.exec("BEGIN");
-          try {
-            const out = [];
-            for (const s of stmts) {
-              const r = raw.prepare(s.sql).run(...s.vals);
-              out.push({
-                success: true,
-                results: [],
-                meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) },
-              });
+        };
+        const value = (v) => {
+          if (v === undefined) throw new Error("D1_TYPE_ERROR: undefined");
+          return typeof v === "boolean" ? (v ? 1 : 0) : v;
+        };
+        const byteLen = (rows) => Buffer.byteLength(JSON.stringify(rows));
+        const stmt = (sql, vals = []) => ({
+          sql,
+          vals,
+          bind: (...v) => stmt(sql, v.map(value)),
+          first: async () => {
+            markWave();
+            stats.statements += 1;
+            const r = raw.prepare(sql).get(...vals) ?? null;
+            if (r) {
+              stats.rowsRead += 1;
+              stats.bytesRead += byteLen(r);
             }
-            raw.exec("COMMIT");
-            return out;
-          } catch (e) {
-            raw.exec("ROLLBACK");
-            throw e;
-          }
-        },
-      };
-      const resetStats = () => {
-        stats.statements = 0;
-        stats.batches = 0;
-        stats.rowsRead = 0;
-        stats.bytesRead = 0;
-        stats.sequentialDepth = 0;
-      };
-      return { db, raw, stats, resetStats };
-    }
-
-    // Build deterministic 250-site seed SQLite database
-    const regTmp = makeTemp("aa-bench-reg-");
-    const seedSqlite = join(regTmp, "seed.sqlite");
-    const bundledFiles = readdirSync(join(repo, "sites"))
-      .filter((f) => f.endsWith(".json"))
-      .sort();
-    const realSpecs = bundledFiles.map((f) => JSON.parse(readFileSync(join(repo, "sites", f), "utf8")));
-    const installer = install();
-    const reporters = Array.from({ length: 40 }, (_, i) => `key-reporter-${i}`);
-    const seededHashes = [];
-    const nowD = new Date();
-    const todayUtcNoon = Date.UTC(nowD.getUTCFullYear(), nowD.getUTCMonth(), nowD.getUTCDate(), 12, 0, 0);
-    const recentIso = new Date(todayUtcNoon - 5 * 86_400_000).toISOString();
-    const oldStatsIso = new Date(todayUtcNoon - 3600_000).toISOString();
-
-    {
-      const raw = new DatabaseSync(seedSqlite);
-      for (const f of readdirSync(migrationsDir).sort()) raw.exec(readFileSync(join(migrationsDir, f), "utf8"));
-      raw.exec("BEGIN");
-      const insSite = raw.prepare(
-        "INSERT INTO sites (name, domain, base_url, display_name, description, login_cookies, notes, first_uploader, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      );
-      const insVer = raw.prepare(
-        "INSERT INTO versions (hash, site, op_name, sig, operation, parent, heal, status, reasons, uploader, evidence, created_at, updated_at, last_ok_at, live_since, confirmations, oks, bad, reporters, stats_at) VALUES (?, ?, ?, ?, ?, NULL, 0, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      );
-      const insRep = raw.prepare(
-        "INSERT INTO reports (hash, key, network, outcome, tier, ms, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      );
-      const insKey = raw.prepare(
-        "INSERT INTO keys (key, first_seen, uploads, reports, activated_at) VALUES (?, ?, ?, ?, ?)",
-      );
-      const insClaim = raw.prepare(
-        "INSERT INTO claims (fingerprint, site, key, network, name_hash, at) VALUES (?, ?, ?, ?, ?, ?)",
-      );
-      insKey.run(installer.key, recentIso, 1, 0, recentIso);
-      for (const rk of reporters) insKey.run(rk, recentIso, 0, 50, recentIso);
-
-      for (let i = 0; i < 250; i++) {
-        const tpl = realSpecs[i % realSpecs.length];
-        const siteName = i < realSpecs.length ? tpl.name : `${tpl.name}-c${i}`;
-        const dom = i < realSpecs.length ? new URL(tpl.baseUrl).hostname : `c${i}.example.test`;
-        const baseUrl = `https://${dom}`;
-        insSite.run(
-          siteName,
-          dom,
-          baseUrl,
-          tpl.displayName ?? siteName,
-          tpl.description ?? "news and search API",
-          null,
-          null,
-          "seed",
-          recentIso,
-          recentIso,
-        );
-        const opObj = tpl.operations[0];
-        const h = sha256(`bench-ver:${siteName}:${opObj.name}`);
-        seededHashes.push(h);
-        insVer.run(
-          h,
-          siteName,
-          opObj.name,
-          `GET:${dom}:/api`,
-          JSON.stringify(opObj),
-          i < 220 ? "live" : "candidate",
-          "seed",
-          JSON.stringify({ clientVersion: "seed", learnedLoggedIn: false, cleanReplay: "ok" }),
-          recentIso,
-          recentIso,
-          recentIso,
-          i < 220 ? recentIso : null,
-          10,
-          10,
-          0,
-          10,
-          oldStatsIso,
-        );
+            return r;
+          },
+          all: async () => {
+            markWave();
+            stats.statements += 1;
+            const results = raw.prepare(sql).all(...vals);
+            stats.rowsRead += results.length;
+            stats.bytesRead += byteLen(results);
+            return { results };
+          },
+          run: async () => {
+            markWave();
+            stats.statements += 1;
+            const r = raw.prepare(sql).run(...vals);
+            return {
+              success: true,
+              results: [],
+              meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) },
+            };
+          },
+        });
+        const db = {
+          prepare: (sql) => stmt(sql),
+          async batch(stmts) {
+            markWave();
+            stats.batches += 1;
+            stats.statements += stmts.length;
+            raw.exec("BEGIN");
+            try {
+              const out = [];
+              for (const s of stmts) {
+                const r = raw.prepare(s.sql).run(...s.vals);
+                out.push({
+                  success: true,
+                  results: [],
+                  meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) },
+                });
+              }
+              raw.exec("COMMIT");
+              return out;
+            } catch (e) {
+              raw.exec("ROLLBACK");
+              throw e;
+            }
+          },
+        };
+        const resetStats = () => {
+          stats.statements = 0;
+          stats.batches = 0;
+          stats.rowsRead = 0;
+          stats.bytesRead = 0;
+          stats.sequentialDepth = 0;
+        };
+        return { db, raw, stats, resetStats };
       }
-      // 20,000 reports spread across the 250 versions (80 each on first 250 -> wait 250 * 40 reporters = 10,000; add another 250 versions or 80 reporters!)
-      // Use 80 distinct reporter keys x 250 versions = 20,000 reports (80 < STATS_LIVE_UP_TO=100 so recompute still runs!)
-      for (let rk = 40; rk < 80; rk++) insKey.run(`key-reporter-${rk}`, recentIso, 0, 50, recentIso);
-      for (let i = 0; i < 250; i++) {
-        const h = seededHashes[i];
-        for (let r = 0; r < 80; r++) {
-          insRep.run(h, `key-reporter-${r}`, `net-${r % 10}`, r % 15 === 0 ? "fail" : "ok", 1, 25, recentIso);
+
+      // Build deterministic 250-site seed SQLite database
+      const regTmp = makeTemp("aa-bench-reg-");
+      const seedSqlite = join(regTmp, "seed.sqlite");
+      const bundledFiles = readdirSync(join(repo, "sites"))
+        .filter((f) => f.endsWith(".json"))
+        .sort();
+      const realSpecs = bundledFiles.map((f) => JSON.parse(readFileSync(join(repo, "sites", f), "utf8")));
+      const installer = install();
+      const reporters = Array.from({ length: 40 }, (_, i) => `key-reporter-${i}`);
+      const seededHashes = [];
+      const recentIso = new Date(FIXED_NOW - 5 * 86_400_000).toISOString();
+      const oldStatsIso = new Date(FIXED_NOW - 3600_000).toISOString();
+
+      {
+        const raw = new DatabaseSync(seedSqlite);
+        for (const f of readdirSync(migrationsDir).sort()) raw.exec(readFileSync(join(migrationsDir, f), "utf8"));
+        raw.exec("BEGIN");
+        const insSite = raw.prepare(
+          "INSERT INTO sites (name, domain, base_url, display_name, description, login_cookies, notes, first_uploader, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        );
+        const insVer = raw.prepare(
+          "INSERT INTO versions (hash, site, op_name, sig, operation, parent, heal, status, reasons, uploader, evidence, created_at, updated_at, last_ok_at, live_since, confirmations, oks, bad, reporters, stats_at) VALUES (?, ?, ?, ?, ?, NULL, 0, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        );
+        const insRep = raw.prepare(
+          "INSERT INTO reports (hash, key, network, outcome, tier, ms, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        );
+        const insKey = raw.prepare(
+          "INSERT INTO keys (key, first_seen, uploads, reports, activated_at) VALUES (?, ?, ?, ?, ?)",
+        );
+        const insClaim = raw.prepare(
+          "INSERT INTO claims (fingerprint, site, key, network, name_hash, at) VALUES (?, ?, ?, ?, ?, ?)",
+        );
+        insKey.run(installer.key, recentIso, 1, 0, recentIso);
+        for (const rk of reporters) insKey.run(rk, recentIso, 0, 50, recentIso);
+
+        for (let i = 0; i < 250; i++) {
+          const tpl = realSpecs[i % realSpecs.length];
+          const siteName = i < realSpecs.length ? tpl.name : `${tpl.name}-c${i}`;
+          const dom = i < realSpecs.length ? new URL(tpl.baseUrl).hostname : `c${i}.example.test`;
+          const baseUrl = `https://${dom}`;
+          insSite.run(
+            siteName,
+            dom,
+            baseUrl,
+            tpl.displayName ?? siteName,
+            tpl.description ?? "news and search API",
+            null,
+            null,
+            "seed",
+            recentIso,
+            recentIso,
+          );
+          const opObj = tpl.operations[0];
+          const h = sha256(`bench-ver:${siteName}:${opObj.name}`);
+          seededHashes.push(h);
+          insVer.run(
+            h,
+            siteName,
+            opObj.name,
+            `GET:${dom}:/api`,
+            JSON.stringify(opObj),
+            i < 220 ? "live" : "candidate",
+            "seed",
+            JSON.stringify({ clientVersion: "seed", learnedLoggedIn: false, cleanReplay: "ok" }),
+            recentIso,
+            recentIso,
+            recentIso,
+            i < 220 ? recentIso : null,
+            10,
+            10,
+            0,
+            10,
+            oldStatsIso,
+          );
         }
+        // 20,000 reports spread across the 250 versions (80 each on first 250 -> wait 250 * 40 reporters = 10,000; add another 250 versions or 80 reporters!)
+        // Use 80 distinct reporter keys x 250 versions = 20,000 reports (80 < STATS_LIVE_UP_TO=100 so recompute still runs!)
+        for (let rk = 40; rk < 80; rk++) insKey.run(`key-reporter-${rk}`, recentIso, 0, 50, recentIso);
+        for (let i = 0; i < 250; i++) {
+          const h = seededHashes[i];
+          for (let r = 0; r < 80; r++) {
+            insRep.run(h, `key-reporter-${r}`, `net-${r % 10}`, r % 15 === 0 ? "fail" : "ok", 1, 25, recentIso);
+          }
+        }
+        // 20 wanted claims (held by installer + 2 other distinct keys on 3 distinct networks)
+        for (let c = 0; c < 20; c++) {
+          const fp = sha256(`claim-fp-${c}`);
+          const nh = sha256(`claim-name-${c}`);
+          const sName = realSpecs[c % realSpecs.length].name;
+          insClaim.run(fp, sName, installer.key, "net-claim-0", nh, recentIso);
+          insClaim.run(fp, sName, `claim-other-a-${c}`, "net-claim-1", nh, recentIso);
+          insClaim.run(fp, sName, `claim-other-b-${c}`, "net-claim-2", nh, recentIso);
+        }
+        raw.exec("COMMIT");
+        raw.close();
       }
-      // 20 wanted claims (held by installer + 2 other distinct keys on 3 distinct networks)
-      for (let c = 0; c < 20; c++) {
-        const fp = sha256(`claim-fp-${c}`);
-        const nh = sha256(`claim-name-${c}`);
-        const sName = realSpecs[c % realSpecs.length].name;
-        insClaim.run(fp, sName, installer.key, "net-claim-0", nh, recentIso);
-        insClaim.run(fp, sName, `claim-other-a-${c}`, "net-claim-1", nh, recentIso);
-        insClaim.run(fp, sName, `claim-other-b-${c}`, "net-claim-2", nh, recentIso);
-      }
-      raw.exec("COMMIT");
-      raw.close();
-    }
 
-    const runWorker = async (inst, method, path, bodyObj) => {
-      const text = bodyObj === undefined ? "" : JSON.stringify(bodyObj);
-      const headers = {
-        "cf-connecting-ip": "198.51.100.7",
-        ...(method !== "GET" || path.startsWith("/v1/claims") ? signed(installer, method, path, text, Date.now()) : {}),
-        ...(bodyObj !== undefined ? { "content-type": "application/json" } : {}),
-      };
-      const req = new Request(`https://registry.test${path}`, {
-        method,
-        headers,
-        ...(method === "GET" ? {} : { body: text }),
-      });
-      const env = { DB: inst.db, ADMIN_TOKEN: ADMIN, SALT: "bench-salt" };
-      inst.resetStats();
-      const res = await worker.fetch(req, env);
-      const outText = await res.text();
-      return { status: res.status, text: outText, d1: { ...inst.stats } };
-    };
-
-    const cloneEnv = (idx) => {
-      const p = join(regTmp, `work-${idx}-${Math.random().toString(36).slice(2)}.sqlite`);
-      copyFileSync(seedSqlite, p);
-      const inst = createInstrumentedD1(p);
-      return {
-        inst,
-        cleanup: () => {
-          try {
-            inst.raw.close();
-          } catch {}
-          rmSync(p, { force: true });
-        },
-      };
-    };
-
-    await measureCold(
-      "registry",
-      "registry-search-cold",
-      async (i) => cloneEnv(`sc-${i}`),
-      ({ inst }) => runWorker(inst, "GET", "/v1/search?q=news"),
-      (r) => {
-        assert.equal(r.status, 200);
-        const body = JSON.parse(r.text);
-        assert.ok(body.matches.length > 0);
-        return sha256(r.text);
-      },
-    );
-
-    const warmInst = cloneEnv("warm");
-    await runWorker(warmInst.inst, "GET", "/v1/search?q=news");
-    await measureWarm(
-      "registry",
-      "registry-search-warm",
-      5,
-      () => runWorker(warmInst.inst, "GET", "/v1/search?q=news"),
-      (r) => {
-        assert.equal(r.status, 200);
-        return sha256(r.text);
-      },
-    );
-
-    await measureWarm(
-      "registry",
-      "registry-home-warm",
-      5,
-      () => runWorker(warmInst.inst, "GET", "/"),
-      (r) => {
-        assert.equal(r.status, 200);
-        // Strip dynamic relative timestamps / nonce if any; HTML home is deterministic
-        return sha256(r.text);
-      },
-    );
-    warmInst.cleanup();
-
-    await measureCold(
-      "registry",
-      "registry-stats-cold",
-      async (i) => cloneEnv(`st-${i}`),
-      ({ inst }) => runWorker(inst, "GET", "/v1/stats"),
-      (r) => {
-        assert.equal(r.status, 200);
-        const { generated: _g, installs, ...rest } = JSON.parse(r.text);
-        const { countedAt: _ca, ...stableInstalls } = installs ?? {};
-        return sha256(JSON.stringify({ ...rest, installs: stableInstalls }));
-      },
-    );
-
-    const batchReports = { reports: seededHashes.slice(0, 50).map((hash) => ({ hash, outcome: "ok" })) };
-    await measureCold(
-      "registry",
-      "registry-reports-batch-50",
-      async (i) => cloneEnv(`rep-${i}`),
-      async ({ inst }) => {
-        const res = await runWorker(inst, "POST", "/v1/reports", batchReports);
-        const vers = inst.raw
-          .prepare("SELECT hash, status, confirmations, oks, bad, reporters FROM versions ORDER BY hash")
-          .all();
-        return { ...res, vers };
-      },
-      (r) => {
-        assert.equal(r.status, 200);
-        assert.equal(JSON.parse(r.text).accepted, 50);
-        return sha256(JSON.stringify({ text: r.text, vers: r.vers }));
-      },
-    );
-
-    const claimsInst = cloneEnv("claims");
-    await measureWarm(
-      "registry",
-      "registry-claims-20",
-      3,
-      () => runWorker(claimsInst.inst, "GET", "/v1/claims"),
-      (r) => {
-        assert.equal(r.status, 200);
-        const body = JSON.parse(r.text);
-        assert.equal(body.wanted.length, 20);
-        return sha256(r.text);
-      },
-    );
-    claimsInst.cleanup();
-
-    await measureCold(
-      "registry",
-      "registry-cron-recount",
-      async (i) => cloneEnv(`cron-${i}`),
-      async ({ inst }) => {
+      const runWorker = async (inst, method, path, bodyObj) => {
+        const text = bodyObj === undefined ? "" : JSON.stringify(bodyObj);
+        const headers = {
+          "cf-connecting-ip": "198.51.100.7",
+          ...(method !== "GET" || path.startsWith("/v1/claims")
+            ? signed(installer, method, path, text, Date.now())
+            : {}),
+          ...(bodyObj !== undefined ? { "content-type": "application/json" } : {}),
+        };
+        const req = new Request(`https://registry.test${path}`, {
+          method,
+          headers,
+          ...(method === "GET" ? {} : { body: text }),
+        });
+        const env = { DB: inst.db, ADMIN_TOKEN: ADMIN, SALT: "bench-salt" };
         inst.resetStats();
-        await worker.scheduled({ scheduledTime: Date.now() }, { DB: inst.db, ADMIN_TOKEN: ADMIN, SALT: "bench-salt" });
-        const vers = inst.raw
-          .prepare("SELECT hash, status, confirmations, oks, bad, reporters FROM versions ORDER BY hash")
-          .all();
-        return { d1: { ...inst.stats }, vers };
-      },
-      (r) => sha256(JSON.stringify(r.vers)),
-    );
+        const res = await worker.fetch(req, env);
+        const outText = await res.text();
+        return { status: res.status, text: outText, d1: { ...inst.stats } };
+      };
+
+      const cloneEnv = (idx) => {
+        const p = join(regTmp, `work-${idx}-${Math.random().toString(36).slice(2)}.sqlite`);
+        copyFileSync(seedSqlite, p);
+        const inst = createInstrumentedD1(p);
+        return {
+          inst,
+          cleanup: () => {
+            try {
+              inst.raw.close();
+            } catch {}
+            rmSync(p, { force: true });
+          },
+        };
+      };
+
+      const cloneColdDb = (idx) => {
+        const p = join(regTmp, `cold-${idx}-${Math.random().toString(36).slice(2)}.sqlite`);
+        copyFileSync(seedSqlite, p);
+        return {
+          dbPath: p,
+          cleanup: () => rmSync(p, { force: true }),
+        };
+      };
+
+      const workerUrl = pathToFileURL(join(repo, "registry/src/worker.ts")).href;
+      const coldScript = `
+import { DatabaseSync } from "node:sqlite";
+Date.now = () => Number(process.argv[3]);
+const { default: worker } = await import(process.argv[1]);
+const raw = new DatabaseSync(process.argv[2]);
+const stats = { statements: 0, batches: 0, rowsRead: 0, bytesRead: 0, sequentialDepth: 0 };
+let waveOpen = false;
+const markWave = () => {
+  if (!waveOpen) {
+    waveOpen = true;
+    stats.sequentialDepth += 1;
+    queueMicrotask(() => { waveOpen = false; });
+  }
+};
+const value = (v) => {
+  if (v === undefined) throw new Error("D1_TYPE_ERROR: undefined");
+  return typeof v === "boolean" ? (v ? 1 : 0) : v;
+};
+const byteLen = (rows) => Buffer.byteLength(JSON.stringify(rows));
+const stmt = (sql, vals = []) => ({
+  bind: (...v) => stmt(sql, v.map(value)),
+  first: async () => {
+    markWave();
+    stats.statements += 1;
+    const r = raw.prepare(sql).get(...vals) ?? null;
+    if (r) { stats.rowsRead += 1; stats.bytesRead += byteLen(r); }
+    return r;
+  },
+  all: async () => {
+    markWave();
+    stats.statements += 1;
+    const results = raw.prepare(sql).all(...vals);
+    stats.rowsRead += results.length;
+    stats.bytesRead += byteLen(results);
+    return { results };
+  },
+  run: async () => {
+    markWave();
+    stats.statements += 1;
+    const r = raw.prepare(sql).run(...vals);
+    return { success: true, results: [], meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
+  },
+});
+const db = { prepare: (sql) => stmt(sql), async batch() { throw new Error("unused"); } };
+const env = { DB: db, ADMIN_TOKEN: process.argv[6], SALT: "bench-salt" };
+const req = new Request(\`https://registry.test\${process.argv[5]}\`, {
+  method: process.argv[4],
+  headers: { "cf-connecting-ip": "198.51.100.7" },
+});
+const t0 = performance.now();
+const res = await worker.fetch(req, env);
+const text = await res.text();
+const measuredMs = performance.now() - t0;
+raw.close();
+process.stdout.write(JSON.stringify({ status: res.status, text, d1: stats, measuredMs }));
+`;
+
+      const runColdWorker = (dbPath, method, path) =>
+        new Promise((accept, reject) =>
+          execFile(
+            process.execPath,
+            [
+              "--import",
+              "tsx",
+              "--input-type=module",
+              "-e",
+              coldScript,
+              workerUrl,
+              dbPath,
+              String(FIXED_NOW),
+              method,
+              path,
+              ADMIN,
+            ],
+            (err, stdout, stderr) =>
+              err ? reject(new Error(`${err.message}\n${stderr}`)) : accept(JSON.parse(stdout)),
+          ),
+        );
+
+      await measureCold(
+        "registry",
+        "registry-search-cold",
+        async (i) => cloneColdDb(`sc-${i}`),
+        ({ dbPath }) => runColdWorker(dbPath, "GET", "/v1/search?q=news"),
+        (r) => {
+          assert.equal(r.status, 200);
+          const body = JSON.parse(r.text);
+          assert.ok(body.matches.length > 0);
+          return sha256(r.text);
+        },
+      );
+
+      const warmInst = cloneEnv("warm");
+      await runWorker(warmInst.inst, "GET", "/v1/search?q=news");
+      await measureWarm(
+        "registry",
+        "registry-search-warm",
+        5,
+        () => runWorker(warmInst.inst, "GET", "/v1/search?q=news"),
+        (r) => {
+          assert.equal(r.status, 200);
+          return sha256(r.text);
+        },
+      );
+
+      await measureWarm(
+        "registry",
+        "registry-home-warm",
+        5,
+        () => runWorker(warmInst.inst, "GET", "/"),
+        (r) => {
+          assert.equal(r.status, 200);
+          // Strip dynamic relative timestamps / nonce if any; HTML home is deterministic
+          return sha256(r.text);
+        },
+      );
+      warmInst.cleanup();
+
+      await measureCold(
+        "registry",
+        "registry-stats-cold",
+        async (i) => cloneColdDb(`st-${i}`),
+        ({ dbPath }) => runColdWorker(dbPath, "GET", "/v1/stats"),
+        (r) => {
+          assert.equal(r.status, 200);
+          const { generated: _g, installs, ...rest } = JSON.parse(r.text);
+          const { countedAt: _ca, ...stableInstalls } = installs ?? {};
+          return sha256(JSON.stringify({ ...rest, installs: stableInstalls }));
+        },
+      );
+
+      const batchReports = { reports: seededHashes.slice(0, 50).map((hash) => ({ hash, outcome: "ok" })) };
+      await measureCold(
+        "registry",
+        "registry-reports-batch-50",
+        async (i) => cloneEnv(`rep-${i}`),
+        async ({ inst }) => {
+          const res = await runWorker(inst, "POST", "/v1/reports", batchReports);
+          const vers = inst.raw
+            .prepare("SELECT hash, status, confirmations, oks, bad, reporters FROM versions ORDER BY hash")
+            .all();
+          return { ...res, vers };
+        },
+        (r) => {
+          assert.equal(r.status, 200);
+          assert.equal(JSON.parse(r.text).accepted, 50);
+          return sha256(JSON.stringify({ text: r.text, vers: r.vers }));
+        },
+      );
+
+      const claimsInst = cloneEnv("claims");
+      await measureWarm(
+        "registry",
+        "registry-claims-20",
+        3,
+        () => runWorker(claimsInst.inst, "GET", "/v1/claims"),
+        (r) => {
+          assert.equal(r.status, 200);
+          const body = JSON.parse(r.text);
+          assert.equal(body.wanted.length, 20);
+          return sha256(r.text);
+        },
+      );
+      claimsInst.cleanup();
+
+      await measureCold(
+        "registry",
+        "registry-cron-recount",
+        async (i) => cloneEnv(`cron-${i}`),
+        async ({ inst }) => {
+          inst.resetStats();
+          await worker.scheduled({ scheduledTime: FIXED_NOW }, { DB: inst.db, ADMIN_TOKEN: ADMIN, SALT: "bench-salt" });
+          const vers = inst.raw
+            .prepare("SELECT hash, status, confirmations, oks, bad, reporters FROM versions ORDER BY hash")
+            .all();
+          return { d1: { ...inst.stats }, vers };
+        },
+        (r) => sha256(JSON.stringify(r.vers)),
+      );
+    } finally {
+      Date.now = origDateNow;
+    }
   }
 
   assert.ok(results.length > 0, "no workloads matched");
