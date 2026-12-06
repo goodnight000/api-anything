@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type IndexEntry, matchQuery, operationMatch, score } from "../src/search.js";
+import { type IndexEntry, matchQuery, operationMatch, prepareQuery, score } from "../src/search.js";
 
 const recipes: IndexEntry = {
   site: "bbcgoodfood",
@@ -69,4 +69,37 @@ test("domains stay exact registrable-domain matches; stopword-only queries find 
   });
   assert.equal(score(menu, "bbcgoodfood.com"), 0);
   assert.equal(score(recipes, "the best"), 0);
+});
+
+test("a prepared query scores exactly as its text, and an entry's words follow its fields", () => {
+  const queries = [
+    "vegetarian pasta recipes",
+    "recipe ingredients",
+    "recipe recipe",
+    "search hotels",
+    "https://www.bbcgoodfood.com/recipes/pasta",
+    "bbcgoodfood.com",
+    "the best",
+    "Product description",
+  ];
+  for (const q of queries) {
+    const p = prepareQuery(q);
+    assert.equal(prepareQuery(q), p, "the same text is prepared once");
+    for (const e of [recipes, menu]) {
+      // a structured clone shares no cached words with the original
+      assert.deepEqual(matchQuery(e, p), matchQuery(structuredClone(e), q), q);
+      assert.deepEqual(matchQuery(e, q), matchQuery(e, p), q);
+      for (const o of e.operations) assert.deepEqual(operationMatch(o, p), operationMatch(structuredClone(o), q), q);
+    }
+  }
+  const entry = structuredClone(recipes);
+  assert.ok(score(entry, "recipe") > 0);
+  entry.description = "Weather forecasts";
+  entry.operations = [{ op: "forecast(city) -> temperature", method: "GET", hosts: ["bbcgoodfood.com"] }];
+  assert.equal(score(entry, "recipe"), 0, "new fields, new words");
+  assert.ok(score(entry, "forecast") > 0);
+  const op = { op: "search(q) -> title", description: "Search recipes" };
+  assert.deepEqual(operationMatch(op, "recipe").matched, ["recipe"]);
+  op.description = "Search hotels";
+  assert.deepEqual(operationMatch(op, "recipe").matched, []);
 });

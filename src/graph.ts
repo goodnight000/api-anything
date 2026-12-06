@@ -13,7 +13,7 @@
  */
 import { describeOperation } from "./describe.js";
 import { siteOf } from "./domain.js";
-import { domainOf, hostsOf, opWords, words } from "./search.js";
+import { domainOf, hit, hostsOf, opWords, words } from "./search.js";
 import type { Site } from "./spec.js";
 
 export type NodeKind = "site" | "op" | "param" | "field" | "domain" | "topic";
@@ -275,6 +275,19 @@ interface Index {
   out: Map<string, Step[]>;
   outSum: Map<string, number>;
   siteOps: Map<string, string[]>;
+  /** every id an edge names, by position: what traversal keeps its scores in */
+  ids: string[];
+  at: Map<string, number>;
+  /**
+   * `out` in its own order, by position: node k of the walk is `walkFrom[k]` with total `walkTotal[k]`,
+   * and its steps are `walkStart[k]` up to `walkStart[k + 1]` of `stepTo`, `stepWeight` and `stepEdge`
+   */
+  walkFrom: Int32Array;
+  walkTotal: Float64Array;
+  walkStart: Int32Array;
+  stepTo: Int32Array;
+  stepWeight: Float64Array;
+  stepEdge: GraphEdge[];
 }
 const indexes = new WeakMap<Graph, Index>();
 
@@ -303,7 +316,39 @@ function indexOf(g: Graph): Index {
     if (list) list.push(e.to);
     else siteOps.set(e.from, [e.to]);
   }
-  const index = { byId, out, outSum, siteOps };
+  const ids: string[] = [];
+  const at = new Map<string, number>();
+  const pos = (id: string) => {
+    let i = at.get(id);
+    if (i === undefined) {
+      i = ids.length;
+      ids.push(id);
+      at.set(id, i);
+    }
+    return i;
+  };
+  const walkFrom = new Int32Array(out.size);
+  const walkTotal = new Float64Array(out.size);
+  const walkStart = new Int32Array(out.size + 1);
+  const stepTo = new Int32Array(g.edges.length * 2);
+  const stepWeight = new Float64Array(g.edges.length * 2);
+  const stepEdge: GraphEdge[] = [];
+  let k = 0;
+  let j = 0;
+  for (const [from, steps] of out) {
+    walkFrom[k] = pos(from);
+    walkTotal[k] = outSum.get(from) || 1;
+    walkStart[k] = j;
+    for (const s of steps) {
+      stepTo[j] = pos(s.to);
+      stepWeight[j] = s.weight;
+      stepEdge.push(s.edge);
+      j++;
+    }
+    k++;
+  }
+  walkStart[k] = j;
+  const index = { byId, out, outSum, siteOps, ids, at, walkFrom, walkTotal, walkStart, stepTo, stepWeight, stepEdge };
   indexes.set(g, index);
   return index;
 }
@@ -311,9 +356,6 @@ function indexOf(g: Graph): Index {
 const BACK = 0.7;
 const DAMP = 0.55;
 const HOPS = 2;
-
-const hit = (w: string, list: string[], whole: number, part: number, min = 4) =>
-  list.includes(w) ? whole : w.length >= min && list.some((x) => x.includes(w)) ? part : 0;
 
 /** Action words name the machinery, not a capability: alone they must not choose a site. */
 const ACTION = new Set(
@@ -341,6 +383,8 @@ interface Tokens {
   label: string[];
   title: string[];
   about: string[];
+  /** an op's site name (words): a word the op shares with it says where the op lives */
+  site: string[];
 }
 const tokens = new WeakMap<Graph, Map<string, Tokens>>();
 
@@ -357,9 +401,44 @@ function tokensOf(g: Graph, n: GraphNode): Tokens {
     label: signature ? opWords(n.label) : words(n.label),
     title: n.title ? words(n.title) : [],
     about: words(n.description ?? ""),
+    site: n.kind === "op" ? words(n.site ?? "") : [],
   };
   all.set(n.id, t);
   return t;
+}
+
+/**
+ * Per graph, which nodes (by position in `nodes`) carry each distinct word of their own label or
+ * description, and which topic and domain nodes carry each label. A query then tests every distinct
+ * word once, not every node's words, and scores only the nodes a word reaches.
+ */
+interface Vocab {
+  words: Map<string, number[]>;
+  topics: Map<string, number[]>;
+  domains: Map<string, number[]>;
+}
+const vocabs = new WeakMap<Graph, Vocab>();
+
+function vocabOf(g: Graph): Vocab {
+  const had = vocabs.get(g);
+  if (had) return had;
+  const v: Vocab = { words: new Map(), topics: new Map(), domains: new Map() };
+  const add = (map: Map<string, number[]>, key: string, i: number) => {
+    const list = map.get(key);
+    if (!list) map.set(key, [i]);
+    else if (list.at(-1) !== i) list.push(i);
+  };
+  for (const [i, n] of g.nodes.entries()) {
+    if (n.kind === "topic") add(v.topics, n.label, i);
+    else if (n.kind === "domain") add(v.domains, n.label, i);
+    else {
+      const { label, about } = tokensOf(g, n);
+      for (const w of label) add(v.words, w, i);
+      for (const w of about) add(v.words, w, i);
+    }
+  }
+  vocabs.set(g, v);
+  return v;
 }
 
 /** Query words into node scores: the same lexical rules the shared catalog uses, per node kind. */
@@ -388,7 +467,26 @@ function seedOf(g: Graph, query: string): Seed {
   };
   const weight = (w: string) => (ACTION.has(w) ? 0.35 : 1);
 
-  for (const n of g.nodes) {
+  // Each query word against the distinct words once: the words containing it (itself included) are
+  // what `hit` asks of a node's list, and only nodes holding one of them, or a topic or domain the
+  // query names, can score. They are scored in the graph's order, as every node was.
+  const vocab = vocabOf(g);
+  const contains = new Map<string, (x: string) => boolean>();
+  const reached = new Set<number>();
+  for (const w of qwords) {
+    const within = new Set<string>();
+    for (const [x, at] of vocab.words) {
+      if (!x.includes(w)) continue;
+      within.add(x);
+      for (const i of at) reached.add(i);
+    }
+    contains.set(w, (x) => within.has(x));
+    for (const i of vocab.topics.get(w) ?? []) reached.add(i);
+  }
+  if (domain) for (const i of vocab.domains.get(domain) ?? []) reached.add(i);
+
+  for (const i of [...reached].sort((a, b) => a - b)) {
+    const n = g.nodes[i]!;
     if (n.kind === "domain") {
       if (domain && n.label === domain) bump(n.id, 100, `domain ${domain}`, domain, true);
       continue;
@@ -397,22 +495,23 @@ function seedOf(g: Graph, query: string): Seed {
       for (const w of qwords) if (w === n.label) bump(n.id, 4, `topic ${w}`, w, true);
       continue;
     }
-    const { label, about } = tokensOf(g, n);
+    const { label, about, site } = tokensOf(g, n);
     for (const w of qwords) {
       const k = weight(w);
+      const c = contains.get(w)!;
       if (n.kind === "site") {
-        bump(n.id, hit(w, label, 12, 6, 5), `${w} in the site's name`, w, true);
-        bump(n.id, k * hit(w, about, 3, 1, 5), `${w} in the site's description`, w);
+        bump(n.id, hit(w, label, 12, 6, 5, c), `${w} in the site's name`, w, true);
+        bump(n.id, k * hit(w, about, 3, 1, 5, c), `${w} in the site's description`, w);
       } else if (n.kind === "op") {
-        bump(n.id, k * hit(w, label, 6, 2.5, 5), `${w} in ${n.label}`, w, true);
+        bump(n.id, k * hit(w, label, 6, 2.5, 5, c), `${w} in ${n.label}`, w, true);
         // An op's own description is its text too, but a word it shares with the site's name says
         // where it lives, not what it does: that is not a capability match.
-        const own = hit(w, about, 2, 0.8, 5);
-        bump(n.id, k * own, `${w} in ${n.label}'s description`, w, own > 0 && !words(n.site ?? "").includes(w));
+        const own = hit(w, about, 2, 0.8, 5, c);
+        bump(n.id, k * own, `${w} in ${n.label}'s description`, w, own > 0 && !site.includes(w));
       } else if (n.kind === "param") {
-        bump(n.id, hit(w, label, 2.5, 1, 5), `${w} is an arg of ${n.site}/${n.op}`, w, true);
+        bump(n.id, hit(w, label, 2.5, 1, 5, c), `${w} is an arg of ${n.site}/${n.op}`, w, true);
       } else if (n.kind === "field") {
-        bump(n.id, hit(w, label, 2.5, 1, 5), `${w} is a field of ${n.label}`, w, true);
+        bump(n.id, hit(w, label, 2.5, 1, 5, c), `${w} is a field of ${n.label}`, w, true);
       }
     }
   }
@@ -446,38 +545,59 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
   const actionOnly = [...qwords].every((w) => ACTION.has(w));
   const hasCapability = !actionOnly;
 
-  // Traverse: each node passes its score along its edges, a hub's share split by its degree.
-  const pred = new Map<string, { from: string; weight: number; edge: GraphEdge }>();
-  let current = new Map(score);
+  // Traverse: each node passes its score along its edges, a hub's share split by its degree. Scores
+  // are kept by position for the walk, which visits nodes and edges in `index.out`'s order and adds
+  // each node's shares in that order, so every sum is the same as one kept by id.
+  const n = index.ids.length;
+  const current = new Float64Array(n);
+  for (const [id, v] of score) {
+    const i = index.at.get(id);
+    if (i !== undefined) current[i] = v;
+  }
+  const predFrom = new Int32Array(n).fill(-1);
+  const predWeight = new Float64Array(n);
+  const predEdge: GraphEdge[] = [];
   for (let hop = 0; hop < HOPS; hop++) {
-    const delta = new Map<string, { value: number; from: string; weight: number; edge: GraphEdge }>();
-    for (const [from, steps] of index.out) {
-      const s = current.get(from) ?? 0;
+    const delta = new Float64Array(n);
+    const reached: number[] = [];
+    for (let k = 0; k < index.walkFrom.length; k++) {
+      const from = index.walkFrom[k]!;
+      const s = current[from]!;
       if (s <= 0) continue;
-      const total = index.outSum.get(from) || 1;
-      for (const step of steps) {
-        const value = (s * step.weight) / total;
+      const total = index.walkTotal[k]!;
+      for (let j = index.walkStart[k]!; j < index.walkStart[k + 1]!; j++) {
+        const to = index.stepTo[j]!;
+        const value = (s * index.stepWeight[j]!) / total;
         if (value <= 0) continue;
-        const had = delta.get(step.to);
-        if (had) had.value += value;
-        else delta.set(step.to, { value, from, weight: value, edge: step.edge });
-        const best = pred.get(step.to);
-        if (!best || value > best.weight) pred.set(step.to, { from, weight: value, edge: step.edge });
+        if (delta[to] === 0) reached.push(to);
+        delta[to]! += value;
+        if (predFrom[to]! < 0 || value > predWeight[to]!) {
+          predFrom[to] = from;
+          predWeight[to] = value;
+          predEdge[to] = index.stepEdge[j]!;
+        }
       }
     }
-    for (const [id, d] of delta) score.set(id, (score.get(id) ?? 0) + DAMP * d.value);
-    current = score;
+    for (const i of reached) {
+      const id = index.ids[i]!;
+      const next = (score.get(id) ?? 0) + DAMP * delta[i]!;
+      score.set(id, next);
+      current[i] = next;
+    }
   }
+  const pred = new Map<string, { from: string; weight: number; edge: GraphEdge }>();
+  for (let i = 0; i < n; i++)
+    if (predFrom[i]! >= 0)
+      pred.set(index.ids[i]!, { from: index.ids[predFrom[i]!]!, weight: predWeight[i]!, edge: predEdge[i]! });
 
   const label = (id: string) => index.byId.get(id)?.label ?? id.replace(/^[a-z]+:/, "");
   // An op reached in one step from a word the query itself matched (its field, param, topic or domain)
   // is a direct answer, not a traversal guess.
   const touched = new Set<string>();
-  for (const [from, steps] of index.out) {
-    if (!own.has(from)) continue;
+  for (const from of own.keys()) {
     const kind = index.byId.get(from)?.kind;
     if (kind !== "field" && kind !== "param" && kind !== "topic" && kind !== "domain") continue;
-    for (const step of steps) if (index.byId.get(step.to)?.kind === "op") touched.add(step.to);
+    for (const step of index.out.get(from) ?? []) if (index.byId.get(step.to)?.kind === "op") touched.add(step.to);
   }
   const via = (id: string) => {
     const p = pred.get(id);

@@ -4,7 +4,6 @@
  * value as example 2, the request and recipe taken from run 1's outline unless the agent chose them;
  * then a holdout call through call(), a replay with no cookies, and shareOps.
  */
-import { readFileSync } from "node:fs";
 import { AttachError, learnAgain, windowWhere } from "./attach.js";
 import { browserAvailable, ProfileInUse } from "./browser.js";
 import { type Proof, recordCases } from "./checks.js";
@@ -30,7 +29,7 @@ import {
 } from "./heal.js";
 import { buildRequest } from "./http.js";
 import { answerShare, loadSettings, localOnly, QUESTION } from "./identity.js";
-import { type Args, capturePages, lookedUp, pageUrls, rankCandidates } from "./learn.js";
+import { type Args, capturePages, lookedUp, pageUrls, pathOf, rankCandidates } from "./learn.js";
 import { loginHint, resolveLoginTarget } from "./login.js";
 import { lookupOp } from "./lookup.js";
 import { outline } from "./outline.js";
@@ -46,10 +45,8 @@ import { CheckSchema, type Operation, type Paging } from "./spec.js";
 import { loadSite, updateSite } from "./store.js";
 import { isEventStream } from "./stream.js";
 import type { Exchange, TriggerStep } from "./types.js";
+import { VERSION } from "./version.js";
 import { badAddress, LIMITS, notARead } from "./vet.js";
-
-const VERSION = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string })
-  .version;
 
 export type Recipe = Pick<NonNullable<AddInput["response"]>, "extract" | "pick" | "html" | "embedded">;
 
@@ -252,13 +249,15 @@ function lookedUpData(run: CaptureFile, args: Args): { id: number; why: string }
   const data = rankCandidates(run.exchanges, args, { pages }).filter(
     (c) => !c.hits.length && c.status !== undefined && c.status >= 200 && c.status < 300 && c.size > 0,
   );
+  const byId = new Map<number, Exchange>();
+  for (const x of run.exchanges) if (!byId.has(x.id)) byId.set(x.id, x);
+  // every call shares one lookup index of the run (learn.ts lookupIndex): the run is ranked once
   for (const c of data) {
-    const e = run.exchanges.find((x) => x.id === c.id)!;
-    const [hit] = lookedUp(run.exchanges, e, args, pages);
+    const [hit] = lookedUp(run.exchanges, byId.get(c.id)!, args, pages);
     if (hit)
       return {
         id: c.id,
-        why: `${hit.leaf.at.join(" > ")} is ${hit.path} in the answer of request ${hit.lookup.id} (GET ${new URL(hit.lookup.request.url).pathname}), which carries ${hit.params.join(", ")}`,
+        why: `${hit.leaf.at.join(" > ")} is ${hit.path} in the answer of request ${hit.lookup.id} (GET ${pathOf(hit.lookup.request.url)}), which carries ${hit.params.join(", ")}`,
       };
   }
   return undefined;

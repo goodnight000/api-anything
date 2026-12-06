@@ -983,3 +983,106 @@ test("an unfollowed redirect to a sign-in page is auth (a tier-3 page's own requ
   const own = op({ request: { method: "GET", url: "https://s.test/login/state", headers: {} } });
   assert.equal(cls(own, hop("/login/next")), "error");
 });
+
+/** How many times `run` parses `body` as a page: each parse looks once for the body's first CDATA opener. */
+function pageParses<T>(body: string, run: () => T): { value: T; parses: number } {
+  const indexOf = String.prototype.indexOf;
+  let parses = 0;
+  String.prototype.indexOf = function (this: string, ...args: [string, number?]) {
+    if (args.length === 1 && args[0] === "<![CDATA[" && this === body) parses++;
+    return indexOf.apply(this, args);
+  };
+  try {
+    return { value: run(), parses };
+  } finally {
+    String.prototype.indexOf = indexOf;
+  }
+}
+
+test("judge parses an HTML answer at most twice: once as shown, once whole, for every check that asks", () => {
+  const list = op({
+    response: { format: "html", html: { items: "ul.results li", fields: { name: "a" }, empty: ".no-results" } },
+  });
+  const hiddenPage = `<html><body><ul class="results"><li hidden><a href="/a">a</a></li></ul></body></html>`;
+  const hidden = pageParses(hiddenPage, () => judge(list, html(200, hiddenPage)));
+  assert.deepEqual(hidden.value, {
+    class: "drift",
+    reason:
+      'selector "ul.results li" matched nothing the page shows; 1 more match in hidden markup (a hidden container or a template)',
+    missing: true,
+    hidden: 1,
+  });
+  assert.equal(hidden.parses, 2);
+  const emptyPage = `<html><body><ul class="results"></ul></body></html>`;
+  const empty = pageParses(emptyPage, () => judge(list, html(200, emptyPage)));
+  assert.deepEqual(empty.value, { class: "ok", reason: "no results", data: [] });
+  assert.equal(empty.parses, 2);
+  const shownPage = `<html><body><ul class="results"><li><a href="/a">Ann</a></li></ul></body></html>`;
+  const shown = pageParses(shownPage, () => judge(list, html(200, shownPage)));
+  assert.deepEqual(shown.value, { class: "ok", reason: "ok", data: [{ name: "Ann" }] });
+  assert.equal(shown.parses, 1);
+  // emptyResults on its own still parses for itself
+  assert.equal(
+    emptyResults(emptyPage, list.response.html!),
+    'the container of "ul.results li" is on the page and empty',
+  );
+  assert.equal(emptyResults(shownPage, list.response.html!), undefined);
+});
+
+test("judge reads embedded JSON once for the verdict, the data and the next page", () => {
+  const feed = (pick?: string[]) =>
+    op({
+      paging: { param: "cursor", next: "props.next" },
+      response: {
+        format: "embedded",
+        embedded: { regex: 'id="__DATA__"[^>]*>\\s*([[{])' },
+        extract: "props.items",
+        ...(pick ? { pick } : {}),
+      },
+    });
+  const items = Array.from({ length: 50 }, (_, i) => ({ id: i, title: `Story ${i}`, text: "z".repeat(20) }));
+  const page = (data: unknown) =>
+    `<html><head><script id="__DATA__" type="application/json">${JSON.stringify(data)}</script></head><body></body></html>`;
+  const body = page({ props: { items, next: "cursor-2" } });
+  const parse = JSON.parse;
+  let parses = 0;
+  JSON.parse = (text: string, reviver?: Parameters<typeof JSON.parse>[1]) => {
+    if (text.startsWith('{"props"')) parses++;
+    return parse(text, reviver);
+  };
+  try {
+    const picked = judge(feed(["id", "title"]), html(200, body));
+    assert.deepEqual(picked, {
+      class: "ok",
+      reason: "ok",
+      data: items.map(({ id, title }) => ({ id, title })),
+      nextPage: "cursor-2",
+      hasMore: true,
+    });
+    assert.equal(parses, 1);
+    parses = 0;
+    assert.deepEqual(judge(feed(), html(200, body)), {
+      class: "ok",
+      reason: "ok",
+      data: items,
+      nextPage: "cursor-2",
+      hasMore: true,
+    });
+    assert.equal(parses, 1);
+  } finally {
+    JSON.parse = parse;
+  }
+  const last = judge(feed(["id"]), html(200, page({ props: { items, next: null } })));
+  assert.equal(last.hasMore, false);
+  assert.equal(last.nextPage, undefined);
+  assert.deepEqual(judge(feed(["missing"]), html(200, body)), {
+    class: "drift",
+    reason: "none of the 50 items has a picked field (missing)",
+    missing: true,
+  });
+  assert.deepEqual(judge(feed(), html(200, "<html><body>nothing here</body></html>")), {
+    class: "drift",
+    reason: "embedded data not found",
+    missing: true,
+  });
+});

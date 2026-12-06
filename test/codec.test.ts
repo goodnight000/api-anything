@@ -333,3 +333,74 @@ test("a body nested past the JSON reviver's stack fails in the body's terms, not
   );
   assert.doesNotThrow(() => parseJson("[".repeat(1_000) + "]".repeat(1_000)), "a body that parses still parses");
 });
+
+test("walk reads a deeply nested JSON body once per byte, with the leaves a value-by-value reading gives", () => {
+  let deep: unknown = {
+    target: 'leaf "quoted" \\ value',
+    nums: [0, -1.5, 2e21, true, false, null],
+    inner: '{"x":[1,{"y":"z"}]}',
+  };
+  for (let d = 0; d < 60; d++)
+    deep = { layer: d, pad: `layer ${d} ${"p ".repeat(200)}`, list: [d, { child: deep }], "a/b~c": d };
+  const leaves = (v: unknown, at: string[], ptr: string, out: unknown[]): void => {
+    if (v && typeof v === "object") {
+      for (const [k, c] of Object.entries(v))
+        leaves(c, at, `${ptr}/${k.replace(/~/g, "~0").replace(/\//g, "~1")}`, out);
+      return;
+    }
+    const steps = [...at, `json:${ptr}`];
+    if (typeof v !== "string") {
+      out.push({ at: steps, value: JSON.stringify(v), type: v === null ? "null" : typeof v });
+      return;
+    }
+    const inner = /^[[{]/.test(v) ? (JSON.parse(v) as unknown) : undefined;
+    out.push({ at: steps, value: v, type: "string", ...(inner ? { container: true } : {}) });
+    if (inner) leaves(inner, steps, "", out);
+  };
+  for (const body of [JSON.stringify(deep), JSON.stringify(deep, null, 2)]) {
+    const req: Request = {
+      method: "POST",
+      url: "https://a.com/v1",
+      headers: { "content-type": "application/json" },
+      body,
+    };
+    const expected: unknown[] = [{ at: ["body"], value: body, type: "string", container: true }];
+    leaves(deep, ["body"], "", expected);
+    const got = walk(req).filter((l) => l.at[0] === "body");
+    assert.deepEqual(got, expected);
+    // getAt and setAt reach the deepest leaf, inside the innermost JSON string, and setAt changes only its bytes
+    const deepest = got.find((l) => l.value === "z")!.at;
+    assert.equal(getAt(req, deepest), "z");
+    const set = setAt(req, deepest, "Z");
+    const at = body.lastIndexOf('\\"z\\"');
+    assert.equal(set.body, `${body.slice(0, at)}\\"Z\\"${body.slice(at + 5)}`);
+  }
+});
+
+test("walk notes every repeated key in place, in the order it walks them, including one holding no leaf", () => {
+  const body = '{"a":1,"a":{"b":2},"c":[{"d":1,"d":2,"d":{}}],"e":{},"e":{}}';
+  const [whole, ...rest] = walk({ method: "POST", url: "https://a.com/", headers: {}, body });
+  assert.deepEqual(whole, {
+    at: ["body"],
+    value: body,
+    type: "string",
+    repeated: [
+      ["body", "json:/a"],
+      ["body", "json:/c/0/d"],
+      ["body", "json:/c/0/d"],
+      ["body", "json:/e"],
+    ],
+    container: true,
+  });
+  assert.deepEqual(
+    rest.map((l) => [l.at[1], l.value]),
+    [
+      ["json:/a", "1"],
+      ["json:/a/b", "2"],
+      ["json:/c/0/d", "1"],
+      ["json:/c/0/d", "2"],
+    ],
+  );
+  // the key order a digest of the leaves sees
+  assert.deepEqual(Object.keys(whole!), ["at", "value", "type", "repeated", "container"]);
+});

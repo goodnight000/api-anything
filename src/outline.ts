@@ -5,8 +5,20 @@
  * assignments), and repeated HTML items that carry an example value.
  */
 import type { HTMLElement } from "node-html-parser";
-import { extractEmbedded, getPath, innerJson, isHtmlType, parseBody, parseShown, tagsOf } from "./extract.js";
+import {
+  escapeRe,
+  extractEmbedded,
+  getPath,
+  innerJson,
+  isHtmlType,
+  parseBody,
+  parseShown,
+  step,
+  tagsOf,
+} from "./extract.js";
 import { suggestExtract } from "./learn.js";
+
+export { step };
 
 export type JsonOutline = {
   /** paths where an example value appears */
@@ -40,9 +52,6 @@ function sample(v: unknown): string {
   return String(v);
 }
 
-/** `path` one key deeper, in getPath syntax */
-export const step = (path: string, k: string) =>
-  /^[A-Za-z_$][\w$-]*$/.test(k) ? (path ? `${path}.${k}` : k) : `${path}[${JSON.stringify(k)}]`;
 // an id-like key: digits, or a URN/URL-ish value (Apollo's "Book:kca://book/...", "User:123")
 const idLike = (k: string) => /\d{3,}|[:/]/.test(k);
 
@@ -119,8 +128,6 @@ export function outlineJson(root: unknown, values: string[]): JsonOutline {
     ...(varyingKeys.length ? { varyingKeys: varyingKeys.slice(0, 3) } : {}),
   };
 }
-
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Regexes (for --embedded, group 1 at the JSON's start) for JSON blocks a page embeds. */
 export function embeddedBlocks(body: string): string[] {
@@ -243,15 +250,7 @@ function itemFields(item: HTMLElement, items: HTMLElement[]): Pick<HtmlList, "fi
 
 /** The repeated item (3+ siblings alike) that holds an example value, as an --html recipe. */
 export function outlineHtmlList(root: HTMLElement, values: string[]): HtmlList | undefined {
-  const hits = root.querySelectorAll("*").filter((el) => {
-    if (SKIP.has(tag(el))) return false;
-    const t = textOf(el).toLowerCase();
-    return (
-      values.some((v) => t.includes(v)) &&
-      !elementChildren(el).some((c) => values.some((v) => textOf(c).toLowerCase().includes(v)))
-    );
-  });
-  for (const hit of hits.slice(0, 20)) {
+  for (const hit of holders(root, values, 20)) {
     for (
       let a: HTMLElement | null = hit, depth = 0;
       a?.parentNode && depth < 14;
@@ -272,6 +271,44 @@ export function outlineHtmlList(root: HTMLElement, values: string[]): HtmlList |
   return undefined;
 }
 
+// Lower-casing reads one character at a time except Σ, which becomes ς at a word's end: σ for both
+// makes a part of a text's lower-cased form always a part of the whole's.
+const foldSigma = (s: string) => s.replace(/ς/g, "σ");
+
+/**
+ * The first `max` elements, in document order, whose lower-cased text holds a value and no element
+ * child's does (never a SKIP one). A subtree whose text holds no value is passed over: an element's text
+ * is a part of its ancestor's, unless an entity's `&` is there to decode differently once cut, so with
+ * none in it nothing below can hold a value either.
+ */
+function holders(root: HTMLElement, values: string[], max: number): HTMLElement[] {
+  const folded = values.map(foldSigma);
+  const texts = new Map<HTMLElement, string>();
+  const lower = (el: HTMLElement) => {
+    let t = texts.get(el);
+    if (t === undefined) {
+      t = textOf(el).toLowerCase();
+      texts.set(el, t);
+    }
+    return t;
+  };
+  const holds = (el: HTMLElement) => values.some((v) => lower(el).includes(v));
+  const out: HTMLElement[] = [];
+  const stack = elementChildren(root).reverse();
+  while (stack.length && out.length < max) {
+    const el = stack.pop()!;
+    if (holds(el)) {
+      if (!SKIP.has(tag(el)) && !elementChildren(el).some(holds)) out.push(el);
+    } else {
+      const t = foldSigma(lower(el));
+      if (!folded.some((v) => t.includes(v)) && !el.rawText.includes("&")) continue;
+    }
+    const children = elementChildren(el);
+    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]!);
+  }
+  return out;
+}
+
 /**
  * Labelled short texts on a page with no list (a detail page): css -> sample. A labelled element
  * holding 3+ alike children (a book's genres) also gets an "all:" field listing every child.
@@ -286,9 +323,13 @@ function outlineLabels(root: HTMLElement): Record<string, string> {
     if (t && t.length <= 160) out[css] = JSON.stringify(clip(t, 80));
     const counts = new Map<string, string[]>();
     for (const d of el.querySelectorAll("*")) {
-      const s = sig(d),
-        txt = textOf(d);
-      if (s !== tag(d) && txt && txt.length <= 60) counts.set(s, [...(counts.get(s) ?? []), txt]);
+      const s = sig(d);
+      if (s === tag(d)) continue;
+      const txt = textOf(d);
+      if (!txt || txt.length > 60) continue;
+      const texts = counts.get(s);
+      if (texts) texts.push(txt);
+      else counts.set(s, [txt]);
     }
     const [child, texts] =
       [...counts].filter(([, v]) => v.length >= 3).sort((a, b) => b[1].length - a[1].length)[0] ?? [];

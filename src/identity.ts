@@ -6,8 +6,7 @@
  * asked by setup only after a yes. Until one was answered, nothing it covers is sent. `localOnly` stops
  * every request to the registry.
  */
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
-import { existsSync } from "node:fs";
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, type KeyObject, sign } from "node:crypto";
 import { join } from "node:path";
 import { signingText } from "./registry-api.js";
 import { home, readJson, writePrivate } from "./session.js";
@@ -23,8 +22,12 @@ interface KeyFile {
 export const keyFile = () => join(home(), "key.json");
 export const settingsFile = () => join(home(), "settings.json");
 
+/** What `readJson` answers for a missing key file: a JSON file cannot hold this object. */
+const NO_KEY = {} as KeyFile;
+
 export function ensureKey(): KeyFile {
-  if (existsSync(keyFile())) return readJson<KeyFile>(keyFile(), undefined as unknown as KeyFile);
+  const had = readJson<KeyFile>(keyFile(), NO_KEY);
+  if (had !== NO_KEY) return had;
   const { privateKey } = generateKeyPairSync("ed25519");
   const k: KeyFile = {
     publicKey: createPublicKey(privateKey).export({ format: "jwk" }).x!,
@@ -35,12 +38,19 @@ export function ensureKey(): KeyFile {
   return k;
 }
 
+/** The parsed private key of the PEM last signed with: every signed request would parse it again. */
+let parsed: { pem: string; key: KeyObject } | undefined;
+function privateKeyOf(pem: string): KeyObject {
+  if (parsed?.pem !== pem) parsed = { pem, key: createPrivateKey(pem) };
+  return parsed.key;
+}
+
 /** The headers that sign a request to the registry (see `signingText`). */
 export function signedHeaders(method: string, path: string, body: string, now = Date.now()): Record<string, string> {
   const k = ensureKey();
   const ts = String(now);
   const text = signingText(method, path, ts, createHash("sha256").update(body).digest("hex"));
-  const sig = sign(null, Buffer.from(text), createPrivateKey(k.privateKey)).toString("base64url");
+  const sig = sign(null, Buffer.from(text), privateKeyOf(k.privateKey)).toString("base64url");
   return { "x-aa-key": k.publicKey, "x-aa-ts": ts, "x-aa-sig": sig };
 }
 

@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -172,6 +172,59 @@ describe("flags and command names", () => {
     }
   });
 
+  test("help and --version answer from the entry point exactly as the full CLI does", async () => {
+    const usage = await cli("--help");
+    assert.equal(usage.code, 0);
+    assert.match(usage.stdout, /^api-anything \d+\.\d+\.\d+: /);
+    // the same text by the paths the entry point answers itself and the ones it hands on
+    for (const args of [[], ["-h"], ["--help", "--help"], ["nope", "--help"]]) {
+      const r = await cli(...args);
+      assert.deepEqual([r.code, r.stdout, r.stderr], [0, usage.stdout, ""], args.join(" ") || "(no args)");
+    }
+    const version = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
+    assert.deepEqual(await cli("--version"), { code: 0, stdout: `${version}\n`, stderr: "" });
+    assert.equal((await cli("call", "--version")).stdout, `${version}\n`, "parsed by the full CLI");
+    for (const command of ["call", "learn", "serve"]) {
+      const own = await cli(command, "--help");
+      assert.equal(own.code, 0, command);
+      assert.match(own.stdout, new RegExp(`^api-anything ${command} `), command);
+      assert.equal((await cli(command, "-h")).stdout, own.stdout, `${command} -h`);
+      assert.equal((await cli("--help", command)).stdout, own.stdout, `--help ${command}`);
+    }
+  });
+
+  test("an unknown flag beside --version or --help is the parser's error, with its exit code and next line", async () => {
+    for (const args of [
+      ["--version", "--bogus"],
+      ["--bogus", "--version"],
+      ["--help", "--bogus"],
+      ["call", "--help", "--bogus"],
+    ]) {
+      const r = await cli(...args);
+      assert.equal(r.code, 1, args.join(" "));
+      const answer = JSON.parse(r.stdout);
+      assert.equal(answer.ok, false, args.join(" "));
+      assert.match(answer.error, /Unknown option '--bogus'/, args.join(" "));
+      assert.match(r.stderr, new RegExp(`^next: api-anything ${args[0]} --help$`, "m"), args.join(" "));
+    }
+  });
+
+  test("the built entry point answers as the source does", {
+    skip: !existsSync(join(ROOT, "dist", "cli.js")) && "dist is not built",
+  }, async () => {
+    const built = (...args: string[]) =>
+      new Promise<{ code: number; stdout: string; stderr: string }>((resolve) =>
+        execFile(
+          process.execPath,
+          [join(ROOT, "dist", "cli.js"), ...args],
+          { cwd: ROOT, env: { ...process.env, API_ANYTHING_HOME: HOME } },
+          (err, stdout, stderr) => resolve({ code: err ? Number(err.code ?? 1) : 0, stdout, stderr }),
+        ),
+      );
+    // commands that refresh no skill copy: a refresh would be said by whichever ran first
+    for (const args of [["--version"], ["--help"], ["call", "--help"], ["--version", "--bogus"], ["nope"]])
+      assert.deepEqual(await built(...args), await cli(...args), args.join(" "));
+  });
   test("context returns its sites and also arrays", async () => {
     const r = await cli("context", "plain", "--budget", "4000");
     assert.equal(r.code, 0, r.stderr);

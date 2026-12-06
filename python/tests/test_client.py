@@ -1,11 +1,18 @@
+import gc
 import json
 import os
 import re
 import socket
+import threading
+import time
 import unittest
+import warnings
 from datetime import timedelta
+from typing import Any, Dict, List, Optional, Tuple
+from unittest import mock
 
 import api_anything
+import api_anything.client as client_module
 from api_anything import (
     AuthError,
     BadRequest,
@@ -281,6 +288,225 @@ class Writes(WithFake):
         self.assertEqual(self.fake.last["body"], {"args": {"text": "hi"}, "again": True, "idempotencyKey": "k1"})
         self.assertEqual(r["write"], "applied")
 
+
+class _KeepAliveServer:
+    """HTTP/1.1 on a raw socket, each connection kept open. `drop_after`: the first connection answers that
+    many requests, then reads the next one and closes without an answer, as a server that timed the idle
+    socket out just as the request arrived. `close_after_answer`: every answer is followed by a close.
+    `two_writes`: the head and the body of an answer go out in two writes, with Nagle's algorithm on."""
+
+    def __init__(
+        self, drop_after: Optional[int] = None, close_after_answer: bool = False, two_writes: bool = False
+    ) -> None:
+        self.drop_after = drop_after
+        self.close_after_answer = close_after_answer
+        self.two_writes = two_writes
+        self.connections = 0
+        self.requests: List[Tuple[int, str, str, Dict[str, str]]] = []
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(8)
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.sock.getsockname()[1]}"
+
+    def stop(self) -> None:
+        self.sock.close()
+
+    def _accept(self) -> None:
+        while True:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            self.connections += 1
+            threading.Thread(target=self._serve, args=(conn, self.connections), daemon=True).start()
+
+    def _serve(self, conn: socket.socket, index: int) -> None:
+        reader = conn.makefile("rb")
+        answered = 0
+        try:
+            while True:
+                line = reader.readline()
+                if not line:
+                    return
+                method, path, _ = line.decode().split(" ", 2)
+                headers: Dict[str, str] = {}
+                while True:
+                    header = reader.readline()
+                    if header in (b"\r\n", b"\n", b""):
+                        break
+                    name, value = header.decode().split(":", 1)
+                    headers[name.strip().lower()] = value.strip()
+                length = int(headers.get("content-length", "0"))
+                if length:
+                    reader.read(length)
+                self.requests.append((index, method, path, headers))
+                if index == 1 and self.drop_after is not None and answered >= self.drop_after:
+                    return
+                answered += 1
+                body = json.dumps({"ok": True, "class": "ok", "tier": 1, "data": len(self.requests)}).encode()
+                head = f"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n"
+                if self.two_writes:
+                    conn.sendall(head.encode())
+                    conn.sendall(body)
+                else:
+                    conn.sendall(head.encode() + body)
+                if self.close_after_answer:
+                    return
+        finally:
+            reader.close()
+            try:
+                conn.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            conn.close()
+
+
+class KeepAlive(Isolated):
+    def server(self, **kw: Any) -> _KeepAliveServer:
+        s = _KeepAliveServer(**kw)
+        self.addCleanup(s.stop)
+        return s
+
+    def client(self, s: _KeepAliveServer) -> Client:
+        c = Client(s.url, token=TOKEN, timeout=5)
+        self.addCleanup(c.close)
+        return c
+
+    def test_calls_share_one_connection(self) -> None:
+        s = self.server()
+        c = self.client(s)
+        for _ in range(5):
+            self.assertTrue(c.call("forum", "search").ok)
+        c.sites()
+        self.assertEqual((s.connections, len(s.requests)), (1, 6))
+        self.assertTrue(all(h["authorization"] == f"Bearer {TOKEN}" for _, _, _, h in s.requests))
+
+    def test_close_closes_the_connection_and_the_client_still_works(self) -> None:
+        s = self.server()
+        c = self.client(s)
+        c.call("forum", "search")
+        c.close()
+        self.assertEqual(set(c._owned), set())
+        self.assertTrue(c.call("forum", "search").ok)
+        self.assertEqual(s.connections, 2)
+
+    def test_each_thread_has_its_own_connection(self) -> None:
+        s = self.server()
+        c = self.client(s)
+        c.sites()
+        done: List[bool] = []
+        t = threading.Thread(target=lambda: done.append(c.call("forum", "search").ok))
+        t.start()
+        t.join()
+        c.sites()
+        self.assertEqual(done, [True])
+        self.assertEqual(s.connections, 2)
+        self.assertEqual([i for i, _, _, _ in s.requests], [1, 2, 1])
+
+    def test_exited_thread_connections_are_released_without_closing_client(self) -> None:
+        s = self.server()
+        c = self.client(s)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", ResourceWarning)
+            for _ in range(12):
+                ok: List[bool] = []
+                t = threading.Thread(target=lambda out=ok: out.append(c.call("forum", "search").ok))
+                t.start()
+                t.join()
+                self.assertEqual(ok, [True])
+            gc.collect()
+        self.assertEqual(len(c._owned), 0)
+        self.assertEqual([w for w in caught if issubclass(w.category, ResourceWarning)], [])
+
+    def test_a_get_on_a_socket_closed_under_it_is_sent_once_more_on_a_new_one(self) -> None:
+        s = self.server(drop_after=1)
+        c = self.client(s)
+        c.sites()
+        self.assertEqual(c.sites(), {"ok": True, "class": "ok", "tier": 1, "data": 3})
+        sent = [(i, m, p) for i, m, p, _ in s.requests]
+        self.assertEqual(sent, [(1, "GET", "/v1/sites"), (1, "GET", "/v1/sites"), (2, "GET", "/v1/sites")])
+        self.assertEqual(s.connections, 2)
+
+    def test_a_post_on_a_socket_closed_under_it_is_never_sent_again(self) -> None:
+        s = self.server(drop_after=1)
+        c = self.client(s)
+        c.call("forum", "postComment")
+        with self.assertRaises(ServerUnavailable) as e:
+            c.call("forum", "postComment")
+        self.assertIn("dropped the connection", str(e.exception))
+        self.assertEqual([(i, m) for i, m, _, _ in s.requests], [(1, "POST"), (1, "POST")])
+        self.assertEqual(s.connections, 1)
+        # the next call opens a new connection
+        self.assertTrue(c.call("forum", "postComment").ok)
+        self.assertEqual(s.connections, 2)
+
+    def test_a_socket_the_server_closed_while_idle_is_not_reused(self) -> None:
+        s = self.server(close_after_answer=True)
+        c = self.client(s)
+        for _ in range(3):
+            self.assertTrue(c.call("forum", "postComment").ok)
+            time.sleep(0.2)  # the server's close reaches the client
+        self.assertEqual((s.connections, len(s.requests)), (3, 3))
+
+    def test_a_socket_idle_past_the_server_timeout_is_not_reused(self) -> None:
+        s = self.server()
+        c = self.client(s)
+        with mock.patch.object(client_module, "_REUSE_IDLE_S", -1.0):
+            for _ in range(3):
+                c.call("forum", "search")
+        self.assertEqual(s.connections, 3)
+
+    @unittest.skipUnless(hasattr(socket, "TCP_QUICKACK"), "quick ACKs are Linux's")
+    def test_a_server_with_nagle_on_does_not_stall_each_call(self) -> None:
+        s = self.server(two_writes=True)
+        c = self.client(s)
+        c.call("forum", "search")
+        started = time.monotonic()
+        for _ in range(20):
+            c.call("forum", "search")
+        # a delayed ACK on each answer would be 20 x 40 ms
+        self.assertLess(time.monotonic() - started, 0.4)
+        self.assertEqual(s.connections, 1)
+
+    def test_a_new_base_url_gets_a_new_connection(self) -> None:
+        a, b = self.server(), self.server()
+        c = self.client(a)
+        c.sites()
+        c.base_url = b.url
+        c.sites()
+        self.assertEqual((a.connections, b.connections, len(b.requests)), (1, 1, 1))
+
+
+class TokenFile(WithFake):
+    def write_token(self, token: str) -> None:
+        with open(os.path.join(self.home, "serve-token"), "w", encoding="utf-8") as f:
+            f.write(token + "\n")
+
+    def test_a_rotated_token_file_is_read_at_once_and_an_unchanged_one_is_not_read_again(self) -> None:
+        self.write_token(TOKEN)
+        c = Client(self.fake.url)
+        c.sites()
+        self.assertEqual(self.fake.last["headers"]["authorization"], f"Bearer {TOKEN}")
+        with mock.patch.object(client_module, "open", create=True, side_effect=AssertionError("read again")):
+            c.sites()
+        self.write_token("rotated-token")
+        with self.assertRaises(Unauthorized):
+            c.sites()
+        self.assertEqual(self.fake.last["headers"]["authorization"], "Bearer rotated-token")
+        os.remove(os.path.join(self.home, "serve-token"))
+        with self.assertRaises(Unauthorized):
+            c.sites()
+        self.assertNotIn("authorization", self.fake.last["headers"])
+
+    def test_the_environment_wins_over_the_file(self) -> None:
+        self.write_token("from-file")
+        os.environ["API_ANYTHING_TOKEN"] = TOKEN
+        Client(self.fake.url).sites()
+        self.assertEqual(self.fake.last["headers"]["authorization"], f"Bearer {TOKEN}")
 
 class NoRedirects(Isolated):
     def test_a_redirect_is_not_followed(self) -> None:

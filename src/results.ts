@@ -78,8 +78,8 @@ function read(): Kept[] | undefined {
 }
 // A home with no key keeps 0600 plaintext, as its sessions do; `writeSealed` would also give the
 // once-per-process warning, which is about sessions and captures.
-const write = (kept: Kept[], sealed: boolean) =>
-  sealed ? writeSealed(file(), JSON.stringify(kept), LABEL) : writePrivate(file(), JSON.stringify(kept));
+const write = (json: string, sealed: boolean) =>
+  sealed ? writeSealed(file(), json, LABEL) : writePrivate(file(), json);
 
 /** Whether the store on disk is plaintext: one a version before sealing wrote, or a home's that has no key. */
 function plain(): boolean {
@@ -102,21 +102,27 @@ const alive = (now: number, sealed: boolean) => {
   const kept = (all ?? []).filter((r) => r.expiresAt > now);
   // every call reads the store while it exists: rewrite it only when something expired, to seal a
   // plaintext one in a home that seals, or over one that could not be opened
-  if (!all || kept.length !== all.length || (sealed && plain())) write(kept, sealed);
+  if (!all || kept.length !== all.length || (sealed && plain())) write(JSON.stringify(kept), sealed);
   return kept;
 };
 
-/** The newest kept answers that fit RESULT_LIMIT and, as written, RESULT_BYTES. */
-function fit(kept: Kept[], sealed: boolean): Kept[] {
+/**
+ * The newest kept answers that fit RESULT_LIMIT and, as written, RESULT_BYTES, and their JSON as
+ * written: each answer is serialized once, to measure it and to write it.
+ */
+function fit(kept: Kept[], sealed: boolean): { kept: Kept[]; json: string } {
   const out: Kept[] = [];
+  const parts: string[] = [];
   const budget = jsonBudget(sealed);
   let bytes = 2;
   for (const r of kept.slice(-RESULT_LIMIT).reverse()) {
-    bytes += Buffer.byteLength(JSON.stringify(r)) + 1;
+    const json = JSON.stringify(r);
+    bytes += Buffer.byteLength(json) + 1;
     if (bytes > budget) break;
     out.unshift(r);
+    parts.unshift(json);
   }
-  return out;
+  return { kept: out, json: `[${parts.join(",")}]` };
 }
 
 export function viewProblem(view: ResultView | undefined): string | undefined {
@@ -168,7 +174,8 @@ function slice(
   const offset = opts.offset ?? 0;
   if (opts.format === "json") {
     const text = JSON.stringify(value) ?? "null";
-    const data = capOutput(text.slice(offset), max).data as string;
+    // a fragment is at most max chars, so the rest of a long answer never needs measuring
+    const data = capOutput(text.slice(offset, offset + max), max).data as string;
     const next = offset + data.length;
     return {
       data,
@@ -219,13 +226,15 @@ function tidy(now: number): void {
   } catch {
     return; // no store
   }
+  // a fresh sealed store needs nothing: asking whether the home seals can wait on the key store
+  if (!old && !plain()) return;
   let sealed: boolean;
   try {
     sealed = seals();
   } catch {
     return; // nothing is kept, so a key that cannot be had may not fail this call
   }
-  if (!old && !(sealed && plain())) return;
+  if (!old && !sealed) return;
   try {
     withLock(file(), () => alive(now, sealed));
   } catch {
@@ -249,8 +258,8 @@ export function resultView(value: unknown, view: ResultView = {}, now = Date.now
       const kept = alive(now, sealed);
       const id = randomUUID();
       const fitted = fit([...kept, { id, expiresAt: now + RESULT_TTL_MS, data: value }], sealed);
-      if (fitted.at(-1)?.id !== id) throw new Error(`the answer is over ${RESULT_BYTES} bytes`);
-      write(fitted, sealed);
+      if (fitted.kept.at(-1)?.id !== id) throw new Error(`the answer is over ${RESULT_BYTES} bytes`);
+      write(fitted.json, sealed);
       return cursor(id, r, view);
     });
   } catch {

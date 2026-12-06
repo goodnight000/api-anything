@@ -4,12 +4,19 @@
  */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { AmbiguousProfile, type BrowserRoot, cookiesFromFile, importFromBrowsers } from "../src/import.js";
+import {
+  AmbiguousProfile,
+  type BrowserRoot,
+  belongs,
+  chooseProfile,
+  cookiesFromFile,
+  importFromBrowsers,
+} from "../src/import.js";
 import {
   guestCookieNames,
   ImportRefused,
@@ -593,4 +600,69 @@ test("cookiesFromFile parses Netscape and JSON exports", () => {
     secure: true,
     sameSite: undefined,
   });
+});
+
+test("the SQL filter on cookie hosts keeps exactly the rows the domain match takes, in Chromium and Firefox", () => {
+  const hosts = [
+    "linkedin.com",
+    ".linkedin.com",
+    "www.linkedin.com",
+    ".sub.www.linkedin.com",
+    "LinkedIn.COM",
+    ".WWW.LINKEDIN.COM",
+    // a Kelvin sign lower-cases to k: only the non-ASCII branch of the filter keeps it
+    "www.lin\u212Aedin.com",
+    "notlinkedin.com",
+    "linkedin.com.evil.test",
+    ".evil.test",
+    "linkedin.co",
+    "linked_in.com",
+  ];
+  const rows = hosts.map((host_key, i) => ({ host_key, name: `c${i}`, value: `value-${i}-long` }));
+  const want = rows
+    .filter((r) => belongs(r.host_key, "linkedin.com"))
+    .map((r) => r.name)
+    .sort();
+  assert.ok(want.includes("c6") && want.length === 7, JSON.stringify(want));
+  const chrome = tmp();
+  makeChromiumDb(join(chrome, "Default"), rows, { password: "pw" });
+  inject([{ name: "Chrome", family: "chromium", root: chrome, password: "pw" }]);
+  const names = (url: string) =>
+    importFromBrowsers({ url })
+      ?.cookies.map((c) => c.name)
+      .sort();
+  assert.deepEqual(names("https://www.linkedin.com"), want);
+  const ff = tmp();
+  makeFirefoxDb(join(ff, "p.default"), rows);
+  inject([{ name: "Firefox", family: "firefox", root: ff }]);
+  assert.deepEqual(names("https://www.linkedin.com"), want);
+});
+
+test("a profile's cookies that changed after it was chosen are read again, not taken from the copy its names came from", () => {
+  for (const family of ["chromium", "firefox"] as const) {
+    const root = tmp();
+    const make = (rows: (typeof li)[]) =>
+      family === "chromium"
+        ? makeChromiumDb(join(root, "Default"), rows, { password: "pw" })
+        : makeFirefoxDb(join(root, "Default"), rows);
+    make([li]);
+    inject([{ name: family === "chromium" ? "Chrome" : "Firefox", family, root, password: "pw" }]);
+    const unchanged = chooseProfile({ url: "https://linkedin.com" });
+    assert.deepEqual(
+      unchanged?.read().map((c) => [c.name, c.value]),
+      [[li.name, li.value]],
+      family,
+    );
+    const chosen = chooseProfile({ url: "https://linkedin.com" });
+    if (family === "firefox") rmSync(join(root, "Default", "cookies.sqlite"));
+    make([li, js]);
+    assert.deepEqual(
+      chosen
+        ?.read()
+        .map((c) => c.name)
+        .sort(),
+      ["JSESSIONID", "li_at"],
+      family,
+    );
+  }
 });

@@ -116,14 +116,123 @@ export interface QueryMatch {
 // An action or a common output field alone does not identify a capability in a longer query.
 const GENERIC = new Set(["search", "price", "title", "name", "description", "result", "data"]);
 
-const hit = (w: string, list: string[], whole: number, part: number, min = 3) =>
-  list.includes(w) ? whole : w.length >= min && list.some((x) => x.includes(w)) ? part : 0;
+/**
+ * `whole` when `w` is one of `list`, `part` when one of them contains it (and `w` has at least
+ * `min` letters), else 0. `contains`: the caller's own test of whether a word contains `w`.
+ */
+export const hit = (
+  w: string,
+  list: readonly string[],
+  whole: number,
+  part: number,
+  min = 3,
+  contains?: (x: string) => boolean,
+) => {
+  if (list.includes(w)) return whole;
+  if (w.length < min) return 0;
+  return (contains ? list.some(contains) : list.some((x) => x.includes(w))) ? part : 0;
+};
 
-const coverage = (query: string, weight: (word: string) => number) => {
+/** A query as every match reads it, worked out once: the domain it names, if any, and its search words. */
+export interface PreparedQuery {
+  readonly query: string;
+  readonly domain: string | undefined;
+  /** `words(query)`, each once, in order */
+  readonly words: readonly string[];
+}
+
+// a ranking scores one query against every entry: the last few queries are kept prepared
+const prepared = new Map<string, PreparedQuery>();
+const PREPARED = 16;
+let newest: PreparedQuery | undefined;
+
+export function prepareQuery(query: string): PreparedQuery {
+  if (newest?.query === query) return newest;
+  const had = prepared.get(query);
+  newest = had;
+  if (had) {
+    prepared.delete(query);
+    prepared.set(query, had);
+    return had;
+  }
+  const p: PreparedQuery = Object.freeze({
+    query,
+    domain: domainOf(query),
+    words: Object.freeze([...new Set(words(query))]),
+  });
+  prepared.set(query, p);
+  if (prepared.size > PREPARED) prepared.delete(prepared.keys().next().value as string);
+  newest = p;
+  return p;
+}
+
+const prepare = (query: string | PreparedQuery) => (typeof query === "string" ? prepareQuery(query) : query);
+
+const unique = (xs: string[]) => [...new Set(xs)];
+
+/**
+ * An entry's or op's search words, split once per object. Keyed by the object, and checked against
+ * the fields they came from, so an entry given a new field value is split again; an array changed
+ * in place is not noticed (index entries are read, never edited).
+ */
+interface EntryWords {
+  from: [string, string | undefined, string | undefined, unknown, unknown];
+  name: string[];
+  title: string[];
+  about: string[];
+  descriptions: string[];
+  signatures: string[];
+}
+const entryWords = new WeakMap<object, EntryWords>();
+
+function wordsOfEntry(e: SearchEntry): EntryWords {
+  const had = entryWords.get(e);
+  const [site, displayName, description, domains, operations] = had?.from ?? [];
+  if (
+    had &&
+    site === e.site &&
+    displayName === e.displayName &&
+    description === e.description &&
+    domains === e.domains &&
+    operations === e.operations
+  )
+    return had;
+  const w: EntryWords = {
+    from: [e.site, e.displayName, e.description, e.domains, e.operations],
+    name: unique(words(e.site)),
+    title: unique(words(`${e.displayName ?? ""} ${e.domains.join(" ")}`)),
+    about: unique(words(e.description ?? "")),
+    descriptions: unique(words(e.operations.map((o) => o.description ?? "").join(" "))),
+    signatures: unique(opWords(e.operations.map((o) => o.op).join(" "))),
+  };
+  entryWords.set(e, w);
+  return w;
+}
+
+interface OpWords {
+  from: [string, string | undefined];
+  signature: string[];
+  description: string[];
+}
+const opWordsOf = new WeakMap<object, OpWords>();
+
+function wordsOfOp(op: SearchEntry["operations"][number]): OpWords {
+  const had = opWordsOf.get(op);
+  if (had && had.from[0] === op.op && had.from[1] === op.description) return had;
+  const w: OpWords = {
+    from: [op.op, op.description],
+    signature: unique(opWords(op.op)),
+    description: unique(words(op.description ?? "")),
+  };
+  opWordsOf.set(op, w);
+  return w;
+}
+
+const coverage = (query: PreparedQuery, weight: (word: string) => number) => {
   const matched: string[] = [];
   const unmatched: string[] = [];
   let total = 0;
-  for (const w of new Set(words(query))) {
+  for (const w of query.words) {
     const s = weight(w);
     (s ? matched : unmatched).push(w);
     total += s;
@@ -137,11 +246,11 @@ const coverage = (query: string, weight: (word: string) => number) => {
 };
 
 /** Query coverage in this op's own summary, not text about another op at the same site. */
-export function operationMatch(op: SearchEntry["operations"][number], query: string): QueryMatch {
-  if (domainOf(query)) return { matched: [], unmatched: [] };
-  const signature = opWords(op.op);
-  const description = words(op.description ?? "");
-  const { matched, unmatched } = coverage(query, (w) =>
+export function operationMatch(op: SearchEntry["operations"][number], query: string | PreparedQuery): QueryMatch {
+  const q = prepare(query);
+  if (q.domain) return { matched: [], unmatched: [] };
+  const { signature, description } = wordsOfOp(op);
+  const { matched, unmatched } = coverage(q, (w) =>
     Math.max(hit(w, signature, 4, 2, 5), hit(w, description, 1, 0.5, 5)),
   );
   return { matched, unmatched };
@@ -152,18 +261,15 @@ const DOMAIN_SCORE = 100;
 const ALIAS_SCORE = 90;
 
 /** Shared lexical ranking and its explanation, for the client and Worker. */
-export function matchQuery(e: SearchEntry, query: string): QueryMatch & { score: number } {
-  const domain = domainOf(query);
+export function matchQuery(e: SearchEntry, query: string | PreparedQuery): QueryMatch & { score: number } {
+  const q = prepare(query);
+  const domain = q.domain;
   if (domain) {
     const score = e.domains.includes(domain) ? DOMAIN_SCORE : e.aliases?.includes(domain) ? ALIAS_SCORE : 0;
     return score ? { score, matched: [domain], unmatched: [] } : { score: 0, matched: [], unmatched: [domain] };
   }
-  const name = words(e.site);
-  const title = words(`${e.displayName ?? ""} ${e.domains.join(" ")}`);
-  const about = words(e.description ?? "");
-  const descriptions = words(e.operations.map((o) => o.description ?? "").join(" "));
-  const signatures = opWords(e.operations.map((o) => o.op).join(" "));
-  return coverage(query, (w) =>
+  const { name, title, about, descriptions, signatures } = wordsOfEntry(e);
+  return coverage(q, (w) =>
     Math.max(
       // a short word inside a longer name is usually another word ("book" in "booking")
       hit(w, name, 10, 6, 5),
@@ -175,7 +281,7 @@ export function matchQuery(e: SearchEntry, query: string): QueryMatch & { score:
   );
 }
 
-export const score = (e: SearchEntry, query: string): number => matchQuery(e, query).score;
+export const score = (e: SearchEntry, query: string | PreparedQuery): number => matchQuery(e, query).score;
 
 /**
  * Whether two registrable domains are one brand in two regions: on ICANN public suffixes that differ, with

@@ -14,6 +14,7 @@ import {
   readFileSync,
   readSync,
   rmSync,
+  type Stats,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -57,36 +58,62 @@ export interface Resolved {
   path: string;
 }
 
-const specDirs = (bundled: string) =>
-  [
-    [userSitesDir(), "user"],
-    [registryDir(), "registry"],
-    [bundled, "bundled"],
-  ] as const;
+type SpecDir = readonly [string, Resolved["source"]];
+const specDirs = (bundled: string): SpecDir[] => [
+  [userSitesDir(), "user"],
+  [registryDir(), "registry"],
+  [bundled, "bundled"],
+];
+
+/** A file's stat, undefined when it is missing or cannot be stat'ed. */
+function statOf(path: string): Stats | undefined {
+  try {
+    return statSync(path, { throwIfNoEntry: false });
+  } catch {
+    return undefined;
+  }
+}
+/** What identifies one version of a file: a rename into place gives a new inode, an edit a new size or time. */
+const statKey = (st: Stats) => `${st.size}:${st.mtimeMs}:${st.ino}`;
+type Seen = { size: number; mtimeMs: number; ino: number };
+const seen = (st: Stats): Seen => ({ size: st.size, mtimeMs: st.mtimeMs, ino: st.ino });
+const same = (st: Stats, was: Seen) => st.size === was.size && st.mtimeMs === was.mtimeMs && st.ino === was.ino;
+/**
+ * A file changed this recently is read again on every use: a rewrite in place within one tick of the
+ * file system's clock can keep its size, time and inode.
+ */
+const RACY_MS = 2000;
+const settled = (st: Stats) => Date.now() - st.mtimeMs >= RACY_MS;
 
 /**
  * A spec file's validated contents at the stat it was read at. A long-lived server lists and loads
  * every spec per discovery call; an unchanged file costs one stat instead of a read, a JSON parse
  * and the shared-spec checks. A save or pull renames a new file into place (a new inode), and an edit
- * changes the size or modification time, so the next call reads it again.
+ * changes the size or modification time, so the next call reads it again. `notes`: a vetted spec's
+ * checks read its notes file too, so that file's stat (or "missing") is part of what was read.
  */
-const specCache = new Map<string, { size: number; mtimeMs: number; ino: number; resolved: Resolved }>();
+const specCache = new Map<string, { stat: Seen; notes?: string; resolved: Resolved }>();
+const notesKey = (path: string) => {
+  const st = statOf(path);
+  return st ? statKey(st) : "missing";
+};
 
 export function loadSite(name: string, directory = bundledDir()): Resolved | undefined {
   name = safeName(name);
+  return resolveIn(name, specDirs(directory));
+}
+
+/** The spec of `name` (already a safe name) from the first of `dirs` that has its file. */
+function resolveIn(name: string, dirs: readonly SpecDir[]): Resolved | undefined {
   const file = `${name}.json`;
-  for (const [dir, source] of specDirs(directory)) {
+  for (const [dir, source] of dirs) {
     const path = join(dir, file);
     // stat, not existsSync: an unreadable path is skipped as before, and an unchanged file is reused
-    let st: ReturnType<typeof statSync> | undefined;
-    try {
-      st = statSync(path, { throwIfNoEntry: false });
-    } catch {
-      continue;
-    }
+    const st = statOf(path);
     if (!st) continue;
     const hit = specCache.get(path);
-    if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs && hit.ino === st.ino) return hit.resolved;
+    if (hit && same(st, hit.stat) && (hit.notes === undefined || hit.notes === notesKey(join(dir, `${name}.md`))))
+      return hit.resolved;
     let raw: unknown;
     try {
       raw = JSON.parse(readFileSync(path, "utf8"));
@@ -100,12 +127,16 @@ export function loadSite(name: string, directory = bundledDir()): Resolved | und
       // someone else's spec, pulled or a heal's copy of one, meets the rules of today, not of its pull
       // pull writes the record with every spec, so one without it is no spec pull wrote
       if (source === "registry" && !site.shared) throw new Error("a pulled spec without its record; pull it again");
+      let notes: string | undefined;
       if (source === "registry" || site.shared) {
-        const { errors } = vetShared(site, notesAt(join(dir, `${name}.md`)));
+        // stat'ed before it is read: a change after that is seen on the next load
+        const notesPath = join(dir, `${name}.md`);
+        notes = notesKey(notesPath);
+        const { errors } = vetShared(site, notesAt(notesPath));
         if (errors.length) throw new Error(`a pulled spec that fails the shared rules: ${errors.join("; ")}`);
       }
       const resolved: Resolved = { site, source, path };
-      specCache.set(path, { size: st.size, mtimeMs: st.mtimeMs, ino: st.ino, resolved });
+      specCache.set(path, { stat: seen(st), ...(notes !== undefined ? { notes } : {}), resolved });
       return resolved;
     } catch (e) {
       throw new Error(`${path}: ${(e as Error).message}`);
@@ -143,6 +174,44 @@ export function listSites(directory = bundledDir()): string[] {
   }
   return [...names].sort();
 }
+
+export type ListedSite = { name: string; resolved: Resolved } | { name: string; error: Error };
+
+/**
+ * Every site `listSites` names, loaded as `loadSite` loads it (a spec that does not load is its
+ * error), in the same order. Each spec is looked for from the first directory that listed it, so a
+ * bundled site costs no stat in the user and registry directories.
+ */
+export function listResolved(directory = bundledDir()): ListedSite[] {
+  const dirs = specDirs(directory);
+  // each name, with the first directory that lists it: the same names listSites gives
+  const first = new Map<string, number>();
+  dirs.forEach(([dir], i) => {
+    if (!existsSync(dir)) return;
+    for (const f of readdirSync(dir)) {
+      if (!f.endsWith(".json")) continue;
+      const name = f.slice(0, -5);
+      if (!first.has(name)) first.set(name, i);
+    }
+  });
+  return [...first.keys()].sort().flatMap((name): ListedSite[] => {
+    try {
+      // a file name loadSite would rewrite (upper case) or refuse goes through loadSite itself
+      const resolved = isSafe(name) ? resolveIn(name, dirs.slice(first.get(name))) : loadSite(name, directory);
+      return resolved ? [{ name, resolved }] : [];
+    } catch (e) {
+      return [{ name, error: e as Error }];
+    }
+  });
+}
+
+const isSafe = (name: string) => {
+  try {
+    return safeName(name) === name;
+  } catch {
+    return false;
+  }
+};
 
 /** Writes the user copy; a healed bundled spec becomes a user spec this way. */
 export function saveSite(site: Site): string {
@@ -193,21 +262,46 @@ interface State {
 const stateFile = () => join(home(), "state.json");
 const key = (site: string, op: string) => `${site}/${op}`;
 
-function loadState(): State {
-  let s: Partial<State>;
+/** A file's JSON, or `fallback` when it is missing, unreadable or corrupt: a hint's file, never an answer's. */
+function readHint<T>(file: string, fallback: T): T {
   try {
-    s = readJson<Partial<State>>(stateFile(), {}) ?? {};
+    return readJson<T>(file, fallback);
   } catch {
-    // tier memory and stale marks are hints: a corrupt file is started over, never a failed call
-    s = {};
+    return fallback;
   }
+}
+
+/** state.json read now; a corrupt file is started over, never a failed call (its marks and tiers are hints). */
+function readState(): State {
+  const s = readHint<Partial<State>>(stateFile(), {}) ?? {};
   return { stale: s.stale ?? {}, tier: s.tier ?? {}, healedAt: s.healedAt ?? {}, cool: s.cool ?? {} };
 }
+
+/**
+ * state.json as last read at its stat: every call asks it for stale marks, tiers and cool-downs, and
+ * an unchanged file costs a stat. Read-only: `updateState` reads its own copy.
+ */
+let stateCache: { path: string; stat: Seen; state: State } | undefined;
+
+function loadState(): State {
+  const path = stateFile();
+  const st = statOf(path);
+  if (st && stateCache?.path === path && same(st, stateCache.stat)) return stateCache.state;
+  const state = readState();
+  stateCache = st && settled(st) ? { path, stat: seen(st), state } : undefined;
+  return state;
+}
+
+/** Marks and cool-downs that ran out this long ago are dropped on the next update: no reader can see them. */
+const PRUNE_AFTER_MS = HOUR_MS;
 
 function updateState(fn: (s: State) => void): void {
   try {
     withLock(stateFile(), () => {
-      const s = loadState();
+      const s = readState();
+      const before = Date.now() - PRUNE_AFTER_MS;
+      for (const [k, m] of Object.entries(s.stale)) if (m.until < before) delete s.stale[k];
+      for (const [k, c] of Object.entries(s.cool)) if (c.until < before) delete s.cool[k];
       fn(s);
       writePrivate(stateFile(), JSON.stringify(s, null, 1));
     });
@@ -426,22 +520,10 @@ export function reserveSend(site: string, intervalMs: number, now = Date.now(), 
   const counts = !!budget?.pace.perHour;
   try {
     return withLock(paceFile(), () => {
-      let slots: Record<string, unknown>;
-      try {
-        slots = record(readJson<unknown>(paceFile(), {}));
-      } catch {
-        slots = {};
-      }
+      const slots = record(readHint<unknown>(paceFile(), {}));
       // a slot in the past holds nothing back
       for (const [k, t] of Object.entries(slots)) if (!(typeof t === "number" && t > now)) delete slots[k];
-      let sends: Record<string, unknown> = {};
-      if (budget) {
-        try {
-          sends = record(readJson<unknown>(sendsFile(), {}));
-        } catch {
-          sends = {};
-        }
-      }
+      const sends = budget ? record(readHint<unknown>(sendsFile(), {})) : {};
       const at = take((slots[site] as number | undefined) ?? 0, lastHour(sends[site], now));
       slots[site] = at + gap;
       writePrivate(paceFile(), JSON.stringify(slots));
@@ -515,10 +597,15 @@ const writesFile = () => join(home(), "writes.json");
 const unsettled = (r: WriteRecord) =>
   r.status === "accepted" || r.status === "applied" || r.status === "may_have_applied" || r.status === "sending";
 
+/** The HMAC key as last read, at the key file's stat: every write call needs it. */
+let ledgerCache: { path: string; stat: Seen; value: Buffer } | undefined;
+
 /** This machine's HMAC key, made on first use: a digest of short args (a comment, a vote) cannot be guessed back without it. */
 function ledgerKey(): Buffer {
   const file = join(home(), "write.key");
-  if (!existsSync(file)) {
+  let st = statOf(file);
+  if (st && ledgerCache?.path === file && same(st, ledgerCache.stat)) return ledgerCache.value;
+  if (!st) {
     ensureDir(home());
     // written whole, then linked into place: a concurrent first use reads one key or the other, never half of one
     const tmp = `${file}.${process.pid}.tmp`;
@@ -530,8 +617,11 @@ function ledgerKey(): Buffer {
     } finally {
       rmSync(tmp, { force: true });
     }
+    st = statOf(file);
   }
-  return Buffer.from(readFileSync(file, "utf8").trim(), "hex");
+  const value = Buffer.from(readFileSync(file, "utf8").trim(), "hex");
+  ledgerCache = st && settled(st) ? { path: file, stat: seen(st), value } : undefined;
+  return value;
 }
 
 /** The same value whatever the order of its object keys. */
@@ -578,13 +668,9 @@ export function beginWrite(
   const digest = hmac(secret, [site, op, canonical(args)]);
   const key = o.idempotencyKey !== undefined ? hmac(secret, ["key", site, op, o.idempotencyKey]) : undefined;
   return withLock(writesFile(), () => {
-    let all: WriteRecord[];
-    try {
-      all = readJson<WriteRecord[]>(writesFile(), []);
-      if (!Array.isArray(all)) all = [];
-    } catch {
-      all = []; // a corrupt ledger is started over, like state.json, rather than refusing every write
-    }
+    // a corrupt ledger is started over, like state.json, rather than refusing every write
+    let all = readHint<WriteRecord[]>(writesFile(), []);
+    if (!Array.isArray(all)) all = [];
     all = all.filter((r) => now - r.at < KEEP_WRITES_MS);
     const mine = all.filter((r) => r.site === site && r.op === op);
     if (!o.again) {
@@ -623,12 +709,7 @@ export function settleWrite(id: string, status: WriteStatus, outcome: { ok: bool
 
 /** The ledger's records, oldest first: of a site (and op) when named, since `since`; a corrupt ledger reads as empty. */
 export function loadWrites(o: { site?: string; op?: string; since?: number } = {}): WriteRecord[] {
-  let all: WriteRecord[];
-  try {
-    all = readJson<WriteRecord[]>(writesFile(), []);
-  } catch {
-    return [];
-  }
+  const all = readHint<WriteRecord[]>(writesFile(), []);
   if (!Array.isArray(all)) return [];
   return all.filter(
     (r) =>

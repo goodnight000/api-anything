@@ -131,18 +131,51 @@ export const seedSite = (db: D1Database, s: SiteContext, now: string) =>
     .bind(...siteValues(s, "seed", now))
     .run();
 
+/**
+ * D1 refuses a statement with more than 100 bound values, so a list bound into `IN (...)` is cut into
+ * pieces of this many, which leaves room for the few other values a statement binds.
+ */
+export const IN_CHUNK = 80;
+
+export function chunks<T>(list: readonly T[], size = IN_CHUNK): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+const marks = (n: number) => Array.from({ length: n }, () => "?").join(", ");
+
+/** The rows of `sql`, whose `($LIST)` takes `list`, for every piece of the list; `before` and `after` are bound around it. */
+async function allIn<T>(
+  db: D1Database,
+  sql: string,
+  list: readonly string[],
+  before: unknown[] = [],
+  after: unknown[] = [],
+): Promise<T[]> {
+  const pieces = await Promise.all(
+    chunks(list).map(
+      async (piece) =>
+        (
+          await db
+            .prepare(sql.replace("($LIST)", `(${marks(piece.length)})`))
+            .bind(...before, ...piece, ...after)
+            .all<T>()
+        ).results,
+    ),
+  );
+  return pieces.flat();
+}
+
 export const getVersion = (db: D1Database, hash: string) =>
   db.prepare("SELECT * FROM versions WHERE hash = ?").bind(hash).first<VersionRow>();
 
-export const versionsIn = async (db: D1Database, hashes: string[]) =>
-  hashes.length
-    ? (
-        await db
-          .prepare(`SELECT * FROM versions WHERE hash IN (${hashes.map(() => "?").join(", ")})`)
-          .bind(...hashes)
-          .all<VersionRow>()
-      ).results
-    : [];
+/** What judging a version's reports reads of it: never its operation or evidence. */
+export type JudgeRow = Pick<VersionRow, "hash" | "status" | "uploader" | "heal" | "reporters" | "stats_at" | "pending">;
+const JUDGE_COLUMNS = "hash, status, uploader, heal, reporters, stats_at, pending";
+
+export const versionsIn = (db: D1Database, hashes: string[]) =>
+  allIn<JudgeRow>(db, `SELECT ${JUDGE_COLUMNS} FROM versions WHERE hash IN ($LIST)`, hashes);
 
 export interface NewVersion {
   hash: string;
@@ -188,41 +221,57 @@ export const addVersion = (db: D1Database, v: NewVersion, now: string) =>
     .run();
 
 /** Sets a status; the first time a version goes live is kept, so an incumbent stays one through a dip. */
-export const setStatus = (db: D1Database, hash: string, status: Status, now: string) =>
+export const statusUpdate = (db: D1Database, hash: string, status: Status, now: string) =>
   db
     .prepare(
       "UPDATE versions SET status = ?, updated_at = ?, live_since = CASE WHEN ? = 'live' THEN COALESCE(live_since, ?) ELSE live_since END WHERE hash = ?",
     )
-    .bind(status, now, status, now, hash)
-    .run();
+    .bind(status, now, status, now, hash);
 
-export const putStats = (db: D1Database, hash: string, s: Stats, at: string) =>
+export const setStatus = (db: D1Database, hash: string, status: Status, now: string) =>
+  statusUpdate(db, hash, status, now).run();
+
+export const statsUpdate = (db: D1Database, hash: string, s: Stats, at: string) =>
   db
     .prepare("UPDATE versions SET confirmations = ?, oks = ?, bad = ?, reporters = ?, stats_at = ? WHERE hash = ?")
-    .bind(s.confirmations, s.oks, s.bad, s.reporters, at, hash)
-    .run();
+    .bind(s.confirmations, s.oks, s.bad, s.reporters, at, hash);
 
-export const markPending = (db: D1Database, hash: string, pending: boolean) =>
-  db
-    .prepare("UPDATE versions SET pending = ? WHERE hash = ?")
-    .bind(pending ? 1 : 0, hash)
-    .run();
+/** Statements setting `pending` on the versions `hashes`. */
+export const pendingUpdates = (db: D1Database, hashes: string[], pending: boolean) =>
+  chunks(hashes).map((piece) =>
+    db
+      .prepare(`UPDATE versions SET pending = ? WHERE hash IN (${marks(piece.length)})`)
+      .bind(pending ? 1 : 0, ...piece),
+  );
 
 export const pendingVersions = async (db: D1Database) =>
-  (await db.prepare("SELECT * FROM versions WHERE pending = 1").all<VersionRow>()).results;
+  (await db.prepare(`SELECT ${JUDGE_COLUMNS} FROM versions WHERE pending = 1`).all<JudgeRow>()).results;
 
-/** Recounts every version from its reports since `since`: the daily job, as reports age out. */
+/**
+ * Recounts every version from its reports since `since`: the daily job, as reports age out. One pass over
+ * the recent reports; a version none of them names counts zero, and only a version whose counts changed is
+ * written.
+ */
 export const recountAll = (db: D1Database, since: string, at: string) =>
   db
     .prepare(
-      `UPDATE versions SET
-        confirmations = (SELECT COUNT(*) FROM reports r WHERE r.hash = versions.hash AND r.at >= ? AND r.outcome = 'ok' AND r.key <> versions.uploader),
-        oks = (SELECT COUNT(*) FROM reports r WHERE r.hash = versions.hash AND r.at >= ? AND r.outcome = 'ok'),
-        bad = (SELECT COUNT(*) FROM reports r WHERE r.hash = versions.hash AND r.at >= ? AND r.outcome IN ('fail', 'wrong')),
-        reporters = (SELECT COUNT(*) FROM reports r WHERE r.hash = versions.hash AND r.at >= ?),
-        stats_at = ?`,
+      `UPDATE versions SET confirmations = n.confirmations, oks = n.oks, bad = n.bad, reporters = n.reporters, stats_at = ?
+      FROM (
+        SELECT v.hash, COALESCE(s.confirmations, 0) AS confirmations, COALESCE(s.oks, 0) AS oks,
+          COALESCE(s.bad, 0) AS bad, COALESCE(s.reporters, 0) AS reporters
+        FROM versions v LEFT JOIN (
+          SELECT r.hash, SUM(r.outcome = 'ok' AND r.key <> u.uploader) AS confirmations, SUM(r.outcome = 'ok') AS oks,
+            SUM(r.outcome IN ('fail', 'wrong')) AS bad, COUNT(*) AS reporters
+          FROM reports r JOIN versions u ON u.hash = r.hash
+          WHERE r.at >= ?
+          GROUP BY r.hash
+        ) s ON s.hash = v.hash
+      ) n
+      WHERE versions.hash = n.hash
+        AND (versions.confirmations <> n.confirmations OR versions.oks <> n.oks OR versions.bad <> n.bad
+          OR versions.reporters <> n.reporters)`,
     )
-    .bind(since, since, since, since, at)
+    .bind(at, since)
     .run();
 
 /** A seed's version is live from now; a blocked one stays blocked. */
@@ -275,75 +324,114 @@ export const putReport = (db: D1Database, r: ReportRow) =>
 export const touchOk = (db: D1Database, hash: string, key: string, at: string) =>
   db.prepare("UPDATE versions SET last_ok_at = ? WHERE hash = ? AND uploader <> ?").bind(at, hash, key);
 
-/** What the recent reports on `v` say; `weekAgo` bounds the ok networks degradation weighs failures against. */
-export async function facts(
-  db: D1Database,
-  v: VersionRow,
-  since: string,
-  window: number,
-  weekAgo: string,
-): Promise<Facts & { stats: Stats }> {
-  const counts = await db
-    .prepare(
-      `SELECT COALESCE(SUM(outcome = 'ok' AND key <> ?), 0) AS okKeys,
-        COUNT(DISTINCT CASE WHEN outcome = 'ok' AND key <> ? THEN network END) AS okNetworks,
-        COUNT(DISTINCT CASE WHEN outcome = 'wrong' THEN network END) AS wrongNetworks,
-        COUNT(DISTINCT CASE WHEN outcome = 'ok' AND at >= ? THEN network END) AS weekOkNetworks,
-        COALESCE(SUM(outcome = 'ok'), 0) AS oks,
-        COALESCE(SUM(outcome IN ('fail', 'wrong')), 0) AS bad,
-        COUNT(*) AS reporters
-      FROM reports WHERE hash = ? AND at >= ?`,
-    )
-    .bind(v.uploader, v.uploader, weekAgo, v.hash, since)
-    .first<{
-      okKeys: number;
-      okNetworks: number;
-      wrongNetworks: number;
-      weekOkNetworks: number;
-      oks: number;
-      bad: number;
-      reporters: number;
-    }>();
-  const latest = await db
-    .prepare(
-      `SELECT outcome, network FROM reports WHERE hash = ? AND at >= ? AND outcome IN (${ABOUT_OP.map(() => "?").join(", ")}) ORDER BY at DESC LIMIT ?`,
-    )
-    .bind(v.hash, since, ...ABOUT_OP, window)
-    .all<{ outcome: Outcome; network: string }>();
-  const failed = latest.results.filter((r) => r.outcome === "fail" || r.outcome === "wrong");
-  return {
-    okKeys: counts?.okKeys ?? 0,
-    okNetworks: counts?.okNetworks ?? 0,
-    wrongNetworks: counts?.wrongNetworks ?? 0,
-    heal: v.heal === 1,
-    latest: latest.results.map((r) => r.outcome),
-    failedNetworks: new Set(failed.map((r) => r.network)).size,
-    weekOkNetworks: counts?.weekOkNetworks ?? 0,
-    stats: {
-      confirmations: counts?.okKeys ?? 0,
-      oks: counts?.oks ?? 0,
-      bad: counts?.bad ?? 0,
-      reporters: counts?.reporters ?? 0,
-    },
-  };
+interface Counts {
+  okKeys: number;
+  okNetworks: number;
+  wrongNetworks: number;
+  weekOkNetworks: number;
+  oks: number;
+  bad: number;
+  reporters: number;
 }
 
 /**
- * The versions a viewer may be served, with their counts as last recounted: everything served, and the
- * viewer's own `review` versions. `site` narrows to one site. It reads no reports, whatever their number.
+ * What the recent reports on each of `versions` say; `weekAgo` bounds the ok networks degradation weighs
+ * failures against. Two reads for the lot, whatever their number: the counts, and each one's latest
+ * `window` outcomes about the op (simultaneous ones in key order).
  */
-export async function servable(db: D1Database, viewer?: string, site?: string): Promise<VersionRow[]> {
-  const statuses = SERVED.map(() => "?").join(", ");
-  return (
+export async function factsOf(
+  db: D1Database,
+  versions: readonly Pick<VersionRow, "hash" | "heal">[],
+  since: string,
+  window: number,
+  weekAgo: string,
+): Promise<Map<string, Facts & { stats: Stats }>> {
+  const hashes = versions.map((v) => v.hash);
+  const [counts, latest] = await Promise.all([
+    allIn<Counts & { hash: string }>(
+      db,
+      `SELECT r.hash,
+        COALESCE(SUM(r.outcome = 'ok' AND r.key <> v.uploader), 0) AS okKeys,
+        COUNT(DISTINCT CASE WHEN r.outcome = 'ok' AND r.key <> v.uploader THEN r.network END) AS okNetworks,
+        COUNT(DISTINCT CASE WHEN r.outcome = 'wrong' THEN r.network END) AS wrongNetworks,
+        COUNT(DISTINCT CASE WHEN r.outcome = 'ok' AND r.at >= ? THEN r.network END) AS weekOkNetworks,
+        COALESCE(SUM(r.outcome = 'ok'), 0) AS oks,
+        COALESCE(SUM(r.outcome IN ('fail', 'wrong')), 0) AS bad,
+        COUNT(*) AS reporters
+      FROM reports r JOIN versions v ON v.hash = r.hash
+      WHERE r.hash IN ($LIST) AND r.at >= ?
+      GROUP BY r.hash`,
+      hashes,
+      [weekAgo],
+      [since],
+    ),
+    allIn<{ hash: string; outcome: Outcome; network: string }>(
+      db,
+      `SELECT hash, outcome, network FROM (
+        SELECT hash, outcome, network, ROW_NUMBER() OVER (PARTITION BY hash ORDER BY at DESC, key) AS n
+        FROM reports WHERE hash IN ($LIST) AND at >= ? AND outcome IN (${marks(ABOUT_OP.length)})
+      ) WHERE n <= ? ORDER BY hash, n`,
+      hashes,
+      [],
+      [since, ...ABOUT_OP, window],
+    ),
+  ]);
+  const countOf = new Map(counts.map((c) => [c.hash, c]));
+  const latestOf = new Map<string, { outcome: Outcome; network: string }[]>();
+  for (const r of latest) {
+    const held = latestOf.get(r.hash);
+    if (held) held.push(r);
+    else latestOf.set(r.hash, [r]);
+  }
+  const out = new Map<string, Facts & { stats: Stats }>();
+  for (const v of versions) {
+    const c = countOf.get(v.hash);
+    const recent = latestOf.get(v.hash) ?? [];
+    const failed = recent.filter((r) => r.outcome === "fail" || r.outcome === "wrong");
+    out.set(v.hash, {
+      okKeys: c?.okKeys ?? 0,
+      okNetworks: c?.okNetworks ?? 0,
+      wrongNetworks: c?.wrongNetworks ?? 0,
+      heal: v.heal === 1,
+      latest: recent.map((r) => r.outcome),
+      failedNetworks: new Set(failed.map((r) => r.network)).size,
+      weekOkNetworks: c?.weekOkNetworks ?? 0,
+      stats: { confirmations: c?.okKeys ?? 0, oks: c?.oks ?? 0, bad: c?.bad ?? 0, reporters: c?.reporters ?? 0 },
+    });
+  }
+  return out;
+}
+
+/** What ranking a version reads (rules.ts `byRank`) and what serving it shows, without its operation. */
+export type RankRow = Pick<
+  VersionRow,
+  "hash" | "site" | "op_name" | "status" | "confirmations" | "oks" | "bad" | "created_at" | "live_since" | "last_ok_at"
+>;
+const RANK_COLUMNS = "hash, site, op_name, status, confirmations, oks, bad, created_at, live_since, last_ok_at";
+
+/** Every version served to anyone, with its counts as last recounted. It reads no reports, whatever their number. */
+export const servedRows = async (db: D1Database) =>
+  (
+    await db
+      .prepare(`SELECT ${RANK_COLUMNS} FROM versions WHERE status IN (${marks(SERVED.length)})`)
+      .bind(...SERVED)
+      .all<RankRow>()
+  ).results;
+
+/** `viewer`'s own versions in review, served to that viewer alone; `site` narrows to one site. */
+export const ownReview = async (db: D1Database, viewer: string, site?: string) =>
+  (
     await db
       .prepare(
-        `SELECT * FROM versions
-        WHERE (status IN (${statuses}) OR (status = 'review' AND uploader = ?))${site ? " AND site = ?" : ""}`,
+        `SELECT ${RANK_COLUMNS} FROM versions WHERE status = 'review' AND uploader = ?${site ? " AND site = ?" : ""}`,
       )
-      .bind(...SERVED, viewer ?? "", ...(site ? [site] : []))
-      .all<VersionRow>()
+      .bind(viewer, ...(site ? [site] : []))
+      .all<RankRow>()
   ).results;
-}
+
+/** The stored operation of each of `hashes` still held. */
+export const operationsIn = (db: D1Database, hashes: string[]) =>
+  allIn<{ hash: string; operation: string }>(db, "SELECT hash, operation FROM versions WHERE hash IN ($LIST)", hashes);
 
 /** Networks that may report anything but ok on a candidate before it stops being a background job. */
 const UNCONFIRMED_MAX = 3;
@@ -393,20 +481,20 @@ export async function siteOps(
   site: string,
   domain: string,
 ): Promise<{ opNames: string[]; loginOp: boolean; established: boolean }> {
-  const rows = (
-    await db
+  const [{ results: rows }, established] = await Promise.all([
+    db
       .prepare(
         "SELECT op_name, MAX(COALESCE(json_extract(operation, '$.learnedLoggedIn'), 0)) AS login, MAX(status IN ('live', 'degraded')) AS held FROM versions WHERE site = ? GROUP BY op_name",
       )
       .bind(site)
-      .all<{ op_name: string; login: number; held: number }>()
-  ).results;
-  const established = await db
-    .prepare(
-      "SELECT 1 AS x FROM versions v JOIN sites s ON s.name = v.site WHERE s.domain = ? AND (v.status IN ('live', 'degraded') OR v.live_since IS NOT NULL OR v.uploader = 'seed') LIMIT 1",
-    )
-    .bind(domain)
-    .first();
+      .all<{ op_name: string; login: number; held: number }>(),
+    db
+      .prepare(
+        "SELECT 1 AS x FROM versions v JOIN sites s ON s.name = v.site WHERE s.domain = ? AND (v.status IN ('live', 'degraded') OR v.live_since IS NOT NULL OR v.uploader = 'seed') LIMIT 1",
+      )
+      .bind(domain)
+      .first(),
+  ]);
   return {
     opNames: rows.filter((r) => r.held === 1).map((r) => r.op_name),
     loginOp: rows.some((r) => r.login === 1),
@@ -424,9 +512,8 @@ export async function siteHeld(
   bound: SiteRow | null,
   opName: string,
 ): Promise<SiteHeld> {
-  const ops = await siteOps(db, site.name, site.domain);
+  const [ops, live] = await Promise.all([siteOps(db, site.name, site.domain), incumbent(db, site.name, opName)]);
   const loginCookies = bound?.login_cookies ? (JSON.parse(bound.login_cookies) as string[]).length > 0 : false;
-  const live = await incumbent(db, site.name, opName);
   // what it sends and opens is read from its stored operation: a row's `sig` holds only what its uploader declared
   const liveOp = live ? (JSON.parse(live.operation) as Operation) : undefined;
   return {
@@ -476,13 +563,15 @@ export async function count(db: D1Database, subject: string, kind: string, hour:
 }
 
 /** Counts a key's uploads and reports; `ok`: an ok report of it was accepted, which sets `activated_at` once. */
-export const touchKey = (db: D1Database, key: string, now: string, uploads: number, reports: number, ok = false) =>
+export const keyTouch = (db: D1Database, key: string, now: string, uploads: number, reports: number, ok = false) =>
   db
     .prepare(
       "INSERT INTO keys (key, first_seen, uploads, reports, activated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET uploads = uploads + excluded.uploads, reports = reports + excluded.reports, activated_at = COALESCE(keys.activated_at, excluded.activated_at)",
     )
-    .bind(key, now, uploads, reports, ok ? now : null)
-    .run();
+    .bind(key, now, uploads, reports, ok ? now : null);
+
+export const touchKey = (db: D1Database, key: string, now: string, uploads: number, reports: number, ok = false) =>
+  keyTouch(db, key, now, uploads, reports, ok).run();
 
 /** Sets an existing key's `activated_at`, unless it is set already. */
 export const activateKey = (db: D1Database, key: string, now: string) =>
@@ -566,7 +655,8 @@ export const holders = (rows: { key: string; network: string }[]) =>
 
 /**
  * This key's claims that `k` installs hold and whose body the registry does not have yet, each with
- * whether `k` of them gave the op this key's name too.
+ * whether `k` of them gave the op this key's name too; in the order the key made them. Held as `holders`
+ * counts: the fewer of the distinct keys and the distinct networks among every claim of the fingerprint.
  */
 export async function wantedClaims(
   db: D1Database,
@@ -575,22 +665,19 @@ export async function wantedClaims(
 ): Promise<{ site: string; fingerprint: string; named: boolean }[]> {
   const { results } = await db
     .prepare(
-      `SELECT c.fingerprint, c.site, c.name_hash FROM claims c
-       WHERE c.key = ? AND NOT EXISTS (SELECT 1 FROM versions v WHERE v.claim = c.fingerprint)`,
+      `SELECT c.fingerprint, c.site,
+        MIN(COUNT(DISTINCT o.key), COUNT(DISTINCT o.network)) AS held,
+        MIN(COUNT(DISTINCT CASE WHEN o.name_hash = c.name_hash THEN o.key END),
+          COUNT(DISTINCT CASE WHEN o.name_hash = c.name_hash THEN o.network END)) AS named
+      FROM claims c JOIN claims o ON o.fingerprint = c.fingerprint
+      WHERE c.key = ? AND NOT EXISTS (SELECT 1 FROM versions v WHERE v.claim = c.fingerprint)
+      GROUP BY c.rowid
+      HAVING held >= ?
+      ORDER BY c.rowid`,
     )
-    .bind(key)
-    .all<{ fingerprint: string; site: string; name_hash: string }>();
-  const out = [];
-  for (const r of results) {
-    const all = await claimsOf(db, r.fingerprint);
-    if (holders(all) >= k)
-      out.push({
-        site: r.site,
-        fingerprint: r.fingerprint,
-        named: holders(all.filter((x) => x.name_hash === r.name_hash)) >= k,
-      });
-  }
-  return out;
+    .bind(key, k)
+    .all<{ fingerprint: string; site: string; held: number; named: number }>();
+  return results.map((r) => ({ site: r.site, fingerprint: r.fingerprint, named: r.named >= k }));
 }
 
 /* ------------------------------------------------------------------ demand */

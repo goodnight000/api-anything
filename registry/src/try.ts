@@ -163,6 +163,8 @@ export interface TryOp {
   site: string;
   op: Operation;
   origins: ReadonlySet<string>;
+  /** its version hash (upload.ts `versionHash`), once a try has needed it */
+  hash?: string;
 }
 
 let bundle: Map<string, TryOp> | undefined;
@@ -264,6 +266,35 @@ export interface Upstream {
 export class TooBig extends Error {}
 export class OverCap extends Error {}
 
+/** A body read to its end; past `max` bytes the stream is cancelled and `over()` thrown. */
+export async function readCapped(
+  body: ReadableStream<Uint8Array> | null | undefined,
+  max: number,
+  over: () => Error,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = body?.getReader();
+  for (;;) {
+    if (!reader) break;
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      throw over();
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
+}
+
 /**
  * One GET of `url`, its redirects followed at most MAX_REDIRECTS times and only to `origins`, the whole
  * exchange under `timeoutMs` and `maxBytes`. `reserve` takes a send from the day's total before each
@@ -297,26 +328,7 @@ export async function fetchCapped(
       await res.body?.cancel();
       throw new TooBig();
     }
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    const reader = res.body?.getReader();
-    for (;;) {
-      if (!reader) break;
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > l.maxBytes) {
-        await reader.cancel();
-        throw new TooBig();
-      }
-      chunks.push(value);
-    }
-    const buf = new Uint8Array(size);
-    let i = 0;
-    for (const c of chunks) {
-      buf.set(c, i);
-      i += c.byteLength;
-    }
+    const buf = await readCapped(res.body, l.maxBytes, () => new TooBig());
     return {
       status: res.status,
       headers: Object.fromEntries(res.headers),
@@ -327,12 +339,13 @@ export async function fetchCapped(
   }
 }
 
+/** The Workers Cache API's default cache, absent outside Workers (tests may stand one in). */
 interface EdgeCache {
   match(request: Request): Promise<Response | undefined>;
   put(request: Request, response: Response): Promise<void>;
 }
-// absent outside Workers; the limits hold without it
-const edgeCache = () => (globalThis as { caches?: { default?: EdgeCache } }).caches?.default;
+// the limits hold without it
+export const edgeCache = () => (globalThis as { caches?: { default?: EdgeCache } }).caches?.default;
 
 export interface TryCtx {
   env: TryEnv;
@@ -382,9 +395,8 @@ export async function tryApi(c: TryCtx): Promise<Response> {
   const next = nextOf(siteName, opName, args, true);
 
   const cache = edgeCache();
-  const key = new Request(
-    `${c.url.origin}/v1/try/${siteName}/${opName}?v=${await versionHash(siteName, op)}&u=${encodeURIComponent(req.url)}`,
-  );
+  t.hash ??= await versionHash(siteName, op);
+  const key = new Request(`${c.url.origin}/v1/try/${siteName}/${opName}?v=${t.hash}&u=${encodeURIComponent(req.url)}`);
   const hit = await cache?.match(key);
   if (hit) {
     const held = (await hit.json()) as TryResult;

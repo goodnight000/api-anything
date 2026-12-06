@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -16,9 +16,11 @@ import {
   coolDown,
   cooling,
   lastHealAt,
+  listResolved,
   listSites,
   loadSite,
   markStale,
+  registryDir,
   rememberedTier,
   rememberTier,
   reserveSend,
@@ -118,6 +120,99 @@ test("an unchanged spec is reused; an edited, saved or removed one is read again
   assert.equal(loadSite("demo", bundled)!.site.description, "second and longer");
   rmSync(path);
   assert.equal(loadSite("demo", bundled), undefined);
+});
+
+test("a vetted spec is checked again when its notes file changes, though the spec did not", () => {
+  const { bundled } = fresh();
+  mkdirSync(registryDir(), { recursive: true });
+  const base = site("pulled");
+  const shared = {
+    ...base,
+    baseUrl: "https://news.example.com",
+    operations: base.operations.map((op) => ({
+      ...op,
+      request: { ...op.request, url: "https://news.example.com/api/search" },
+      trigger: { url: "https://news.example.com/search" },
+      match: { host: "news.example.com", path: "/api/search" },
+    })),
+    shared: { from: "https://registry.example/v1/sites/demo", sha256: "0".repeat(64) },
+  };
+  writeFileSync(join(registryDir(), "demo.json"), JSON.stringify(shared));
+  const first = loadSite("demo", bundled)!;
+  assert.equal(first.source, "registry");
+  assert.equal(loadSite("demo", bundled), first, "unchanged spec and notes: the cached spec");
+  // notes over the shared limit fail the shared rules: the spec file itself is untouched
+  writeFileSync(join(registryDir(), "demo.md"), "x".repeat(9 * 1024));
+  assert.throws(() => loadSite("demo", bundled), /fails the shared rules: notes are/);
+  writeFileSync(join(registryDir(), "demo.md"), "Short notes.\n");
+  const again = loadSite("demo", bundled)!;
+  assert.notEqual(again, first);
+  assert.equal(loadSite("demo", bundled), again);
+  rmSync(join(registryDir(), "demo.md"));
+  assert.notEqual(loadSite("demo", bundled), again, "removed notes are a change too");
+});
+
+test("listResolved loads what listSites names as loadSite does, from the first directory listing each", () => {
+  const { home, bundled } = fresh();
+  writeFileSync(join(bundled, "demo.json"), JSON.stringify(site("bundled")));
+  writeFileSync(join(bundled, "other.json"), JSON.stringify({ ...site("other"), name: "other" }));
+  writeFileSync(join(bundled, "broken.json"), "{");
+  saveSite(site("user copy"));
+  mkdirSync(join(home, "sites"), { recursive: true });
+  writeFileSync(join(home, "sites", "Upper.json"), JSON.stringify({ ...site("upper"), name: "upper" }));
+  const all = listResolved(bundled);
+  const expected = listSites(bundled).flatMap(
+    (name): ({ name: string; resolved: unknown } | { name: string; error: string })[] => {
+      try {
+        const resolved = loadSite(name, bundled);
+        return resolved ? [{ name, resolved }] : [];
+      } catch (e) {
+        return [{ name, error: (e as Error).message }];
+      }
+    },
+  );
+  assert.deepEqual(
+    all.map((l) => ("resolved" in l ? l : { name: l.name, error: l.error.message })),
+    expected,
+  );
+  const byName = new Map(all.map((l) => [l.name, l]));
+  const demo = byName.get("demo")!;
+  assert.ok("resolved" in demo && demo.resolved.source === "user" && demo.resolved.site.description === "user copy");
+  assert.ok("error" in byName.get("broken")!);
+});
+
+test("state read from memory still sees another writer's update, and an update drops marks long run out", () => {
+  const { home } = fresh();
+  const file = join(home, "state.json");
+  const write = (s: unknown) => {
+    // as another process writes it: a new file renamed into place, then aged past the racy window
+    writeFileSync(`${file}.tmp`, JSON.stringify(s));
+    renameSync(`${file}.tmp`, file);
+    const old = new Date(Date.now() - 10_000);
+    utimesSync(file, old, old);
+  };
+  const now = Date.now();
+  write({ stale: { "a/x": { until: now + 60_000, reason: "first" } }, tier: {}, healedAt: {}, cool: {} });
+  assert.equal(staleMark("a", "x")?.reason, "first");
+  assert.equal(staleMark("a", "x")?.reason, "first");
+  write({ stale: { "a/x": { until: now + 60_000, reason: "second" } }, tier: { "a/x": 2 }, healedAt: {}, cool: {} });
+  assert.equal(staleMark("a", "x")?.reason, "second");
+  assert.equal(rememberedTier("a", "x"), 2);
+
+  write({
+    stale: {
+      "a/x": { until: now - 2 * 60 * 60_000, reason: "long gone" },
+      "a/y": { until: now - 60_000, reason: "just gone" },
+    },
+    tier: {},
+    healedAt: {},
+    cool: { a: { class: "rate", at: now - 3 * 60 * 60_000, until: now - 2 * 60 * 60_000, reason: "old" } },
+  });
+  rememberTier("b", "z", 3);
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  assert.deepEqual(Object.keys(saved.stale), ["a/y"], "a mark an hour past its end is dropped");
+  assert.deepEqual(saved.cool, {});
+  assert.deepEqual(saved.tier, { "b/z": 3 });
 });
 
 test("site notes stop at the Maintainer notes heading; the user's copy wins", () => {
