@@ -322,6 +322,26 @@ test("google-flights search for a past date (Google's Explore page, with a Sign-
   assert.deepEqual(dates, ["2020-01-01", "2020-01-01", "2027-04-15"]);
 });
 
+test("google-flights: Google's 200 'Verifying...' page is a wall, not an args error", async () => {
+  const verify =
+    `<html dir="rtl" lang="ar-BH"><head><title>Verifying...</title></head><body>` +
+    `<div><h1>Verifying your request...</h1><p>Please wait while we verify your session.</p></div>` +
+    `<script>/*${"x".repeat(70_000)}*/</script></body></html>`;
+  let n = 0;
+  const r = await callBundled(
+    "google-flights",
+    "top",
+    { origin: "BAH", destination: "JED", date: "2026-12-08" },
+    (async () => {
+      n++;
+      return new Response(verify, { headers: { "content-type": "text/html; charset=utf-8" } });
+    }) as typeof fetch,
+  );
+  assert.equal(r.class, "blocked", JSON.stringify(r));
+  assert.match(r.reason ?? "", /verification page/);
+  assert.equal(n, 2, "the call and the identity-less retry: no example args");
+});
+
 test("google-flights top: a fallback page for good args (Google sometimes serves one) is answered by a second try, not blamed on the args", async () => {
   const home = `<html><head><title>Find Cheap Flights Worldwide</title></head><body><script nonce="x">AF_initDataCallback({key: 'ds:1', hash: '1', data:[[null,null,0,"x"]], sideChannel: {}});</script></body></html>`;
   const results = fixture("google-flights", "search");
