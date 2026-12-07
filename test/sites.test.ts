@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { judge } from "../src/classify.js";
 import { asText, getAt } from "../src/codec.js";
 import { call } from "../src/execute.js";
-import { returnedFields } from "../src/extract.js";
+import { returnedFields, withinRange } from "../src/extract.js";
 import { buildRequest, holdsRef } from "../src/http.js";
 import { personalIn } from "../src/publish.js";
 import { providerKeys, scanSecrets } from "../src/secrets.js";
@@ -121,6 +121,23 @@ test("recorded answers: each fixture's args reach their slots, and its recipe fi
   assert.ok(n >= 8, String(n));
 });
 
+test("a response range names params and a picked field the op returns", () => {
+  const dir = new URL("../sites/", import.meta.url);
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
+    const site = parseSite(JSON.parse(readFileSync(new URL(file, dir), "utf8")));
+    for (const o of site.operations) {
+      const range = o.response.range;
+      if (!range) continue;
+      const params = new Set(o.params.map((p) => p.name));
+      assert.ok(params.has(range.from), `${site.name}.${o.name}: range.from ${range.from} is not a param`);
+      assert.ok(params.has(range.to), `${site.name}.${o.name}: range.to ${range.to} is not a param`);
+      const fields = returnedFields(o.response);
+      if (fields)
+        assert.ok(fields.includes(range.field), `${site.name}.${o.name}: range.field ${range.field} is not returned`);
+    }
+  }
+});
+
 test("recorded answers: a fixture for a signed-in op, or holding a token or someone's address, is refused", () => {
   const gr = parseSite(raw("goodreads"));
   const li = parseSite(raw("linkedin"));
@@ -190,16 +207,35 @@ test("google-flights search sends the places as free text in q=, which Google re
   }
 });
 
-test("google-flights priceCalendar: one call gives the cheapest fare per date in the range", () => {
+test("google-flights priceCalendar: the page's dates are cut to the caller's start..end", () => {
   const o = op("google-flights", "priceCalendar");
   const req = buildRequest(o, { origin: "BOS", destination: "MIA", start: "2026-11-01", end: "2026-11-30" }, noSession);
   const inner = JSON.parse(JSON.parse(new URLSearchParams(req.body!).get("f.req")!)[1]);
   assert.deepEqual(inner[1][13][0][0], [[["BOS", 0]]]);
   assert.deepEqual(inner[1][13][0][1], [[["MIA", 0]]]);
-  assert.deepEqual(inner[2], ["2026-11-01", "2026-11-30"]);
-  assert.equal(inner[1][13][0][6], "2026-11-01");
+  // the caller's dates are a response slice now, not values the page's request is made to carry
+  assert.equal(inner[2].length, 2);
+  assert.notDeepEqual(inner[2], ["2026-11-01", "2026-11-30"]);
+  for (const date of inner[2]) assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.notEqual(inner[1][13][0][6], "2026-11-01");
+  assert.match(inner[1][13][0][6], /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(!o.slots.some((s) => s.param === "start" || s.param === "end"));
   // learning matched "SFO" inside the random x-goog-batchexecute-bgr blob; that header is a session value only
   assert.ok(!o.slots.some((s) => s.param && s.at[0] === "header:x-goog-batchexecute-bgr"));
+  assert.equal(o.minTier, 3);
+  assert.deepEqual(o.response.range, { field: "date", from: "start", to: "end" });
+  // the trigger page has no date in its URL: the picker must show its own window, not a caller-anchored one
+  assert.ok(!o.trigger.url.includes("{start}"));
+  assert.match(o.trigger.url, /\{origin\}/);
+  assert.match(o.trigger.url, /\{destination\}/);
+  assert.ok(
+    o.trigger.steps?.some(
+      (s) => s.action === "wait" && s.selector === 'input[aria-label="Departure"]' && s.state === "visible",
+    ),
+  );
+  // a second load settles the page before the picker's request: a fresh attached context answers error 13 otherwise
+  assert.ok(o.trigger.steps?.some((s) => s.action === "goto" && s.value?.includes("/travel/flights?")));
+  assert.ok(o.trigger.steps?.some((s) => s.action === "press" && s.value === "Escape"));
   const payload = [
     [null, [[1]], 0, "x", "y"],
     [
@@ -209,10 +245,14 @@ test("google-flights priceCalendar: one call gives the cheapest fare per date in
     ],
   ];
   const body = `)]}'\n\n123\n${JSON.stringify([["wrb.fr", null, JSON.stringify(payload)]])}\n`;
-  assert.deepEqual(ok(o, body), [
+  const all = ok(o, body);
+  assert.deepEqual(all, [
     { date: "2026-11-01", price: 185 },
     { date: "2026-11-02", price: 120 },
     { date: "2026-11-03" },
+  ]);
+  assert.deepEqual(withinRange(all, o.response.range!, { start: "2026-11-02", end: "2026-11-02" }), [
+    { date: "2026-11-02", price: 120 },
   ]);
 });
 

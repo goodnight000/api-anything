@@ -88,6 +88,55 @@ beforeEach(() => {
   seen = [];
 });
 
+test("a response range cuts a list to the caller's dates, inclusive, at the tier a call took", async () => {
+  saveSite(
+    parseSite({
+      name: "ranged",
+      baseUrl: "https://ranged.test",
+      operations: [
+        {
+          name: "days",
+          readOnly: true,
+          request: { method: "GET", url: "https://ranged.test/days", headers: {} },
+          trigger: { url: "https://ranged.test/days" },
+          params: [
+            { name: "from", example: "2026-12-10" },
+            { name: "to", example: "2026-12-20" },
+          ],
+          response: {
+            format: "json",
+            extract: "days",
+            pick: ["date=[0]", "price=[1]"],
+            range: { field: "date", from: "from", to: "to" },
+          },
+        },
+      ],
+    }),
+  );
+  const r = await call(
+    "ranged",
+    "days",
+    { from: "2026-12-10", to: "2026-12-20" },
+    opts(() =>
+      json({
+        days: [
+          ["2026-12-09", 1],
+          ["2026-12-10", 2],
+          ["2026-12-15", 3],
+          ["2026-12-20", 4],
+          ["2026-12-21", 5],
+        ],
+      }),
+    ),
+  );
+  assert.equal(r.class, "ok", JSON.stringify(r));
+  assert.deepEqual(r.data, [
+    { date: "2026-12-10", price: 2 },
+    { date: "2026-12-15", price: 3 },
+    { date: "2026-12-20", price: 4 },
+  ]);
+});
+
 test("different object and array args check the working examples before healing", async () => {
   for (const [type, example, given] of [
     ["object", { q: "alice" }, { q: "missing" }],

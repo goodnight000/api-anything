@@ -557,6 +557,17 @@ export interface TriggerRun {
  * fires its own request first) and judged ok (a bot interstitial may precede the real page),
  * the latest on a tie.
  */
+/** The args the page's own request is learned from: a response range's bounds that no slot fills are the caller's slice, which a picker never sends. */
+function withoutRangeOnly(op: Operation, args: Args): Args {
+  const bounds = [op.response.range?.from, op.response.range?.to];
+  const filled = (name: string) =>
+    op.slots.some(
+      (s) =>
+        (s.param === name || s.template?.includes(`{${name}}`)) && !/^header:(referer|origin|cookie)$/i.test(s.at[0]!),
+    );
+  return Object.fromEntries(Object.entries(args).filter(([name]) => !bounds.includes(name) || filled(name)));
+}
+
 function carriesArgs(op: Operation, e: Exchange, args: Args): boolean {
   const cookies = Object.entries(parseCookieHeader(e.request.headers.cookie ?? "")).map(([name, value]) => ({
     name,
@@ -584,6 +595,8 @@ function carriesArgs(op: Operation, e: Exchange, args: Args): boolean {
     );
     // a param only a derived slot's lookup takes reaches this request as the value it looked up: not checkable here
     if (!slots.length && op.slots.some((s) => s.from?.slots.some((l) => l.param === p.name))) return true;
+    // a response range's bounds are the caller's slice, not the page's own request (its calendar covers more)
+    if (!slots.length && (op.response.range?.from === p.name || op.response.range?.to === p.name)) return true;
     return (
       slots.length > 0 &&
       slots.every((s) => {
@@ -2235,7 +2248,7 @@ export async function healOperation(
     } = learnOperation({
       exchanges,
       pages: capturePages(run.capture),
-      examples: [learnArgs],
+      examples: [withoutRangeOnly(op, learnArgs)],
       cookies: run.capture.cookies,
       storage: run.capture.storage,
       match: op.match,
@@ -2313,6 +2326,7 @@ export async function healOperation(
       pick: op.response.pick,
       html: op.response.html,
       embedded: op.response.embedded,
+      ...(op.response.range ? { range: op.response.range } : {}),
     },
   };
   const wrote = becameWrite(op, candidate);

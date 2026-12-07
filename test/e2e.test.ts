@@ -685,6 +685,26 @@ describe("e2e", { skip: !browserAvailable() && "no Chromium browser installed" }
     assert.deepEqual([days(current)[0], days(current).at(-1)], ["2027-06-01", "2027-06-10"]);
   });
 
+  test("19b. a picker that never sends the caller's dates heals, and the answer is cut to the caller's range", async () => {
+    const spec = JSON.parse(readFileSync(specFile(), "utf8"));
+    const op = structuredClone(spec.operations.find((o: { name: string }) => o.name === "calendar"));
+    // the Referer keeps {start}, as Google Flights' does: an echo, not a place the server reads
+    const bound = (s: { param?: string }) => s.param === "start" || s.param === "end";
+    op.name = "window";
+    op.slots = op.slots.filter((s: { param?: string }) => !bound(s));
+    op.trigger = { url: `${fx.url}/cal?from={from}&to={to}&start=2027-04-01` };
+    op.response.range = { field: "date", from: "start", to: "end" };
+    spec.operations.push(op);
+    writeFileSync(specFile(), JSON.stringify(spec));
+    const april = { from: "SFO", to: "JFK", start: "2027-04-10", end: "2027-04-20" };
+    const days = (res: { data?: unknown }) => (res.data as { date: string }[]).map((d) => d.date);
+    fx.rotate();
+    const healed = await call(SITE, "window", april, fast);
+    assert.equal(healed.ok, true, JSON.stringify(healed));
+    assert.equal(healed.healed, true);
+    assert.deepEqual([days(healed)[0], days(healed).at(-1), days(healed).length], ["2027-04-10", "2027-04-20", 11]);
+  });
+
   test("17. capture's next hint points at inspect and --html when the best candidate is the page itself", async () => {
     await closeBrowser(); // the CLI launches its own Chrome on the same profile
     const r = await cli("capture", `${fx.url}/list`, "--example", "q=alice");
