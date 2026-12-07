@@ -27,6 +27,16 @@ export interface OperationDescription {
 
 /** One param as JSON Schema: what call() accepts, so a client that validates refuses nothing call() would take. */
 function paramSchema(p: Param): JsonSchema {
+  if (p.type === "file")
+    return {
+      type: "object",
+      description: [p.description ?? "An inline file", p.hint].filter(Boolean).join("; format: "),
+      // The MCP files extension: the host binds bytes the user chose, never a path the model typed.
+      "x-mcp-file": {
+        ...(p.accept ? { accept: p.accept } : {}),
+        ...(p.maxBytes !== undefined ? { maxSize: p.maxBytes } : {}),
+      },
+    };
   const typed = (v: string) => {
     if (p.type === "number" && /^-?\d+(\.\d+)?$/.test(v)) return Number(v);
     if (p.type === "boolean" && (v === "true" || v === "false")) return v === "true";
