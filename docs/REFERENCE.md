@@ -171,6 +171,14 @@ recommended all the same, and `blocked` is the bot challenge the site served.
 <capture> --pick-request <id> --example k=v`. A capture holds one run, so the second example needs a
 second capture of the page, made with its values: `--from2 <capture2> --example2 k=v2`.
 
+Traffic saved by a browser's own Network panel works too: `add <site> <op> --har <file>
+--example k=v --pick-request <n>` reads a HAR 1.2 file with no browser. Request ids are the HAR's
+entry order, and the trigger page is its document request, unless `--trigger` names another. A HAR
+is one run: it has no second run for `--example2`, and a write in it was already sent, so `--write`
+is refused. The same learning, credential checks and previews apply as for any `add`; cookies the
+HAR carries become the site's session. A HAR is the browser's whole traffic record and can carry
+cookies or tokens for other hosts: export only the requests to learn, and review it before sharing.
+
 When the page looks up the value its data request needs (a product page at `/p/<slug>` asks
 `/api/resolve?slug=` for the product's numeric id, then loads `/api/products/<id>/reviews`), `add`
 with two examples learns the lookup with the op: each call sends the lookup first, with the same
