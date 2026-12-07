@@ -519,6 +519,85 @@ test("linkedin search keywords are percent-encoded once inside the Rest.li query
   }
 });
 
+// ---------------------------------------------------------------- npm
+
+test("npm fills a scoped name as one path segment and keeps search text separate from pagination", () => {
+  const cases = [
+    ["getPackage", {}, "https://registry.npmjs.org/%40nestjs%2Fcore"],
+    ["getLatestVersion", {}, "https://registry.npmjs.org/%40nestjs%2Fcore/latest"],
+    ["getVersion", { version: "11.0.0" }, "https://registry.npmjs.org/%40nestjs%2Fcore/11.0.0"],
+    ["getDependencies", {}, "https://registry.npmjs.org/%40nestjs%2Fcore/latest"],
+    ["getDownloads", { period: "last-month" }, "https://api.npmjs.org/downloads/point/last-month/%40nestjs%2Fcore"],
+  ] as const;
+  for (const [name, args, expected] of cases) {
+    const request = buildRequest(op("npm", name), { name: "@nestjs/core", ...args }, noSession);
+    assert.equal(request.url, expected, name);
+  }
+
+  const q = "@nestjs/core café & size=250#readme";
+  const search = op("npm", "searchPackages");
+  const first = new URL(buildRequest(search, { q }, noSession).url);
+  const second = new URL(buildRequest(search, { q, size: 10, from: 10 }, noSession).url);
+  assert.equal(first.pathname, "/-/v1/search");
+  assert.equal(first.hash, "");
+  assert.deepEqual(Object.fromEntries(first.searchParams), { text: q, size: "10", from: "0" });
+  assert.deepEqual(Object.fromEntries(second.searchParams), { text: q, size: "10", from: "10" });
+});
+
+test("npm distinguishes empty searches, missing releases and manifests without dependencies", () => {
+  assert.deepEqual(ok(op("npm", "searchPackages"), '{"objects":[],"total":0}'), []);
+  const manifest = { name: "example-package", version: "1.0.0", scripts: { build: "tsc" } };
+  assert.deepEqual(ok(op("npm", "getDependencies"), JSON.stringify(manifest)), {
+    name: "example-package",
+    version: "1.0.0",
+  });
+  const time = { created: "2020-01-01T00:00:00.000Z", "1.0.0": "2020-01-02T00:00:00.000Z" };
+  const packument = { name: manifest.name, "dist-tags": { latest: "1.0.0" }, time, versions: { "1.0.0": manifest } };
+  assert.deepEqual(ok(op("npm", "getVersions"), JSON.stringify(packument)), {
+    name: "example-package",
+    distTags: { latest: "1.0.0" },
+    time,
+  });
+  for (const [name, body] of [
+    ["getVersion", '"version not found: 9999.0.0"'],
+    ["getPackage", '{"error":"Not found"}'],
+  ] as const) {
+    const result = judge(op("npm", name), { status: 404, headers: { "content-type": "application/json" }, body });
+    assert.equal(result.class, "input", name);
+  }
+});
+
+test("npm rejects malformed args before sending and observes Retry-After across operations", async () => {
+  let sent = 0;
+  const throttled: typeof fetch = async () => {
+    sent++;
+    return new Response('{"error":"Too Many Requests"}', {
+      status: 429,
+      headers: { "content-type": "application/json", "retry-after": "60" },
+    });
+  };
+  const invalid = [
+    ["getPackage", { name: "%40nestjs%2Fcore" }],
+    ["getVersion", { name: "express", version: "^4.21.2" }],
+    ["searchPackages", { q: "express", size: 251 }],
+    ["searchPackages", { q: "express", from: 0.5 }],
+    ["getDownloads", { name: "express", period: "all-time" }],
+  ] as const;
+  for (const [name, args] of invalid) {
+    const result = await callBundled("npm", name, args, throttled);
+    assert.equal(result.class, "input", JSON.stringify(result));
+  }
+  assert.equal(sent, 0);
+
+  const limited = await callBundled("npm", "getDownloads", { name: "@nestjs/core" }, throttled);
+  assert.equal(limited.class, "rate", JSON.stringify(limited));
+  assert.equal(limited.tier, 1);
+  assert.equal(limited.retryAfterMs, 60_000);
+  const held = await callBundled("npm", "getPackage", { name: "express" }, throttled);
+  assert.deepEqual([held.class, held.cooling], ["rate", true]);
+  assert.equal(sent, 1);
+});
+
 // ---------------------------------------------------------------- notes
 
 test("bundled notes: what every ops and list_operations call sends for a site stays short", () => {
