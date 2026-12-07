@@ -207,6 +207,19 @@ The document is generated on every request. A site you learn appears without a r
 `--sites`, every installed site is included, up to 300 per-op paths. A tool loader works better
 with a short document, so pass `--sites` with the sites you want.
 
+To get the same document without starting a server, narrow it to one site, and set the server a
+generated client should call:
+
+```sh
+api-anything ops goodreads --openapi --out goodreads.openapi.json --url http://127.0.0.1:8787
+```
+
+`--url` becomes `servers[0].url` (default `http://127.0.0.1:8787`) and must be http or https. The
+file is deterministic for the same spec and URL, holds no credential, and no request is sent. A
+client generated from it calls `serve`, so the tier ladder, healing, cookie re-import and
+classifier still apply; start `serve` before that client runs. Without `--out`, the document goes
+to stdout.
+
 ## Using it from a hosted service (a custom GPT, Zapier, Make)
 
 A hosted service calls from its own servers, so it cannot reach `127.0.0.1` on your machine. A

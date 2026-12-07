@@ -172,6 +172,52 @@ describe("flags and command names", () => {
     }
   });
 
+  test("ops <site> --openapi writes a client document for a running serve", async () => {
+    const out = join(HOME, "plain.openapi.json");
+    const r = await cli("ops", "plain", "--openapi", "--out", out, "--url", "http://127.0.0.1:9999");
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), {
+      ok: true,
+      out,
+      site: "plain",
+      operations: 1,
+      url: "http://127.0.0.1:9999",
+    });
+    const doc = JSON.parse(readFileSync(out, "utf8"));
+    assert.equal(doc.openapi, "3.1.0");
+    assert.equal(doc.servers[0].url, "http://127.0.0.1:9999");
+    const post = doc.paths["/v1/call/plain/getUser"].post;
+    assert.equal(post.operationId, "plain__getUser");
+    assert.deepEqual(post.requestBody.content["application/json"].schema.properties.args, {
+      type: "object",
+      properties: { name: { type: "string", examples: ["alice"] } },
+      required: ["name"],
+      additionalProperties: false,
+    });
+    const answer = post.responses["200"].content["application/json"].schema;
+    assert.equal(answer.type, "object");
+    assert.ok(answer.properties.data, "the answer's data is described");
+
+    // stdout without --out, and a URL that is not http(s) is refused
+    const piped = await cli("ops", "plain", "--openapi");
+    assert.equal(piped.code, 0, piped.stderr);
+    assert.equal(JSON.parse(piped.stdout).openapi, "3.1.0");
+    const bad = await cli("ops", "plain", "--openapi", "--url", "file:///tmp/x");
+    assert.equal(bad.code, 1);
+    assert.match(JSON.parse(bad.stdout).error, /not an http or https URL/);
+    const credentials = await cli("ops", "plain", "--openapi", "--url", "http://user:secret@127.0.0.1:8787");
+    assert.equal(credentials.code, 1);
+    assert.match(JSON.parse(credentials.stdout).error, /must not carry a username or password/);
+
+    // --out and --url belong to --openapi, not to the listing or --schema
+    const loose = await cli("ops", "plain", "--out", out);
+    assert.equal(loose.code, 1);
+    assert.match(JSON.parse(loose.stdout).error, /--out and --url need --openapi/);
+    const looseUrl = await cli("ops", "plain", "--url", "http://127.0.0.1:9999");
+    assert.equal(looseUrl.code, 1);
+    assert.match(JSON.parse(looseUrl.stdout).error, /--out and --url need --openapi/);
+  });
+
   test("help and --version answer from the entry point exactly as the full CLI does", async () => {
     const usage = await cli("--help");
     assert.equal(usage.code, 0);
