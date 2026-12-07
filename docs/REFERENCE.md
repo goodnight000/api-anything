@@ -26,6 +26,7 @@ api-anything ops goodreads                           # params, returns and cavea
 api-anything call goodreads searchBooks q=piranesi   # JSON out; a failure exits nonzero
 api-anything call google-flights search origin=SFO destination=NYC date=2026-12-01 --max-tier 1
 api-anything call goodreads getBook bookId=50202953 --dry   # the request, credentials redacted
+api-anything client goodreads --lang ts --out goodreads.ts  # typed reads that call through api-anything
 ```
 
 `api-anything <command> --help` explains each command.
@@ -820,6 +821,26 @@ const next = prepareLink(site, "search", selectedItem, description.links![0]!);
 
 Links survive whole-site export, healing, relearning and adopting the registry's version of an op. Single-operation registry uploads
 omit them, because their targets are not part of that upload.
+
+### Typed TypeScript clients
+
+`api-anything client <site> --lang ts [--out <file>]` writes a TypeScript module for the site's read
+operations: one typed async function per op, an `Args` interface with required/optional fields,
+enums as string-literal unions, and a result type from the op's output hints. Each function calls
+`call()` from `api-anything`, so the tier ladder, healing, sessions and failure classes still apply;
+the module itself holds no credential, example, note or request. Writes are left out. The same spec
+always writes the same bytes, and a healed spec writes the same module. With `--out` the command
+prints one JSON line naming the file and the number of reads; without it, the module goes to stdout.
+
+```ts
+import { searchBooks } from "./goodreads.js";
+const r = await searchBooks({ q: "piranesi" }, { maxTier: 1 });
+if (r.ok) console.log(r.data?.map((book) => book.title));
+```
+
+The generated file imports the `api-anything` package, so install it in the project that uses the
+module. The Python client has its own typed generator (`python -m api_anything gen`); see
+[PYTHON.md](PYTHON.md#typed-clients).
 
 ## Safety and terms of service
 

@@ -3167,6 +3167,11 @@ independent alternative.
   `http.ts` in Python is never needed (issue #29). A generated module depends only on the ops' names,
   arg schemas and output hints, never on examples or notes, so the same description gives the same
   bytes and a healed site the same file.
+- **TypeScript clients** (`clientgen.ts`, `api-anything client <site> --lang ts`; [REFERENCE.md](REFERENCE.md#typed-typescript-clients)):
+  a deterministic module for a site's reads, generated from `describeOperation`'s args and output
+  hints. Each function calls the library's `call()`, so the ladder, healing and classifier still
+  apply; the file holds no credential, example, note or request. Writes are left out. The output
+  depends only on op names, arg schemas and hints, so a healed spec writes the same module.
 
 ## Non-goals (v1)
 

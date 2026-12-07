@@ -11,6 +11,7 @@ import type { BatchItem } from "./batch.js";
 import { parseDuration, sitePace } from "./budget.js";
 import { botWall, consentReason, emptyResults, htmlFinds, loginPath, signInForm } from "./classify.js";
 import { HELP, usage } from "./cli-help.js";
+import { generateClient } from "./clientgen.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { describeOperation } from "./describe.js";
 import type { CallOptions, CallResult, Tier } from "./execute.js";
@@ -181,6 +182,7 @@ const OPTIONS = {
   watch: { type: "string" },
   offset: { type: "string" },
   format: { type: "string" },
+  lang: { type: "string" },
   html: { type: "string" },
   write: { type: "boolean" },
   description: { type: "string" },
@@ -1322,6 +1324,29 @@ function cmdExport({ v, pos }: Parsed): number {
   return 0;
 }
 
+/**
+ * `api-anything client <site> --lang ts`: the site's reads as typed TypeScript functions. The module
+ * declares types and calls the library's `call()`, so tiers, repairs and the classifier still apply.
+ */
+function cmdClient({ v, pos }: Parsed): number {
+  const { site } = requireSite(pos[0]);
+  if (pos.length !== 1) throw new Fail("client takes one <site>", "api-anything client <site> --lang ts");
+  const lang = v.lang ?? "ts";
+  if (lang !== "ts" && lang !== "typescript")
+    throw new Fail(`--lang ${lang} is not supported`, "use --lang ts (TypeScript)");
+  let source: string;
+  try {
+    source = generateClient(site);
+  } catch (e) {
+    throw new Fail((e as Error).message, `api-anything ops ${site.name}`);
+  }
+  if (v.out) {
+    writeFileSync(v.out, source);
+    out({ ok: true, out: v.out, language: "typescript", operations: site.operations.filter((o) => o.readOnly).length });
+  } else process.stdout.write(source);
+  return 0;
+}
+
 /** One call from a task to the operations that can answer it, as a ranked, budgeted map. */
 async function cmdContext({ pos, v }: Parsed): Promise<number> {
   const query = pos.join(" ").trim();
@@ -1823,6 +1848,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
   stats: { run: cmdStats, flags: ["days", "card"] },
   revert: { run: cmdRevert, flags: [] },
   export: { run: cmdExport, flags: ["out", "keep-examples", "force", "strict-scan"] },
+  client: { run: cmdClient, flags: ["lang", "out"] },
   context: { run: cmdContext, flags: ["budget", "site"] },
   search: { run: cmdSearch, flags: [] },
   interface: { run: cmdInterface, flags: [] },

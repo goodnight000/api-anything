@@ -161,6 +161,19 @@ describe("flags and command names", () => {
     assert.equal((await cli("ops", "plain")).code, 0);
   });
 
+  test("client writes a typed module for the site's reads, or refuses an unknown language", async () => {
+    const out = join(HOME, "plain-client.ts");
+    const r = await cli("client", "plain", "--lang", "typescript", "--out", out);
+    assert.equal(r.code, 0);
+    assert.deepEqual(JSON.parse(r.stdout), { ok: true, out, language: "typescript", operations: 1 });
+    const source = readFileSync(out, "utf8");
+    assert.match(source, /export async function getUser\(/);
+    assert.match(source, /call\(SITE, "getUser"/);
+    const bad = await cli("client", "plain", "--lang", "go");
+    assert.equal(bad.code, 1);
+    assert.match(JSON.parse(bad.stdout).error, /--lang go is not supported/);
+  });
+
   test("a name every object inherits is an unknown command like any other", async () => {
     const usage = (await cli("--help")).stdout;
     for (const name of ["toString", "constructor"]) {
