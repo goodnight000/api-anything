@@ -881,9 +881,13 @@ export function vetShared(site: Site, notes?: string): Vetted {
           ? at(`name ${JSON.stringify(op.name)} is not a letter, then letters, digits, _ . -`)
           : `operation name ${JSON.stringify(op.name)} is not a letter, then letters, digits, _ . -`,
       );
-    for (const p of op.params)
+    for (const p of op.params) {
       if (!NAME.test(p.name))
         errors.push(at(`param name ${JSON.stringify(p.name)} is not a letter, then letters, digits, _ . -`));
+      // A shared spec never receives the caller's bytes: only a write learned here may name a file.
+      if (p.type === "file")
+        errors.push(at(`param ${JSON.stringify(p.name)} is a file: a shared spec cannot carry one`));
+    }
     // The match is what a trigger run lets through as the op's own request: one naming no request lets every one through.
     if (!op.match.host && !op.match.path && !op.match.operationName)
       errors.push(at("its match names no host, path or operationName"));

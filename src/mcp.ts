@@ -61,6 +61,7 @@ import { KEEP_SNAPSHOT_MS } from "./snapshots.js";
 import { type Operation, type Paging, readbackName } from "./spec.js";
 import { status } from "./status.js";
 import { listResolved, listSites, loadSite, siteNotes } from "./store.js";
+import type { FileArg } from "./types.js";
 import { VERSION } from "./version.js";
 import { badAddress, SHARED_NOTE } from "./vet.js";
 
@@ -622,7 +623,7 @@ export interface ServerOptions {
 }
 
 /** Call options passed beside a tool's own input: REST's for both calls, and call_operation's maxTier. */
-export type CallExtra = Pick<CallOptions, "maxTier">;
+export type CallExtra = Pick<CallOptions, "maxTier" | "files">;
 
 type OpInput = { site: string; op: string; args?: Record<string, unknown>; view?: ResultView };
 type CallInput = OpInput & Watch;
@@ -952,6 +953,43 @@ export function createToolset({
     );
   };
 
+  /**
+   * A file param comes as one inline FileInput object ({name, mimeType, data} base64); bytes are
+   * turned into a FileArg here and never reach the site's args. A path is refused.
+   */
+  const takeFiles = (
+    op: Operation,
+    args: Record<string, unknown>,
+  ): { args: Record<string, unknown>; files?: Record<string, FileArg> } | { error: string } => {
+    const files: Record<string, FileArg> = {};
+    const rest = { ...args };
+    for (const p of op.params) {
+      if (p.type !== "file") continue;
+      const v = rest[p.name];
+      if (v === undefined) continue;
+      if (!v || typeof v !== "object" || Array.isArray(v))
+        return {
+          error: `arg ${JSON.stringify(p.name)} is a file: pass one inline FileInput {name, mimeType, data} object, never a path`,
+        };
+      const f = v as { name?: unknown; mimeType?: unknown; data?: unknown; size?: unknown };
+      if (typeof f.name !== "string" || typeof f.data !== "string")
+        return {
+          error: `arg ${JSON.stringify(p.name)} needs a FileInput with name and base64 data (inline, not an id or path)`,
+        };
+      const bytes = Buffer.from(f.data, "base64");
+      if (bytes.length === 0) return { error: `arg ${JSON.stringify(p.name)} is an empty file` };
+      files[p.name] = {
+        name: f.name,
+        type: typeof f.mimeType === "string" ? f.mimeType : "application/octet-stream",
+        size: bytes.length,
+        digest: createHash("sha256").update(bytes).digest("hex"),
+        data: f.data,
+      };
+      delete rest[p.name];
+    }
+    return { args: rest, ...(Object.keys(files).length ? { files } : {}) };
+  };
+
   const callWrite = (
     { site, op, args = {}, again, idempotencyKey, view }: WriteInput,
     extra: CallExtra = {},
@@ -959,22 +997,48 @@ export function createToolset({
     guard(async () => {
       const got = await install(site);
       if ("error" in got) return installFailed(site, got);
-      const read = readHere(site, op, args);
+      const spec = loadSite(site)?.site.operations.find((o) => o.name === op);
+      let given = args;
+      let files = extra.files;
+      if (spec?.params.some((p) => p.type === "file")) {
+        const taken = takeFiles(spec, args);
+        if ("error" in taken)
+          return reply(
+            {
+              ok: false,
+              class: "input",
+              reason: taken.error,
+              next: "pass the file inline; a FileInput is not a path",
+              retry: "after_fix",
+            },
+            true,
+          );
+        given = taken.args;
+        files = taken.files;
+      }
+      const read = readHere(site, op, given);
       if (read) return read;
       // an agent-pulled site is read-only here, whatever the server allows
       if (agentPulled(site) && isWrite(site, op)) return pulledWrite(site, op);
+      const fileKey = files
+        ? Object.values(files)
+            .map((f) => f.digest)
+            .sort()
+            .join(",")
+        : "";
       // `again` and `extra` are left out of the key: a write still on its way is joined, never sent
-      // beside itself, whatever tier cap the second caller asked for
-      return asJob(`write ${JSON.stringify([site, op, args, idempotencyKey ?? null])}`, WRITE_NOTE, () =>
+      // beside itself, whatever tier cap the second caller asked for. File bytes are left out too,
+      // but their digest is in the key so two different files are never joined.
+      return asJob(`write ${JSON.stringify([site, op, given, idempotencyKey ?? null, fileKey])}`, WRITE_NOTE, () =>
         callReply(
           site,
           op,
-          args,
-          { tool: "call_write_operation", args: { site, op, args, ...(view ? { view } : {}) } },
+          given,
+          { tool: "call_write_operation", args: { site, op, args: given, ...(view ? { view } : {}) } },
           { again, idempotencyKey },
           view,
           {},
-          extra,
+          files ? { ...extra, files } : extra,
         ),
       );
     });
@@ -1105,13 +1169,31 @@ export function createToolset({
           annotations: o.readOnly ? READ_HINTS : WRITE_HINTS,
         },
         (args: Record<string, unknown>) => {
-          const as = { tool, args };
+          const taken = takeFiles(o, args);
+          if ("error" in taken)
+            return reply(
+              {
+                ok: false,
+                class: "input",
+                reason: taken.error,
+                next: "pass the file inline; a FileInput is not a path",
+                retry: "after_fix",
+              },
+              true,
+            );
+          const as = { tool, args: taken.args };
+          const fileKey = taken.files
+            ? Object.values(taken.files)
+                .map((f) => f.digest)
+                .sort()
+                .join(",")
+            : "";
           return o.readOnly
-            ? asJob(`call ${JSON.stringify([s.name, o.name, args, null])}`, READ_NOTE, () =>
-                callReply(s.name, o.name, args, as),
+            ? asJob(`call ${JSON.stringify([s.name, o.name, taken.args, null])}`, READ_NOTE, () =>
+                callReply(s.name, o.name, taken.args, as),
               )
-            : asJob(`write ${JSON.stringify([s.name, o.name, args, null])}`, WRITE_NOTE, () =>
-                callReply(s.name, o.name, args, as, {}),
+            : asJob(`write ${JSON.stringify([s.name, o.name, taken.args, null, fileKey])}`, WRITE_NOTE, () =>
+                callReply(s.name, o.name, taken.args, as, {}, undefined, {}, taken.files ? { files: taken.files } : {}),
               );
         },
       );

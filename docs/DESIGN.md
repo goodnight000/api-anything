@@ -775,6 +775,18 @@ each is exactly a value the caller passed (not a template's own text, nor a defa
 read-only home) the write is not sent unless the caller passed `again`; a corrupt ledger is started
 over, as `state.json` is.
 
+### File uploads
+
+A write may declare `file` params. The bytes come only from the caller: the CLI's `--file name=@path`,
+read only under `--files-dir` (or `API_ANYTHING_FILES_DIR`), resolved with `realpath` and confined to
+that directory, with no default; MCP and serve take one inline `FileInput` (`name`, `mimeType`,
+base64 `data`), advertised as `x-mcp-file` with the param's `accept` and `maxBytes`. A path is never
+accepted in its place. The spec holds only the multipart field (`multipart:<field>` slot) and the
+limits, never bytes: `vetShared` refuses a file param in any shared spec, and a file param has no
+default or example. File writes run at tier 1 or 2 only; tier 3 is refused, since it would write the
+caller's bytes to disk for Chrome. A file body is sent once, never follows a redirect, and its
+digest, size and type join the duplicate check; the bytes are not logged, captured or kept.
+
 ## Failure classifier (`classify.ts`)
 
 Every response is classified, never by status code alone:

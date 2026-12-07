@@ -3,7 +3,17 @@
  * one `next:` line on stderr. A command's own modules load inside its handler, so `sites`, `ops` and
  * `context` never load the browser, the registry client or the MCP server.
  */
-import { createReadStream, existsSync, readdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  createReadStream,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, extname, isAbsolute, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { AttachError, attached, learnAgain, windowWhere } from "./attach.js";
@@ -48,7 +58,7 @@ import {
   userSitesDir,
 } from "./store.js";
 import { isEventStream } from "./stream.js";
-import type { Exchange, TriggerStep } from "./types.js";
+import type { Exchange, FileArg, TriggerStep } from "./types.js";
 import { VERSION } from "./version.js";
 import { readbackProblems, SHARED_NOTE } from "./vet.js";
 
@@ -124,7 +134,7 @@ function stepsOf(text: string | undefined): TriggerStep[] | undefined {
     .find((a) => typeof a === "string" && !actions.includes(a));
   if (bad)
     throw new Fail(
-      `--steps: unknown action "${bad}"${/upload/i.test(bad) ? " (file uploads are not supported)" : ""}; the actions are ${actions.join(", ")}`,
+      `--steps: unknown action "${bad}"; the actions are ${actions.join(", ")}`,
       `api-anything ${command} --help shows --steps`,
     );
   return json(text, z.array(TriggerStepSchema), "steps");
@@ -191,6 +201,8 @@ const OPTIONS = {
   again: { type: "boolean" },
   "idempotency-key": { type: "string" },
   "max-tier": { type: "string" },
+  file: { type: "string", multiple: true },
+  "files-dir": { type: "string" },
   dry: { type: "boolean" },
   limit: { type: "string" },
   budget: { type: "string" },
@@ -926,6 +938,68 @@ async function cmdResult({ v, pos }: Parsed): Promise<number> {
   return r.ok ? 0 : 1;
 }
 
+const MIME: Record<string, string> = {
+  ".gif": "image/gif",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
+  ".json": "application/json",
+  ".pdf": "application/pdf",
+  ".png": "image/png",
+  ".txt": "text/plain",
+  ".webp": "image/webp",
+};
+
+/**
+ * The caller's `--file name=@path` values. A path is read only under --files-dir (or
+ * API_ANYTHING_FILES_DIR), resolved so a symlink cannot leave it; there is no default directory.
+ */
+function cliFiles(v: Parsed["v"]): Record<string, FileArg> {
+  const pairs = v.file ?? [];
+  if (!pairs.length) return {};
+  const dir = v["files-dir"] ?? process.env.API_ANYTHING_FILES_DIR;
+  if (!dir)
+    throw new Fail(
+      "--file needs --files-dir (or API_ANYTHING_FILES_DIR)",
+      "pass the directory files may be read from; there is no default",
+    );
+  let root: string;
+  try {
+    root = realpathSync(dir);
+  } catch {
+    throw new Fail(`cannot read --files-dir ${dir}`, "pass a directory that exists");
+  }
+  const files: Record<string, FileArg> = {};
+  for (const pair of pairs) {
+    const eq = pair.indexOf("=");
+    const name = eq > 0 ? pair.slice(0, eq) : "";
+    const raw = eq > 0 ? pair.slice(eq + 1) : "";
+    if (!name || !raw.startsWith("@"))
+      throw new Fail(`--file ${pair} is not name=@path`, "pass --file photo=@photo.jpg");
+    let path: string;
+    try {
+      path = realpathSync(raw.slice(1));
+    } catch {
+      throw new Fail(`cannot read ${raw.slice(1)}`, "pass a file under --files-dir");
+    }
+    const rel = relative(root, path);
+    if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) || /^[A-Za-z]:/.test(rel))
+      throw new Fail(`${path} is outside --files-dir`, "a file is read only under the directory the caller allows");
+    const st = statSync(path);
+    if (!st.isFile()) throw new Fail(`${path} is not a file`, "pass a file, not a directory");
+    if (st.size > 16 * 1024 * 1024)
+      throw new Fail(`${path} is ${st.size} bytes; at most 16 MiB`, "pass a smaller file");
+    const data = readFileSync(path);
+    files[name] = {
+      name: basename(path),
+      type: MIME[extname(path).toLowerCase()] ?? "application/octet-stream",
+      size: data.length,
+      digest: createHash("sha256").update(data).digest("hex"),
+      data: data.toString("base64"),
+    };
+  }
+  return files;
+}
+
 async function cmdCall({ v, pos }: Parsed): Promise<number> {
   const [site, name, ...rest] = pos;
   if (!site || !name) throw new Fail("missing <site> <op>", "api-anything call --help");
@@ -945,6 +1019,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     } else base = json(v.json, z.record(z.string(), z.unknown()), "json") ?? {};
   }
   const args = { ...base, ...kv(rest) };
+  const files = cliFiles(v);
   // A shared site this machine lacks is fetched first, as MCP does: an agent with a shell finds it by name.
   // It is marked as an agent's pull, so MCP keeps its writes hidden until a human runs pull.
   let pulled = false;
@@ -963,7 +1038,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     const session = placeholders(loadSession(site));
     let request: ReturnType<typeof buildRequest>;
     try {
-      request = within(() => buildRequest(op, args, session), DEADLINE.args);
+      request = within(() => buildRequest(op, args, session, undefined, files), DEADLINE.args);
     } catch (e) {
       if (!(e instanceof DeadlineExceeded)) throw e;
       throw new Fail(
@@ -983,6 +1058,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     maxTier,
     ignoreCoolDown: v.force,
     view,
+    ...(Object.keys(files).length ? { files } : {}),
     ...watch,
   });
   out(pulled ? { ...r, pulled: site } : r);
@@ -1801,6 +1877,8 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "again",
       "idempotency-key",
       "max-tier",
+      "file",
+      "files-dir",
       "force",
       "dry",
       "fields",

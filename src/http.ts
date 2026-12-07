@@ -5,7 +5,7 @@ import { isIPv4, isIPv6 } from "node:net";
 import type { Transform } from "node:stream";
 import * as zlib from "node:zlib";
 import type { SendBudget } from "./budget.js";
-import { asText, fillSlotTemplate, setAt, templateRefs, walk } from "./codec.js";
+import { asText, fillSlotTemplate, type RequestWithFileBody, setAt, setFilePart, templateRefs, walk } from "./codec.js";
 import { isHtmlType } from "./extract.js";
 import { matches } from "./match.js";
 import { CleartextRefused, refuseCleartext, siteFetch } from "./proxy.js";
@@ -13,7 +13,7 @@ import { cookieHeaderFor, cookieValue, insecureSet, parseSetCookie, type Session
 import type { Match, Operation, Param, Request } from "./spec.js";
 import { reserveSend } from "./store.js";
 import { carriesField, isEventStream, STREAM_IDLE_MS, STREAM_MAX_MS, type StreamCut, streamCut } from "./stream.js";
-import type { StoredCookie } from "./types.js";
+import type { FileArg, StoredCookie } from "./types.js";
 import { badAddress, graphqlDocuments, writesGraphql } from "./vet.js";
 
 /**
@@ -75,6 +75,8 @@ export interface SendOptions {
   gen?: string;
   /** the site's budget, checked and counted at the send (`pace`) */
   budget?: SendBudget;
+  /** the caller's file params, by param name; bytes stay in memory (http.ts `buildRequest`) */
+  files?: Record<string, FileArg>;
 }
 
 /** How a public-only send resolves a host before connecting; tests replace it, since they stay off the network. */
@@ -311,10 +313,23 @@ export function refusal(p: Pick<Param, "pattern" | "hint" | "enum" | "min" | "ma
 }
 
 /** The args as the request carries them: defaults filled, each coerced to its param's type and checked; throws when one cannot go. */
-export function requestArgs(op: Operation, args: Record<string, unknown>): Record<string, unknown> {
+export function requestArgs(
+  op: Operation,
+  args: Record<string, unknown>,
+  files?: Record<string, FileArg>,
+): Record<string, unknown> {
   const given = withDefaults(op, args);
   const vals: Record<string, unknown> = {};
   for (const p of op.params) {
+    if (p.type === "file") {
+      const f = files?.[p.name];
+      if (!f) throw new Error(`missing required file param "${p.name}"`);
+      if (p.accept && !p.accept.includes(f.type))
+        throw new Error(`file param "${p.name}" must be ${p.accept.join(" or ")}, got ${JSON.stringify(f.type)}`);
+      if (p.maxBytes !== undefined && f.size > p.maxBytes)
+        throw new Error(`file param "${p.name}" is ${f.size} bytes; at most ${p.maxBytes}`);
+      continue;
+    }
     const v = given[p.name];
     if (v === undefined) {
       if (p.required) throw new Error(`missing required param "${p.name}"`);
@@ -329,12 +344,24 @@ export function requestArgs(op: Operation, args: Record<string, unknown>): Recor
 
 /**
  * The fully materialized request: params, cookie/session refs, gen slots from `gen` (the call's
- * seed; without one each build makes new values), and the jar's Cookie header.
+ * seed; without one each build makes new values), and the jar's Cookie header. A file param's part
+ * is rebuilt with the caller's bytes; `body` stays the template, `bodyBytes` is what goes out.
  */
-export function buildRequest(op: Operation, args: Record<string, unknown>, session: Session, gen?: string): Request {
-  const vals = requestArgs(op, args);
+export function buildRequest(
+  op: Operation,
+  args: Record<string, unknown>,
+  session: Session,
+  gen?: string,
+  files?: Record<string, FileArg>,
+): RequestWithFileBody {
+  const vals = requestArgs(op, args, files);
+  const fileParams = new Set(op.params.filter((p) => p.type === "file").map((p) => p.name));
 
-  let req: Request = { ...op.request, method: op.request.method.toUpperCase(), headers: { ...op.request.headers } };
+  let req: RequestWithFileBody = {
+    ...op.request,
+    method: op.request.method.toUpperCase(),
+    headers: { ...op.request.headers },
+  };
   let leafTypes: Map<string, string> | undefined;
   const stringLeaf = (at: string[]) => {
     leafTypes ??= new Map(walk(op.request).map((l) => [JSON.stringify(l.at), l.type]));
@@ -344,6 +371,8 @@ export function buildRequest(op: Operation, args: Record<string, unknown>, sessi
   for (const slot of op.slots) {
     // a derived leaf keeps the value it holds: `derive` (lookup.ts) set it from this call's lookup
     if (slot.from) continue;
+    // a file's part is rebuilt from bytes, not filled as text
+    if (slot.param !== undefined && fileParams.has(slot.param)) continue;
     if (slot.gen) {
       req = setAt(req, slot.at, generated(gen, slot.at));
       continue;
@@ -378,6 +407,15 @@ export function buildRequest(op: Operation, args: Record<string, unknown>, sessi
       v = asText(v);
     }
     req = setAt(req, slot.at, v);
+  }
+
+  // A file param's slot names the multipart field; its bytes replace the template's part.
+  for (const name of fileParams) {
+    const file = files![name]!;
+    const slots = op.slots.filter((s) => s.param === name && s.at.length === 1 && s.at[0]!.startsWith("multipart:"));
+    if (slots.length !== 1)
+      throw new Error(`file param "${name}" needs exactly one multipart:<field> slot, found ${slots.length}`);
+    req = setFilePart(req, slots[0]!.at[0]!.slice("multipart:".length), file);
   }
 
   // Header values must be bytes: a value that is not ASCII goes percent-encoded, as a browser sends a URL.
@@ -598,12 +636,16 @@ export async function send(
   session: Session,
   opts: SendOptions,
 ): Promise<Sent> {
-  const req = buildRequest(op, args, session, opts.gen);
+  const req = buildRequest(op, args, session, opts.gen, opts.files);
   if (opts.publicOnly) await refusePrivate(op, req.url);
   await pace(opts.site, opts.minIntervalMs, opts.budget);
   const timeoutMs = opts.timeoutMs ?? 30_000;
   const signal = AbortSignal.timeout(timeoutMs);
-  let hop: Request = { ...req, body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body };
+  let hop: RequestWithFileBody = {
+    ...req,
+    body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body,
+    ...(req.method === "GET" || req.method === "HEAD" ? { bodyBytes: undefined } : {}),
+  };
   const t0 = performance.now();
   // Cookies set along the way (a consent or session bootstrap hop) ride on the next hop, as in a browser.
   let jar = session.cookies;
@@ -613,8 +655,13 @@ export async function send(
   refuseCleartext(hop.url, refs || !!hop.headers.cookie);
   try {
     for (let hops = 0; ; hops++) {
-      const { url, ...init } = hop;
-      const res = await (opts.fetchImpl ?? siteFetch)(url, { ...init, redirect: "manual", signal });
+      const { url, bodyBytes, ...init } = hop;
+      const res = await (opts.fetchImpl ?? siteFetch)(url, {
+        ...init,
+        ...(bodyBytes ? { body: bodyBytes as unknown as BodyInit } : {}),
+        redirect: "manual",
+        signal,
+      });
       for (const line of res.headers.getSetCookie?.() ?? []) {
         const c = parseSetCookie(line, url);
         // a plain-http answer is whatever the network returned: it cannot touch a Secure cookie
@@ -624,6 +671,12 @@ export async function send(
       }
       const location = res.headers.get("location");
       redirected ??= REDIRECT.has(res.status) && !!location;
+      if (hop.bodyBytes && REDIRECT.has(res.status) && location) {
+        await res.body?.cancel();
+        throw new Error(
+          `${op.name}: the upload was answered with a redirect (${res.status}), which a file body does not follow; the write may have run`,
+        );
+      }
       if (REDIRECT.has(res.status) && location) {
         await res.body?.cancel();
         hop = nextHop(op, session, hop, res.status, location, hops, TIER1_REDIRECTS);

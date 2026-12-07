@@ -120,7 +120,7 @@ import {
   type WriteGate,
   type WriteStatus,
 } from "./store.js";
-import type { StoredCookie } from "./types.js";
+import type { FileArg, StoredCookie } from "./types.js";
 import { proofOp } from "./vet.js";
 
 export type Tier = 1 | 2 | 3;
@@ -151,6 +151,11 @@ export interface CallOptions {
   watch?: string;
   /** required for any readOnly:false op, at every entry point */
   allowWrites?: boolean;
+  /**
+   * a write's file params, by name. Bytes stay in memory; a spec names only the param, never a path.
+   * A file op is sent at tier 1 or 2; tier 3 is refused before anything is sent.
+   */
+  files?: Record<string, FileArg>;
   /**
    * send a write even though the same one (same args) was sent within the last 10 minutes and may
    * have gone through; only when the user checked the site and wants it sent again
@@ -924,6 +929,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
         publicOnly: guarded,
         gen: ctx.gen,
         budget: ctx.budget,
+        files: ctx.opts.files,
       });
       // A rotating cookie (a rolling session, __cf_bm) must ride on the next call. A bare call sent no
       // session, so what it was given is a guest's: it is hidden from messages, never put in the user's jar.
@@ -938,18 +944,20 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
       r = sent;
     } else {
       const viaPage = async (o: Operation) => {
-        const req = buildRequest(o, ctx.args, session, ctx.gen);
+        const req = buildRequest(o, ctx.args, session, ctx.gen, ctx.opts.files);
         // the page's fetch goes only to public addresses, as tier 1 does (tier 3 is not covered)
         if (guarded) await refusePrivate(o, req.url);
         const carries = !none && (session.cookies.length > 0 || carriesSessionRefs(o, session));
         refuseCleartext(req.url, carries);
         const { cookie: _jar, ...headers } = req.headers; // the page sends the profile's own cookies
+        const upload = req.bodyBytes !== undefined;
         return pageFetch({
           origin: new URL(req.url).origin,
           url: req.url,
           method: req.method,
           headers,
           body: req.body,
+          ...(req.bodyBytes ? { bodyBase64: Buffer.from(req.bodyBytes).toString("base64") } : {}),
           profileDir: profileDir(),
           timeoutMs: ctx.opts.timeoutMs,
           retryOnNavigation: o.readOnly,
@@ -958,13 +966,18 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
           pace: () => pace(ctx.site, ctx.opts.minIntervalMs, ctx.budget),
           // attached: what tier 1 may send of the user's own spec; someone else's spec gets none put in
           ...(ctx.shared ? {} : { jar: session.cookies }),
-          // tier 1's policy, one hop at a time: a page's own fetch() would follow with everything aboard
-          redirect: async (from, status, location, taken) => {
-            const next = nextHop(o, session, from, status, location, taken);
-            if (guarded) await refusePrivateHop(next, status);
-            refuseCleartextHop(next.url, carries, status);
-            return next;
-          },
+          // a file body is sent once: a redirect is the answer, not a new request to follow
+          ...(upload
+            ? {}
+            : {
+                // tier 1's policy, one hop at a time: a page's own fetch() would follow with everything aboard
+                redirect: async (from, status, location, taken) => {
+                  const next = nextHop(o, session, from, status, location, taken);
+                  if (guarded) await refusePrivateHop(next, status);
+                  refuseCleartextHop(next.url, carries, status);
+                  return next;
+                },
+              }),
         });
       };
       r = await viaPage(await derive(op, viaPage));
@@ -1896,6 +1909,8 @@ async function run(
   // a proof's op is named by a label, not one the site holds
   const remembered = proof ? undefined : rememberedTier(siteName, op.name);
   const tiers = callTiers(site, op, opts.maxTier, remembered);
+  // a file body goes only through tiers 1 and 2; tier 3 would write the user's bytes where Chrome can read them
+  if (op.params.some((p) => p.type === "file") && tiers.maxTier > 2) tiers.maxTier = 2;
   let tier = tiers.tier;
   const unsafeWrite = opts.callOnly && callOnlyWriteRefusal(siteName, op, tier);
   if (unsafeWrite) return done(unsafeWrite);
@@ -1941,7 +1956,17 @@ async function run(
   if (write) {
     let gate: WriteGate | undefined;
     try {
-      gate = beginWrite(siteName, op.name, args, { again: opts.again, idempotencyKey: opts.idempotencyKey });
+      gate = beginWrite(siteName, op.name, args, {
+        again: opts.again,
+        idempotencyKey: opts.idempotencyKey,
+        ...(opts.files
+          ? {
+              files: Object.fromEntries(
+                Object.entries(opts.files).map(([k, f]) => [k, { digest: f.digest, size: f.size, type: f.type }]),
+              ),
+            }
+          : {}),
+      });
     } catch (e) {
       // Another process holds the ledger, maybe recording this same write: never sent past it, even with again.
       if (e instanceof LockBusy)
