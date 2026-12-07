@@ -557,6 +557,17 @@ export interface TriggerRun {
  * fires its own request first) and judged ok (a bot interstitial may precede the real page),
  * the latest on a tie.
  */
+/** The args the page's own request is learned from: a response range's bounds that no slot fills are the caller's slice, which a picker never sends. */
+function withoutRangeOnly(op: Operation, args: Args): Args {
+  const bounds = [op.response.range?.from, op.response.range?.to];
+  const filled = (name: string) =>
+    op.slots.some(
+      (s) =>
+        (s.param === name || s.template?.includes(`{${name}}`)) && !/^header:(referer|origin|cookie)$/i.test(s.at[0]!),
+    );
+  return Object.fromEntries(Object.entries(args).filter(([name]) => !bounds.includes(name) || filled(name)));
+}
+
 function carriesArgs(op: Operation, e: Exchange, args: Args): boolean {
   const cookies = Object.entries(parseCookieHeader(e.request.headers.cookie ?? "")).map(([name, value]) => ({
     name,
@@ -2237,7 +2248,7 @@ export async function healOperation(
     } = learnOperation({
       exchanges,
       pages: capturePages(run.capture),
-      examples: [learnArgs],
+      examples: [withoutRangeOnly(op, learnArgs)],
       cookies: run.capture.cookies,
       storage: run.capture.storage,
       match: op.match,
