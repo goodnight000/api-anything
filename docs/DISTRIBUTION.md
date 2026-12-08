@@ -9,11 +9,12 @@ maintainer does by hand. Checked in October 2026.
 | PyPI (`api-anything`, the Python client) | `python/pyproject.toml` | `release-python.yml` on a `py-v*` tag (trusted publishing); see [PyPI](#pypi) |
 | Official MCP Registry | `server.json`, `package.json` `mcpName` | `release.yml`, job `mcp-registry`, after npm |
 | Claude Code plugin marketplace | `.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json`, `skills/api-anything/SKILL.md` | read from the default branch when a user adds or updates the marketplace |
+| Gemini CLI extension gallery | `gemini-extension.json` (repository root), GitHub topic `gemini-cli-extension` | the gallery crawls tagged repositories daily; no submission |
 | Glama | `glama.json` | Glama crawls the repository |
 | Other directories | none | by hand; see [launch/directories.md](launch/directories.md) |
 
-Every release bumps the version in `package.json`, `server.json` (both `version` fields) and
-`.claude-plugin/plugin.json`. `test/distribution.test.ts` fails until they agree, and the release
+Every release bumps the version in `package.json`, `server.json` (both `version` fields),
+`.claude-plugin/plugin.json` and `gemini-extension.json`. `test/distribution.test.ts` fails until they agree, and the release
 workflow refuses a tag whose version differs from `server.json`.
 
 ## PyPI

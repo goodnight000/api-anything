@@ -1,0 +1,11 @@
+{
+  "name": "api-anything",
+  "version": "0.6.1",
+  "description": "Call websites that have no API as JSON from Gemini CLI. Learns a site's own requests, replays them over plain HTTP, and repairs them when the site changes.",
+  "mcpServers": {
+    "api-anything": {
+      "command": "npx",
+      "args": ["-y", "api-anything", "mcp"]
+    }
+  }
+}
