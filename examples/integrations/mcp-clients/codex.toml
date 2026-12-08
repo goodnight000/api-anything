@@ -1,0 +1,5 @@
+[mcp_servers.api-anything]
+command = "npx"
+args = ["-y", "api-anything", "mcp"]
+# An older Codex stops a tool call at 60 s; a repair or a browser read can run longer.
+tool_timeout_sec = 120

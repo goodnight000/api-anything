@@ -19,10 +19,16 @@ and listed its tools.
 | LangChain.js | [examples/langchain.mjs](../examples/langchain.mjs) | `npm install langchain @langchain/anthropic @langchain/mcp-adapters @langchain/core @langchain/langgraph` |
 | OpenAI Agents SDK (Python) | [examples/openai-agents.py](../examples/openai-agents.py) | `pip install openai-agents` |
 | Python client over HTTP (`api-anything serve`): LangChain/LangGraph, OpenAI Agents SDK, any framework that takes a JSON Schema | [examples/python-agent.py](../examples/python-agent.py), [PYTHON.md](PYTHON.md) | `pip install openai-agents "git+https://github.com/goodnight000/api-anything#subdirectory=python"` |
+| Mastra | [examples/integrations/mastra](../examples/integrations/mastra) | `npm install @mastra/core @mastra/mcp` |
+| CrewAI | [examples/integrations/crewai](../examples/integrations/crewai) | `pip install "crewai[anthropic]" "crewai-tools[mcp]"` |
+| LlamaIndex | [examples/integrations/llamaindex](../examples/integrations/llamaindex) | `pip install llama-index-core llama-index-tools-mcp llama-index-llms-openai` |
+| Pydantic AI | [examples/integrations/pydantic-ai](../examples/integrations/pydantic-ai) | `pip install "pydantic-ai-slim[mcp,anthropic]"` |
+| LangGraph (Python), over the client or MCP | [examples/integrations/langgraph](../examples/integrations/langgraph) | `pip install langchain langchain-anthropic langchain-mcp-adapters` |
 | Plain MCP SDK, no model | [examples/mcp-call.mjs](../examples/mcp-call.mjs) | `npm install @modelcontextprotocol/sdk` |
 | Anything that speaks HTTP: n8n, Make, Zapier, Dify, Flowise, Postman, a custom GPT, any language | [SERVE.md](SERVE.md): REST, MCP over HTTP and an OpenAPI document | `npx -y api-anything serve` |
 
-Each example takes a question as its arguments:
+The scripts under [`examples/integrations/`](../examples/integrations) also take `--check`, which runs one
+real call through the framework's tool objects with no model and no key. Each example takes a question as its arguments:
 
 ```sh
 ANTHROPIC_API_KEY=... node examples/vercel-ai-sdk.mjs "What does Goodreads rate Piranesi?"
