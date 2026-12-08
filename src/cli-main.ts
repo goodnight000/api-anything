@@ -1,7 +1,7 @@
 /**
  * api-anything CLI, behind the entry point (cli.ts). Compact JSON on stdout; every failure also prints
  * one `next:` line on stderr. A command's own modules load inside its handler, so `sites`, `ops` and
- * `context` never load the browser, the registry client or the MCP server.
+ * `context` do not load the server modules unless `ops --openapi` needs their schemas.
  */
 import { createReadStream, existsSync, readdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -21,7 +21,7 @@ import { LockBusy } from "./lock.js";
 import type { Outline, outline as Outliner } from "./outline.js";
 import type { ResultView } from "./results.js";
 import { onPlaintext, plaintextWarning, SealError } from "./seal.js";
-import { captureLive, redact } from "./secrets.js";
+import { besideOrigins, captureLive, credentialsOf, redact, scanSecrets } from "./secrets.js";
 import { loadSession, placeholders } from "./session.js";
 import type { Agent } from "./setup.js";
 import { refreshSkills } from "./skill.js";
@@ -1249,7 +1249,7 @@ function cmdSites(): number {
 
 async function cmdOps({ pos, v }: Parsed): Promise<number> {
   const { site } = requireSite(pos[0]);
-  if (!v.openapi && (v.out || v.url))
+  if (!v.openapi && (v.out !== undefined || v.url !== undefined))
     throw new Fail("--out and --url need --openapi", `api-anything ops ${site.name} --openapi`);
   if (v.openapi) {
     if (pos.length !== 1) throw new Fail("--openapi takes one <site>", `api-anything ops ${site.name} --openapi`);
@@ -1262,12 +1262,14 @@ async function cmdOps({ pos, v }: Parsed): Promise<number> {
     try {
       parsed = new URL(url);
     } catch {
-      throw new Fail(`--url ${url} is not a URL`, "api-anything ops <site> --openapi --url http://127.0.0.1:8787");
+      throw new Fail("--url is not a URL", "api-anything ops <site> --openapi --url http://127.0.0.1:8787");
     }
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
-      throw new Fail(`--url ${url} is not an http or https URL`, "serve answers on http by default");
+      throw new Fail("--url is not an http or https URL", "serve answers on http by default");
     if (parsed.username || parsed.password)
       throw new Fail("--url must not carry a username or password", "serve needs no credentials in its URL");
+    if (/[?#]/.test(parsed.href))
+      throw new Fail("--url must not carry a query or fragment", "use the base URL of api-anything serve");
     const [{ createToolset }, { openApiDocument }] = await Promise.all([
       load(import("./mcp.js")),
       load(import("./openapi.js")),
@@ -1282,13 +1284,23 @@ async function cmdOps({ pos, v }: Parsed): Promise<number> {
       sites: [site.name],
     });
     const text = `${JSON.stringify(doc, null, 2)}\n`;
-    if (v.out) {
+    const session = loadSession(site.name);
+    const live = credentialsOf(besideOrigins(session, [site.baseUrl], session.pages));
+    const descriptions = site.operations.filter((op) => op.readOnly).map((op) => op.description);
+    if (scanSecrets([text, siteNotes(site.name), ...descriptions], live).secrets.length)
+      throw new Fail(
+        "refusing to export: live credentials in the OpenAPI document",
+        "remove them from the spec, notes or --url",
+      );
+    if (v.out !== undefined) {
       writeFileSync(v.out, text);
       out({
         ok: true,
         out: v.out,
         site: site.name,
-        operations: site.operations.filter((o) => o.readOnly).length,
+        operations: Object.keys(doc.paths as object).filter((path) =>
+          path.startsWith(`/v1/call/${encodeURIComponent(site.name)}/`),
+        ).length,
         url: server,
       });
     } else process.stdout.write(text);

@@ -214,11 +214,12 @@ generated client should call:
 api-anything ops goodreads --openapi --out goodreads.openapi.json --url http://127.0.0.1:8787
 ```
 
-`--url` becomes `servers[0].url` (default `http://127.0.0.1:8787`) and must be http or https. The
-file is deterministic for the same spec and URL, holds no credential, and no request is sent. A
-client generated from it calls `serve`, so the tier ladder, healing, cookie re-import and
-classifier still apply; start `serve` before that client runs. Without `--out`, the document goes
-to stdout.
+`--url` becomes `servers[0].url` (default `http://127.0.0.1:8787`) and must be http or https,
+without userinfo, a query or a fragment. The export omits the write and learn endpoints and refuses
+to write a document containing a live site credential. It is deterministic for the same spec,
+caller notes and URL, and no request is sent. A generated client calls `serve`, so the tier
+ladder, healing, cookie re-import and classifier still apply; start `serve` before that client runs
+and configure the bearer token separately. Without `--out`, the document goes to stdout.
 
 ## Using it from a hosted service (a custom GPT, Zapier, Make)
 

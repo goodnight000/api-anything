@@ -204,7 +204,7 @@ export const HELP: Readonly<Record<string, string>> = {
   --openapi writes an OpenAPI 3.1 document for the site's read operations: one path per op whose
   request body carries its args and whose answer is the call result. servers[0].url is --url (default
   http://127.0.0.1:8787), where api-anything serve answers, so a client generated from the document
-  still goes through the tiers, repairs and session. The document holds no credential.
+  still goes through the tiers, repairs and session. The document does not include the bearer token.
   No request is sent. Unknown output types stay unknown; values are never coerced.`,
   heal: `api-anything heal <site> <op> [k=v ...]
   Forces a heal (rescan, then recapture) even when the op is marked stale. Reads only.`,
