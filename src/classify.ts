@@ -112,10 +112,7 @@ const CHALLENGE_STATUS = new Set([202, 403, 405, 429, 503]);
 // An interstitial's title gives it away even when the page is too big for the body scan.
 const CHALLENGE_TITLE =
   /<title[^>]*>[^<]*(prove your humanity|human verification|just a moment|attention required|are you a (human|robot)|verify you are (a )?human|robot check)/i;
-// A self-solving verification page: Google's is 83 KB of script under a "Verifying..." title, so the
-// size gate in `botWall` would skip it. Its title and its own words settle it at any size.
-const VERIFY_PAGE =
-  /<title[^>]*>\s*verifying[\s.…]*<\/title>|verifying your request\b|please wait while we verify your session/i;
+const VERIFY_TITLE = /<title(?:\s[^<>]*)?>\s*verifying[\s.…]*<\/title>/i;
 
 // What a server says when the session is missing, as opposed to a page that shows a password field.
 const LOGIN_SAID =
@@ -214,11 +211,11 @@ export function botWall(r: Observed, wantsJson = false, hasData?: () => boolean)
     const explained = c?.rides && (signInForm(body) || (c.widget && hasData?.()));
     if (c && !explained) return `${c.vendor} challenge page (HTTP ${r.status})`;
   }
-  // A self-solving verification page can be large (Google's "Verifying..." page is 83 KB of script),
-  // which the size gate above skips. Its own title and words settle it, whatever the size; a page
-  // whose recipe finds the data is the site's, not a wall.
-  if (isHtml && !hasData?.() && VERIFY_PAGE.test(body.slice(0, 20_000))) return `verification page (HTTP ${r.status})`;
-  if (isHtml && CHALLENGE_TITLE.test(body.slice(0, 20_000)) && !hasData?.()) return `challenge page (HTTP ${r.status})`;
+  if (isHtml) {
+    const head = body.slice(0, 20_000);
+    const title = VERIFY_TITLE.test(head) ? "verification" : CHALLENGE_TITLE.test(head) ? "challenge" : undefined;
+    if (title && !hasData?.()) return `${title} page (HTTP ${r.status})`;
+  }
   return undefined;
 }
 

@@ -359,6 +359,14 @@ test("a large 200 verification page is a wall, not missing data", () => {
   assert.equal(cls(emb, html(200, body)), "blocked");
 });
 
+test("verification wording alone is not a wall, and a verification title does not override data", () => {
+  const body = "<h1>Verifying your request...</h1><p>Please wait while we verify your session.</p>";
+  assert.equal(botWall(html(200, `<title>Verifying your request: a guide</title>${body}`)), undefined);
+  assert.match(botWall(html(200, "<title>Verifying...</title>")) ?? "", /verification page/);
+  const emb = op({ response: { format: "embedded", embedded: { regex: "data:(\\[)" } } });
+  assert.equal(cls(emb, html(200, `<title>Verifying...</title>${body}<script>x({data:[1,2]})</script>`)), "ok");
+});
+
 test("auth and rate signals win over drift when the data is gone (X code 215, Instagram 200 JSON, csrf 403)", () => {
   assert.equal(cls(op(), json(400, { errors: [{ message: "Bad Authentication data", code: 215 }] })), "auth");
   assert.equal(
