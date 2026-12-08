@@ -11,7 +11,16 @@ import { after, before, describe, test } from "node:test";
 import { browserAvailable, closeBrowser, TRIGGER_BUDGET_MS } from "../src/browser.js";
 import { setAt } from "../src/codec.js";
 import { call } from "../src/execute.js";
-import { type AddInput, addOperation, capturePage, cutShort, loadCapture, readGuard, stoppedIn } from "../src/heal.js";
+import {
+  type AddInput,
+  addOperation,
+  type CaptureFile,
+  capturePage,
+  cutShort,
+  loadCapture,
+  readGuard,
+  stoppedIn,
+} from "../src/heal.js";
 import { buildRequest } from "../src/http.js";
 import { type Match, type Operation, parseSite, type Site } from "../src/spec.js";
 import { saveSite, staleMark, updateSite } from "../src/store.js";
@@ -22,6 +31,64 @@ import { type Fixture, startFixture } from "./fixture/server.js";
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-guards-"));
 process.env.API_ANYTHING_HOME = HOME;
 after(() => rmSync(HOME, { recursive: true, force: true }));
+
+test("an upload's file limits follow the multipart slots when generated param names shift", async () => {
+  const url = "http://127.0.0.1/upload";
+  const capture = (fields: string[]): CaptureFile => ({
+    id: "cap",
+    at: new Date().toISOString(),
+    url,
+    finalUrl: url,
+    cookies: [],
+    write: true,
+    exchanges: [
+      {
+        id: 1,
+        resourceType: "fetch",
+        aborted: true,
+        request: {
+          method: "POST",
+          url,
+          headers: { "content-type": "multipart/form-data; boundary=B" },
+          body: `--B\r\nContent-Disposition: form-data; name="title"\r\n\r\nhello\r\n${fields
+            .map(
+              (field) => `--B\r\nContent-Disposition: form-data; name="${field}"; filename="example.png"\r\n\r\n\r\n`,
+            )
+            .join("")}--B--\r\n`,
+        },
+      },
+    ],
+  });
+  const input: AddInput = { site: "shifted-limits", op: "post", examples: [{ title: "hello" }], write: true };
+  const learned = await addOperation({ ...input, from: { capture: capture(["photo", "photo_2"]), id: 1 } });
+  updateSite(input.site, (s) => ({
+    ...s!,
+    operations: [
+      {
+        ...learned.operation,
+        params: learned.operation.params.map((p) =>
+          p.type === "file"
+            ? {
+                ...p,
+                accept: [p.name === "photo" ? "image/jpeg" : "image/png"],
+                maxBytes: p.name === "photo" ? 11 : 22,
+              }
+            : p,
+        ),
+      },
+    ],
+  }));
+  const again = await addOperation({ ...input, from: { capture: capture(["photo", "photo", "photo_2"]), id: 1 } });
+  const at = (step: string) => {
+    const slot = again.operation.slots.find((s) => s.at[0] === step);
+    const param = again.operation.params.find((p) => p.name === slot?.param);
+    assert.ok(param);
+    return [param.accept, param.maxBytes];
+  };
+  assert.deepEqual(at("multipart[0]:photo"), [["image/jpeg"], 11]);
+  assert.deepEqual(at("multipart[1]:photo"), [undefined, undefined]);
+  assert.deepEqual(at("multipart:photo_2"), [["image/png"], 22]);
+});
 
 describe("the shared rules on a write's companions", () => {
   const site = (companions: unknown, readOnly = false): Site =>

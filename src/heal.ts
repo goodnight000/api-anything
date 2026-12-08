@@ -1570,8 +1570,19 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
       `the trigger sent ${dropped} more unsafe requests than the ${LIMITS.companions} recorded as companions: a tier-3 call stops those`,
     );
   // Learned again, an op also keeps what its params allow, and the checks whose args are all still params.
+  const fileAddress = (op: Operation, name: string) => {
+    const slots = op.slots.filter(
+      (s) => s.param === name && s.at.length === 1 && /^multipart(?:\[\d+\])?:/.test(s.at[0]!),
+    );
+    if (slots.length !== 1) return undefined;
+    return slots[0]!.at[0]!.replace(/^multipart(?:\[(\d+)\])?:/, (_, index) => `multipart[${Number(index ?? 0)}]:`);
+  };
   const params = learned.operation.params.map((p) => {
-    const was = old?.params.find((param) => param.name === p.name && param.type === "file");
+    const address = p.type === "file" ? fileAddress(learned.operation, p.name) : undefined;
+    const was =
+      old && address
+        ? old.params.find((param) => param.type === "file" && fileAddress(old, param.name) === address)
+        : undefined;
     return {
       ...p,
       ...allowedOf(p.name),
