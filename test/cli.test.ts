@@ -247,7 +247,9 @@ describe("flags and command names", () => {
     assert.match(JSON.parse(dry.stdout).error, /--file cannot be used with --dry/);
   });
 
-  test("a file under the allowed directory is opened and an escaping symlink is refused", async () => {
+  test("a file under the allowed directory is opened and an escaping symlink is refused", {
+    skip: process.platform !== "linux",
+  }, async () => {
     const root = join(HOME, "uploads");
     mkdirSync(root);
     const path = join(root, "mine.png");
@@ -318,6 +320,23 @@ describe("flags and command names", () => {
     );
     assert.equal(raced.code, 1);
     assert.match(JSON.parse(raced.stdout).error, /opened file is not verified under --files-dir/);
+    assert.equal(fx.uploads.length, before);
+    const noDescriptorPath = Buffer.from('Object.defineProperty(process, "platform", { value: "darwin" });');
+    const unsupported = await cliWithEnv(
+      { NODE_OPTIONS: `--import=data:text/javascript;base64,${noDescriptorPath.toString("base64")}` },
+      "call",
+      "cli-upload",
+      "post",
+      "--file",
+      `photo=@${path}`,
+      "--files-dir",
+      root,
+      "--allow-writes",
+      "--max-tier",
+      "1",
+    );
+    assert.equal(unsupported.code, 1);
+    assert.match(JSON.parse(unsupported.stdout).error, /cannot verify upload descriptors on this platform/);
     assert.equal(fx.uploads.length, before);
     const regular = await upload(path);
     assert.equal(regular.code, 0, regular.stdout + regular.stderr);

@@ -964,6 +964,8 @@ function cliFiles(v: Parsed["v"]): Record<string, FileArg> {
   if (v.dry) throw new Fail("--file cannot be used with --dry", "nothing was read or sent");
   if (!v["allow-writes"])
     throw new Fail("--file needs --allow-writes", "only pass it if the user asked for this upload");
+  if (process.platform !== "linux")
+    throw new Fail("cannot verify upload descriptors on this platform", "use the library or inline file input instead");
   const dir = v["files-dir"] ?? process.env.API_ANYTHING_FILES_DIR;
   if (!dir)
     throw new Fail(
@@ -1002,7 +1004,7 @@ function cliFiles(v: Parsed["v"]): Record<string, FileArg> {
     try {
       fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
       const st = fstatSync(fd);
-      const opened = process.platform === "linux" ? readlinkSync(`/proc/self/fd/${fd}`) : realpathSync(path);
+      const opened = readlinkSync(`/proc/self/fd/${fd}`);
       const same = (a: typeof st, b: typeof st) => a.dev === b.dev && a.ino === b.ino;
       if (!inside(opened) || !same(directory, statSync(root)) || !same(st, statSync(opened)))
         throw new Fail("the opened file is not verified under --files-dir", "pass a file under that directory");

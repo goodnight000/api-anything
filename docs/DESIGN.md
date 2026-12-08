@@ -779,7 +779,8 @@ over, as `state.json` is.
 
 A write may declare `file` params. The bytes come only from the caller: the CLI's `--file name=@path`,
 read only under `--files-dir` (or `API_ANYTHING_FILES_DIR`), resolved with `realpath` and confined to
-that directory, with no default. The generic MCP write tool and serve take a single top-level
+that directory, with no default. CLI uploads require Linux with `/proc/self/fd` to verify the opened
+file before reading. The generic MCP write tool and serve take a single top-level
 `file` (`FileInput`), only for an op with exactly one file param. The MCP tool offers the argument
 only to clients declaring `io.modelcontextprotocol/files`. Inline data is capped at the smaller of
 512 KiB (`maxInlineBytes`) and the op's `maxBytes`; a path or a file nested under `args` is refused.
