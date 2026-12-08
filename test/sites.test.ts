@@ -589,6 +589,9 @@ test("npm rejects malformed args before sending and observes Retry-After across 
   }
   assert.equal(sent, 0);
 
+  const legacy = buildRequest(op("npm", "getPackage"), { name: "@!!!!!/elemental" }, noSession);
+  assert.equal(legacy.url, "https://registry.npmjs.org/%40!!!!!%2Felemental");
+
   const limited = await callBundled("npm", "getDownloads", { name: "@nestjs/core" }, throttled);
   assert.equal(limited.class, "rate", JSON.stringify(limited));
   assert.equal(limited.tier, 1);

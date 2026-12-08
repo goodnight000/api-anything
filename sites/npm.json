@@ -191,7 +191,7 @@
           "required": true,
           "description": "Public npm package name, including its scope when present.",
           "example": "express",
-          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~-][A-Za-z0-9._~-]*/)?[A-Za-z0-9~-][A-Za-z0-9._~-]*",
+          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~!'()*-][A-Za-z0-9._~!'()*-]*/)?[A-Za-z0-9~!'()*-][A-Za-z0-9._~!'()*-]*",
           "hint": "an npm name such as express or @nestjs/core, up to 214 characters"
         }
       ],
@@ -276,7 +276,7 @@
           "required": true,
           "description": "Public npm package name, including its scope when present.",
           "example": "express",
-          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~-][A-Za-z0-9._~-]*/)?[A-Za-z0-9~-][A-Za-z0-9._~-]*",
+          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~!'()*-][A-Za-z0-9._~!'()*-]*/)?[A-Za-z0-9~!'()*-][A-Za-z0-9._~!'()*-]*",
           "hint": "an npm name such as express or @nestjs/core, up to 214 characters"
         },
         {
@@ -382,7 +382,7 @@
           "required": true,
           "description": "Public npm package name, including its scope when present.",
           "example": "typescript",
-          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~-][A-Za-z0-9._~-]*/)?[A-Za-z0-9~-][A-Za-z0-9._~-]*",
+          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~!'()*-][A-Za-z0-9._~!'()*-]*/)?[A-Za-z0-9~!'()*-][A-Za-z0-9._~!'()*-]*",
           "hint": "an npm name such as express or @nestjs/core, up to 214 characters"
         }
       ],
@@ -447,7 +447,7 @@
           "required": true,
           "description": "Public npm package name, including its scope when present.",
           "example": "typescript",
-          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~-][A-Za-z0-9._~-]*/)?[A-Za-z0-9~-][A-Za-z0-9._~-]*",
+          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~!'()*-][A-Za-z0-9._~!'()*-]*/)?[A-Za-z0-9~!'()*-][A-Za-z0-9._~!'()*-]*",
           "hint": "an npm name such as express or @nestjs/core, up to 214 characters"
         }
       ],
@@ -522,7 +522,7 @@
           "required": true,
           "description": "Public npm package name, including its scope when present.",
           "example": "@nestjs/core",
-          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~-][A-Za-z0-9._~-]*/)?[A-Za-z0-9~-][A-Za-z0-9._~-]*",
+          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~!'()*-][A-Za-z0-9._~!'()*-]*/)?[A-Za-z0-9~!'()*-][A-Za-z0-9._~!'()*-]*",
           "hint": "an npm name such as express or @nestjs/core, up to 214 characters"
         },
         {
@@ -614,7 +614,7 @@
           "required": true,
           "description": "Public npm package name, including its scope when present.",
           "example": "express",
-          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~-][A-Za-z0-9._~-]*/)?[A-Za-z0-9~-][A-Za-z0-9._~-]*",
+          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~!'()*-][A-Za-z0-9._~!'()*-]*/)?[A-Za-z0-9~!'()*-][A-Za-z0-9._~!'()*-]*",
           "hint": "an npm name such as express or @nestjs/core, up to 214 characters"
         },
         {
