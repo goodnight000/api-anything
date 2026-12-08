@@ -1570,38 +1570,40 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
       `the trigger sent ${dropped} more unsafe requests than the ${LIMITS.companions} recorded as companions: a tier-3 call stops those`,
     );
   // Learned again, an op also keeps what its params allow, and the checks whose args are all still params.
-  const fileIdentities = (op: Operation) => {
-    const fields = new Map<string, { param: Param; index: number }[]>();
-    for (const param of op.params) {
-      if (param.type !== "file") continue;
-      const addresses = op.slots.flatMap((s) => {
-        if (s.param !== param.name || s.at.length !== 1) return [];
-        const match = /^multipart(?:\[(\d+)\])?:(.+)$/.exec(s.at[0]!);
-        return match ? [{ field: match[2]!, index: Number(match[1] ?? 0) }] : [];
-      });
-      if (addresses.length !== 1) continue;
-      const { field, index } = addresses[0]!;
-      const selected = fields.get(field) ?? [];
-      selected.push({ param, index });
-      fields.set(field, selected);
+  const multipartField = (s: Slot) =>
+    s.at.length === 1 ? /^multipart(?:\[\d+\])?:(.+)$/.exec(s.at[0]!)?.[1] : undefined;
+  const oldFiles = new Map<string, Param[]>();
+  for (const slot of old?.slots ?? []) {
+    const field = multipartField(slot);
+    const param = old?.params.find((p) => p.name === slot.param && p.type === "file");
+    if (!field || !param) continue;
+    const prior = oldFiles.get(field) ?? [];
+    prior.push(param);
+    oldFiles.set(field, prior);
+  }
+  // Same-named inputs can change which parts carry files, so keep every prior limit for the field.
+  const fileLimits = (name: string): Pick<Param, "accept" | "maxBytes"> => {
+    let accept: Param["accept"];
+    let maxBytes: Param["maxBytes"];
+    for (const slot of learned.operation.slots) {
+      if (slot.param !== name) continue;
+      const field = multipartField(slot);
+      if (!field) continue;
+      for (const prior of oldFiles.get(field) ?? []) {
+        const types = prior.accept;
+        if (types) accept = accept ? accept.filter((type) => types.includes(type)) : types;
+        if (prior.maxBytes !== undefined) maxBytes = Math.min(maxBytes ?? prior.maxBytes, prior.maxBytes);
+      }
     }
-    // Rank only parts with file params; empty inputs can shift the physical slot indices.
-    return new Map(
-      [...fields].flatMap(([field, selected]) =>
-        selected.sort((a, b) => a.index - b.index).map(({ param }, ordinal) => [`${ordinal}:${field}`, param] as const),
-      ),
-    );
+    if (accept?.length === 0)
+      throw new Error(`file param "${name}" has no common MIME types in the prior limits for its multipart field`);
+    return { accept, maxBytes };
   };
-  const oldFiles = old && fileIdentities(old);
-  const limits = new Map(
-    [...fileIdentities(learned.operation)].map(([identity, param]) => [param.name, oldFiles?.get(identity)]),
-  );
   const params = learned.operation.params.map((p) => {
-    const was = limits.get(p.name);
     return {
       ...p,
       ...allowedOf(p.name),
-      ...(p.type === "file" && was ? { accept: was.accept, maxBytes: was.maxBytes } : {}),
+      ...(p.type === "file" ? fileLimits(p.name) : {}),
     };
   });
   const checks = old?.checks?.filter((c) => Object.keys(c.args).every((k) => params.some((p) => p.name === k)));

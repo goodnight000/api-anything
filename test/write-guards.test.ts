@@ -32,7 +32,7 @@ const HOME = mkdtempSync(join(tmpdir(), "api-anything-guards-"));
 process.env.API_ANYTHING_HOME = HOME;
 after(() => rmSync(HOME, { recursive: true, force: true }));
 
-test("an upload's file limits follow the multipart slots when generated param names shift", async () => {
+test("relearning applies the strictest file limits by multipart field, regardless of selected inputs", async () => {
   const url = "http://127.0.0.1/upload";
   const capture = (fields: string[], unselected?: string): CaptureFile => ({
     id: "cap",
@@ -87,7 +87,7 @@ test("an upload's file limits follow the multipart slots when generated param na
     return [param.accept, param.maxBytes];
   };
   assert.deepEqual(at(again.operation, "multipart[0]:photo"), [["image/jpeg"], 11]);
-  assert.deepEqual(at(again.operation, "multipart[1]:photo"), [undefined, undefined]);
+  assert.deepEqual(at(again.operation, "multipart[1]:photo"), [["image/jpeg"], 11]);
   assert.deepEqual(at(again.operation, "multipart:photo_2"), [["image/png"], 22]);
   const shifted = await addOperation({
     ...input,
@@ -95,6 +95,35 @@ test("an upload's file limits follow the multipart slots when generated param na
   });
   assert.deepEqual(at(shifted.operation, "multipart[1]:photo"), [["image/jpeg"], 11]);
   assert.deepEqual(at(shifted.operation, "multipart:photo_2"), [["image/png"], 22]);
+  const filled = await addOperation({ ...input, from: { capture: capture(["photo", "photo", "photo_2"]), id: 1 } });
+  assert.deepEqual(at(filled.operation, "multipart[0]:photo"), [["image/jpeg"], 11]);
+  assert.deepEqual(at(filled.operation, "multipart[1]:photo"), [["image/jpeg"], 11]);
+  assert.deepEqual(at(filled.operation, "multipart:photo_2"), [["image/png"], 22]);
+
+  const setPriorLimits = (other: string[]) =>
+    updateSite(input.site, (s) => ({
+      ...s!,
+      operations: [
+        {
+          ...filled.operation,
+          params: filled.operation.params.map((p) => {
+            if (p.name === "photo") return { ...p, accept: ["image/jpeg", "image/png"], maxBytes: 11 };
+            if (p.name === "photo_2") return { ...p, accept: other, maxBytes: 7 };
+            return p;
+          }),
+        },
+      ],
+    }));
+  setPriorLimits(["image/png", "image/webp"]);
+  const combined = await addOperation({ ...input, from: { capture: capture(["photo", "photo", "photo_2"]), id: 1 } });
+  assert.deepEqual(at(combined.operation, "multipart[0]:photo"), [["image/png"], 7]);
+  assert.deepEqual(at(combined.operation, "multipart[1]:photo"), [["image/png"], 7]);
+  assert.deepEqual(at(combined.operation, "multipart:photo_2"), [["image/png"], 22]);
+  setPriorLimits(["image/webp"]);
+  await assert.rejects(
+    addOperation({ ...input, from: { capture: capture(["photo", "photo", "photo_2"]), id: 1 } }),
+    /no common MIME types/,
+  );
 });
 
 describe("the shared rules on a write's companions", () => {
