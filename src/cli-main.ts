@@ -12,7 +12,7 @@ import { parseDuration, sitePace } from "./budget.js";
 import { botWall, consentReason, emptyResults, htmlFinds, loginPath, signInForm } from "./classify.js";
 import { HELP, usage } from "./cli-help.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
-import { describeOperation } from "./describe.js";
+import { describeOperation, inputSchema } from "./describe.js";
 import type { CallOptions, CallResult, Tier } from "./execute.js";
 import { capOutput, extract, getPath, innerJson, isHtmlType, pick, returnedFields, splitPick } from "./extract.js";
 import type { CaptureFile } from "./heal.js";
@@ -1292,15 +1292,13 @@ async function cmdOps({ pos, v }: Parsed): Promise<number> {
       op.name,
       op.description,
       ...(returnedFields(op.response) ?? []),
-      ...op.params.flatMap((p) => [
-        p.name,
-        p.description,
-        p.hint,
-        p.pattern,
-        ...(p.enum ?? []),
-        JSON.stringify(p.default),
-        JSON.stringify(p.example),
-      ]),
+      ...op.params.flatMap((p) => [p.description, p.hint]),
+      ...Object.entries(inputSchema(op).properties as Record<string, Record<string, unknown>>).flatMap(
+        ([name, { type: _type, description: _description, ...constraints }]) => [
+          name,
+          ...Object.values(constraints).map((value) => JSON.stringify(value)),
+        ],
+      ),
     ]);
     if (scanSecrets([server, site.name, notes, notes?.replace(/\s+/g, " "), ...recipeTexts], live).secrets.length)
       throw new Fail(

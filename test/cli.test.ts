@@ -284,6 +284,25 @@ describe("flags and command names", () => {
     assert.match(JSON.parse(secret.stdout).error, /live credentials in the OpenAPI document/);
   });
 
+  test("ops --openapi refuses live credentials in serialized numeric constraints", async (t) => {
+    const home = mkdtempSync(join(tmpdir(), "api-anything-openapi-"));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    mkdirSync(join(home, "sites"));
+    mkdirSync(join(home, "sessions"));
+    const spec = JSON.parse(readFileSync(join(HOME, "sites", "plain.json"), "utf8"));
+    const path = join(home, "sites", "plain.json");
+    const out = join(home, "plain.openapi.json");
+    writeFileSync(join(home, "sessions", "plain.json"), JSON.stringify({ values: { token: "-123456" } }));
+    for (const constraint of [{ enum: ["-00123456"] }, { min: -123456 }, { max: -123456 }]) {
+      spec.operations[0].params = [{ name: "name", type: "number", ...constraint }];
+      writeFileSync(path, JSON.stringify(spec));
+      const r = await cliAt(home, "ops", "plain", "--openapi", "--out", out);
+      assert.equal(r.code, 1, r.stdout + r.stderr);
+      assert.match(JSON.parse(r.stdout).error, /live credentials in the OpenAPI document/);
+      assert.ok(!existsSync(out));
+    }
+  });
+
   test("help and --version answer from the entry point exactly as the full CLI does", async () => {
     const usage = await cli("--help");
     assert.equal(usage.code, 0);
