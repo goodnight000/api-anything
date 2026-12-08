@@ -2755,7 +2755,12 @@ independent alternative.
     `--example` with the values the capture was made with. Learning an existing
     write again without `--write` is refused before any browser run, never saved as a read. So is
     learning a request that a `--write` capture aborted, under any op name: the guard stopped it as a
-    write, and that verdict counts, not the method (a POST the capture let through is a read). Captures hold
+    write, and that verdict counts, not the method (a POST the capture let through is a read). A HAR 1.2 export
+    is one more source of a run (`add --har <file>`): the browser layer's exchanges are built from
+    `log.entries[]` (request headers, body and answer, cookies it sent or set), and the same learner
+    runs with no browser and no network. It holds one run, so it cannot feed the two-run diff
+    (`--example2`) and is refused with `--write`, since a HAR records a write after it was sent; the
+    page is its document request unless `--trigger` names another. Captures hold
     full responses and the run's cookie values (one page can be tens of MB), so each new one prunes
     the directory to the newest 20, none older than 24 h, and `loadCapture` refuses (and deletes) one
     whose `at` is past 24 h, with a `next` to capture again. They are sealed like session files (see
@@ -3182,6 +3187,12 @@ independent alternative.
   `http.ts` in Python is never needed (issue #29). A generated module depends only on the ops' names,
   arg schemas and output hints, never on examples or notes, so the same description gives the same
   bytes and a healed site the same file.
+- **TypeScript clients** (`clientgen.ts`, `api-anything client <site> --lang ts`; [REFERENCE.md](REFERENCE.md#typed-typescript-clients)):
+  a deterministic module for a site's reads, generated from `describeOperation`'s args and output
+  hints. Each function calls the library's `call()`, so the ladder, healing and classifier still
+  apply; the file omits request templates, saved examples and site notes and is scanned for live
+  credentials before it is written. The wrappers cannot opt into writes. Healing that leaves the
+  read contracts unchanged does not change the module.
 
 ## Non-goals (v1)
 

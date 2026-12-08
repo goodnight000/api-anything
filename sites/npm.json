@@ -1,0 +1,672 @@
+{
+  "name": "npm",
+  "displayName": "npm Registry",
+  "baseUrl": "https://registry.npmjs.org",
+  "aliases": [
+    "npmjs.com"
+  ],
+  "description": "Search public JavaScript and TypeScript packages, inspect npm releases and dependencies, and read download counts.",
+  "operations": [
+    {
+      "name": "searchPackages",
+      "description": "Search public npm packages by text or package name.",
+      "request": {
+        "method": "GET",
+        "url": "https://registry.npmjs.org/-/v1/search?text=%7Bq%7D&size=%7Bsize%7D&from=%7Bfrom%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:text"
+          ]
+        },
+        {
+          "param": "size",
+          "at": [
+            "query:size"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:from"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://registry.npmjs.org/-/v1/search?text={q}&size={size}&from={from}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "registry.npmjs.org",
+        "path": "/-/v1/search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "objects",
+        "pick": [
+          "name=package.name",
+          "version=package.version",
+          "description=package.description",
+          "url=package.links.npm",
+          "weeklyDownloads=downloads.weekly"
+        ],
+        "shape": {
+          "objects[].package.name": "string",
+          "objects[].package.version": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Search text or a package name.",
+          "example": "express",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank search text without control characters"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "required": false,
+          "description": "Maximum results per request, from 1 to 250. Defaults to 10.",
+          "example": 1,
+          "default": 10,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 250",
+          "min": 1,
+          "max": 250
+        },
+        {
+          "name": "from",
+          "type": "number",
+          "required": false,
+          "description": "Zero-based result offset. Defaults to 0.",
+          "example": 0,
+          "default": 0,
+          "pattern": "[0-9]+",
+          "hint": "a nonnegative whole number",
+          "min": 0,
+          "max": 9007199254740991
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "@nestjs/core",
+            "size": 2
+          },
+          "expect": "result",
+          "purpose": "Search accepts a scoped package name."
+        },
+        {
+          "args": {
+            "q": "zzqqxxapianythingnpmnomatch987654321"
+          },
+          "expect": "empty",
+          "purpose": "A search term with no matches returns an empty list."
+        },
+        {
+          "args": {
+            "q": "express",
+            "size": 251
+          },
+          "expect": "input",
+          "purpose": "Page size cannot exceed the registry limit."
+        },
+        {
+          "args": {
+            "q": "express",
+            "from": 0.5
+          },
+          "expect": "input",
+          "purpose": "Offsets must be whole numbers."
+        }
+      ],
+      "paging": {
+        "param": "from"
+      }
+    },
+    {
+      "name": "getPackage",
+      "description": "Read package-level metadata and distribution tags.",
+      "request": {
+        "method": "GET",
+        "url": "https://registry.npmjs.org/%7Bname%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "path:0"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://registry.npmjs.org/{name}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "registry.npmjs.org",
+        "path": "/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": ".",
+        "pick": [
+          "name",
+          "description",
+          "latestVersion=dist-tags.latest",
+          "distTags=dist-tags",
+          "license",
+          "homepage",
+          "repository=repository.url",
+          "keywords",
+          "modified=time.modified"
+        ],
+        "shape": {
+          "name": "string",
+          "dist-tags": "object"
+        }
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Public npm package name, including its scope when present.",
+          "example": "express",
+          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~!'()*-][A-Za-z0-9._~!'()*-]*/)?[A-Za-z0-9~!'()*-][A-Za-z0-9._~!'()*-]*",
+          "hint": "an npm name such as express or @nestjs/core, up to 214 characters"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "@nestjs/core"
+          },
+          "expect": "result",
+          "purpose": "The scoped package resolves as one encoded path segment."
+        },
+        {
+          "args": {
+            "name": "zzqqxxapianythingnpmnomatch987654321"
+          },
+          "expect": "input",
+          "purpose": "A nonexistent package returns HTTP 404."
+        }
+      ]
+    },
+    {
+      "name": "getVersion",
+      "description": "Read the manifest of an exact published npm release.",
+      "request": {
+        "method": "GET",
+        "url": "https://registry.npmjs.org/%7Bname%7D/%7Bversion%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "version",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://registry.npmjs.org/{name}/{version}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "registry.npmjs.org",
+        "path": "/*/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": ".",
+        "pick": [
+          "name",
+          "version",
+          "description",
+          "license",
+          "engines",
+          "homepage",
+          "repository=repository.url",
+          "tarball=dist.tarball",
+          "integrity=dist.integrity",
+          "deprecated"
+        ],
+        "shape": {
+          "name": "string",
+          "version": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Public npm package name, including its scope when present.",
+          "example": "express",
+          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~!'()*-][A-Za-z0-9._~!'()*-]*/)?[A-Za-z0-9~!'()*-][A-Za-z0-9._~!'()*-]*",
+          "hint": "an npm name such as express or @nestjs/core, up to 214 characters"
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "required": true,
+          "description": "Exact published version, including prerelease versions.",
+          "example": "4.21.2",
+          "pattern": "(?!.*(?:\\.\\.|\\.(?:\\+|$)))(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-[\\da-zA-Z-][\\da-zA-Z.-]*)?(?:\\+[\\da-zA-Z-][\\da-zA-Z.-]*)?",
+          "hint": "an exact version such as 4.21.2 or 5.9.0-beta"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "typescript",
+            "version": "5.9.0-beta"
+          },
+          "expect": "result",
+          "purpose": "An exact prerelease resolves."
+        },
+        {
+          "args": {
+            "name": "@nestjs/core",
+            "version": "11.0.0"
+          },
+          "expect": "result",
+          "purpose": "An exact scoped release resolves."
+        },
+        {
+          "args": {
+            "name": "express",
+            "version": "9999.0.0"
+          },
+          "expect": "input",
+          "purpose": "A valid-looking version that was never published returns HTTP 404."
+        },
+        {
+          "args": {
+            "name": "express",
+            "version": "^4.21.2"
+          },
+          "expect": "input",
+          "purpose": "A version range is rejected."
+        }
+      ]
+    },
+    {
+      "name": "getLatestVersion",
+      "description": "Read the manifest selected by npm's latest dist-tag.",
+      "request": {
+        "method": "GET",
+        "url": "https://registry.npmjs.org/%7Bname%7D/latest",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "path:0"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://registry.npmjs.org/{name}/latest"
+      },
+      "match": {
+        "method": "GET",
+        "host": "registry.npmjs.org",
+        "path": "/*/latest"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": ".",
+        "pick": [
+          "name",
+          "version",
+          "description",
+          "license",
+          "engines",
+          "homepage",
+          "repository=repository.url",
+          "tarball=dist.tarball",
+          "integrity=dist.integrity",
+          "deprecated"
+        ],
+        "shape": {
+          "name": "string",
+          "version": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Public npm package name, including its scope when present.",
+          "example": "typescript",
+          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~!'()*-][A-Za-z0-9._~!'()*-]*/)?[A-Za-z0-9~!'()*-][A-Za-z0-9._~!'()*-]*",
+          "hint": "an npm name such as express or @nestjs/core, up to 214 characters"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "@nestjs/core"
+          },
+          "expect": "result",
+          "purpose": "The latest manifest resolves for a scoped package."
+        }
+      ]
+    },
+    {
+      "name": "getVersions",
+      "description": "Read recorded version publication times and current distribution tags.",
+      "request": {
+        "method": "GET",
+        "url": "https://registry.npmjs.org/%7Bname%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "path:0"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://registry.npmjs.org/{name}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "registry.npmjs.org",
+        "path": "/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": ".",
+        "pick": [
+          "name",
+          "distTags=dist-tags",
+          "time"
+        ],
+        "shape": {
+          "name": "string",
+          "time": "object"
+        }
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Public npm package name, including its scope when present.",
+          "example": "typescript",
+          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~!'()*-][A-Za-z0-9._~!'()*-]*/)?[A-Za-z0-9~!'()*-][A-Za-z0-9._~!'()*-]*",
+          "hint": "an npm name such as express or @nestjs/core, up to 214 characters"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "express"
+          },
+          "expect": "result",
+          "purpose": "The package's release history is available."
+        }
+      ]
+    },
+    {
+      "name": "getDependencies",
+      "description": "Read the declared dependency ranges for a published release.",
+      "request": {
+        "method": "GET",
+        "url": "https://registry.npmjs.org/%7Bname%7D/%7Bversion%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "version",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://registry.npmjs.org/{name}/{version}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "registry.npmjs.org",
+        "path": "/*/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": ".",
+        "pick": [
+          "name",
+          "version",
+          "dependencies",
+          "devDependencies",
+          "optionalDependencies",
+          "peerDependencies",
+          "peerDependenciesMeta"
+        ],
+        "shape": {
+          "name": "string",
+          "version": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Public npm package name, including its scope when present.",
+          "example": "@nestjs/core",
+          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~!'()*-][A-Za-z0-9._~!'()*-]*/)?[A-Za-z0-9~!'()*-][A-Za-z0-9._~!'()*-]*",
+          "hint": "an npm name such as express or @nestjs/core, up to 214 characters"
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "required": false,
+          "description": "Exact published version. Defaults to the latest dist-tag.",
+          "example": "11.0.0",
+          "default": "latest",
+          "pattern": "latest|(?!.*(?:\\.\\.|\\.(?:\\+|$)))(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-[\\da-zA-Z-][\\da-zA-Z.-]*)?(?:\\+[\\da-zA-Z-][\\da-zA-Z.-]*)?",
+          "hint": "an exact version such as 4.21.2, or latest"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "express"
+          },
+          "expect": "result",
+          "purpose": "Omitting the version reads dependencies for the latest dist-tag."
+        },
+        {
+          "args": {
+            "name": "@nestjs/core",
+            "version": "9999.0.0"
+          },
+          "expect": "input",
+          "purpose": "A missing scoped release returns HTTP 404."
+        }
+      ]
+    },
+    {
+      "name": "getDownloads",
+      "description": "Read the total package downloads in a relative UTC period.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.npmjs.org/downloads/point/%7Bperiod%7D/%7Bname%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "period",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "name",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.npmjs.org/downloads/point/{period}/{name}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.npmjs.org",
+        "path": "/downloads/point/*/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": ".",
+        "pick": [
+          "package",
+          "downloads",
+          "start",
+          "end"
+        ],
+        "shape": {
+          "package": "string",
+          "downloads": "number",
+          "start": "string",
+          "end": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Public npm package name, including its scope when present.",
+          "example": "express",
+          "pattern": "(?=.{1,214}$)(?:@[A-Za-z0-9_~!'()*-][A-Za-z0-9._~!'()*-]*/)?[A-Za-z0-9~!'()*-][A-Za-z0-9._~!'()*-]*",
+          "hint": "an npm name such as express or @nestjs/core, up to 214 characters"
+        },
+        {
+          "name": "period",
+          "type": "string",
+          "required": false,
+          "description": "Relative reporting period. Defaults to last-week.",
+          "default": "last-week",
+          "enum": [
+            "last-day",
+            "last-week",
+            "last-month",
+            "last-year"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "@nestjs/core",
+            "period": "last-month"
+          },
+          "expect": "result",
+          "purpose": "The downloads API accepts an encoded scope and a different reporting period."
+        },
+        {
+          "args": {
+            "name": "typescript",
+            "period": "last-day"
+          },
+          "expect": "result",
+          "purpose": "The most recent day's count is available."
+        },
+        {
+          "args": {
+            "name": "zzqqxxapianythingnpmnomatch987654321"
+          },
+          "expect": "input",
+          "purpose": "An unknown package has no download count."
+        },
+        {
+          "args": {
+            "name": "express",
+            "period": "all-time"
+          },
+          "expect": "input",
+          "purpose": "Only the four documented relative periods are accepted."
+        }
+      ]
+    }
+  ]
+}

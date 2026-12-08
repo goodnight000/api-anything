@@ -26,6 +26,7 @@ api-anything ops goodreads                           # params, returns and cavea
 api-anything call goodreads searchBooks q=piranesi   # JSON out; a failure exits nonzero
 api-anything call google-flights search origin=SFO destination=NYC date=2026-12-01 --max-tier 1
 api-anything call goodreads getBook bookId=50202953 --dry   # the request, credentials redacted
+api-anything client goodreads --lang ts --out goodreads.ts  # typed reads that call through api-anything
 ```
 
 `api-anything <command> --help` explains each command.
@@ -170,6 +171,14 @@ recommended all the same, and `blocked` is the bot challenge the site served.
 `add` can also learn from a saved capture instead of running the trigger: `add <site> <op> --from
 <capture> --pick-request <id> --example k=v`. A capture holds one run, so the second example needs a
 second capture of the page, made with its values: `--from2 <capture2> --example2 k=v2`.
+
+Traffic saved by a browser's own Network panel works too: `add <site> <op> --har <file>
+--example k=v --pick-request <n>` reads a HAR 1.2 file with no browser. Request ids are the HAR's
+entry order, and the trigger page is its document request, unless `--trigger` names another. A HAR
+is one run: it has no second run for `--example2`, and a write in it was already sent, so `--write`
+is refused. The same learning, credential checks and previews apply as for any `add`; cookies the
+HAR carries become the site's session. A HAR is the browser's whole traffic record and can carry
+cookies or tokens for other hosts: export only the requests to learn, and review it before sharing.
 
 When the page looks up the value its data request needs (a product page at `/p/<slug>` asks
 `/api/resolve?slug=` for the product's numeric id, then loads `/api/products/<id>/reviews`), `add`
@@ -820,6 +829,29 @@ const next = prepareLink(site, "search", selectedItem, description.links![0]!);
 
 Links survive whole-site export, healing, relearning and adopting the registry's version of an op. Single-operation registry uploads
 omit them, because their targets are not part of that upload.
+
+### Typed TypeScript clients
+
+`api-anything client <site> --lang ts [--out <file>]` writes a TypeScript module for the site's read
+operations: one typed async function per op, an `Args` interface with required/optional fields,
+enums as string-literal unions, and a result type from the op's output hints. Each function calls
+`call()` from `api-anything`, so the tier ladder, healing, sessions and failure classes still apply;
+the module omits saved examples, site notes and request templates, and the command refuses to emit
+it if a live credential is found. Writes are left out and the wrappers cannot opt into them.
+Results use the spec's hints where available; passing `view.fields` to project fields makes
+`data` unknown. Healing that leaves the read contracts unchanged does not change the module.
+With `--out` the command prints one JSON line naming the file and the number of reads; without it,
+the module goes to stdout.
+
+```ts
+import { getBook } from "./goodreads.js";
+const r = await getBook({ bookId: "50202953" }, { maxTier: 1 });
+if (r.ok) console.log(r.data?.map((book) => book.title));
+```
+
+The generated file imports the `api-anything` package, so install it in the project that uses the
+module. The Python client has its own typed generator (`python -m api_anything gen`); see
+[PYTHON.md](PYTHON.md#typed-clients).
 
 ## Safety and terms of service
 
