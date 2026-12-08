@@ -26,6 +26,7 @@ export interface Fixture {
   failCalendar(...codes: number[]): void;
   /** every /api/* hit, in order */
   calls: FixtureCall[];
+  uploads: Buffer[];
   /** current queryIds and bundle hash, for assertions */
   /** `lateSeen`: the Sec-Fetch-Site of each load of /late/target, which tells a link's navigation from a typed one */
   state: { userQueryId: string; createQueryId: string; build: string; lateSeen: string[] };
@@ -190,12 +191,11 @@ const user = (name: string, extras: boolean) => ({
   },
 });
 
-function readBody(req: IncomingMessage): Promise<string> {
+function readBody(req: IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    let s = "";
-    req.setEncoding("utf8");
-    req.on("data", (c) => (s += c));
-    req.on("end", () => resolve(s));
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
 }
@@ -217,6 +217,7 @@ export async function startFixture(): Promise<Fixture> {
     lateSeen: [] as string[],
   };
   const calls: FixtureCall[] = [];
+  const uploads: Buffer[] = [];
   const seenSigs = new Set<string>();
   const revoked = new Set<string>();
   /** the /gate clearances given out, as a challenge vendor's server knows the ones it issued */
@@ -250,10 +251,34 @@ export async function startFixture(): Promise<Fixture> {
   const server = createServer(async (req, res) => {
     const u = new URL(req.url ?? "/", "http://fixture");
     const p = u.pathname;
-    const body = await readBody(req);
+    const bytes = await readBody(req);
+    const body = bytes.toString("utf8");
     const jar = cookies(req);
     if (p.startsWith("/api/"))
       calls.push({ method: req.method ?? "GET", path: u.pathname + u.search, headers: req.headers, body });
+
+    if (p === "/upload")
+      return send(
+        res,
+        200,
+        "text/html",
+        `<!doctype html><title>Upload a photo</title>
+        <form action="/api/upload" method="post" enctype="multipart/form-data">
+          <input type="file" name="photo"><button>Upload</button>
+        </form>
+        <script>
+          document.querySelector('form').onsubmit = (e) => {
+            e.preventDefault();
+            fetch(e.target.action, { method: "POST", body: new FormData(e.target) }).catch(() => {});
+          };
+        </script>`,
+      );
+    if (p === "/api/upload" && req.method === "POST") {
+      uploads.push(bytes);
+      if (req.headers["x-upload-redirect"] === "yes")
+        return send(res, 307, "text/plain", "", { location: "/api/upload-redirect" });
+      return json(res, 200, { uploaded: true });
+    }
 
     if (p === "/api/result-list") {
       const start = u.searchParams.get("after") === "page2" ? 30 : 0;
@@ -1117,6 +1142,7 @@ document.getElementById("gql").onclick=()=>fetch("/api/gql",{method:"POST",heade
   return {
     url: `http://127.0.0.1:${port}`,
     calls,
+    uploads,
     state,
     rotate() {
       state.userQueryId = id22();

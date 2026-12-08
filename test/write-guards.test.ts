@@ -11,7 +11,7 @@ import { after, before, describe, test } from "node:test";
 import { browserAvailable, closeBrowser, TRIGGER_BUDGET_MS } from "../src/browser.js";
 import { setAt } from "../src/codec.js";
 import { call } from "../src/execute.js";
-import { addOperation, capturePage, cutShort, readGuard, stoppedIn } from "../src/heal.js";
+import { addOperation, capturePage, cutShort, loadCapture, readGuard, stoppedIn } from "../src/heal.js";
 import { buildRequest } from "../src/http.js";
 import { type Match, type Operation, parseSite, type Site } from "../src/spec.js";
 import { saveSite, staleMark, updateSite } from "../src/store.js";
@@ -395,6 +395,77 @@ describe("unsafe requests in browser runs", { skip: !browserAvailable() && "no C
   const sent = (path: string) => fx.calls.filter((c) => c.path.startsWith(path)).map((c) => `${c.method} ${c.path}`);
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const buy = { url: "", steps: [{ action: "click" as const, selector: "#buy" }] };
+
+  test("a guarded file step learns the multipart slot; tier 2 sends only the caller's bytes", async () => {
+    const r = await addOperation({
+      site: "photo-upload",
+      op: "post",
+      trigger: {
+        url: `${fx.url}/upload`,
+        steps: [
+          { action: "file", selector: "input[type=file]" },
+          { action: "click", selector: "button" },
+        ],
+      },
+      match: { method: "POST", path: "/api/upload" },
+      examples: [{}],
+      write: true,
+    });
+    assert.equal(fx.uploads.length, 0, "the learning upload reached the fixture");
+    assert.equal(r.operation.params.find((p) => p.name === "photo")?.type, "file");
+    assert.ok(r.operation.slots.some((slot) => slot.param === "photo" && slot.at.join() === "multipart:photo"));
+    const emptyPart = /name="photo"; filename="placeholder.png"\r\nContent-Type: image\/png\r\n\r\n\r\n--/;
+    assert.match(r.operation.request.body ?? "", emptyPart);
+    for (const id of r.captures) {
+      const upload = loadCapture(id).exchanges.find((ex) => new URL(ex.request.url).pathname === "/api/upload");
+      assert.match(upload?.request.body ?? "", emptyPart, "capture retained placeholder bytes");
+    }
+    const capturesBefore = readdirSync(join(HOME, "captures"));
+    const bytes = Buffer.from([0, 255, 128, 13, 10, 1]);
+    const options = {
+      allowWrites: true,
+      minIntervalMs: 0,
+      fetchImpl: async () => assert.fail("this upload must not use tier 1"),
+      files: {
+        photo: { name: "mine.png", type: "image/png", size: bytes.length, digest: "", data: bytes.toString("base64") },
+      },
+    };
+    const forceTier2 = (redirect = false) =>
+      updateSite("photo-upload", (s) => ({
+        ...s!,
+        operations: [
+          {
+            ...r.operation,
+            minTier: 2,
+            request: {
+              ...r.operation.request,
+              headers: { ...r.operation.request.headers, ...(redirect ? { "x-upload-redirect": "yes" } : {}) },
+            },
+          },
+        ],
+      }));
+    forceTier2();
+    const result = await call("photo-upload", "post", {}, options);
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.tier, 2);
+    assert.equal(fx.uploads.length, 1);
+    const body = fx.uploads[0]!;
+    const start = body.indexOf("\r\n\r\n") + 4;
+    assert.ok(start > 3);
+    assert.deepEqual(body.subarray(start, body.lastIndexOf("\r\n--")), bytes);
+    assert.match(body.subarray(0, start).toString(), /filename="mine.png"/);
+
+    forceTier2(true);
+    const redirect = await call("photo-upload", "post", {}, { ...options, again: true });
+    assert.equal(redirect.tier, 2);
+    assert.equal(redirect.write, "may_have_applied");
+    assert.match(redirect.reason ?? "", /does not follow/);
+    assert.equal(fx.uploads.length, 2);
+    assert.deepEqual(sent("/api/upload-redirect"), []);
+    assert.deepEqual(readdirSync(join(HOME, "captures")), capturesBefore);
+    const writes = readFileSync(join(HOME, "writes.json"), "utf8");
+    assert.doesNotMatch(writes, new RegExp(bytes.toString("base64")));
+  });
 
   test("a write is learned with its companion recorded, and a tier-3 call sends both, once, and says so", async () => {
     const r = await addOperation({
