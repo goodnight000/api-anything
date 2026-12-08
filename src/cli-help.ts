@@ -237,6 +237,13 @@ export const HELP: Readonly<Record<string, string>> = {
   --strict-scan also warns of leaves the scan lets through that may still be a credential: a copy of a
   live value under 6 characters, a number or a too-plain value under a credential-like name, text beside
   a param there. It names places and lengths, never values, and refuses nothing.`,
+  client: `api-anything client <site> [--lang ts] [--out <file>]
+  Writes a typed TypeScript module for the site's read operations, one function per op, with its
+  args, result fields and an Operation \`<name>\` note when a name had to change. The functions
+  import api-anything's call(), so the tiers, repairs and failure classes still apply; the file
+  omits session values, saved examples and site notes and is checked for live credentials.
+  The same spec writes the same bytes. Writes are left out. --lang defaults to ts.
+  Without --out the module goes to stdout; with it, a JSON line names the file and read count.`,
   search: `api-anything search <words | domain | url>
   Finds sites someone already turned into operations: the shared registry and the specs on this
   machine, best match first, each op with its params and its status in the registry. Words match a
@@ -380,6 +387,7 @@ export const usage = (version: string) =>
   api-anything check <site> <op> [k=v ...] --expect result|empty|input
   api-anything readback <site> <write-op> <read-op> [k=v ...] [--find field=value]
   api-anything verify [site ...] [--user] [--strict] | sites | ops <site> | heal <site> <op> | export <site>
+  api-anything client <site> [--lang ts] [--out <file>]
   api-anything heals [site] | revert <site> <op> | status [site]
   api-anything stats [--days n] [--card]
   api-anything mcp [--allow-writes] [--sites a,b] [--print-config]
