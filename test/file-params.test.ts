@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { verifySite } from "../src/checks.js";
 import { call } from "../src/execute.js";
 import { buildRequest } from "../src/http.js";
 import type { Session } from "../src/session.js";
@@ -173,4 +174,15 @@ test("an upload can be proved by a separate read without giving it the upload fi
   );
   assert.equal(r.write, "applied", JSON.stringify(r));
   assert.deepEqual(methods, ["POST", "GET"]);
+});
+
+test("verify preflights an upload without a stored file example or network sends", async () => {
+  saveSite(upload());
+  const verified = await verifySite("upload", {
+    fetchImpl: async () => assert.fail("verify must not upload a file"),
+  });
+  const row = verified.results.find((r) => r.op === "post");
+  assert.ok(row && "preflight" in row);
+  assert.equal(row.preflight.ok, true, JSON.stringify(row.preflight));
+  assert.equal(row.preflight.builds, true);
 });

@@ -85,6 +85,7 @@ export function judgeCase(expect: Check["expect"], r: CallResult): { outcome: Ou
 function exampleArgs(op: Operation): Record<string, unknown> | undefined {
   const out: Record<string, unknown> = {};
   for (const p of op.params) {
+    if (p.type === "file") continue;
     const v = p.example ?? p.default;
     if (v !== undefined) out[p.name] = v;
     else if (p.required) return undefined;
@@ -340,11 +341,21 @@ function preflight(site: Site, op: Operation, s: Session | undefined, readback: 
   const example = exampleArgs(op);
   let builds = false;
   if (!example) {
-    const missing = op.params.filter((p) => p.required && p.example === undefined && p.default === undefined);
+    const missing = op.params.filter(
+      (p) => p.type !== "file" && p.required && p.example === undefined && p.default === undefined,
+    );
     problems.push(`no example for ${missing.map((p) => p.name).join(", ")}`);
   } else {
     try {
-      within(() => buildRequest(op, example, session), DEADLINE.args);
+      const files = Object.fromEntries(
+        op.params
+          .filter((p) => p.type === "file")
+          .map((p) => [
+            p.name,
+            { name: "preflight", type: p.accept?.[0] ?? "application/octet-stream", size: 1, digest: "", data: "AA==" },
+          ]),
+      );
+      within(() => buildRequest(op, example, session, undefined, files), DEADLINE.args);
       builds = true;
     } catch (e) {
       problems.push(
