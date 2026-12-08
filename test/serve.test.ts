@@ -479,6 +479,43 @@ test("serve: /v1/write exists only with allowWrites, and a write through /v1/cal
   }
 });
 
+test("serve: a top-level file uploads without MCP negotiation", async () => {
+  saveSite(
+    parseSite({
+      name: "rest-upload",
+      baseUrl: fx.url,
+      operations: [
+        {
+          name: "post",
+          readOnly: false,
+          request: {
+            method: "POST",
+            url: `${fx.url}/api/upload`,
+            headers: { "content-type": "multipart/form-data; boundary=T" },
+            body: '--T\r\nContent-Disposition: form-data; name="photo"; filename="old.png"\r\n\r\n\r\n--T--\r\n',
+          },
+          trigger: { url: fx.url },
+          slots: [{ param: "photo", at: ["multipart:photo"] }],
+          params: [{ name: "photo", type: "file" }],
+        },
+      ],
+    }),
+  );
+  const s = await started({ allowWrites: true });
+  try {
+    const file = { id: "photo", name: "mine.png", mimeType: "image/png", size: 2, data: "AP8=" };
+    const path = "/v1/write/rest-upload/post";
+    const before = fx.uploads.length;
+    assert.equal((await http(s, "POST", path, { body: { args: { photo: file } } })).body.class, "input");
+    assert.equal(fx.uploads.length, before);
+    assert.equal((await http(s, "POST", path, { body: { file } })).body.ok, true);
+    assert.equal(fx.uploads.length, before + 1);
+    assert.ok(fx.uploads[before]!.includes(Buffer.from([0, 255])));
+  } finally {
+    await s.close();
+  }
+});
+
 test("serve: a call still running at the deadline answers pending, and /v1/jobs follows it", async () => {
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));

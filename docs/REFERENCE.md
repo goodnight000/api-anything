@@ -898,8 +898,11 @@ api-anything call photos create title=holiday --file photo=@/home/me/cat.png \
   default or example, and a read cannot carry one.
 - File writes run at tier 1 or 2, are sent once and never follow a redirect. The duplicate check
   includes the file's digest, size and type; the bytes stay in memory and are not logged.
-- MCP and `serve` take one inline `FileInput` object (`name`, `mimeType`, base64 `data`) for a file
-  param, advertised with `x-mcp-file`. A path is refused.
+- For an operation with exactly one file param, pass an inline `FileInput` as the top-level `file`
+  in MCP's `call_write_operation` or the REST write body, not inside `args`. MCP clients must
+  declare `io.modelcontextprotocol/files`. The object has `id`, `mimeType`, `size` in bytes,
+  and base64 `data` (with optional `name` and SHA-256 `digest`). The decoded limit is 512 KiB
+  or the op's `maxBytes`, whichever is lower. A path is never accepted.
 
 ### Write guards, in short
 

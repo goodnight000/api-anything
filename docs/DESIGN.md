@@ -779,9 +779,11 @@ over, as `state.json` is.
 
 A write may declare `file` params. The bytes come only from the caller: the CLI's `--file name=@path`,
 read only under `--files-dir` (or `API_ANYTHING_FILES_DIR`), resolved with `realpath` and confined to
-that directory, with no default; MCP and serve take one inline `FileInput` (`name`, `mimeType`,
-base64 `data`), advertised as `x-mcp-file` with the param's `accept` and `maxBytes`. A path is never
-accepted in its place. The spec holds only the multipart field (`multipart:<field>` slot) and the
+that directory, with no default. The generic MCP write tool and serve take a single top-level
+`file` (`FileInput`), only for an op with exactly one file param. The MCP tool offers the argument
+only to clients declaring `io.modelcontextprotocol/files`. Inline data is capped at the smaller of
+512 KiB (`maxInlineBytes`) and the op's `maxBytes`; a path or a file nested under `args` is refused.
+The spec holds only the multipart field (`multipart:<field>` slot) and the
 limits, never bytes: `vetShared` refuses a file param in any shared spec, and a file param has no
 default or example. File writes run at tier 1 or 2 only; tier 3 is refused, since it would write the
 caller's bytes to disk for Chrome. A file body is sent once, never follows a redirect, and its

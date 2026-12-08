@@ -39,6 +39,7 @@ import {
   windowLogin,
   windowRetry,
 } from "./login.js";
+import { containsFile, fileInput, inlineFile, negotiateFiles } from "./mcp-files.js";
 import { registerLearn } from "./mcp-learn.js";
 import { armSitePool } from "./proxy.js";
 import { LocalOnlyError, type Pulled, pull, relatedNext, search } from "./registry.js";
@@ -61,7 +62,6 @@ import { KEEP_SNAPSHOT_MS } from "./snapshots.js";
 import { type Operation, type Paging, readbackName } from "./spec.js";
 import { status } from "./status.js";
 import { listResolved, listSites, loadSite, siteNotes } from "./store.js";
-import type { FileArg } from "./types.js";
 import { VERSION } from "./version.js";
 import { badAddress, SHARED_NOTE } from "./vet.js";
 
@@ -414,6 +414,10 @@ const INPUT = {
     site: z.string(),
     op: z.string().describe("a write operation's name from list_operations"),
     args: z.record(z.string(), z.unknown()).optional().describe("param name -> value"),
+    file: z
+      .unknown()
+      .meta(z.toJSONSchema(fileInput, { target: "draft-7" }))
+      .optional(),
     view: viewSchema.optional(),
     again: z
       .boolean()
@@ -623,11 +627,11 @@ export interface ServerOptions {
 }
 
 /** Call options passed beside a tool's own input: REST's for both calls, and call_operation's maxTier. */
-export type CallExtra = Pick<CallOptions, "maxTier" | "files">;
+export type CallExtra = Pick<CallOptions, "maxTier">;
 
 type OpInput = { site: string; op: string; args?: Record<string, unknown>; view?: ResultView };
 type CallInput = OpInput & Watch;
-type WriteInput = OpInput & { again?: boolean; idempotencyKey?: string };
+type WriteInput = OpInput & { again?: boolean; idempotencyKey?: string; file?: unknown };
 
 /**
  * A server's tools as functions beside the server itself: `serve` answers its REST endpoints with
@@ -692,6 +696,7 @@ export function createToolset({
         UNTRUSTED_NOTE,
     },
   );
+  const supportsFiles = allowWrites ? negotiateFiles(server) : () => false;
 
   // every tool registered, with the schema MCP checks its input against, for the Toolset's REST callers
   const tools = new Map<string, { tool: RegisteredTool; parse?: z.ZodType }>();
@@ -717,7 +722,7 @@ export function createToolset({
     write?: { again?: boolean; idempotencyKey?: string },
     view?: ResultView,
     watch: Watch = {},
-    extra: CallExtra = {},
+    extra: CallExtra & Pick<CallOptions, "files"> = {},
   ): Promise<Reply> => {
     const pulled = agentPulled(site);
     const r = await callOp(site, op, args, {
@@ -953,92 +958,53 @@ export function createToolset({
     );
   };
 
-  /**
-   * A file param comes as one inline FileInput object ({name, mimeType, data} base64); bytes are
-   * turned into a FileArg here and never reach the site's args. A path is refused.
-   */
-  const takeFiles = (
-    op: Operation,
-    args: Record<string, unknown>,
-  ): { args: Record<string, unknown>; files?: Record<string, FileArg> } | { error: string } => {
-    const files: Record<string, FileArg> = {};
-    const rest = { ...args };
-    for (const p of op.params) {
-      if (p.type !== "file") continue;
-      const v = rest[p.name];
-      if (v === undefined) continue;
-      if (!v || typeof v !== "object" || Array.isArray(v))
-        return {
-          error: `arg ${JSON.stringify(p.name)} is a file: pass one inline FileInput {name, mimeType, data} object, never a path`,
-        };
-      const f = v as { name?: unknown; mimeType?: unknown; data?: unknown; size?: unknown };
-      if (typeof f.name !== "string" || typeof f.data !== "string")
-        return {
-          error: `arg ${JSON.stringify(p.name)} needs a FileInput with name and base64 data (inline, not an id or path)`,
-        };
-      const bytes = Buffer.from(f.data, "base64");
-      if (bytes.length === 0) return { error: `arg ${JSON.stringify(p.name)} is an empty file` };
-      files[p.name] = {
-        name: f.name,
-        type: typeof f.mimeType === "string" ? f.mimeType : "application/octet-stream",
-        size: bytes.length,
-        digest: createHash("sha256").update(bytes).digest("hex"),
-        data: f.data,
-      };
-      delete rest[p.name];
-    }
-    return { args: rest, ...(Object.keys(files).length ? { files } : {}) };
-  };
+  const fileRefusal = (reason: string) =>
+    reply(
+      {
+        ok: false,
+        class: "input",
+        reason,
+        next: "use the top-level file input, not args or a path",
+        retry: "after_fix",
+      },
+      true,
+    );
 
   const callWrite = (
-    { site, op, args = {}, again, idempotencyKey, view }: WriteInput,
+    { site, op, args = {}, again, idempotencyKey, view, file }: WriteInput,
     extra: CallExtra = {},
   ): Promise<Reply> =>
     guard(async () => {
       const got = await install(site);
       if ("error" in got) return installFailed(site, got);
       const spec = loadSite(site)?.site.operations.find((o) => o.name === op);
-      let given = args;
-      let files = extra.files;
-      if (spec?.params.some((p) => p.type === "file")) {
-        const taken = takeFiles(spec, args);
-        if ("error" in taken)
-          return reply(
-            {
-              ok: false,
-              class: "input",
-              reason: taken.error,
-              next: "pass the file inline; a FileInput is not a path",
-              retry: "after_fix",
-            },
-            true,
-          );
-        given = taken.args;
-        files = taken.files;
-      }
-      const read = readHere(site, op, given);
+      const params = spec?.params.filter((p) => p.type === "file") ?? [];
+      if (params.some((p) => Object.hasOwn(args, p.name)) || containsFile(args))
+        return fileRefusal("files nested under args are not supported");
+      const read = readHere(site, op, args);
       if (read) return read;
       // an agent-pulled site is read-only here, whatever the server allows
       if (agentPulled(site) && isWrite(site, op)) return pulledWrite(site, op);
-      const fileKey = files
-        ? Object.values(files)
-            .map((f) => f.digest)
-            .sort()
-            .join(",")
-        : "";
+      const param = params[0];
+      if ((file !== undefined || param) && params.length !== 1)
+        return fileRefusal("the file input requires an operation with exactly one file param");
+      if (param && file === undefined) return fileRefusal("this write requires a file");
+      const bound = param ? inlineFile(file, param.maxBytes) : undefined;
+      if (bound && "error" in bound) return fileRefusal(bound.error);
+      const fileKey = bound ? [[param!.name, bound.name, bound.type, bound.digest]] : [];
       // `again` and `extra` are left out of the key: a write still on its way is joined, never sent
       // beside itself, whatever tier cap the second caller asked for. File bytes are left out too,
       // but their digest is in the key so two different files are never joined.
-      return asJob(`write ${JSON.stringify([site, op, given, idempotencyKey ?? null, fileKey])}`, WRITE_NOTE, () =>
+      return asJob(`write ${JSON.stringify([site, op, args, idempotencyKey ?? null, ...fileKey])}`, WRITE_NOTE, () =>
         callReply(
           site,
           op,
-          given,
-          { tool: "call_write_operation", args: { site, op, args: given, ...(view ? { view } : {}) } },
+          args,
+          { tool: "call_write_operation", args: { site, op, args, ...(view ? { view } : {}) } },
           { again, idempotencyKey },
           view,
           {},
-          files ? { ...extra, files } : extra,
+          bound ? { ...extra, files: { [param!.name]: bound } } : extra,
         ),
       );
     });
@@ -1134,7 +1100,10 @@ export function createToolset({
         outputSchema: OUTPUT.callResult,
         annotations: WRITE_HINTS,
       },
-      (input: WriteInput) => callWrite(input),
+      (input: WriteInput, extra) =>
+        input.file !== undefined && !supportsFiles(extra._meta)
+          ? fileRefusal("the client must declare io.modelcontextprotocol/files to send a file")
+          : callWrite(input),
     );
 
   for (const name of sites) {
@@ -1142,6 +1111,7 @@ export function createToolset({
     if (!s) throw new Error(`no site "${name}"`);
     for (const o of s.operations) {
       if (!o.readOnly && (!allowWrites || agentPulled(s.name))) continue;
+      if (o.params.some((p) => p.type === "file")) continue;
       const tool = toolName(s.name, o);
       const returns = returnedFields(o.response);
       const description = [
@@ -1169,31 +1139,13 @@ export function createToolset({
           annotations: o.readOnly ? READ_HINTS : WRITE_HINTS,
         },
         (args: Record<string, unknown>) => {
-          const taken = takeFiles(o, args);
-          if ("error" in taken)
-            return reply(
-              {
-                ok: false,
-                class: "input",
-                reason: taken.error,
-                next: "pass the file inline; a FileInput is not a path",
-                retry: "after_fix",
-              },
-              true,
-            );
-          const as = { tool, args: taken.args };
-          const fileKey = taken.files
-            ? Object.values(taken.files)
-                .map((f) => f.digest)
-                .sort()
-                .join(",")
-            : "";
+          const as = { tool, args };
           return o.readOnly
-            ? asJob(`call ${JSON.stringify([s.name, o.name, taken.args, null])}`, READ_NOTE, () =>
-                callReply(s.name, o.name, taken.args, as),
+            ? asJob(`call ${JSON.stringify([s.name, o.name, args, null])}`, READ_NOTE, () =>
+                callReply(s.name, o.name, args, as),
               )
-            : asJob(`write ${JSON.stringify([s.name, o.name, taken.args, null, fileKey])}`, WRITE_NOTE, () =>
-                callReply(s.name, o.name, taken.args, as, {}, undefined, {}, taken.files ? { files: taken.files } : {}),
+            : asJob(`write ${JSON.stringify([s.name, o.name, args, null])}`, WRITE_NOTE, () =>
+                callReply(s.name, o.name, args, as, {}),
               );
         },
       );

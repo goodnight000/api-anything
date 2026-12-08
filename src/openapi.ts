@@ -262,6 +262,7 @@ export function openApiDocument(tools: Toolset, o: OpenApiOptions): JsonSchema {
             ...(writeBody.properties as JsonSchema),
             again: { type: "boolean" },
             idempotencyKey: { type: "string" },
+            file: (tools.schema("call_write_operation")?.properties as JsonSchema | undefined)?.file,
           },
         }),
         responses: { "200": json(result), ...calling },
