@@ -191,6 +191,7 @@ const OPTIONS = {
   watch: { type: "string" },
   offset: { type: "string" },
   format: { type: "string" },
+  lang: { type: "string" },
   html: { type: "string" },
   write: { type: "boolean" },
   description: { type: "string" },
@@ -1402,6 +1403,35 @@ function cmdExport({ v, pos }: Parsed): number {
   return 0;
 }
 
+/**
+ * `api-anything client <site> --lang ts`: the site's reads as typed TypeScript functions. The module
+ * declares types and calls the library's `call()`, so tiers, repairs and the classifier still apply.
+ */
+async function cmdClient({ v, pos }: Parsed): Promise<number> {
+  if (pos.length > 1) throw new Fail("client takes one <site>", "api-anything client <site> --lang ts");
+  const lang = v.lang ?? "ts";
+  if (lang !== "ts" && lang !== "typescript")
+    throw new Fail(`--lang ${lang} is not supported`, "use --lang ts (TypeScript)");
+  const { site } = requireSite(pos[0]);
+  const { generateClient } = await load(import("./clientgen.js"));
+  let source: string;
+  try {
+    source = generateClient(site);
+  } catch (e) {
+    throw new Fail((e as Error).message, `api-anything ops ${site.name}`);
+  }
+  if (scanSecrets(source, credentialsOf(loadSession(site.name))).secrets.length)
+    throw new Fail(
+      "refusing to generate a client: the output contains a live credential",
+      "remove the credential from the spec's read contracts and try again",
+    );
+  if (v.out) {
+    writeFileSync(v.out, source);
+    out({ ok: true, out: v.out, language: "typescript", operations: site.operations.filter((o) => o.readOnly).length });
+  } else process.stdout.write(source);
+  return 0;
+}
+
 /** One call from a task to the operations that can answer it, as a ranked, budgeted map. */
 async function cmdContext({ pos, v }: Parsed): Promise<number> {
   const query = pos.join(" ").trim();
@@ -1903,6 +1933,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
   stats: { run: cmdStats, flags: ["days", "card"] },
   revert: { run: cmdRevert, flags: [] },
   export: { run: cmdExport, flags: ["out", "keep-examples", "force", "strict-scan"] },
+  client: { run: cmdClient, flags: ["lang", "out"] },
   context: { run: cmdContext, flags: ["budget", "site"] },
   search: { run: cmdSearch, flags: [] },
   interface: { run: cmdInterface, flags: [] },
