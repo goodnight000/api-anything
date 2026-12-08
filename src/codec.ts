@@ -413,6 +413,8 @@ export interface MultipartFileField {
   type: string;
 }
 
+const quotedFilename = /(?:^|[;\s])filename="([^"]*)"/i;
+
 /** The file parts of a captured multipart request, in body order. */
 export function multipartFileFields(req: Request): MultipartFileField[] {
   const parts = multipartParts(req) ?? [];
@@ -422,13 +424,13 @@ export function multipartFileFields(req: Request): MultipartFileField[] {
   return parts.flatMap((p) => {
     const index = seen.get(p.name) ?? 0;
     seen.set(p.name, index + 1);
-    const filename = /(?:^|[;\s])filename="([^"]*)"/i.exec(p.head)?.[1] ?? "file";
-    if (!p.hasFilename || filename === "") return [];
+    const filename = quotedFilename.exec(p.head)?.[1] ?? "file";
+    if (!p.hasFilename || (filename === "" && p.value === "")) return [];
     return [
       {
         field: p.name,
         ...(counts.get(p.name)! > 1 ? { index } : {}),
-        filename,
+        filename: filename || "file",
         type: /content-type:\s*([^\r\n]+)/i.exec(p.head)?.[1]?.trim() || "application/octet-stream",
       },
     ];
@@ -524,7 +526,14 @@ export function withoutMultipartFileData(req: Request): Request {
   const parts = multipartParts(req)?.filter((p) => p.hasFilename);
   if (!parts?.length || req.body === undefined) return req;
   let body = req.body;
-  for (const p of parts.reverse()) body = body.slice(0, p.start) + body.slice(p.end);
+  for (const p of parts.reverse()) {
+    body = body.slice(0, p.start) + body.slice(p.end);
+    // Keep a nameless upload distinguishable from an unselected input after dropping its bytes.
+    if (p.value !== "" && quotedFilename.exec(p.head)?.[1] === "") {
+      const head = p.head.replace(quotedFilename, (match) => `${match.slice(0, -1)}file"`);
+      body = body.slice(0, p.headStart) + head + body.slice(p.headStart + p.head.length);
+    }
+  }
   return { ...req, body };
 }
 

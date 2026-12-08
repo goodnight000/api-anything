@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getAt, walk } from "../src/codec.js";
+import { getAt, walk, withoutMultipartFileData } from "../src/codec.js";
 import { buildRequest } from "../src/http.js";
 import {
   type Args,
@@ -626,6 +626,27 @@ test("an unselected file input does not make a mandatory file param", () => {
   assert.deepEqual(op.params, []);
   const req = buildRequest(op, {}, { cookies: [], values: {} });
   assert.match(req.body ?? "", /filename=""\r\n\r\n\r\n--B--/);
+});
+
+test("a nameless nonempty upload remains a file slot after capture strips the bytes", () => {
+  const request = withoutMultipartFileData({
+    method: "POST",
+    url: "https://example.test/upload",
+    headers: { "content-type": "multipart/form-data; boundary=B" },
+    body: '--B\r\nContent-Disposition: form-data; name="photo"; filename=""\r\n\r\nprivate bytes\r\n--B--\r\n',
+  });
+  assert.doesNotMatch(request.body ?? "", /private bytes/);
+  const { operation } = learnOperation({
+    exchanges: [{ id: 1, resourceType: "fetch", aborted: true, request }],
+    examples: [{}],
+    cookies: [],
+    name: "upload",
+    trigger: { url: "https://example.test" },
+    readOnly: false,
+    id: 1,
+  });
+  assert.equal(operation.params[0]?.type, "file");
+  assert.throws(() => buildRequest(operation, {}, { cookies: [], values: {} }), /missing required file param "photo"/);
 });
 
 test("example validation and pick errors", () => {
