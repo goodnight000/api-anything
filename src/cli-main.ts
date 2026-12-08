@@ -29,6 +29,7 @@ import {
   opUrls,
   ownTexts,
   redact,
+  scanSecrets,
   serializedCredentialHits,
 } from "./secrets.js";
 import { loadSession, placeholders } from "./session.js";
@@ -1295,12 +1296,19 @@ async function cmdOps({ pos, v }: Parsed): Promise<number> {
     const text = `${JSON.stringify(doc, null, 2)}\n`;
     const session = loadSession(site.name);
     const reads = site.operations.filter((op) => op.readOnly).slice(0, MAX_OP_PATHS);
-    const exported = exportSite(site.name, { keepExamples: true, spec: { ...site, operations: reads } });
     const pages = [...reads.flatMap((op) => opPages(op)), ...(session.pages ?? [])];
-    const live = credentialsOf(
-      besideOrigins(session, [exported.spec.baseUrl, ...exported.spec.operations.flatMap(opUrls)], pages),
-    );
-    if (exported.secrets.length || serializedCredentialHits(text, live, [site, ...reads].flatMap(ownTexts)).length)
+    const live = credentialsOf(besideOrigins(session, [site.baseUrl, ...reads.flatMap(opUrls)], pages));
+    const own = [site, ...reads].flatMap(ownTexts);
+    // Check args before schema wrapping splits tokens that the cookie-part scan recognizes on their own.
+    if (
+      scanSecrets(
+        reads.map(({ params }) => ({ params })),
+        live,
+        undefined,
+        own,
+      ).secrets.length ||
+      serializedCredentialHits(text, live, own).length
+    )
       throw new Fail(
         "refusing to export: live credentials in the OpenAPI document",
         "remove them from the spec, notes or --url, or export from a home without that session",

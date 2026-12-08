@@ -317,6 +317,21 @@ describe("flags and command names", () => {
     }
   });
 
+  test("ops --openapi does not scan saved checks that are not exported", async (t) => {
+    const home = mkdtempSync(join(tmpdir(), "api-anything-openapi-"));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    mkdirSync(join(home, "sites"));
+    mkdirSync(join(home, "sessions"));
+    const spec = JSON.parse(readFileSync(join(HOME, "sites", "plain.json"), "utf8"));
+    spec.operations[0].checks = [{ args: { name: CSRF }, expect: "result" }];
+    writeFileSync(join(home, "sites", "plain.json"), JSON.stringify(spec));
+    writeFileSync(join(home, "sessions", "plain.json"), JSON.stringify({ cookies: JAR }));
+    const r = await cliAt(home, "ops", "plain", "--openapi");
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    assert.ok(!r.stdout.includes(CSRF));
+    assert.ok(JSON.parse(r.stdout).paths["/v1/call/plain/getUser"]);
+  });
+
   test("help and --version answer from the entry point exactly as the full CLI does", async () => {
     const usage = await cli("--help");
     assert.equal(usage.code, 0);

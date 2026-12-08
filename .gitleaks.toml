@@ -30,6 +30,8 @@ regexes = [
   '''^EAAGm0PX4ZCpsBAKZCZBw7hjk2ZAn9ZCqZB8ZAzT$''',
   # test/secrets.test.ts: the made-up session cookie the redaction tests hide from messages
   '''^Tk4Rf9Lp2Wq7Zx3Nm8Vb$''',
+  # test/cli.test.ts: the fabricated cookie fragment used to exercise OpenAPI's enum and regex scans
+  '''^aB3d/E5fG7\+hJ/kL2mN4p$''',
   # test/edge/*.test.ts: JWTs with fake payloads ({"sub":"anon"}, {"sub":"1234"}, {"sub":"user-1"})
   # and fake signatures ("anonymous", "signature_123", "foobarbazqux")
   '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJhbm9uIn0\.YW5vbnltb3Vz$''',
