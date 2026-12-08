@@ -134,7 +134,7 @@ function stepsOf(text: string | undefined): TriggerStep[] | undefined {
     .find((a) => typeof a === "string" && !actions.includes(a));
   if (bad)
     throw new Fail(
-      `--steps: unknown action "${bad}"; the actions are ${actions.join(", ")}`,
+      `--steps: unknown action "${bad}"${/upload/i.test(bad) ? ' (to upload a file, use the "file" action)' : ""}; the actions are ${actions.join(", ")}`,
       `api-anything ${command} --help shows --steps`,
     );
   return json(text, z.array(TriggerStepSchema), "steps");

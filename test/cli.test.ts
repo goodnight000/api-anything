@@ -242,8 +242,9 @@ describe("flags and command names", () => {
     assert.equal(upload.code, 1);
     const said = JSON.parse(upload.stdout).error;
     assert.match(said, /^--steps: .*"upload"/);
-    assert.match(said, /upload.*not supported/);
-    for (const action of ["click", "fill", "press", "wait", "goto"]) assert.match(said, new RegExp(`\\b${action}\\b`));
+    assert.match(said, /upload.*use the "file" action/);
+    for (const action of ["click", "fill", "press", "wait", "goto", "file"])
+      assert.match(said, new RegExp(`\\b${action}\\b`));
     assert.doesNotMatch(said, /"code"|\n/, "one line, not the validator's report");
 
     const hover = JSON.parse(
