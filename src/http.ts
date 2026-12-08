@@ -10,7 +10,7 @@ import {
   fillSlotTemplate,
   type RequestWithFileBody,
   setAt,
-  setFileParts,
+  setFileSlots,
   templateRefs,
   walk,
 } from "./codec.js";
@@ -425,15 +425,16 @@ export function buildRequest(
   const fileParts = new Map<string, FileArg>();
   for (const name of fileParams) {
     const file = files![name]!;
-    const slots = op.slots.filter((s) => s.param === name && s.at.length === 1 && s.at[0]!.startsWith("multipart:"));
+    const slots = op.slots.filter(
+      (s) => s.param === name && s.at.length === 1 && /^multipart(?:\[\d+\])?:.+$/.test(s.at[0]!),
+    );
     if (slots.length !== 1)
       throw new Error(`file param "${name}" needs exactly one multipart:<field> slot, found ${slots.length}`);
-    const field = slots[0]!.at[0]!.slice("multipart:".length);
-    if (fileParts.has(field))
-      throw new Error(`more than one file param fills multipart field ${JSON.stringify(field)}`);
-    fileParts.set(field, file);
+    const slot = slots[0]!.at[0]!;
+    if (fileParts.has(slot)) throw new Error(`more than one file param fills multipart slot ${JSON.stringify(slot)}`);
+    fileParts.set(slot, file);
   }
-  if (fileParts.size) req = setFileParts(req, fileParts);
+  if (fileParts.size) req = setFileSlots(req, fileParts);
 
   // Header values must be bytes: a value that is not ASCII goes percent-encoded, as a browser sends a URL.
   for (const [k, h] of Object.entries(req.headers))

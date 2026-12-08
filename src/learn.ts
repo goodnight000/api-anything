@@ -2276,7 +2276,7 @@ function learn(
     let name = f.field;
     for (let n = 2; param.slots.some((s) => s.param === name) || Object.hasOwn(args1, name); n++)
       name = `${f.field}_${n}`;
-    param.slots.push({ param: name, at: [`multipart:${f.field}`] });
+    param.slots.push({ param: name, at: [`multipart${f.index === undefined ? "" : `[${f.index}]`}:${f.field}`] });
     fileParams.push({ name, type: "file", required: true, description: `the ${f.type} file sent as ${f.field}` });
   }
 
@@ -2289,7 +2289,7 @@ function learn(
     [...param.slots, ...derived.slots],
     triggerArgs,
   );
-  if (uploaded.length) request = withoutMultipartFileData(request);
+  request = withoutMultipartFileData(request);
 
   // 5. volatile anchors
   let volatile = volatileAnchors(request, leaves, slots);

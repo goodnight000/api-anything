@@ -408,6 +408,7 @@ function multipartParts(req: Request): MultipartPart[] | undefined {
 /** A multipart part that carried a filename in the captured request: a caller's file, not a text field. */
 export interface MultipartFileField {
   field: string;
+  index?: number;
   filename: string;
   type: string;
 }
@@ -415,13 +416,23 @@ export interface MultipartFileField {
 /** The file parts of a captured multipart request, in body order. */
 export function multipartFileFields(req: Request): MultipartFileField[] {
   const parts = multipartParts(req) ?? [];
-  return parts
-    .filter((p) => p.hasFilename)
-    .map((p) => ({
-      field: p.name,
-      filename: /filename="([^"]*)"/i.exec(p.head)?.[1] ?? "file",
-      type: /content-type:\s*([^\r\n]+)/i.exec(p.head)?.[1]?.trim() || "application/octet-stream",
-    }));
+  const counts = new Map<string, number>();
+  for (const { name } of parts) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return parts.flatMap((p) => {
+    const index = seen.get(p.name) ?? 0;
+    seen.set(p.name, index + 1);
+    const filename = /(?:^|[;\s])filename="([^"]*)"/i.exec(p.head)?.[1] ?? "file";
+    if (!p.hasFilename || filename === "") return [];
+    return [
+      {
+        field: p.name,
+        ...(counts.get(p.name)! > 1 ? { index } : {}),
+        filename,
+        type: /content-type:\s*([^\r\n]+)/i.exec(p.head)?.[1]?.trim() || "application/octet-stream",
+      },
+    ];
+  });
 }
 
 /** A filled request whose multipart body holds a caller's bytes; `body` is still the template. */
@@ -438,14 +449,40 @@ export function setFilePart(req: Request, field: string, file: FileArg): Request
 }
 
 export function setFileParts(req: Request, files: ReadonlyMap<string, FileArg>): RequestWithFileBody {
+  return replaceFileParts(
+    req,
+    [...files].map(([field, file]) => ({ field, file })),
+  );
+}
+
+export function setFileSlots(req: Request, files: ReadonlyMap<string, FileArg>): RequestWithFileBody {
+  return replaceFileParts(
+    req,
+    [...files].map(([slot, file]) => {
+      const [, index, field] = /^multipart(?:\[(\d+)\])?:(.+)$/.exec(slot)!;
+      return { field: field!, ...(index === undefined ? {} : { index: Number(index) }), file };
+    }),
+  );
+}
+
+function replaceFileParts(
+  req: Request,
+  files: { field: string; index?: number; file: FileArg }[],
+): RequestWithFileBody {
   const boundary = multipartBoundary(req);
   const parts = multipartParts(req);
   if (!boundary || !parts?.length || req.body === undefined) throw new Error("no multipart body for the files");
-  for (const field of files.keys()) {
+  const replacements = new Map<MultipartPart, FileArg>();
+  for (const { field, index, file } of files) {
     const hits = parts.filter((p) => p.name === field);
-    if (hits.length !== 1)
+    if (index === undefined && hits.length !== 1)
       throw new Error(`multipart field ${JSON.stringify(field)} appears ${hits.length} times; expected once`);
-    if (!hits[0]!.hasFilename) throw new Error(`multipart field ${JSON.stringify(field)} is not a file part`);
+    const part = hits[index ?? 0];
+    if (!part?.hasFilename)
+      throw new Error(`multipart field ${JSON.stringify(field)} is not a file part at that index`);
+    if (replacements.has(part))
+      throw new Error(`more than one file param fills multipart field ${JSON.stringify(field)}`);
+    replacements.set(part, file);
   }
   const next = randomBytes(16).toString("hex");
   const safeName = (s: string) => s.replace(/[\r\n"]/g, "");
@@ -458,7 +495,7 @@ export function setFileParts(req: Request, files: ReadonlyMap<string, FileArg>):
   };
   for (const p of parts) {
     rewriteDelimiter(p.delimiter);
-    const file = files.get(p.name);
+    const file = replacements.get(p);
     if (file) {
       const eol = body.slice(p.start - 4, p.start) === "\r\n\r\n" ? "\r\n" : "\n";
       chunks.push(
