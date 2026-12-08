@@ -24,7 +24,17 @@ import {
   type Observed,
   pickedShape,
 } from "./classify.js";
-import { asText, escapeTemplate, fillTemplate, getAt, type Step, setAt, templateRefs, walk } from "./codec.js";
+import {
+  asText,
+  escapeTemplate,
+  fillTemplate,
+  getAt,
+  type Step,
+  setAt,
+  templateRefs,
+  walk,
+  withoutMultipartFileData,
+} from "./codec.js";
 import { acceptedConfirms, recordedConfirms } from "./confirm.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { capOutput, extract, tagsOf } from "./extract.js";
@@ -880,6 +890,7 @@ function saveCapture(
     softFrom: o.softFrom,
     ...(o.write ? { write: true } : {}),
     ...r,
+    exchanges: r.exchanges.map((ex) => ({ ...ex, request: withoutMultipartFileData(ex.request) })),
   };
   writeSealed(captureFile(id), JSON.stringify(file), captureLabel(id));
   pruneCaptures();

@@ -886,14 +886,14 @@ A write can carry a file. Its spec has a `file` param and a `multipart:<field>` 
 come from the caller, never from the spec.
 
 ```sh
-api-anything call photos create title=holiday photo=@/home/me/cat.png \
+api-anything call photos create title=holiday --file photo=@/home/me/cat.png \
   --allow-writes --files-dir /home/me
 ```
 
 - `--files-dir <dir>` (or `API_ANYTHING_FILES_DIR`) is required for `--file`, and there is no
   default. The file's real path must stay inside that directory; a symlink cannot escape it.
 - One `--file name=@path` per file param. The file is read once, at most 16 MiB, and the param's
-  `accept` and `maxBytes` are checked before anything is sent.
+  `accept` and `maxBytes` are checked before anything is sent. With `--dry`, a file is not read.
 - File params exist on local writes only. A shared spec cannot carry one, a file param cannot have a
   default or example, and a read cannot carry one.
 - File writes run at tier 1 or 2, are sent once and never follow a redirect. The duplicate check

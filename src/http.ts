@@ -5,7 +5,15 @@ import { isIPv4, isIPv6 } from "node:net";
 import type { Transform } from "node:stream";
 import * as zlib from "node:zlib";
 import type { SendBudget } from "./budget.js";
-import { asText, fillSlotTemplate, type RequestWithFileBody, setAt, setFilePart, templateRefs, walk } from "./codec.js";
+import {
+  asText,
+  fillSlotTemplate,
+  type RequestWithFileBody,
+  setAt,
+  setFileParts,
+  templateRefs,
+  walk,
+} from "./codec.js";
 import { isHtmlType } from "./extract.js";
 import { matches } from "./match.js";
 import { CleartextRefused, refuseCleartext, siteFetch } from "./proxy.js";
@@ -291,6 +299,8 @@ export function withDefaults(op: Operation, args: Record<string, unknown>): Reco
 
 /** Why the args name a param the op doesn't take, or undefined: a misspelled optional arg would silently fall back to its default. */
 export function unknownArgs(op: Operation, args: Record<string, unknown>): string | undefined {
+  const file = op.params.find((p) => p.type === "file" && Object.hasOwn(args, p.name));
+  if (file) return `file param ${JSON.stringify(file.name)} needs a separate file input`;
   const unknown = Object.keys(args).filter((k) => !op.params.some((p) => p.name === k));
   if (!unknown.length) return undefined;
   return `unknown arg ${unknown.join(", ")}; ${op.name} takes ${op.params.map((p) => p.name).join(", ") || "no args"}`;
@@ -322,12 +332,14 @@ export function requestArgs(
   const vals: Record<string, unknown> = {};
   for (const p of op.params) {
     if (p.type === "file") {
-      const f = files?.[p.name];
+      const f = files && Object.hasOwn(files, p.name) ? files[p.name] : undefined;
       if (!f) throw new Error(`missing required file param "${p.name}"`);
       if (p.accept && !p.accept.includes(f.type))
         throw new Error(`file param "${p.name}" must be ${p.accept.join(" or ")}, got ${JSON.stringify(f.type)}`);
-      if (p.maxBytes !== undefined && f.size > p.maxBytes)
-        throw new Error(`file param "${p.name}" is ${f.size} bytes; at most ${p.maxBytes}`);
+      const size = Buffer.byteLength(f.data, "base64");
+      if (p.maxBytes !== undefined && size > p.maxBytes)
+        throw new Error(`file param "${p.name}" is ${size} bytes; at most ${p.maxBytes}`);
+      if (size !== f.size) throw new Error(`file param "${p.name}" does not match its declared size`);
       continue;
     }
     const v = given[p.name];
@@ -410,13 +422,18 @@ export function buildRequest(
   }
 
   // A file param's slot names the multipart field; its bytes replace the template's part.
+  const fileParts = new Map<string, FileArg>();
   for (const name of fileParams) {
     const file = files![name]!;
     const slots = op.slots.filter((s) => s.param === name && s.at.length === 1 && s.at[0]!.startsWith("multipart:"));
     if (slots.length !== 1)
       throw new Error(`file param "${name}" needs exactly one multipart:<field> slot, found ${slots.length}`);
-    req = setFilePart(req, slots[0]!.at[0]!.slice("multipart:".length), file);
+    const field = slots[0]!.at[0]!.slice("multipart:".length);
+    if (fileParts.has(field))
+      throw new Error(`more than one file param fills multipart field ${JSON.stringify(field)}`);
+    fileParts.set(field, file);
   }
+  if (fileParts.size) req = setFileParts(req, fileParts);
 
   // Header values must be bytes: a value that is not ASCII goes percent-encoded, as a browser sends a URL.
   for (const [k, h] of Object.entries(req.headers))

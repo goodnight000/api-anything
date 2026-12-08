@@ -237,6 +237,16 @@ describe("flags and command names", () => {
 
   const step = (action: string) => JSON.stringify([{ action, selector: "#file", value: "file.pdf" }]);
 
+  test("file arguments are refused before touching the path when writes are disabled or the call is dry", async () => {
+    const upload = ["call", "plain", "x", "--file", "photo=@/not-existing.png", "--files-dir", HOME];
+    const unapproved = await cli(...upload);
+    assert.equal(unapproved.code, 1);
+    assert.match(JSON.parse(unapproved.stdout).error, /--file needs --allow-writes/);
+    const dry = await cli(...upload, "--allow-writes", "--dry");
+    assert.equal(dry.code, 1);
+    assert.match(JSON.parse(dry.stdout).error, /--file cannot be used with --dry/);
+  });
+
   test("a step --steps cannot run is one short line: the action, and the actions there are", async () => {
     const upload = await cli("capture", `${fx.url}/list`, "--steps", step("upload"));
     assert.equal(upload.code, 1);

@@ -670,8 +670,12 @@ export function beginWrite(
   now = Date.now(),
 ): WriteGate {
   const secret = ledgerKey();
-  const filePrint = o.files ? canonical(o.files) : "";
-  const digest = hmac(secret, [site, op, canonical(args), filePrint]);
+  const digest = hmac(secret, [
+    site,
+    op,
+    canonical(args),
+    ...(o.files && Object.keys(o.files).length ? [canonical(o.files)] : []),
+  ]);
   const key = o.idempotencyKey !== undefined ? hmac(secret, ["key", site, op, o.idempotencyKey]) : undefined;
   return withLock(writesFile(), () => {
     // a corrupt ledger is started over, like state.json, rather than refusing every write

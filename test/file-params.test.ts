@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { call } from "../src/execute.js";
 import { buildRequest } from "../src/http.js";
 import type { Session } from "../src/session.js";
 import { type Operation, parseSite, type Site } from "../src/spec.js";
+import { saveSite } from "../src/store.js";
 import { vetShared } from "../src/vet.js";
 
 const BODY =
@@ -43,6 +48,9 @@ const file = (data: Buffer, name = "mine.png", type = "image/png") => ({
 });
 
 const session: Session = { cookies: [], values: {} };
+const HOME = mkdtempSync(join(tmpdir(), "api-anything-file-params-"));
+process.env.API_ANYTHING_HOME = HOME;
+after(() => rmSync(HOME, { recursive: true, force: true }));
 
 test("a file param rebuilds the multipart part with the caller's bytes", () => {
   const op = upload().operations[0]!;
@@ -85,4 +93,46 @@ test("a shared spec cannot carry a file param", () => {
     r.errors.some((e) => /is a file/.test(e)),
     JSON.stringify(r),
   );
+});
+
+test("a real tier-1 call sends only after write approval, never follows a redirect, and dedupes by the actual bytes", async () => {
+  saveSite(upload());
+  const bodies: Buffer[] = [];
+  const fetchImpl: typeof fetch = async (_url, init) => {
+    bodies.push(Buffer.from(init?.body as Uint8Array));
+    return new Response(null, { status: 307, headers: { location: "https://example.test/elsewhere" } });
+  };
+  const opts = { fetchImpl, minIntervalMs: 0, files: { photo: file(Buffer.from([0, 255])) } };
+  assert.equal((await call("upload", "post", {}, opts)).class, "refused");
+  assert.equal(bodies.length, 0);
+  const allowed = { ...opts, allowWrites: true };
+  const first = await call("upload", "post", {}, allowed);
+  assert.equal(first.write, "may_have_applied", JSON.stringify(first));
+  assert.match(first.reason ?? "", /does not follow/);
+  assert.equal(bodies.length, 1, "no redirect hop was sent");
+  assert.ok(bodies[0]!.includes(Buffer.from([0, 255])));
+  assert.equal((await call("upload", "post", {}, allowed)).class, "duplicate");
+  assert.equal(bodies.length, 1);
+  await call("upload", "post", {}, { ...allowed, files: { photo: file(Buffer.from([0, 254])) } });
+  assert.equal(bodies.length, 2, "a different file with the same supplied digest is a different write");
+  assert.doesNotMatch(readFileSync(join(HOME, "writes.json"), "utf8"), /AP8=|AP4=/);
+});
+
+test("a file op requiring tier 3 is blocked without suggesting the caller raise the tier", async () => {
+  const site = upload();
+  saveSite({ ...site, operations: [{ ...site.operations[0]!, minTier: 3 }] });
+  const r = await call(
+    "upload",
+    "post",
+    {},
+    {
+      allowWrites: true,
+      fetchImpl: async () => assert.fail("must not send"),
+      files: { photo: file(Buffer.from("abc")) },
+    },
+  );
+  assert.equal(r.class, "blocked");
+  assert.equal(r.write, "not_sent");
+  assert.match(r.reason ?? "", /only run at tiers 1 and 2/);
+  assert.equal(r.nextCall?.action, "relearn");
 });

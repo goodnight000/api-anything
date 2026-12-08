@@ -17,6 +17,7 @@ import {
   setAt,
   templateRefs,
   walk,
+  withoutMultipartFileData,
 } from "./codec.js";
 import { getPath, inferShape, innerJson, isHtmlType, parseBody, xssiOf } from "./extract.js";
 import { matches, operationNameOf, tryGet } from "./match.js";
@@ -2288,6 +2289,7 @@ function learn(
     [...param.slots, ...derived.slots],
     triggerArgs,
   );
+  if (uploaded.length) request = withoutMultipartFileData(request);
 
   // 5. volatile anchors
   let volatile = volatileAnchors(request, leaves, slots);

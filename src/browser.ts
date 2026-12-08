@@ -2086,7 +2086,13 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
       });
       try {
         const r = await Promise.race([run, late, quiet]);
-        if (r.opaque) return await redirectOf(redirects, hop, r.url);
+        if (r.opaque) {
+          if (o.bodyBase64 !== undefined)
+            throw new Error(
+              "the upload was answered with a redirect, which a file body does not follow; the write may have run",
+            );
+          return await redirectOf(redirects, hop, r.url);
+        }
         const { cut, ms, ...answer } = r;
         return { ...answer, ...(cut ? { truncated: streamCut(cut, ms) } : {}), location: undefined };
       } catch (e) {

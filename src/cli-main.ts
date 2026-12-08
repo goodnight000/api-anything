@@ -134,7 +134,7 @@ function stepsOf(text: string | undefined): TriggerStep[] | undefined {
     .find((a) => typeof a === "string" && !actions.includes(a));
   if (bad)
     throw new Fail(
-      `--steps: unknown action "${bad}"; the actions are ${actions.join(", ")}`,
+      `--steps: unknown action "${bad}"${bad === "upload" ? " (upload is not supported; file sets a learning placeholder)" : ""}; the actions are ${actions.join(", ")}`,
       `api-anything ${command} --help shows --steps`,
     );
   return json(text, z.array(TriggerStepSchema), "steps");
@@ -956,6 +956,9 @@ const MIME: Record<string, string> = {
 function cliFiles(v: Parsed["v"]): Record<string, FileArg> {
   const pairs = v.file ?? [];
   if (!pairs.length) return {};
+  if (v.dry) throw new Fail("--file cannot be used with --dry", "nothing was read or sent");
+  if (!v["allow-writes"])
+    throw new Fail("--file needs --allow-writes", "only pass it if the user asked for this upload");
   const dir = v["files-dir"] ?? process.env.API_ANYTHING_FILES_DIR;
   if (!dir)
     throw new Fail(
@@ -1038,7 +1041,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     const session = placeholders(loadSession(site));
     let request: ReturnType<typeof buildRequest>;
     try {
-      request = within(() => buildRequest(op, args, session, undefined, files), DEADLINE.args);
+      request = within(() => buildRequest(op, args, session), DEADLINE.args);
     } catch (e) {
       if (!(e instanceof DeadlineExceeded)) throw e;
       throw new Fail(
