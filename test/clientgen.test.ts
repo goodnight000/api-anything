@@ -132,6 +132,21 @@ test("operation and param names that are TypeScript keywords get a suffix", () =
   assert.match(source, /\["__proto__"\]: values\.proto,/);
 });
 
+test("reads that sanitize to then never make the generated module a thenable", () => {
+  const site = fixture();
+  const op = site.operations[0]!;
+  site.operations = [
+    { ...op, name: "THEN" },
+    { ...op, name: "then" },
+  ];
+  const source = generateClient(site);
+  assert.doesNotMatch(source, /export async function then[<(]/);
+  assert.match(source, /export async function then_</);
+  assert.match(source, /export async function then_2</);
+  assert.match(source, /call\(SITE, "THEN",/);
+  assert.match(source, /call\(SITE, "then",/);
+});
+
 test("no-arg reads omit the args helper and unknown response hints stay unknown", () => {
   const site = fixture();
   site.operations = [site.operations[0]!];

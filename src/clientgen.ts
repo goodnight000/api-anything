@@ -120,6 +120,8 @@ const RESERVED = new Set([
   "unknown",
   "using",
 ]);
+// A module namespace with a callable then export is assimilated by dynamic import.
+const RESERVED_EXPORTS = new Set([...RESERVED, "then"]);
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 function words(name: string): string[] {
@@ -138,8 +140,8 @@ function pascal(name: string): string {
   const out = words(name).map(upper).join("") || "Op";
   return /^[A-Za-z_$]/.test(out) ? out : `_${out}`;
 }
-function unique(name: string, taken: Set<string>): string {
-  let candidate = RESERVED.has(name) ? `${name}_` : name;
+function unique(name: string, taken: Set<string>, reserved = RESERVED): string {
+  let candidate = reserved.has(name) ? `${name}_` : name;
   for (let n = 2; taken.has(candidate); n++) candidate = `${name}_${n}`;
   taken.add(candidate);
   return candidate;
@@ -233,7 +235,7 @@ export function generateClient(site: Site): string {
   const blocks: string[][] = [];
   for (const operation of reads) {
     const d = describeOperation(site, operation.name);
-    const fn = unique(camel(operation.name), takenFunctions);
+    const fn = unique(camel(operation.name), takenFunctions, RESERVED_EXPORTS);
     const argsName = unique(`${pascal(operation.name)}Args`, takenTypes);
     const dataName = unique(
       `${pascal(operation.name)}${d.output.cardinality === "list" ? "Item" : "Data"}`,
