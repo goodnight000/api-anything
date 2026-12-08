@@ -1570,19 +1570,34 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
       `the trigger sent ${dropped} more unsafe requests than the ${LIMITS.companions} recorded as companions: a tier-3 call stops those`,
     );
   // Learned again, an op also keeps what its params allow, and the checks whose args are all still params.
-  const fileAddress = (op: Operation, name: string) => {
-    const slots = op.slots.filter(
-      (s) => s.param === name && s.at.length === 1 && /^multipart(?:\[\d+\])?:/.test(s.at[0]!),
+  const fileIdentities = (op: Operation) => {
+    const fields = new Map<string, { param: Param; index: number }[]>();
+    for (const param of op.params) {
+      if (param.type !== "file") continue;
+      const addresses = op.slots.flatMap((s) => {
+        if (s.param !== param.name || s.at.length !== 1) return [];
+        const match = /^multipart(?:\[(\d+)\])?:(.+)$/.exec(s.at[0]!);
+        return match ? [{ field: match[2]!, index: Number(match[1] ?? 0) }] : [];
+      });
+      if (addresses.length !== 1) continue;
+      const { field, index } = addresses[0]!;
+      const selected = fields.get(field) ?? [];
+      selected.push({ param, index });
+      fields.set(field, selected);
+    }
+    // Rank only parts with file params; empty inputs can shift the physical slot indices.
+    return new Map(
+      [...fields].flatMap(([field, selected]) =>
+        selected.sort((a, b) => a.index - b.index).map(({ param }, ordinal) => [`${ordinal}:${field}`, param] as const),
+      ),
     );
-    if (slots.length !== 1) return undefined;
-    return slots[0]!.at[0]!.replace(/^multipart(?:\[(\d+)\])?:/, (_, index) => `multipart[${Number(index ?? 0)}]:`);
   };
+  const oldFiles = old && fileIdentities(old);
+  const limits = new Map(
+    [...fileIdentities(learned.operation)].map(([identity, param]) => [param.name, oldFiles?.get(identity)]),
+  );
   const params = learned.operation.params.map((p) => {
-    const address = p.type === "file" ? fileAddress(learned.operation, p.name) : undefined;
-    const was =
-      old && address
-        ? old.params.find((param) => param.type === "file" && fileAddress(old, param.name) === address)
-        : undefined;
+    const was = limits.get(p.name);
     return {
       ...p,
       ...allowedOf(p.name),

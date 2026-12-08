@@ -34,7 +34,7 @@ after(() => rmSync(HOME, { recursive: true, force: true }));
 
 test("an upload's file limits follow the multipart slots when generated param names shift", async () => {
   const url = "http://127.0.0.1/upload";
-  const capture = (fields: string[]): CaptureFile => ({
+  const capture = (fields: string[], unselected?: string): CaptureFile => ({
     id: "cap",
     at: new Date().toISOString(),
     url,
@@ -52,7 +52,8 @@ test("an upload's file limits follow the multipart slots when generated param na
           headers: { "content-type": "multipart/form-data; boundary=B" },
           body: `--B\r\nContent-Disposition: form-data; name="title"\r\n\r\nhello\r\n${fields
             .map(
-              (field) => `--B\r\nContent-Disposition: form-data; name="${field}"; filename="example.png"\r\n\r\n\r\n`,
+              (field, index) =>
+                `--B\r\nContent-Disposition: form-data; name="${field}"; filename="${index === 0 && field === unselected ? "" : "example.png"}"\r\n\r\n\r\n`,
             )
             .join("")}--B--\r\n`,
         },
@@ -79,15 +80,21 @@ test("an upload's file limits follow the multipart slots when generated param na
     ],
   }));
   const again = await addOperation({ ...input, from: { capture: capture(["photo", "photo", "photo_2"]), id: 1 } });
-  const at = (step: string) => {
-    const slot = again.operation.slots.find((s) => s.at[0] === step);
-    const param = again.operation.params.find((p) => p.name === slot?.param);
+  const at = (op: Operation, step: string) => {
+    const slot = op.slots.find((s) => s.at[0] === step);
+    const param = op.params.find((p) => p.name === slot?.param);
     assert.ok(param);
     return [param.accept, param.maxBytes];
   };
-  assert.deepEqual(at("multipart[0]:photo"), [["image/jpeg"], 11]);
-  assert.deepEqual(at("multipart[1]:photo"), [undefined, undefined]);
-  assert.deepEqual(at("multipart:photo_2"), [["image/png"], 22]);
+  assert.deepEqual(at(again.operation, "multipart[0]:photo"), [["image/jpeg"], 11]);
+  assert.deepEqual(at(again.operation, "multipart[1]:photo"), [undefined, undefined]);
+  assert.deepEqual(at(again.operation, "multipart:photo_2"), [["image/png"], 22]);
+  const shifted = await addOperation({
+    ...input,
+    from: { capture: capture(["photo", "photo", "photo_2"], "photo"), id: 1 },
+  });
+  assert.deepEqual(at(shifted.operation, "multipart[1]:photo"), [["image/jpeg"], 11]);
+  assert.deepEqual(at(shifted.operation, "multipart:photo_2"), [["image/png"], 22]);
 });
 
 describe("the shared rules on a write's companions", () => {
