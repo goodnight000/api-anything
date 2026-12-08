@@ -245,7 +245,7 @@ describe("flags and command names", () => {
     }
   });
 
-  test("ops --openapi refuses a live credential in the notes before truncating them", async (t) => {
+  test("ops --openapi refuses a live credential in the exported notes", async (t) => {
     const home = mkdtempSync(join(tmpdir(), "api-anything-openapi-"));
     t.after(() => rmSync(home, { recursive: true, force: true }));
     mkdirSync(join(home, "sites"));
@@ -253,35 +253,26 @@ describe("flags and command names", () => {
     writeFileSync(join(home, "sites", "plain.json"), readFileSync(join(HOME, "sites", "plain.json")));
     const secret = "live-site-credential-0123456789";
     writeFileSync(join(home, "sessions", "plain.json"), JSON.stringify({ values: { token: secret } }));
-    writeFileSync(join(home, "sites", "plain.md"), `${"x".repeat(260)} ${secret}\n`);
+    writeFileSync(join(home, "sites", "plain.md"), `Notes contain ${secret}\n`);
     const r = await cliAt(home, "ops", "plain", "--openapi");
     assert.equal(r.code, 1);
     assert.match(JSON.parse(r.stdout).error, /live credentials in the OpenAPI document/);
     assert.ok(!r.stdout.includes(secret) && !r.stderr.includes(secret));
   });
 
-  test("ops --openapi does not mistake its built-in pending status for a consent cookie", async (t) => {
+  test("ops --openapi uses the same exact-byte credential check as publish, including built-in text", async (t) => {
     const home = mkdtempSync(join(tmpdir(), "api-anything-openapi-"));
     t.after(() => rmSync(home, { recursive: true, force: true }));
     mkdirSync(join(home, "sites"));
     mkdirSync(join(home, "sessions"));
-    const spec = JSON.parse(readFileSync(join(HOME, "sites", "plain.json"), "utf8"));
-    const path = join(home, "sites", "plain.json");
-    writeFileSync(path, JSON.stringify(spec));
+    writeFileSync(join(home, "sites", "plain.json"), readFileSync(join(HOME, "sites", "plain.json")));
     writeFileSync(
       join(home, "sessions", "plain.json"),
       JSON.stringify({ cookies: [{ ...JAR[0], name: "consent", value: "pending" }] }),
     );
     const r = await cliAt(home, "ops", "plain", "--openapi");
-    assert.equal(r.code, 0, r.stdout + r.stderr);
-    const doc = JSON.parse(r.stdout);
-    assert.ok(doc.components.schemas.CallResult.properties.class.enum.includes("pending"));
-
-    spec.operations[0].params[0].example = "pending";
-    writeFileSync(path, JSON.stringify(spec));
-    const secret = await cliAt(home, "ops", "plain", "--openapi");
-    assert.equal(secret.code, 1);
-    assert.match(JSON.parse(secret.stdout).error, /live credentials in the OpenAPI document/);
+    assert.equal(r.code, 1, r.stdout + r.stderr);
+    assert.match(JSON.parse(r.stdout).error, /live credentials in the OpenAPI document/);
   });
 
   test("ops --openapi refuses live credentials in serialized numeric constraints", async (t) => {
@@ -300,6 +291,29 @@ describe("flags and command names", () => {
       assert.equal(r.code, 1, r.stdout + r.stderr);
       assert.match(JSON.parse(r.stdout).error, /live credentials in the OpenAPI document/);
       assert.ok(!existsSync(out));
+    }
+  });
+
+  test("ops --openapi refuses a structured cookie's token in an enum or pattern", async (t) => {
+    const home = mkdtempSync(join(tmpdir(), "api-anything-openapi-"));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    mkdirSync(join(home, "sites"));
+    mkdirSync(join(home, "sessions"));
+    const spec = JSON.parse(readFileSync(join(HOME, "sites", "plain.json"), "utf8"));
+    const path = join(home, "sites", "plain.json");
+    const token = "aB3d/E5fG7+hJ/kL2mN4p";
+    const value = encodeURIComponent(JSON.stringify({ id: 42, ticket: token }));
+    writeFileSync(
+      join(home, "sessions", "plain.json"),
+      JSON.stringify({ cookies: [{ ...JAR[0], name: "structured", value }] }),
+    );
+    for (const constraint of [{ enum: [token] }, { pattern: token }]) {
+      spec.operations[0].params = [{ name: "name", ...constraint }];
+      writeFileSync(path, JSON.stringify(spec));
+      const r = await cliAt(home, "ops", "plain", "--openapi");
+      assert.equal(r.code, 1);
+      assert.match(JSON.parse(r.stdout).error, /live credentials in the OpenAPI document/);
+      assert.ok(!r.stdout.includes(token) && !r.stderr.includes(token));
     }
   });
 

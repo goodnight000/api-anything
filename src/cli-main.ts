@@ -12,7 +12,7 @@ import { parseDuration, sitePace } from "./budget.js";
 import { botWall, consentReason, emptyResults, htmlFinds, loginPath, signInForm } from "./classify.js";
 import { HELP, usage } from "./cli-help.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
-import { describeOperation, inputSchema } from "./describe.js";
+import { describeOperation } from "./describe.js";
 import type { CallOptions, CallResult, Tier } from "./execute.js";
 import { capOutput, extract, getPath, innerJson, isHtmlType, pick, returnedFields, splitPick } from "./extract.js";
 import type { CaptureFile } from "./heal.js";
@@ -21,7 +21,16 @@ import { LockBusy } from "./lock.js";
 import type { Outline, outline as Outliner } from "./outline.js";
 import type { ResultView } from "./results.js";
 import { onPlaintext, plaintextWarning, SealError } from "./seal.js";
-import { besideOrigins, captureLive, credentialsOf, redact, scanSecrets } from "./secrets.js";
+import {
+  besideOrigins,
+  captureLive,
+  credentialsOf,
+  opPages,
+  opUrls,
+  ownTexts,
+  redact,
+  serializedCredentialHits,
+} from "./secrets.js";
 import { loadSession, placeholders } from "./session.js";
 import type { Agent } from "./setup.js";
 import { refreshSkills } from "./skill.js";
@@ -1285,25 +1294,16 @@ async function cmdOps({ pos, v }: Parsed): Promise<number> {
     });
     const text = `${JSON.stringify(doc, null, 2)}\n`;
     const session = loadSession(site.name);
-    const live = credentialsOf(besideOrigins(session, [site.baseUrl], session.pages));
-    const notes = siteNotes(site.name);
     const reads = site.operations.filter((op) => op.readOnly).slice(0, MAX_OP_PATHS);
-    const recipeTexts = reads.flatMap((op) => [
-      op.name,
-      op.description,
-      ...(returnedFields(op.response) ?? []),
-      ...op.params.flatMap((p) => [p.description, p.hint]),
-      ...Object.entries(inputSchema(op).properties as Record<string, Record<string, unknown>>).flatMap(
-        ([name, { type: _type, description: _description, ...constraints }]) => [
-          name,
-          ...Object.values(constraints).map((value) => JSON.stringify(value)),
-        ],
-      ),
-    ]);
-    if (scanSecrets([server, site.name, notes, notes?.replace(/\s+/g, " "), ...recipeTexts], live).secrets.length)
+    const exported = exportSite(site.name, { keepExamples: true, spec: { ...site, operations: reads } });
+    const pages = [...reads.flatMap((op) => opPages(op)), ...(session.pages ?? [])];
+    const live = credentialsOf(
+      besideOrigins(session, [exported.spec.baseUrl, ...exported.spec.operations.flatMap(opUrls)], pages),
+    );
+    if (exported.secrets.length || serializedCredentialHits(text, live, [site, ...reads].flatMap(ownTexts)).length)
       throw new Fail(
         "refusing to export: live credentials in the OpenAPI document",
-        "remove them from the spec, notes or --url",
+        "remove them from the spec, notes or --url, or export from a home without that session",
       );
     if (v.out !== undefined) {
       writeFileSync(v.out, text);
