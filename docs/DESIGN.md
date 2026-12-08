@@ -3170,8 +3170,9 @@ independent alternative.
 - **TypeScript clients** (`clientgen.ts`, `api-anything client <site> --lang ts`; [REFERENCE.md](REFERENCE.md#typed-typescript-clients)):
   a deterministic module for a site's reads, generated from `describeOperation`'s args and output
   hints. Each function calls the library's `call()`, so the ladder, healing and classifier still
-  apply; the file holds no credential, example, note or request. Writes are left out. The output
-  depends only on op names, arg schemas and hints, so a healed spec writes the same module.
+  apply; the file omits request templates, saved examples and site notes and is scanned for live
+  credentials before it is written. The wrappers cannot opt into writes. Healing that leaves the
+  read contracts unchanged does not change the module.
 
 ## Non-goals (v1)
 

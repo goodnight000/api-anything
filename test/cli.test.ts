@@ -167,11 +167,26 @@ describe("flags and command names", () => {
     assert.equal(r.code, 0);
     assert.deepEqual(JSON.parse(r.stdout), { ok: true, out, language: "typescript", operations: 1 });
     const source = readFileSync(out, "utf8");
-    assert.match(source, /export async function getUser\(/);
+    assert.match(source, /export async function getUser<Options extends CallOptions/);
     assert.match(source, /call\(SITE, "getUser"/);
     const bad = await cli("client", "plain", "--lang", "go");
     assert.equal(bad.code, 1);
     assert.match(JSON.parse(bad.stdout).error, /--lang go is not supported/);
+  });
+
+  test("client refuses to emit contract text containing a live credential", async () => {
+    const site = JSON.parse(readFileSync(join(HOME, "sites", "plain.json"), "utf8"));
+    site.name = "leaky";
+    site.operations[0].description = `This description contains ${CSRF}`;
+    writeFileSync(join(HOME, "sites", "leaky.json"), JSON.stringify(site));
+    mkdirSync(join(HOME, "sessions"), { recursive: true });
+    writeFileSync(join(HOME, "sessions", "leaky.json"), JSON.stringify({ cookies: JAR, values: {} }));
+    const out = join(HOME, "leaky-client.ts");
+    const r = await cli("client", "leaky", "--out", out);
+    assert.equal(r.code, 1);
+    assert.match(JSON.parse(r.stdout).error, /output contains a live credential/);
+    assert.ok(!r.stdout.includes(CSRF) && !r.stderr.includes(CSRF));
+    assert.equal(existsSync(out), false);
   });
 
   test("a name every object inherits is an unknown command like any other", async () => {

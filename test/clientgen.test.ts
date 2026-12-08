@@ -61,6 +61,7 @@ test("a spec's reads become typed functions that call through api-anything", () 
   const source = generateClient(fixture());
   assert.match(source, /import \{ call, type CallOptions, type CallResult \} from "api-anything";/);
   assert.match(source, /export const SITE = "contracts";/);
+  assert.match(source, /View\["fields"\] extends undefined \? T : unknown/);
   assert.match(source, /export interface SearchItem \{/);
   assert.match(source, / {2}id\?: string;/);
   assert.match(source, / {2}ratings\?: number;/);
@@ -69,13 +70,13 @@ test("a spec's reads become typed functions that call through api-anything", () 
   assert.match(source, / {2}q: string;/);
   assert.match(source, / {2}page\?: number;/);
   assert.match(source, / {2}includeArchived\?: boolean;/);
-  assert.match(source, /export async function search\(/);
+  assert.match(source, /export async function search<Options extends CallOptions/);
   assert.match(source, /values: SearchArgs,/);
   assert.match(source, /call\(SITE, "search", _args\(\{/);
   assert.match(source, / {4}q: values\.q,/);
   assert.match(source, / {4}page: values\.page,/);
   assert.match(source, / {4}"include-archived": values\.includeArchived,/);
-  assert.match(source, /export async function getUser\(/);
+  assert.match(source, /export async function getUser<Options extends CallOptions/);
   assert.match(source, /Operation `get-user`\./);
   assert.match(source, / {2}userId: string;/);
   assert.match(source, / {2}default_\?: string;/);
@@ -115,17 +116,30 @@ test("operation and param names that are TypeScript keywords get a suffix", () =
         request: { method: "GET", url: "https://example.com/items/{in}" },
         trigger: { url: "https://example.com/items/{in}" },
         match: { host: "example.com", path: "/items/*" },
-        params: [{ name: "in" }, { name: "eval" }, { name: "get" }],
+        params: [{ name: "in" }, { name: "eval" }, { name: "get" }, { name: "__proto__", required: false }],
         response: { shape: { id: "string" } },
       },
     ],
   });
   const source = generateClient(site);
-  assert.match(source, /export async function delete_\(/);
+  assert.match(source, /export async function delete_<Options extends CallOptions/);
   assert.match(source, / {2}in_: string;/);
   assert.match(source, / {2}eval_: string;/);
   assert.match(source, / {2}get_: string;/);
   assert.match(source, /"in": values\.in_,/);
   assert.match(source, /"eval": values\.eval_,/);
   assert.match(source, /"get": values\.get_,/);
+  assert.match(source, /\["__proto__"\]: values\.proto,/);
+});
+
+test("no-arg reads omit the args helper and unknown response hints stay unknown", () => {
+  const site = fixture();
+  site.operations = [site.operations[0]!];
+  const op = site.operations[0]!;
+  op.params = [];
+  op.response = { format: "json", shape: { odd: "constructor" } };
+  const source = generateClient(site);
+  assert.doesNotMatch(source, /function _args/);
+  assert.match(source, /odd\?: unknown;/);
+  assert.match(source, /call\(SITE, "search", \{\}, \{ \.\.\.options, allowWrites: false \}\)/);
 });

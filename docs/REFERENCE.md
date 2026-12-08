@@ -828,13 +828,16 @@ omit them, because their targets are not part of that upload.
 operations: one typed async function per op, an `Args` interface with required/optional fields,
 enums as string-literal unions, and a result type from the op's output hints. Each function calls
 `call()` from `api-anything`, so the tier ladder, healing, sessions and failure classes still apply;
-the module itself holds no credential, example, note or request. Writes are left out. The same spec
-always writes the same bytes, and a healed spec writes the same module. With `--out` the command
-prints one JSON line naming the file and the number of reads; without it, the module goes to stdout.
+the module omits saved examples, site notes and request templates, and the command refuses to emit
+it if a live credential is found. Writes are left out and the wrappers cannot opt into them.
+Results use the spec's hints where available; passing `view.fields` to project fields makes
+`data` unknown. Healing that leaves the read contracts unchanged does not change the module.
+With `--out` the command prints one JSON line naming the file and the number of reads; without it,
+the module goes to stdout.
 
 ```ts
-import { searchBooks } from "./goodreads.js";
-const r = await searchBooks({ q: "piranesi" }, { maxTier: 1 });
+import { getBook } from "./goodreads.js";
+const r = await getBook({ bookId: "50202953" }, { maxTier: 1 });
 if (r.ok) console.log(r.data?.map((book) => book.title));
 ```
 

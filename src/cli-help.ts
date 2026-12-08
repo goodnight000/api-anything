@@ -241,9 +241,9 @@ export const HELP: Readonly<Record<string, string>> = {
   Writes a typed TypeScript module for the site's read operations, one function per op, with its
   args, result fields and an Operation \`<name>\` note when a name had to change. The functions
   import api-anything's call(), so the tiers, repairs and failure classes still apply; the file
-  holds no credential, session value, example or site notes. The same spec always writes the same
-  bytes. Writes are left out. --lang defaults to ts. Without --out the module goes to stdout; with
-  it, a JSON line names the file and how many reads it holds.`,
+  omits session values, saved examples and site notes and is checked for live credentials.
+  The same spec writes the same bytes. Writes are left out. --lang defaults to ts.
+  Without --out the module goes to stdout; with it, a JSON line names the file and read count.`,
   search: `api-anything search <words | domain | url>
   Finds sites someone already turned into operations: the shared registry and the specs on this
   machine, best match first, each op with its params and its status in the registry. Words match a

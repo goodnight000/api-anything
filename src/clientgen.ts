@@ -3,8 +3,7 @@
  * from its spec. The module declares the types and leaves sending to api-anything's `call()`, so the
  * tier ladder, healing and the classifier still apply, and the session stays out of the file.
  *
- * The output depends only on the ops' names, args and output hints: the same spec always writes the
- * same bytes, and a healed spec writes the same module.
+ * The same site name and read contracts (including descriptions) always produce the same bytes.
  */
 import { describeOperation, type OperationDescription } from "./describe.js";
 import type { Site } from "./spec.js";
@@ -169,7 +168,7 @@ function paramType(prop: Record<string, unknown>): string {
   return PARAM_TYPES[String(prop.type)] ?? "unknown";
 }
 function fieldType(type: unknown): string {
-  return FIELD_TYPES[String(type)] ?? "unknown";
+  return typeof type === "string" && Object.hasOwn(FIELD_TYPES, type) ? FIELD_TYPES[type]! : "unknown";
 }
 
 /** The data annotation and, when its fields are known, the interface that declares them. */
@@ -207,14 +206,14 @@ function argsType(name: string, props: [string, Record<string, unknown>][], requ
     doc.push(`${param === original ? param : `${param} (${text(original)})`}: ${about.join(" ")}`.trimEnd());
   }
   lines.push("}");
+  const mapping = params.map(
+    ({ original, param }) => `    ${original === "__proto__" ? '["__proto__"]' : key(original)}: values.${param},`,
+  );
   return {
     lines,
     doc,
     params,
-    object:
-      params.length === 0
-        ? "{}"
-        : `_args({\n${params.map((p) => `    ${key(p.original)}: values.${p.param},`).join("\n")}\n  })`,
+    object: `_args({\n${mapping.join("\n")}\n  })`,
   };
 }
 
@@ -245,7 +244,7 @@ export function generateClient(site: Site): string {
     const props = Object.entries(schema.properties ?? {});
     const required = new Set(schema.required ?? []);
     const args = props.length ? argsType(argsName, props, required) : undefined;
-    const result = `ClientResult<${data.type}>`;
+    const result = `ClientResult<${data.type}, Options>`;
 
     const doc = [`/**`, ` * ${text(d.description ?? `${operation.name} on ${site.name}.`)}`];
     if (fn !== operation.name) doc.push(" *", ` * Operation \`${text(operation.name)}\`.`);
@@ -256,11 +255,11 @@ export function generateClient(site: Site): string {
     doc.push(" */");
 
     const lines = [...doc];
-    lines.push(`export async function ${fn}(`);
+    lines.push(`export async function ${fn}<Options extends CallOptions = Record<never, never>>(`);
     if (args) lines.push(`  values: ${argsName}${args.params.every((p) => p.optional) ? " = {}" : ""},`);
-    lines.push("  options: CallOptions = {},", `): Promise<${result}> {`);
+    lines.push("  options?: Options,", `): Promise<${result}> {`);
     lines.push(
-      `  return call(SITE, ${JSON.stringify(operation.name)}, ${args?.object ?? "{}"}, options) as Promise<${result}>;`,
+      `  return call(SITE, ${JSON.stringify(operation.name)}, ${args?.object ?? "{}"}, { ...options, allowWrites: false }) as Promise<${result}>;`,
     );
     lines.push("}");
     blocks.push([...data.lines, ...(data.lines.length ? [""] : []), ...(args ? [...args.lines, ""] : []), ...lines]);
@@ -284,12 +283,24 @@ export function generateClient(site: Site): string {
     "",
     `export const SITE = ${JSON.stringify(site.name)};`,
     "",
-    'export type ClientResult<T> = Omit<CallResult, "data"> & { data?: T };',
-    "",
-    "function _args(values: Record<string, unknown>): Record<string, unknown> {",
-    "  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));",
-    "}",
+    "// A per-call field projection can rename fields, so the spec's field hints no longer apply.",
+    'type DataForView<T, View> = View extends CallOptions["view"]',
+    '  ? "fields" extends keyof View ? View["fields"] extends undefined ? T : unknown : T',
+    "  : never;",
+    "type DataForOptions<T, Options> = Options extends CallOptions",
+    '  ? "view" extends keyof Options ? DataForView<T, Options["view"]> : T',
+    "  : never;",
+    'export type ClientResult<T, Options extends CallOptions = Record<never, never>> = Omit<CallResult, "data"> & {',
+    "  data?: DataForOptions<T, Options>;",
+    "};",
   ];
+  if (reads.some((op) => op.params.length))
+    out.push(
+      "",
+      "function _args(values: Record<string, unknown>): Record<string, unknown> {",
+      "  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));",
+      "}",
+    );
   for (const block of blocks) out.push("", ...block);
   return `${out.join("\n").replace(/[ \t]+$/gm, "")}\n`;
 }

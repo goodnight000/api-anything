@@ -11,7 +11,6 @@ import type { BatchItem } from "./batch.js";
 import { parseDuration, sitePace } from "./budget.js";
 import { botWall, consentReason, emptyResults, htmlFinds, loginPath, signInForm } from "./classify.js";
 import { HELP, usage } from "./cli-help.js";
-import { generateClient } from "./clientgen.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { describeOperation } from "./describe.js";
 import type { CallOptions, CallResult, Tier } from "./execute.js";
@@ -22,7 +21,7 @@ import { LockBusy } from "./lock.js";
 import type { Outline, outline as Outliner } from "./outline.js";
 import type { ResultView } from "./results.js";
 import { onPlaintext, plaintextWarning, SealError } from "./seal.js";
-import { captureLive, redact } from "./secrets.js";
+import { captureLive, credentialsOf, redact, scanSecrets } from "./secrets.js";
 import { loadSession, placeholders } from "./session.js";
 import type { Agent } from "./setup.js";
 import { refreshSkills } from "./skill.js";
@@ -1328,18 +1327,24 @@ function cmdExport({ v, pos }: Parsed): number {
  * `api-anything client <site> --lang ts`: the site's reads as typed TypeScript functions. The module
  * declares types and calls the library's `call()`, so tiers, repairs and the classifier still apply.
  */
-function cmdClient({ v, pos }: Parsed): number {
-  const { site } = requireSite(pos[0]);
-  if (pos.length !== 1) throw new Fail("client takes one <site>", "api-anything client <site> --lang ts");
+async function cmdClient({ v, pos }: Parsed): Promise<number> {
+  if (pos.length > 1) throw new Fail("client takes one <site>", "api-anything client <site> --lang ts");
   const lang = v.lang ?? "ts";
   if (lang !== "ts" && lang !== "typescript")
     throw new Fail(`--lang ${lang} is not supported`, "use --lang ts (TypeScript)");
+  const { site } = requireSite(pos[0]);
+  const { generateClient } = await load(import("./clientgen.js"));
   let source: string;
   try {
     source = generateClient(site);
   } catch (e) {
     throw new Fail((e as Error).message, `api-anything ops ${site.name}`);
   }
+  if (scanSecrets(source, credentialsOf(loadSession(site.name))).secrets.length)
+    throw new Fail(
+      "refusing to generate a client: the output contains a live credential",
+      "remove the credential from the spec's read contracts and try again",
+    );
   if (v.out) {
     writeFileSync(v.out, source);
     out({ ok: true, out: v.out, language: "typescript", operations: site.operations.filter((o) => o.readOnly).length });
