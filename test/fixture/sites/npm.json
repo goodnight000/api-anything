@@ -1,0 +1,68 @@
+[
+  {
+    "op": "searchPackages",
+    "args": { "q": "express", "size": 1, "from": 0 },
+    "status": 200,
+    "contentType": "application/json",
+    "note": "npm Registry search response for express, trimmed to one result's picked fields.",
+    "body": {
+      "objects": [
+        {
+          "package": {
+            "name": "express",
+            "version": "5.3.0",
+            "description": "Fast, unopinionated, minimalist web framework",
+            "links": { "npm": "https://www.npmjs.com/package/express" }
+          },
+          "downloads": { "weekly": 224957025 }
+        }
+      ]
+    }
+  },
+  {
+    "op": "getPackage",
+    "args": { "name": "express" },
+    "status": 200,
+    "contentType": "application/json",
+    "note": "Express packument from the npm Registry, trimmed to the metadata recipe.",
+    "body": {
+      "name": "express",
+      "description": "Fast, unopinionated, minimalist web framework",
+      "dist-tags": { "latest-4": "4.22.3", "latest": "5.3.0" },
+      "license": "MIT",
+      "homepage": "https://expressjs.com/",
+      "repository": { "url": "git+https://github.com/expressjs/express.git" },
+      "keywords": ["express", "framework", "sinatra", "web", "http", "rest", "restful", "router", "app", "api"],
+      "time": { "modified": "2026-11-07T17:35:30.254Z" }
+    }
+  },
+  {
+    "op": "getVersions",
+    "args": { "name": "express" },
+    "status": 200,
+    "contentType": "application/json",
+    "note": "Express packument from the npm Registry, trimmed to dist-tags and one release's publication time.",
+    "body": {
+      "name": "express",
+      "dist-tags": { "latest-4": "4.22.3", "latest": "5.3.0" },
+      "time": {
+        "created": "2010-12-29T19:38:25.450Z",
+        "modified": "2026-11-07T17:35:30.254Z",
+        "4.21.2": "2024-12-05T22:31:40.945Z"
+      }
+    }
+  },
+  {
+    "op": "getDownloads",
+    "args": { "name": "@nestjs/core", "period": "last-month" },
+    "status": 200,
+    "contentType": "application/json",
+    "note": "npm Downloads API response for a scoped package over one reporting period.",
+    "body": {
+      "downloads": 106059256,
+      "start": "2026-11-08",
+      "end": "2026-12-07",
+      "package": "@nestjs/core"
+    }
+  }
+]
