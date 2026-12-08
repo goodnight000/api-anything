@@ -396,6 +396,37 @@ describe("unsafe requests in browser runs", { skip: !browserAvailable() && "no C
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const buy = { url: "", steps: [{ action: "click" as const, selector: "#buy" }] };
 
+  test("relearning an upload preserves its existing file limits", async () => {
+    const input = {
+      site: "limited-upload",
+      op: "post",
+      trigger: {
+        url: `${fx.url}/upload`,
+        steps: [
+          { action: "file" as const, selector: "input[type=file]" },
+          { action: "click" as const, selector: "button" },
+        ],
+      },
+      match: { method: "POST", path: "/api/upload" },
+      examples: [{}],
+      write: true,
+    };
+    const learned = await addOperation(input);
+    const limits = { accept: ["image/png"], maxBytes: 123 };
+    updateSite(input.site, (s) => ({
+      ...s!,
+      operations: [{ ...learned.operation, params: learned.operation.params.map((p) => ({ ...p, ...limits })) }],
+    }));
+    const capture = loadCapture(learned.captures[0]!);
+    const id = capture.exchanges.find((ex) => new URL(ex.request.url).pathname === "/api/upload")!.id;
+    const again = await addOperation(input);
+    assert.equal(again.operation.params[0]?.maxBytes, limits.maxBytes);
+    assert.deepEqual(again.operation.params[0]?.accept, limits.accept);
+    const fromCapture = await addOperation({ ...input, trigger: undefined, from: { capture, id } });
+    assert.equal(fromCapture.operation.params[0]?.maxBytes, limits.maxBytes);
+    assert.deepEqual(fromCapture.operation.params[0]?.accept, limits.accept);
+  });
+
   test("a guarded file step learns the multipart slot; tier 2 sends only the caller's bytes", async () => {
     const r = await addOperation({
       site: "photo-upload",

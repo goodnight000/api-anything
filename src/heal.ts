@@ -1356,12 +1356,13 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
   // The capture must carry the example values where the op takes them.
   const prior = old && i.from && !Object.keys(ex1).length ? old : undefined;
   if (prior?.params.length) {
-    const bare = prior.params.filter((p) => p.example === undefined).map((p) => p.name);
+    const exampleParams = prior.params.filter((p) => p.type !== "file");
+    const bare = exampleParams.filter((p) => p.example === undefined).map((p) => p.name);
     if (bare.length)
       throw new Error(
         `${i.op} has no stored example for ${bare.join(", ")}: pass --example with the values capture ${i.from?.capture.id} was made with`,
       );
-    ex1 = Object.fromEntries(prior.params.map((p) => [p.name, p.example as Args[string]]));
+    ex1 = Object.fromEntries(exampleParams.map((p) => [p.name, p.example as Args[string]]));
   }
   // Before any browser run: learned as a read, a write is sent while learning it, and then on every call.
   if (old && !old.readOnly && !i.write)
@@ -1569,7 +1570,14 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
       `the trigger sent ${dropped} more unsafe requests than the ${LIMITS.companions} recorded as companions: a tier-3 call stops those`,
     );
   // Learned again, an op also keeps what its params allow, and the checks whose args are all still params.
-  const params = learned.operation.params.map((p) => ({ ...p, ...allowedOf(p.name) }));
+  const params = learned.operation.params.map((p) => {
+    const was = old?.params.find((param) => param.name === p.name && param.type === "file");
+    return {
+      ...p,
+      ...allowedOf(p.name),
+      ...(p.type === "file" && was ? { accept: was.accept, maxBytes: was.maxBytes } : {}),
+    };
+  });
   const checks = old?.checks?.filter((c) => Object.keys(c.args).every((k) => params.some((p) => p.name === k)));
   let operation: Operation = {
     ...learned.operation,
