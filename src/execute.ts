@@ -1434,6 +1434,7 @@ async function readBack(
   const o: CallOptions = {
     ...opts,
     allowWrites: false,
+    files: undefined,
     again: undefined,
     idempotencyKey: undefined,
     onAnswered: undefined,

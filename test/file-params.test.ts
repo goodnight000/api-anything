@@ -136,3 +136,41 @@ test("a file op requiring tier 3 is blocked without suggesting the caller raise 
   assert.match(r.reason ?? "", /only run at tiers 1 and 2/);
   assert.equal(r.nextCall?.action, "relearn");
 });
+
+test("an upload can be proved by a separate read without giving it the upload file", async () => {
+  const site = upload();
+  saveSite(
+    parseSite({
+      ...site,
+      operations: [
+        { ...site.operations[0], readback: { op: "proof", args: {} } },
+        {
+          name: "proof",
+          readOnly: true,
+          request: { method: "GET", url: "https://example.test/proof" },
+          trigger: { url: "https://example.test" },
+          response: { shape: { id: "string" } },
+        },
+      ],
+    }),
+  );
+  const methods: string[] = [];
+  const r = await call(
+    "upload",
+    "post",
+    {},
+    {
+      again: true,
+      allowWrites: true,
+      maxTier: 1,
+      minIntervalMs: 0,
+      files: { photo: file(Buffer.from("abc")) },
+      fetchImpl: async (_url, init) => {
+        methods.push(init!.method!);
+        return Response.json({ id: "file" });
+      },
+    },
+  );
+  assert.equal(r.write, "applied", JSON.stringify(r));
+  assert.deepEqual(methods, ["POST", "GET"]);
+});
