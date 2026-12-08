@@ -11,7 +11,7 @@ import { after, before, describe, test } from "node:test";
 import { browserAvailable, closeBrowser, TRIGGER_BUDGET_MS } from "../src/browser.js";
 import { setAt } from "../src/codec.js";
 import { call } from "../src/execute.js";
-import { addOperation, capturePage, cutShort, loadCapture, readGuard, stoppedIn } from "../src/heal.js";
+import { type AddInput, addOperation, capturePage, cutShort, loadCapture, readGuard, stoppedIn } from "../src/heal.js";
 import { buildRequest } from "../src/http.js";
 import { type Match, type Operation, parseSite, type Site } from "../src/spec.js";
 import { saveSite, staleMark, updateSite } from "../src/store.js";
@@ -397,7 +397,7 @@ describe("unsafe requests in browser runs", { skip: !browserAvailable() && "no C
   const buy = { url: "", steps: [{ action: "click" as const, selector: "#buy" }] };
 
   test("relearning an upload preserves its existing file limits", async () => {
-    const input = {
+    const input: AddInput = {
       site: "limited-upload",
       op: "post",
       trigger: {
