@@ -3,7 +3,7 @@
  * one `next:` line on stderr. A command's own modules load inside its handler, so `sites`, `ops` and
  * `context` never load the browser, the registry client or the MCP server.
  */
-import { createReadStream, existsSync, readdirSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { AttachError, attached, learnAgain, windowWhere } from "./attach.js";
@@ -15,6 +15,7 @@ import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { describeOperation } from "./describe.js";
 import type { CallOptions, CallResult, Tier } from "./execute.js";
 import { capOutput, extract, getPath, innerJson, isHtmlType, pick, returnedFields, splitPick } from "./extract.js";
+import { HarError, parseHar } from "./har.js";
 import type { CaptureFile } from "./heal.js";
 import type { Candidate } from "./learn.js";
 import { LockBusy } from "./lock.js";
@@ -163,6 +164,7 @@ const OPTIONS = {
   "soft-from": { type: "string" },
   match: { type: "string", multiple: true },
   from: { type: "string" },
+  har: { type: "string" },
   "pick-request": { type: "string" },
   fresh: { type: "boolean" },
   from2: { type: "string" },
@@ -731,15 +733,76 @@ function pagingOf(flag: string | undefined): Paging | undefined {
   return { param, ...(next ? { next } : {}) };
 }
 
+/** A HAR file as the run add learns from; reading and reporting a bad one is the CLI's, not the parser's. */
+function loadHar(path: string, now: number): CaptureFile {
+  let size: number;
+  try {
+    size = statSync(path).size;
+  } catch (e) {
+    throw new Fail(
+      `cannot read --har ${path}: ${(e as Error).message}`,
+      "export a HAR from the browser's Network panel, then retry",
+    );
+  }
+  if (size > 64 * 1024 * 1024)
+    throw new Fail(
+      `--har ${path} is ${Math.ceil(size / 1024 / 1024)} MiB; at most 64 MiB`,
+      "export only the requests to learn",
+    );
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(path, "utf8"));
+  } catch (e) {
+    const why =
+      e instanceof SyntaxError
+        ? "is not JSON: a HAR file is the JSON a browser exports"
+        : `cannot be read: ${(e as Error).message}`;
+    throw new Fail(`${path} ${why}`, "export it as HAR, then retry");
+  }
+  try {
+    return parseHar(value, { id: path.split(/[\\/]/).at(-1) ?? "har", now });
+  } catch (e) {
+    if (e instanceof HarError)
+      throw new Fail(e.message, "export the requests as HAR 1.2 from the browser's Network panel");
+    throw e;
+  }
+}
+
 /** What a repair says it changed: the op was kept, and one thing in it replaced. */
 async function cmdAdd({ v, pos, steps }: Parsed): Promise<number> {
   const [site, name] = pos;
   // one instant for every capture this add reads: a pair is not half-refused at the 24 h edge
   const admitted = Date.now();
   if (!site || !name) throw new Fail("missing <site> <op>", "api-anything add --help");
-  if (!v.trigger && !v.from) throw new Fail("missing --trigger (or --from <captureId>)", "api-anything add --help");
+  if (!v.trigger && !v.from && !v.har)
+    throw new Fail("missing --trigger (or --from <captureId>, or --har <file>)", "api-anything add --help");
+  if (v.har && v.from) throw new Fail("--har and --from both name a run: pass one", "api-anything add --help");
+  if (v.har && v.from2)
+    throw new Fail("--har holds one run, not two: --from2 needs a second capture", "api-anything add --help");
+  if (v.har && v.example2)
+    throw new Fail(
+      "--example2 needs two runs to compare; a HAR holds one: learn with --example, or use --from2 and two captures",
+      "api-anything add --help",
+    );
+  if (v.har && v.write)
+    throw new Fail(
+      "--write needs a capture made with --write; a HAR records requests after they were sent",
+      "learn a write with api-anything add --trigger <url> --write",
+    );
+  const har = v.har ? loadHar(v.har, admitted) : undefined;
+  if (har && !v.trigger && !har.url)
+    throw new Fail(
+      "the HAR has no document request to take its page from: pass --trigger <url>",
+      "api-anything add --help",
+    );
   const ex1 = kv(v.example);
   const ex2 = v.example2 ? kv(v.example2) : undefined;
+  const pickRequest = v["pick-request"] === undefined ? undefined : Number(v["pick-request"]);
+  if (pickRequest !== undefined && !Number.isInteger(pickRequest))
+    throw new Fail(
+      `--pick-request ${v["pick-request"]}: not a request id`,
+      har ? "--pick-request counts HAR entries from 1, in file order" : "api-anything capture lists request ids",
+    );
   const matchText =
     v.match?.length === 1 && v.match[0]!.trim().startsWith("{")
       ? v.match[0]
@@ -748,7 +811,7 @@ async function cmdAdd({ v, pos, steps }: Parsed): Promise<number> {
         : undefined;
   const match = json(matchText, MatchSchema, "match");
   const html = json(v.html, HtmlRecipeSchema, "html");
-  if (!v.from) await needBrowser();
+  if (!v.from && !har) await needBrowser();
   const { addOperation, loadCapture } = await load(import("./heal.js"));
   if (v.from2 && !ex2)
     throw new Fail("--from2 needs --example2 (the values that capture was made with)", "api-anything add --help");
@@ -783,8 +846,10 @@ async function cmdAdd({ v, pos, steps }: Parsed): Promise<number> {
     },
     public: v.public ? v.public.split(",").map((s) => s.trim().toLowerCase()) : undefined,
     from: v.from
-      ? { capture: loadCapture(v.from, admitted), id: v["pick-request"] ? Number(v["pick-request"]) : undefined }
-      : undefined,
+      ? { capture: loadCapture(v.from, admitted), id: pickRequest }
+      : har
+        ? { capture: har, id: pickRequest }
+        : undefined,
     from2: v.from2 ? loadCapture(v.from2, admitted) : undefined,
     allowed: allowedOf(v),
     paging: pagingOf(v.paging),
@@ -1804,6 +1869,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "soft-from",
       "match",
       "from",
+      "har",
       "pick-request",
       "from2",
       "extract",

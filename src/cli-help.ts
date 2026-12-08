@@ -67,9 +67,15 @@ export const HELP: Readonly<Record<string, string>> = {
   Without a request id it also lists pages, as capture does.
   A request's URL and body show the run's cookie and storage values as refs ([cookie:x]), except
   one equal to an --example value.`,
-  add: `api-anything add <site> <op> --trigger <url-template> --example k=v [--example2 k=v] [options]
+  add: `api-anything add <site> <op> (--trigger <url-template> | --har <file>) --example k=v [--example2 k=v] [options]
   Runs the trigger twice in the browser (with --example, then --example2 or --example again), picks the request
   carrying the example values, and saves the learned operation to ~/.api-anything/sites/<site>.json.
+  --har <file>    learn from a HAR 1.2 exported by a browser's Network panel, with no browser: one run, request
+                  ids in file order (--pick-request <n>), and the page taken from its document request unless
+                  --trigger says otherwise. A HAR records writes after they were sent, so --write is refused,
+                  and --example2 needs two runs. Everything else works as any add. A HAR is the browser's
+                  whole traffic record and can carry cookies or tokens for other hosts: export only the
+                  requests to learn, and review it before sharing.
   --trigger       page URL with {param} placeholders, e.g. https://site.com/u/{name}
   --steps <json>  UI steps after load, [{action: click|fill|press|wait|goto, selector?, value?, state?, ms?}];
                   {param} is filled in selector/value. A wait ends when its selector is visible (or its
@@ -376,7 +382,7 @@ export const usage = (version: string) =>
   api-anything login <site|url> [--profile ... | --window | --cookies <file>]
   api-anything logout <site>
   api-anything capture <url> [--steps ...]
-  api-anything add <site> <op> --trigger <url-template> --example k=v [--example2 k=v] [--write]
+  api-anything add <site> <op> (--trigger <url-template> | --har <file>) --example k=v [--example2 k=v] [--write]
   api-anything call <site> <op> [k=v ...] [--allow-writes]
   api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200]
   api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n]
