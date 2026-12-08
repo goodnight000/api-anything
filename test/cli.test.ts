@@ -200,6 +200,166 @@ describe("flags and command names", () => {
     }
   });
 
+  test("ops <site> --openapi writes a client document for a running serve", async () => {
+    const out = join(HOME, "plain.openapi.json");
+    const r = await cli("ops", "plain", "--openapi", "--out", out, "--url", "http://127.0.0.1:9999");
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), {
+      ok: true,
+      out,
+      site: "plain",
+      operations: 1,
+      url: "http://127.0.0.1:9999",
+    });
+    const text = readFileSync(out, "utf8");
+    const doc = JSON.parse(text);
+    assert.equal(doc.openapi, "3.1.0");
+    assert.equal(doc.servers[0].url, "http://127.0.0.1:9999");
+    const post = doc.paths["/v1/call/plain/getUser"].post;
+    assert.equal(post.operationId, "plain__getUser");
+    assert.deepEqual(post.requestBody.content["application/json"].schema.properties.args, {
+      type: "object",
+      properties: { name: { type: "string", examples: ["alice"] } },
+      required: ["name"],
+      additionalProperties: false,
+    });
+    const answer = post.responses["200"].content["application/json"].schema;
+    assert.equal(answer.type, "object");
+    assert.ok(answer.properties.data, "the answer's data is described");
+    assert.ok(!doc.paths["/v1/write/{site}/{op}"]);
+    assert.ok(!doc.paths["/v1/learn"]);
+    assert.deepEqual(
+      Object.keys(doc.paths).filter((path) => path.startsWith("/v1/call/")),
+      ["/v1/call/{site}/{op}", "/v1/call/plain/getUser"],
+    );
+
+    // stdout without --out, and a URL that is not http(s) is refused
+    const piped = await cli("ops", "plain", "--openapi");
+    assert.equal(piped.code, 0, piped.stderr);
+    assert.equal(JSON.parse(piped.stdout).openapi, "3.1.0");
+    assert.equal(JSON.parse(piped.stdout).servers[0].url, "http://127.0.0.1:8787");
+    const repeated = await cli("ops", "plain", "--openapi", "--url", "http://127.0.0.1:9999");
+    assert.equal(repeated.code, 0, repeated.stderr);
+    assert.equal(repeated.stdout, text);
+    const bad = await cli("ops", "plain", "--openapi", "--url", "file:///tmp/x");
+    assert.equal(bad.code, 1);
+    assert.match(JSON.parse(bad.stdout).error, /not an http or https URL/);
+    const credentials = await cli("ops", "plain", "--openapi", "--url", "http://user:secret@127.0.0.1:8787");
+    assert.equal(credentials.code, 1);
+    assert.match(JSON.parse(credentials.stdout).error, /must not carry a username or password/);
+
+    // --out and --url belong to --openapi, not to the listing or --schema
+    const loose = await cli("ops", "plain", "--out", out);
+    assert.equal(loose.code, 1);
+    assert.match(JSON.parse(loose.stdout).error, /--out and --url need --openapi/);
+    const looseUrl = await cli("ops", "plain", "--url", "http://127.0.0.1:9999");
+    assert.equal(looseUrl.code, 1);
+    assert.match(JSON.parse(looseUrl.stdout).error, /--out and --url need --openapi/);
+  });
+
+  test("ops --openapi rejects unsafe URL components without echoing them or writing a file", async () => {
+    const out = join(HOME, "unsafe.openapi.json");
+    for (const url of [
+      "http://localhost:8787?token=private-value",
+      "https://localhost:8787#private-value",
+      "file://user:private-value@localhost/manifest",
+      "http://[private-value",
+    ]) {
+      const r = await cli("ops", "plain", "--openapi", "--out", out, "--url", url);
+      assert.equal(r.code, 1);
+      assert.match(JSON.parse(r.stdout).error, /--url/);
+      assert.doesNotMatch(r.stdout + r.stderr, /private-value/);
+      assert.ok(!existsSync(out));
+    }
+  });
+
+  test("ops --openapi refuses a live credential in the exported notes", async (t) => {
+    const home = mkdtempSync(join(tmpdir(), "api-anything-openapi-"));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    mkdirSync(join(home, "sites"));
+    mkdirSync(join(home, "sessions"));
+    writeFileSync(join(home, "sites", "plain.json"), readFileSync(join(HOME, "sites", "plain.json")));
+    const secret = "live-site-credential-0123456789";
+    writeFileSync(join(home, "sessions", "plain.json"), JSON.stringify({ values: { token: secret } }));
+    writeFileSync(join(home, "sites", "plain.md"), `Notes contain ${secret}\n`);
+    const r = await cliAt(home, "ops", "plain", "--openapi");
+    assert.equal(r.code, 1);
+    assert.match(JSON.parse(r.stdout).error, /live credentials in the OpenAPI document/);
+    assert.ok(!r.stdout.includes(secret) && !r.stderr.includes(secret));
+  });
+
+  test("ops --openapi uses the same exact-byte credential check as publish, including built-in text", async (t) => {
+    const home = mkdtempSync(join(tmpdir(), "api-anything-openapi-"));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    mkdirSync(join(home, "sites"));
+    mkdirSync(join(home, "sessions"));
+    writeFileSync(join(home, "sites", "plain.json"), readFileSync(join(HOME, "sites", "plain.json")));
+    writeFileSync(
+      join(home, "sessions", "plain.json"),
+      JSON.stringify({ cookies: [{ ...JAR[0], name: "consent", value: "pending" }] }),
+    );
+    const r = await cliAt(home, "ops", "plain", "--openapi");
+    assert.equal(r.code, 1, r.stdout + r.stderr);
+    assert.match(JSON.parse(r.stdout).error, /live credentials in the OpenAPI document/);
+  });
+
+  test("ops --openapi refuses live credentials in serialized numeric constraints", async (t) => {
+    const home = mkdtempSync(join(tmpdir(), "api-anything-openapi-"));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    mkdirSync(join(home, "sites"));
+    mkdirSync(join(home, "sessions"));
+    const spec = JSON.parse(readFileSync(join(HOME, "sites", "plain.json"), "utf8"));
+    const path = join(home, "sites", "plain.json");
+    const out = join(home, "plain.openapi.json");
+    writeFileSync(join(home, "sessions", "plain.json"), JSON.stringify({ values: { token: "-123456" } }));
+    for (const constraint of [{ enum: ["-00123456"] }, { min: -123456 }, { max: -123456 }]) {
+      spec.operations[0].params = [{ name: "name", type: "number", ...constraint }];
+      writeFileSync(path, JSON.stringify(spec));
+      const r = await cliAt(home, "ops", "plain", "--openapi", "--out", out);
+      assert.equal(r.code, 1, r.stdout + r.stderr);
+      assert.match(JSON.parse(r.stdout).error, /live credentials in the OpenAPI document/);
+      assert.ok(!existsSync(out));
+    }
+  });
+
+  test("ops --openapi refuses a structured cookie's token in an enum or pattern", async (t) => {
+    const home = mkdtempSync(join(tmpdir(), "api-anything-openapi-"));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    mkdirSync(join(home, "sites"));
+    mkdirSync(join(home, "sessions"));
+    const spec = JSON.parse(readFileSync(join(HOME, "sites", "plain.json"), "utf8"));
+    const path = join(home, "sites", "plain.json");
+    const token = "aB3d/E5fG7+hJ/kL2mN4p";
+    const value = encodeURIComponent(JSON.stringify({ id: 42, ticket: token }));
+    writeFileSync(
+      join(home, "sessions", "plain.json"),
+      JSON.stringify({ cookies: [{ ...JAR[0], name: "structured", value }] }),
+    );
+    for (const constraint of [{ enum: [token] }, { pattern: token }]) {
+      spec.operations[0].params = [{ name: "name", ...constraint }];
+      writeFileSync(path, JSON.stringify(spec));
+      const r = await cliAt(home, "ops", "plain", "--openapi");
+      assert.equal(r.code, 1);
+      assert.match(JSON.parse(r.stdout).error, /live credentials in the OpenAPI document/);
+      assert.ok(!r.stdout.includes(token) && !r.stderr.includes(token));
+    }
+  });
+
+  test("ops --openapi does not scan saved checks that are not exported", async (t) => {
+    const home = mkdtempSync(join(tmpdir(), "api-anything-openapi-"));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    mkdirSync(join(home, "sites"));
+    mkdirSync(join(home, "sessions"));
+    const spec = JSON.parse(readFileSync(join(HOME, "sites", "plain.json"), "utf8"));
+    spec.operations[0].checks = [{ args: { name: CSRF }, expect: "result" }];
+    writeFileSync(join(home, "sites", "plain.json"), JSON.stringify(spec));
+    writeFileSync(join(home, "sessions", "plain.json"), JSON.stringify({ cookies: JAR }));
+    const r = await cliAt(home, "ops", "plain", "--openapi");
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    assert.ok(!r.stdout.includes(CSRF));
+    assert.ok(JSON.parse(r.stdout).paths["/v1/call/plain/getUser"]);
+  });
+
   test("help and --version answer from the entry point exactly as the full CLI does", async () => {
     const usage = await cli("--help");
     assert.equal(usage.code, 0);

@@ -20,7 +20,7 @@ import {
   opUrls,
   ownTexts,
   pctDecode,
-  scanSecrets,
+  serializedCredentialHits,
 } from "./secrets.js";
 import { accountCookies, loadSession, type Session, safeName, siteOf } from "./session.js";
 import type { Operation, Site } from "./spec.js";
@@ -358,9 +358,7 @@ export function plan(
     // addresses and the caller's values (the holdout's args are a check's, or were).
     const carried = operation.readback && "read" in operation.readback ? operation.readback.read : undefined;
     const own = [context, operation, carried, { checks: [evidence.holdout ?? {}] }].flatMap(ownTexts);
-    const strict = scanSecrets([bytes], live, undefined, own).secrets.map((m) =>
-      m.replace(/^\$\[0\]/, `the upload of ${n}`),
-    );
+    const strict = serializedCredentialHits(bytes, live, own).map((m) => m.replace(/^\$\[0\]/, `the upload of ${n}`));
     const theirs = ex.secrets.filter(
       (m) =>
         !/^\$\.operations\[\d+\]/.test(m) || m.startsWith(`$.operations[${i}]`) || m.startsWith(`$.operations[${j}]`),

@@ -1,7 +1,7 @@
 /**
  * api-anything CLI, behind the entry point (cli.ts). Compact JSON on stdout; every failure also prints
  * one `next:` line on stderr. A command's own modules load inside its handler, so `sites`, `ops` and
- * `context` never load the browser, the registry client or the MCP server.
+ * `context` do not load the server modules unless `ops --openapi` needs their schemas.
  */
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -22,7 +22,17 @@ import { LockBusy } from "./lock.js";
 import type { Outline, outline as Outliner } from "./outline.js";
 import type { ResultView } from "./results.js";
 import { onPlaintext, plaintextWarning, SealError } from "./seal.js";
-import { captureLive, credentialsOf, redact, scanSecrets } from "./secrets.js";
+import {
+  besideOrigins,
+  captureLive,
+  credentialsOf,
+  opPages,
+  opUrls,
+  ownTexts,
+  redact,
+  scanSecrets,
+  serializedCredentialHits,
+} from "./secrets.js";
 import { loadSession, placeholders } from "./session.js";
 import type { Agent } from "./setup.js";
 import { refreshSkills } from "./skill.js";
@@ -198,6 +208,7 @@ const OPTIONS = {
   limit: { type: "string" },
   budget: { type: "string" },
   out: { type: "string" },
+  url: { type: "string" },
   force: { type: "boolean" },
   yes: { type: "boolean" },
   user: { type: "boolean" },
@@ -207,6 +218,7 @@ const OPTIONS = {
   profile: { type: "string" },
   outline: { type: "boolean" },
   schema: { type: "boolean" },
+  openapi: { type: "boolean" },
   enum: { type: "string", multiple: true },
   min: { type: "string", multiple: true },
   max: { type: "string", multiple: true },
@@ -1311,8 +1323,76 @@ function cmdSites(): number {
   return 0;
 }
 
-function cmdOps({ pos, v }: Parsed): number {
+async function cmdOps({ pos, v }: Parsed): Promise<number> {
   const { site } = requireSite(pos[0]);
+  if (!v.openapi && (v.out !== undefined || v.url !== undefined))
+    throw new Fail("--out and --url need --openapi", `api-anything ops ${site.name} --openapi`);
+  if (v.openapi) {
+    if (pos.length !== 1) throw new Fail("--openapi takes one <site>", `api-anything ops ${site.name} --openapi`);
+    if (v.schema)
+      throw new Fail("--openapi and --schema cannot be used together", `api-anything ops ${site.name} --openapi`);
+    if (!site.operations.some((o) => o.readOnly))
+      throw new Fail(`${site.name} has no read operations to export`, `api-anything ops ${site.name}`);
+    const url = v.url ?? "http://127.0.0.1:8787";
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      throw new Fail("--url is not a URL", "api-anything ops <site> --openapi --url http://127.0.0.1:8787");
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+      throw new Fail("--url is not an http or https URL", "serve answers on http by default");
+    if (parsed.username || parsed.password)
+      throw new Fail("--url must not carry a username or password", "serve needs no credentials in its URL");
+    if (/[?#]/.test(parsed.href))
+      throw new Fail("--url must not carry a query or fragment", "use the base URL of api-anything serve");
+    const [{ createToolset }, { MAX_OP_PATHS, openApiDocument }] = await Promise.all([
+      load(import("./mcp.js")),
+      load(import("./openapi.js")),
+    ]);
+    const tools = createToolset({ sites: [site.name] });
+    const server = parsed.href.replace(/\/$/, "");
+    const doc = openApiDocument(tools, {
+      url: server,
+      version: VERSION,
+      allowWrites: false,
+      learn: false,
+      sites: [site.name],
+    });
+    const text = `${JSON.stringify(doc, null, 2)}\n`;
+    const session = loadSession(site.name);
+    const reads = site.operations.filter((op) => op.readOnly).slice(0, MAX_OP_PATHS);
+    const pages = [...reads.flatMap((op) => opPages(op)), ...(session.pages ?? [])];
+    const live = credentialsOf(besideOrigins(session, [site.baseUrl, ...reads.flatMap(opUrls)], pages));
+    const own = [site, ...reads].flatMap(ownTexts);
+    // Check args before schema wrapping splits tokens that the cookie-part scan recognizes on their own.
+    if (
+      scanSecrets(
+        reads.map(({ params }) => ({ params })),
+        live,
+        undefined,
+        own,
+      ).secrets.length ||
+      serializedCredentialHits(text, live, own).length
+    )
+      throw new Fail(
+        "refusing to export: live credentials in the OpenAPI document",
+        "remove them from the spec, notes or --url, or export from a home without that session",
+      );
+    if (v.out !== undefined) {
+      writeFileSync(v.out, text);
+      out({
+        ok: true,
+        out: v.out,
+        site: site.name,
+        operations: Object.keys(doc.paths as object).filter((path) =>
+          path.startsWith(`/v1/call/${encodeURIComponent(site.name)}/`),
+        ).length,
+        url: server,
+      });
+    } else process.stdout.write(text);
+    return 0;
+  }
   if (v.schema) {
     if (pos.length !== 2) throw new Fail("--schema needs <site> <op>", "api-anything ops <site> <op> --schema");
     if (!site.operations.some((o) => o.name === pos[1]))
@@ -1912,7 +1992,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
   check: { run: cmdCheck, flags: ["expect", "purpose"] },
   readback: { run: cmdReadback, flags: ["find"] },
   sites: { run: cmdSites, flags: [] },
-  ops: { run: cmdOps, flags: ["schema"] },
+  ops: { run: cmdOps, flags: ["schema", "openapi", "out", "url"] },
   heal: { run: cmdHeal, flags: [] },
   heals: { run: cmdHeals, flags: [] },
   status: { run: cmdStatus, flags: [] },

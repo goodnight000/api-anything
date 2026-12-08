@@ -907,6 +907,11 @@ export function scanSecrets(
   return { secrets: [...new Set(secrets)], warnings: [...new Set(warnings)] };
 }
 
+/** A payload's exact bytes, including keys: no field is exempt as public. */
+export function serializedCredentialHits(bytes: string, session: Session, own: readonly string[]): string[] {
+  return scanSecrets([bytes], session, undefined, own).secrets;
+}
+
 /**
  * The session a save-time scan looks for. Learning records which of a site's session values are
  * settings (a theme, a locale: a ref keeps one fresh, it does not make it secret), and a recorded

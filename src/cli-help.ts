@@ -203,10 +203,14 @@ export const HELP: Readonly<Record<string, string>> = {
   readback; remove one by editing the spec.`,
   sites: `api-anything sites
   Lists known sites (user specs in ~/.api-anything/sites win over bundled ones).`,
-  ops: `api-anything ops <site> [<op> --schema]
+  ops: `api-anything ops <site> [<op> --schema | --openapi [--out <file>] [--url <server>]]
   Lists a site's operations and params (with each param's format), and the site's notes: caveats,
   arg formats and login advice from <site>.md beside its spec.
   <op> --schema prints its portable contract: params as JSON Schema, output hints, and links.
+  --openapi writes an OpenAPI 3.1 document for the site's read operations: one path per op whose
+  request body carries its args and whose answer is the call result. servers[0].url is --url (default
+  http://127.0.0.1:8787), where api-anything serve answers, so a client generated from the document
+  still goes through the tiers, repairs and session. The document does not include the bearer token.
   No request is sent. Unknown output types stay unknown; values are never coerced.`,
   heal: `api-anything heal <site> <op> [k=v ...]
   Forces a heal (rescan, then recapture) even when the op is marked stale. Reads only.`,
@@ -392,7 +396,7 @@ export const usage = (version: string) =>
   api-anything interface mcp|openapi <url>
   api-anything check <site> <op> [k=v ...] --expect result|empty|input
   api-anything readback <site> <write-op> <read-op> [k=v ...] [--find field=value]
-  api-anything verify [site ...] [--user] [--strict] | sites | ops <site> | heal <site> <op> | export <site>
+  api-anything verify [site ...] [--user] [--strict] | sites | ops <site> [<op> --schema | --openapi] | heal <site> <op> | export <site>
   api-anything client <site> [--lang ts] [--out <file>]
   api-anything heals [site] | revert <site> <op> | status [site]
   api-anything stats [--days n] [--card]

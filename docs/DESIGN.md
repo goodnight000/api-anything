@@ -3119,6 +3119,13 @@ independent alternative.
     description starts with `SHARED_NOTE`, as a per-op tool's does. `--sites` narrows the paths
     and the per-op MCP tools, not what `/v1/call` reaches: the endpoints are the tools, and the
     tools reach every installed site.
+  - **The OpenAPI export** (`api-anything ops <site> --openapi`) is that document narrowed to one
+    site's read paths, written without starting a server or sending a request. Its `servers[0].url`
+    is `--url` (default `http://127.0.0.1:8787`): a client generated from it in any language calls
+    `serve`, so the tier ladder, healing, cookie re-import and classifier still apply, and the
+    export omits the write and learn endpoints. The URL cannot carry userinfo, a query or a
+    fragment, and the export is refused if it would include a live site credential. The document
+    is deterministic for the same spec, caller notes and URL.
   - Shutdown on SIGINT/SIGTERM stops accepting, waits up to 30 s for answers in flight (an open
     `GET /mcp` event stream is not one), closes the MCP sessions, then settles reports and closes
     the browser. An idle server verifies candidates as the stdio one does; every request counts
