@@ -1270,7 +1270,7 @@ async function cmdOps({ pos, v }: Parsed): Promise<number> {
       throw new Fail("--url must not carry a username or password", "serve needs no credentials in its URL");
     if (/[?#]/.test(parsed.href))
       throw new Fail("--url must not carry a query or fragment", "use the base URL of api-anything serve");
-    const [{ createToolset }, { openApiDocument }] = await Promise.all([
+    const [{ createToolset }, { MAX_OP_PATHS, openApiDocument }] = await Promise.all([
       load(import("./mcp.js")),
       load(import("./openapi.js")),
     ]);
@@ -1286,8 +1286,23 @@ async function cmdOps({ pos, v }: Parsed): Promise<number> {
     const text = `${JSON.stringify(doc, null, 2)}\n`;
     const session = loadSession(site.name);
     const live = credentialsOf(besideOrigins(session, [site.baseUrl], session.pages));
-    const descriptions = site.operations.filter((op) => op.readOnly).map((op) => op.description);
-    if (scanSecrets([text, siteNotes(site.name), ...descriptions], live).secrets.length)
+    const notes = siteNotes(site.name);
+    const reads = site.operations.filter((op) => op.readOnly).slice(0, MAX_OP_PATHS);
+    const recipeTexts = reads.flatMap((op) => [
+      op.name,
+      op.description,
+      ...(returnedFields(op.response) ?? []),
+      ...op.params.flatMap((p) => [
+        p.name,
+        p.description,
+        p.hint,
+        p.pattern,
+        ...(p.enum ?? []),
+        JSON.stringify(p.default),
+        JSON.stringify(p.example),
+      ]),
+    ]);
+    if (scanSecrets([server, site.name, notes, notes?.replace(/\s+/g, " "), ...recipeTexts], live).secrets.length)
       throw new Fail(
         "refusing to export: live credentials in the OpenAPI document",
         "remove them from the spec, notes or --url",

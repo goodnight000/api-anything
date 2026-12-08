@@ -260,6 +260,30 @@ describe("flags and command names", () => {
     assert.ok(!r.stdout.includes(secret) && !r.stderr.includes(secret));
   });
 
+  test("ops --openapi does not mistake its built-in pending status for a consent cookie", async (t) => {
+    const home = mkdtempSync(join(tmpdir(), "api-anything-openapi-"));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    mkdirSync(join(home, "sites"));
+    mkdirSync(join(home, "sessions"));
+    const spec = JSON.parse(readFileSync(join(HOME, "sites", "plain.json"), "utf8"));
+    const path = join(home, "sites", "plain.json");
+    writeFileSync(path, JSON.stringify(spec));
+    writeFileSync(
+      join(home, "sessions", "plain.json"),
+      JSON.stringify({ cookies: [{ ...JAR[0], name: "consent", value: "pending" }] }),
+    );
+    const r = await cliAt(home, "ops", "plain", "--openapi");
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    const doc = JSON.parse(r.stdout);
+    assert.ok(doc.components.schemas.CallResult.properties.class.enum.includes("pending"));
+
+    spec.operations[0].params[0].example = "pending";
+    writeFileSync(path, JSON.stringify(spec));
+    const secret = await cliAt(home, "ops", "plain", "--openapi");
+    assert.equal(secret.code, 1);
+    assert.match(JSON.parse(secret.stdout).error, /live credentials in the OpenAPI document/);
+  });
+
   test("help and --version answer from the entry point exactly as the full CLI does", async () => {
     const usage = await cli("--help");
     assert.equal(usage.code, 0);
