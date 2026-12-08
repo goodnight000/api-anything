@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -245,6 +245,84 @@ describe("flags and command names", () => {
     const dry = await cli(...upload, "--allow-writes", "--dry");
     assert.equal(dry.code, 1);
     assert.match(JSON.parse(dry.stdout).error, /--file cannot be used with --dry/);
+  });
+
+  test("a file under the allowed directory is opened and an escaping symlink is refused", async () => {
+    const root = join(HOME, "uploads");
+    mkdirSync(root);
+    const path = join(root, "mine.png");
+    writeFileSync(path, Buffer.from([0, 255]));
+    const outside = join(HOME, "outside.png");
+    writeFileSync(outside, "outside");
+    const link = join(root, "unsafe.png");
+    symlinkSync(outside, link, "file");
+    writeFileSync(
+      join(HOME, "sites", "cli-upload.json"),
+      JSON.stringify({
+        name: "cli-upload",
+        baseUrl: fx.url,
+        operations: [
+          {
+            name: "post",
+            readOnly: false,
+            request: {
+              method: "POST",
+              url: `${fx.url}/api/upload`,
+              headers: { "content-type": "multipart/form-data; boundary=T" },
+              body: '--T\r\nContent-Disposition: form-data; name="photo"; filename="old.png"\r\n\r\n\r\n--T--\r\n',
+            },
+            trigger: { url: `${fx.url}/upload` },
+            slots: [{ param: "photo", at: ["multipart:photo"] }],
+            params: [{ name: "photo", type: "file", accept: ["image/png"] }],
+          },
+        ],
+      }),
+    );
+    const upload = (p: string) =>
+      cli(
+        "call",
+        "cli-upload",
+        "post",
+        "--file",
+        `photo=@${p}`,
+        "--files-dir",
+        root,
+        "--allow-writes",
+        "--max-tier",
+        "1",
+      );
+    const before = fx.uploads.length;
+    const refused = await upload(link);
+    assert.equal(refused.code, 1);
+    assert.match(JSON.parse(refused.stdout).error, /outside --files-dir/);
+    assert.equal(fx.uploads.length, before);
+    const redirectOpen = `
+      import fs from "node:fs";
+      import { syncBuiltinESMExports } from "node:module";
+      const open = fs.openSync;
+      fs.openSync = (path, ...args) => open(path === ${JSON.stringify(path)} ? ${JSON.stringify(outside)} : path, ...args);
+      syncBuiltinESMExports();
+    `;
+    const raced = await cliWithEnv(
+      { NODE_OPTIONS: `--import=data:text/javascript;base64,${Buffer.from(redirectOpen).toString("base64")}` },
+      "call",
+      "cli-upload",
+      "post",
+      "--file",
+      `photo=@${path}`,
+      "--files-dir",
+      root,
+      "--allow-writes",
+      "--max-tier",
+      "1",
+    );
+    assert.equal(raced.code, 1);
+    assert.match(JSON.parse(raced.stdout).error, /opened file is not verified under --files-dir/);
+    assert.equal(fx.uploads.length, before);
+    const regular = await upload(path);
+    assert.equal(regular.code, 0, regular.stdout + regular.stderr);
+    assert.equal(fx.uploads.length, before + 1);
+    assert.ok(fx.uploads[before]!.includes(Buffer.from([0, 255])));
   });
 
   test("a step --steps cannot run is one short line: the action, and the actions there are", async () => {

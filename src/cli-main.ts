@@ -5,10 +5,15 @@
  */
 import { createHash } from "node:crypto";
 import {
+  closeSync,
+  constants,
   createReadStream,
   existsSync,
+  fstatSync,
+  openSync,
   readdirSync,
-  readFileSync,
+  readlinkSync,
+  readSync,
   realpathSync,
   statSync,
   writeFileSync,
@@ -966,12 +971,19 @@ function cliFiles(v: Parsed["v"]): Record<string, FileArg> {
       "pass the directory files may be read from; there is no default",
     );
   let root: string;
+  let directory: ReturnType<typeof statSync>;
   try {
     root = realpathSync(dir);
+    directory = statSync(root);
+    if (!directory.isDirectory()) throw new Error("not a directory");
   } catch {
     throw new Fail(`cannot read --files-dir ${dir}`, "pass a directory that exists");
   }
-  const files: Record<string, FileArg> = {};
+  const inside = (path: string) => {
+    const rel = relative(root, path);
+    return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+  };
+  const files: Record<string, FileArg> = Object.create(null);
   for (const pair of pairs) {
     const eq = pair.indexOf("=");
     const name = eq > 0 ? pair.slice(0, eq) : "";
@@ -984,21 +996,43 @@ function cliFiles(v: Parsed["v"]): Record<string, FileArg> {
     } catch {
       throw new Fail(`cannot read ${raw.slice(1)}`, "pass a file under --files-dir");
     }
-    const rel = relative(root, path);
-    if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) || /^[A-Za-z]:/.test(rel))
+    if (!inside(path))
       throw new Fail(`${path} is outside --files-dir`, "a file is read only under the directory the caller allows");
-    const st = statSync(path);
-    if (!st.isFile()) throw new Fail(`${path} is not a file`, "pass a file, not a directory");
-    if (st.size > 16 * 1024 * 1024)
-      throw new Fail(`${path} is ${st.size} bytes; at most 16 MiB`, "pass a smaller file");
-    const data = readFileSync(path);
-    files[name] = {
-      name: basename(path),
-      type: MIME[extname(path).toLowerCase()] ?? "application/octet-stream",
-      size: data.length,
-      digest: createHash("sha256").update(data).digest("hex"),
-      data: data.toString("base64"),
-    };
+    let fd: number | undefined;
+    try {
+      fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+      const st = fstatSync(fd);
+      const opened = process.platform === "linux" ? readlinkSync(`/proc/self/fd/${fd}`) : realpathSync(path);
+      const same = (a: typeof st, b: typeof st) => a.dev === b.dev && a.ino === b.ino;
+      if (!inside(opened) || !same(directory, statSync(root)) || !same(st, statSync(opened)))
+        throw new Fail("the opened file is not verified under --files-dir", "pass a file under that directory");
+      if (!st.isFile()) throw new Fail(`${path} is not a file`, "pass a file, not a directory");
+      const max = 16 * 1024 * 1024;
+      if (st.size > max) throw new Fail(`${path} is ${st.size} bytes; at most 16 MiB`, "pass a smaller file");
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for (;;) {
+        const chunk = Buffer.allocUnsafe(Math.min(64 * 1024, max + 1 - size));
+        const n = readSync(fd, chunk, 0, chunk.length, null);
+        if (!n) break;
+        size += n;
+        if (size > max) throw new Fail(`${path} is over 16 MiB`, "pass a smaller file");
+        chunks.push(chunk.subarray(0, n));
+      }
+      const data = Buffer.concat(chunks, size);
+      files[name] = {
+        name: basename(opened),
+        type: MIME[extname(opened).toLowerCase()] ?? "application/octet-stream",
+        size,
+        digest: createHash("sha256").update(data).digest("hex"),
+        data: data.toString("base64"),
+      };
+    } catch (e) {
+      if (e instanceof Fail) throw e;
+      throw new Fail(`cannot verify or read ${path}`, "pass a regular file under --files-dir");
+    } finally {
+      if (fd !== undefined) closeSync(fd);
+    }
   }
   return files;
 }
