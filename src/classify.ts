@@ -42,8 +42,10 @@ export interface Classified {
    * could not reach it: nothing is learned about the request
    */
   server?: boolean;
-  /** rate: how long the server's Retry-After asks the caller to wait */
+  /** rate: how long the server asks the caller to wait */
   retryAfterMs?: number;
+  /** rate: a confirmed fixed-window quota reset, as a Unix timestamp in milliseconds */
+  rateLimitResetAt?: number;
   /** a write's 2xx whose answer says plainly that the service refused it: it did not run */
   rejected?: boolean;
   /**
@@ -319,6 +321,15 @@ export function retryAfter(headers: Record<string, string>, now = Date.now()): {
   return Number.isNaN(t)
     ? { text: "" }
     : { text: ` (the server says retry after ${new Date(t).toISOString()})`, ms: wait(t - now) };
+}
+
+const MAX_QUOTA_RESET_MS = 60 * 60_000;
+/** Only an epoch-seconds reset within the supported wait window names an absolute reset. */
+function quotaReset(headers: Record<string, string>, now: number): number | undefined {
+  const value = headers["x-ratelimit-reset"]?.trim();
+  if (!value || !/^\d+$/.test(value)) return undefined;
+  const at = Number(value) * 1000;
+  return at > now && at - now <= MAX_QUOTA_RESET_MS ? at : undefined;
 }
 
 /** GraphQL error codes (`extensions.code`) whose meaning is not in doubt, in the order they decide. */
@@ -870,12 +881,19 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
   const wall = botWall(r, wantsJson || atConsent, () => recipeFinds(op, read));
   if (wall) return is("blocked", wall);
 
-  const { text: wait, ms: waitMs } = retryAfter(r.headers);
+  const now = Date.now();
+  const retry = retryAfter(r.headers, now);
+  const quotaExhausted = (r.status === 403 || r.status === 429) && r.headers["x-ratelimit-remaining"]?.trim() === "0";
+  const resetAt = quotaExhausted && retry.ms === undefined ? quotaReset(r.headers, now) : undefined;
+  const waitMs = resetAt === undefined ? retry.ms : resetAt - now;
+  const wait = resetAt === undefined ? retry.text : ` (quota resets at ${new Date(resetAt).toISOString()})`;
   const rate = (reason: string): Classified => ({
     ...is("rate", reason),
     ...(waitMs !== undefined ? { retryAfterMs: waitMs } : {}),
+    ...(resetAt !== undefined ? { rateLimitResetAt: resetAt } : {}),
   });
   if (r.status === 429) return rate(`HTTP 429${wait}`);
+  if (quotaExhausted) return rate(`HTTP 403: rate limit exhausted${wait}`);
   // Unavailable For Legal Reasons: refused to this network or region, the same at every tier
   if (r.status === 451)
     return is(
