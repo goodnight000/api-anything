@@ -1,0 +1,23 @@
+[
+  {
+    "op": "searchFlights",
+    "args": {
+      "origin": "los-angeles-california-united-states",
+      "destination": "new-york-city-new-york-united-states"
+    },
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "note": "Direct and connecting fares from the public Los Angeles to New York route page, trimmed from its first fare collection.",
+    "body": "<script type=\"application/ld+json\" data-test=\"FlightCollectionSchema\">{\"@type\":\"CollectionPage\",\"mainEntity\":{\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"item\":{\"@type\":\"Offer\",\"@id\":\"https://www.kiwi.com/en/search/results/los-angeles-california-united-states/new-york-city-new-york-united-states/2027-01-09/no-return/\",\"name\":\"Direct flight Los Angeles International (LAX) → Newark Liberty International (EWR) on 2027-01-09\",\"url\":\"https://www.kiwi.com/en/search/results/los-angeles-california-united-states/new-york-city-new-york-united-states/2027-01-09/no-return/\",\"price\":137,\"priceCurrency\":\"GBP\",\"availability\":\"https://schema.org/InStock\",\"validFrom\":\"2026-12-09\",\"seller\":{\"@type\":\"Organization\",\"@id\":\"https://www.kiwi.com/#org\"},\"itemOffered\":{\"@type\":\"Trip\",\"name\":\"Flights from Los Angeles International to Newark Liberty International\",\"itinerary\":{\"@type\":\"ItemList\",\"itemListElement\":[{\"@type\":\"Flight\",\"departureAirport\":{\"@type\":\"Airport\",\"name\":\"Los Angeles International\",\"iataCode\":\"LAX\"},\"arrivalAirport\":{\"@type\":\"Airport\",\"name\":\"Newark Liberty International\",\"iataCode\":\"EWR\"},\"departureTime\":\"2027-01-09T07:45:00\",\"description\":\"Nonstop (direct)\"}]}}}},{\"@type\":\"ListItem\",\"position\":7,\"item\":{\"@type\":\"Offer\",\"@id\":\"https://www.kiwi.com/en/search/results/los-angeles-california-united-states/new-york-city-new-york-united-states/2027-01-09/2027-01-13/\",\"name\":\"Flight with stopovers Los Angeles International (LAX) → LaGuardia (LGA) on 2027-01-09\",\"url\":\"https://www.kiwi.com/en/search/results/los-angeles-california-united-states/new-york-city-new-york-united-states/2027-01-09/2027-01-13/\",\"price\":242,\"priceCurrency\":\"GBP\",\"availability\":\"https://schema.org/InStock\",\"validFrom\":\"2026-12-09\",\"seller\":{\"@type\":\"Organization\",\"@id\":\"https://www.kiwi.com/#org\"},\"itemOffered\":{\"@type\":\"Trip\",\"name\":\"Flights from Los Angeles International to LaGuardia\",\"itinerary\":{\"@type\":\"ItemList\",\"itemListElement\":[{\"@type\":\"Flight\",\"departureAirport\":{\"@type\":\"Airport\",\"name\":\"Los Angeles International\",\"iataCode\":\"LAX\"},\"arrivalAirport\":{\"@type\":\"Airport\",\"name\":\"LaGuardia\",\"iataCode\":\"LGA\"},\"departureTime\":\"2027-01-09T00:59:00\",\"description\":\"Round-trip\"},{\"@type\":\"Flight\",\"departureAirport\":{\"@type\":\"Airport\",\"name\":\"LaGuardia\",\"iataCode\":\"LGA\"},\"arrivalAirport\":{\"@type\":\"Airport\",\"name\":\"Los Angeles International\",\"iataCode\":\"LAX\"},\"arrivalTime\":\"2027-01-13T22:59:00\",\"description\":\"Round-trip\"}]}}}}]}}</script>"
+  },
+  {
+    "op": "getAirport",
+    "args": {
+      "code": "lax"
+    },
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "note": "Public airport facts from Kiwi's Los Angeles International page, trimmed to the recipe's table rows.",
+    "body": "<section data-test=\"AirportDescription\"><h2>Get to know Los Angeles International (LAX)</h2><table><tr><th>Airport location</th><td>Los Angeles, United States</td></tr><tr><th>IATA code</th><td>LAX</td></tr><tr><th>ICAO code</th><td>KLAX</td></tr><tr><th>Latitude &amp; longitude</th><td>33.9425, -118.40806</td></tr><tr><th>Time zone</th><td>America/Los_Angeles</td></tr><tr><th>Website</th><td><a href=\"https://flylax.com\">flylax.com</a></td></tr></table></section>"
+  }
+]

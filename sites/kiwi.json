@@ -1,0 +1,175 @@
+{
+  "name": "kiwi",
+  "displayName": "Kiwi.com",
+  "baseUrl": "https://www.kiwi.com",
+  "description": "Featured fares and airport details from Kiwi.com's public pages.",
+  "operations": [
+    {
+      "name": "searchFlights",
+      "request": {
+        "method": "GET",
+        "url": "https://www.kiwi.com/en/cheap-flights/%7Borigin%7D/%7Bdestination%7D/",
+        "headers": {
+          "accept": "text/html",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "origin",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "destination",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.kiwi.com/en/cheap-flights/{origin}/{destination}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.kiwi.com",
+        "path": "/en/cheap-flights/*/*/"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "mainEntity.itemListElement[*].item",
+        "pick": [
+          "name",
+          "price",
+          "currency=priceCurrency",
+          "url",
+          "departure=itemOffered.itinerary.itemListElement[0].departureTime",
+          "from=itemOffered.itinerary.itemListElement[0].departureAirport.iataCode",
+          "arrivalAirports=itemOffered.itinerary.itemListElement[*].arrivalAirport.iataCode"
+        ],
+        "embedded": {
+          "regex": "data-test=\"FlightCollectionSchema\"[^>]*>\\s*(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "origin",
+          "type": "string",
+          "required": true,
+          "description": "Departure city slug from a Kiwi.com flight route URL, including its country.",
+          "example": "los-angeles-california-united-states",
+          "pattern": "^[a-z0-9][a-z0-9-]*-[a-z0-9]+$",
+          "hint": "a city slug such as san-francisco-california-united-states"
+        },
+        {
+          "name": "destination",
+          "type": "string",
+          "required": true,
+          "description": "Arrival city slug from a Kiwi.com flight route URL, including its country.",
+          "example": "new-york-city-new-york-united-states",
+          "pattern": "^[a-z0-9][a-z0-9-]*-[a-z0-9]+$",
+          "hint": "a city slug such as san-francisco-california-united-states"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "origin": "san-francisco-california-united-states",
+            "destination": "seattle-washington-united-states"
+          },
+          "expect": "result",
+          "purpose": "San Francisco to Seattle fares use a different city route from the example."
+        }
+      ]
+    },
+    {
+      "name": "getAirport",
+      "description": "Get the public details for a Kiwi.com airport.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.kiwi.com/en/airport/%7Bcode%7D/%7Bcode%7D/",
+        "headers": {
+          "accept": "text/html",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "code",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "code",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.kiwi.com/en/airport/{code}/{code}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.kiwi.com",
+        "path": "/en/airport/*/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "name=heading~^Get to know (.*) \\([A-Z]{3}\\)$",
+          "location",
+          "iata",
+          "icao",
+          "coordinates",
+          "timeZone",
+          "website"
+        ],
+        "html": {
+          "items": "[data-test=AirportDescription]",
+          "fields": {
+            "heading": "h2",
+            "location": "tr:has(th:contains(Airport location)) td",
+            "iata": "tr:has(th:contains(IATA code)) td",
+            "icao": "tr:has(th:contains(ICAO code)) td",
+            "coordinates": "tr:has(th:contains(Latitude & longitude)) td",
+            "timeZone": "tr:has(th:contains(Time zone)) td",
+            "website": "tr:has(th:contains(Website)) a@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "code",
+          "type": "string",
+          "required": true,
+          "description": "Three-letter lowercase IATA airport code, such as lax.",
+          "example": "lax",
+          "pattern": "^[a-z]{3}$",
+          "hint": "three lowercase letters, such as lax"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "code": "ewr"
+          },
+          "expect": "result",
+          "purpose": "Newark resolves to EWR and has a different airport details table from LAX."
+        }
+      ]
+    }
+  ]
+}
