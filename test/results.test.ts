@@ -577,6 +577,8 @@ test("JSON fragments recover oversized single items, objects, and strings withou
     [{ id: 1, body: '"\\\n😀'.repeat(600) }, { id: 2 }],
     { large: "abcdef".repeat(600), tail: { important: true } },
     "abcdef".repeat(600),
+    "\\".repeat(600),
+    '"'.repeat(600),
   ]) {
     const first = resultView(value, { maxChars: 256 });
     assert.equal(first.more?.format, "json");
@@ -587,9 +589,10 @@ test("JSON fragments recover oversized single items, objects, and strings withou
       assert.equal(r.ok, true);
       if (!r.ok) return;
       assert.equal(r.encoding, "json");
+      assert.ok(typeof r.data === "string" && r.data.length > 0);
       assert.ok(JSON.stringify(r.data).length <= 256);
       serialized += r.data;
-      if (r.more) assert.ok(r.more.offset > more.offset);
+      if (r.more) assert.equal(r.more.offset, more.offset + r.data.length);
       more = r.more;
     }
     assert.deepEqual(JSON.parse(serialized), value);
