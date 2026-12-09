@@ -984,6 +984,9 @@ With sharing on:
   3 networks learned exactly the same thing.
 - **Reports.** After a call: which version ran, the outcome, the transport tier and the time. No
   arguments and no data. Each is signed by your install's anonymous key.
+- **Three counts.** How many times a write was called with `allowWrites`, how many times one was
+  refused for want of it, and how many times `learn_site` refused a request that is no read. A name
+  and a number: no site, no operation, no arguments, and the catalog keeps no key beside them.
 - **Background checks, only with verification on too.** Verification is a separate question, asked
   after a yes to sharing and defaulting to no (`setup --verify` or `--no-verify`). With it on, an idle
   MCP server calls a few new operations a day (at most 20) with their published examples, from your

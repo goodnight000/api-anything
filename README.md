@@ -24,7 +24,7 @@ Learn a read once from the site's own traffic. Call it as JSON from MCP, the CLI
 </div>
 
 Look up a book rating, search for flights, or check who's talking about your project without
-driving a browser for each read. API Anything ships **116 sites and 355 read operations**. It
+driving a browser for each read. API Anything ships **118 sites and 359 read operations**. It
 uses plain HTTP when it can, falls back to the browser when needed, and can repair an operation
 when a site changes. Calls run on your machine, not through the shared catalog.
 
@@ -260,7 +260,8 @@ features, not whole sites. [How the catalog verifies and promotes operations](do
 
 A search sends its words, domain or URL to the catalog, which keeps no search words. With sharing on,
 operations learned from public pages are shared, and so are repairs and reports (the version, the
-outcome, the tier and the time; never your arguments or data). An operation learned signed in goes
+outcome, the tier and the time; never your arguments or data), and a count of writes called or
+refused that names no site. An operation learned signed in goes
 only after you say yes, or once 3 installs on 3 networks learned the identical thing. Background
 verification of new operations is a separate question, and its default is no. With sharing off,
 or with `--local-only`, nothing is shared or reported.

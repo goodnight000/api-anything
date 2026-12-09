@@ -3,6 +3,27 @@
 Every release is on [npm](https://www.npmjs.com/package/api-anything). Live verification results
 and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md).
 
+## Unreleased
+
+### Added
+
+- Registry: an idle install's background verification now also takes a candidate of a new site when
+  enough other networks had searched for its domain before anyone shared it. Until now it took one only
+  on a site that already had a live operation, which left 76 of 79 recent candidates with no second
+  caller.
+- Registry: a maintainer's review queue. `GET /v1/admin/review` lists the versions held for review with
+  their reasons, `GET /v1/admin/versions/:hash` shows one with its operation, and `registry/review.ts`
+  prints the queue and sends the decision. The queue could be read only from the database before.
+- `/v1/stats` counts the candidates no other install has confirmed (`uploads.unconfirmed`) and the
+  community sites served with no live operation yet (`community.unconfirmed`).
+- Two bundled sites from the catalog's demand list, each with two reads that answer over plain HTTP:
+  KAYAK (`getRouteDeals`, `getRoutePrices`) and Kiwi.com (`getRouteDeals`, `getAirport`). They read the
+  sites' public route pages, so they list featured fares and are not a search by travel date.
+- With sharing on, an install counts three things and sends the counts with its reports: writes called
+  with `allowWrites`, writes refused for want of it, and `learn_site` requests refused because they are
+  no read. Each is a name and a number with no site or operation, and `/v1/stats` shows the week's totals
+  as `writes`. Needs migration `0015`.
+
 ## 0.7.0, 2026-12-08
 
 The notable changes merged to `main` since 0.6.1.

@@ -1,0 +1,24 @@
+[
+  {
+    "op": "getRouteDeals",
+    "args": {
+      "origin": "San-Francisco-SFO",
+      "destination": "Los-Angeles-LAX"
+    },
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "note": "One public round-trip deal card from KAYAK's San Francisco to Los Angeles route page, trimmed to the recipe's HTML.",
+    "body": "<div role=\"tabpanel\"><h3>Recent round-trip flight deals from San Francisco to Los Angeles</h3><div><div data-flight-deal-card=\"\"><div class=\"JI0M\"><span>Sat, Feb 27 - Sat, Feb 27</span></div><div class=\"muqj-mod-large\"><span class=\"euPb-primary-text\">8:09 am - 9:57 am</span></div><div class=\"muqj-mod-small\"><span class=\"euPb-primary-text\">1h 48m</span><span class=\"euPb-supporting-text\">nonstop</span></div><div class=\"muqj-mod-large\"><span class=\"euPb-primary-text\">11:46 am - 1:30 pm</span></div><div class=\"muqj-mod-small\"><span class=\"euPb-primary-text\">1h 44m</span><span class=\"euPb-supporting-text\">nonstop</span></div><span class=\"Db_R-price\">$94</span><span class=\"c4eCS-airline-name\">American Airlines</span></div></div></div>"
+  },
+  {
+    "op": "getRoutePrices",
+    "args": {
+      "origin": "San-Francisco-SFO",
+      "destination": "Los-Angeles-LAX"
+    },
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "note": "Historical price dataset from the same KAYAK page, trimmed to two months.",
+    "body": "<script type=\"application/ld+json\">[{\"@type\":\"Dataset\",\"variableMeasured\":[{\"name\":\"January\",\"identifier\":\"month-01\",\"value\":\"192.0\",\"unitText\":\"USD\",\"@type\":\"PropertyValue\"},{\"name\":\"February\",\"identifier\":\"month-02\",\"value\":\"232.0\",\"unitText\":\"USD\",\"@type\":\"PropertyValue\"}]}]</script>"
+  }
+]

@@ -5,7 +5,10 @@ import {
   anonymous,
   type ClaimResult,
   canonical,
+  EVENT_NAMES,
+  type EventCount,
   fingerprintText,
+  MAX_EVENT_COUNT,
   MAX_SEARCH_QUERY,
   nameHashText,
   type Report,
@@ -15,6 +18,7 @@ import {
   type UploadResult,
   type VerifyJob,
 } from "../../src/registry-api.js";
+import { reviewCategory } from "../../src/review.js";
 import { domainOf } from "../../src/search.js";
 import type { Operation } from "../../src/spec.js";
 import { aliasProblems, badAddress, interfaceAddress, MAX_INTERFACE_URL, uploadProblems } from "../../src/vet.js";
@@ -23,7 +27,7 @@ import { CACHE_SECONDS, catalog, confirmed, entryOf, forgetCatalog, related, sea
 import { CSP, homePage, sitemap, sitePage } from "./pages.js";
 import { replaySkipped } from "./replay.js";
 import { nextStatus, type Thresholds, thresholds, toArchive } from "./rules.js";
-import { community, countCalls, forgetCalls, publicStats } from "./stats.js";
+import { community, countCalls, countEvents, forgetCalls, forgetEvents, publicStats } from "./stats.js";
 import {
   activateKey,
   addSite,
@@ -55,6 +59,8 @@ import {
   recountAll,
   reportInterface,
   reseed,
+  reviewCount,
+  reviewQueue,
   seedSite,
   setAliases,
   setStatus,
@@ -412,7 +418,8 @@ async function verifyJobs(c: Ctx) {
   const key = await keyOf(c, true);
   const limit = Math.min(Math.max(Number(c.url.searchParams.get("limit")) || 5, 1), 20);
   // a candidate with no examples cannot be checked, so look past it
-  const rows = await unverified(c.env.DB, key, limit * 5);
+  // demand is unsigned, so it vouches for a new site only from as many networks as promote a version
+  const rows = await unverified(c.env.DB, key, limit * 5, Math.max(2, c.t.promoteNetworks));
   const jobs: VerifyJob[] = rows
     .flatMap((r) => {
       const operation = JSON.parse(r.operation) as Operation;
@@ -573,6 +580,22 @@ const ReportSchema = z.object({
   ms: z.number().int().min(0).max(3_600_000).optional(),
 });
 
+const EventSchema = z.object({ name: z.enum(EVENT_NAMES), n: z.number().int().min(1) });
+
+/**
+ * What an install counted beside its reports, one count per name, each cut at `MAX_EVENT_COUNT` so a
+ * request adds no more to a day's count than its reports may. A name this Worker does not know, or
+ * anything else that is no count, is left out: a newer client's batch still delivers its reports.
+ */
+function eventsOf(raw: unknown): EventCount[] {
+  const by = new Map<EventCount["name"], number>();
+  for (const item of Array.isArray(raw) ? raw.slice(0, 2 * EVENT_NAMES.length) : []) {
+    const e = EventSchema.safeParse(item);
+    if (e.success) by.set(e.data.name, Math.min(MAX_EVENT_COUNT, (by.get(e.data.name) ?? 0) + e.data.n));
+  }
+  return [...by].map(([name, n]) => ({ name, n }));
+}
+
 async function reports(c: Ctx) {
   const key = await keyOf(c, true);
   const raw = parseJson(c.body);
@@ -582,6 +605,7 @@ async function reports(c: Ctx) {
     .safeParse(Array.isArray(raw) ? raw : (raw as { reports?: unknown } | null)?.reports);
   if (!list.success)
     throw new HttpError(400, `the body is { reports: Report[] }, at most ${MAX_REPORTS}`, issues(list.error));
+  const events = eventsOf(Array.isArray(raw) ? undefined : (raw as { events?: unknown } | null)?.events);
   const { network, prefix } = await networksOf(c.request, salt(c));
   // an empty batch still writes the key and its counters, so it costs one
   await spend(c, "report", key, prefix, Math.max(1, list.data.length));
@@ -602,6 +626,7 @@ async function reports(c: Ctx) {
         c.now,
         known.map((r) => r.outcome),
       ),
+      ...countEvents(db, c.now, events),
       keyTouch(
         db,
         key,
@@ -633,6 +658,64 @@ async function adminVersion(c: Ctx, hash: string) {
   if (!(await getVersion(c.env.DB, hash))) throw new HttpError(404, `no version ${hash}`);
   await setStatus(c.env.DB, hash, r.data.status, new Date(c.now).toISOString());
   return json({ hash, status: r.data.status });
+}
+
+const stored = (text: string | null): unknown => {
+  try {
+    return text ? JSON.parse(text) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * The versions that wait for a maintainer, newest first, each with what deciding it needs: where it sends,
+ * the registry's reasons and their categories, and what its uploader's clean replay met. `before` pages
+ * back by `createdAt`. Never an uploader's key or network.
+ */
+async function adminReview(c: Ctx) {
+  const limit = Math.min(Math.max(Number(c.url.searchParams.get("limit")) || 50, 1), 200);
+  const before = c.url.searchParams.get("before") ?? undefined;
+  if (before !== undefined && !Number.isFinite(Date.parse(before)))
+    throw new HttpError(400, "before is the createdAt of the last version of the page before");
+  const [total, rows] = await Promise.all([reviewCount(c.env.DB), reviewQueue(c.env.DB, limit, before)]);
+  return json({
+    total,
+    versions: rows.map((r) => {
+      const held = stored(r.reasons);
+      const reasons = Array.isArray(held) ? held.map(String) : [];
+      return {
+        hash: r.hash,
+        site: r.site,
+        domain: r.domain,
+        op: r.op_name,
+        method: r.method,
+        url: r.url,
+        readOnly: r.read_only === 1,
+        minTier: r.min_tier ?? 1,
+        reasons,
+        categories: [...new Set(reasons.map(reviewCategory))],
+        cleanReplay: (stored(r.evidence) as { cleanReplay?: unknown } | undefined)?.cleanReplay,
+        createdAt: r.created_at,
+      };
+    }),
+  });
+}
+
+/** One version as stored, for a maintainer to read before deciding it: the operation itself. */
+async function adminShow(c: Ctx, hash: string) {
+  const v = await getVersion(c.env.DB, hash);
+  if (!v) throw new HttpError(404, `no version ${hash}`);
+  return json({
+    hash: v.hash,
+    site: v.site,
+    op: v.op_name,
+    status: v.status,
+    reasons: stored(v.reasons) ?? [],
+    evidence: stored(v.evidence),
+    createdAt: v.created_at,
+    operation: stored(v.operation),
+  });
 }
 
 /**
@@ -829,6 +912,8 @@ const ROUTES: [method: string, path: RegExp, handler: Handler, auth?: Auth, maxB
   ["POST", /^\/v1\/claims$/, claims, "signed"],
   ["POST", /^\/v1\/interfaces$/, addInterface, "signed"],
   ["GET", /^\/v1\/claims$/, claims, "signed"],
+  ["GET", /^\/v1\/admin\/review$/, adminReview, "admin"],
+  ["GET", /^\/v1\/admin\/versions\/([0-9a-f]{64})$/, adminShow, "admin"],
   ["POST", /^\/v1\/admin\/versions\/([0-9a-f]{64})$/, adminVersion, "admin"],
   ["POST", /^\/v1\/admin\/seed$/, adminSeed, "admin", MAX_SEED],
   ["POST", new RegExp(`^/v1/admin/sites/${NAME}/aliases$`), adminAliases, "admin"],
@@ -923,6 +1008,7 @@ async function jobs(controller: { scheduledTime: number; cron?: string }, env: E
   );
   await forgetDemand(env.DB, new Date(now - 90 * DAY).toISOString());
   await forgetCalls(env.DB, now - 90 * DAY);
+  await forgetEvents(env.DB, now - 90 * DAY);
   await recountAll(env.DB, cutoff, new Date(now).toISOString());
   console.log(`archived ${gone.length} versions`);
 }

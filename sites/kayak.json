@@ -1,0 +1,180 @@
+{
+  "name": "kayak",
+  "displayName": "KAYAK",
+  "baseUrl": "https://www.kayak.com",
+  "description": "Featured round-trip fares and historical monthly prices from KAYAK's public flight route guides.",
+  "operations": [
+    {
+      "name": "getRouteDeals",
+      "description": "List the featured round-trip deals on KAYAK's public guide for a route. Not a search by travel date.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.kayak.com/flight-routes/%7Borigin%7D/%7Bdestination%7D",
+        "headers": {
+          "accept": "text/html",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "origin",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "destination",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.kayak.com/flight-routes/{origin}/{destination}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.kayak.com",
+        "path": "/flight-routes/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html;charset=UTF-8",
+        "pick": [
+          "dates",
+          "airline",
+          "price",
+          "times",
+          "durations",
+          "stops"
+        ],
+        "html": {
+          "items": "[role=tabpanel]:has(h3:contains(Recent round-trip flight deals)) [data-flight-deal-card]",
+          "fields": {
+            "dates": ".JI0M > span:first-child",
+            "airline": ".c4eCS-airline-name",
+            "price": ".Db_R-price",
+            "times": "all:.muqj-mod-large > .euPb-primary-text",
+            "durations": "all:.muqj-mod-small > .euPb-primary-text",
+            "stops": "all:.muqj-mod-small > .euPb-supporting-text"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "origin",
+          "type": "string",
+          "required": true,
+          "description": "Departure segment from a KAYAK flight route URL, including the airport or metro code.",
+          "example": "San-Francisco-SFO",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*-[A-Z0-9]{3}$",
+          "hint": "a route segment such as San-Francisco-SFO or Chicago-CHI"
+        },
+        {
+          "name": "destination",
+          "type": "string",
+          "required": true,
+          "description": "Arrival segment from a KAYAK flight route URL, including the airport or metro code.",
+          "example": "Los-Angeles-LAX",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*-[A-Z0-9]{3}$",
+          "hint": "a route segment such as San-Francisco-SFO or Chicago-CHI"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "origin": "Boston-Logan-Intl-BOS",
+            "destination": "Chicago-CHI"
+          },
+          "expect": "result",
+          "purpose": "The Boston to Chicago page shows its own round-trip deals and dates."
+        }
+      ]
+    },
+    {
+      "name": "getRoutePrices",
+      "description": "Get the monthly historical round-trip prices for a KAYAK flight route.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.kayak.com/flight-routes/%7Borigin%7D/%7Bdestination%7D",
+        "headers": {
+          "accept": "text/html",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "origin",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "destination",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.kayak.com/flight-routes/{origin}/{destination}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.kayak.com",
+        "path": "/flight-routes/*/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html;charset=UTF-8",
+        "extract": "[0].variableMeasured",
+        "pick": [
+          "month=name",
+          "price=value",
+          "currency=unitText"
+        ],
+        "embedded": {
+          "regex": "application/ld\\+json[^>]*>\\s*(\\[)\\s*\\{\\s*\"@type\"\\s*:\\s*\"Dataset\""
+        }
+      },
+      "params": [
+        {
+          "name": "origin",
+          "type": "string",
+          "required": true,
+          "description": "Departure segment from a KAYAK flight route URL, including the airport or metro code.",
+          "example": "San-Francisco-SFO",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*-[A-Z0-9]{3}$",
+          "hint": "a route segment such as San-Francisco-SFO or Chicago-CHI"
+        },
+        {
+          "name": "destination",
+          "type": "string",
+          "required": true,
+          "description": "Arrival segment from a KAYAK flight route URL, including the airport or metro code.",
+          "example": "Los-Angeles-LAX",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*-[A-Z0-9]{3}$",
+          "hint": "a route segment such as San-Francisco-SFO or Chicago-CHI"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "origin": "Boston-Logan-Intl-BOS",
+            "destination": "Chicago-CHI"
+          },
+          "expect": "result",
+          "purpose": "The Boston to Chicago price chart shows its own monthly values."
+        }
+      ]
+    }
+  ]
+}

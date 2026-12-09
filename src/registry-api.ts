@@ -258,6 +258,20 @@ export interface Report {
   ms?: number;
 }
 
+/**
+ * What an install counts and sends beside its reports: how often, never of which site or op. A write that
+ * passed the `allowWrites` gate, a write refused for want of it, and a `learn_site` that picked a request
+ * that is no read. They say whether agents ask for actions at all.
+ */
+export const EVENT_NAMES = ["write-called", "write-refused", "learn-not-read"] as const;
+export type EventName = (typeof EVENT_NAMES)[number];
+/** `POST /v1/reports` may carry `events` beside `reports`: one entry per name, at most `MAX_EVENT_COUNT` each */
+export interface EventCount {
+  name: EventName;
+  n: number;
+}
+export const MAX_EVENT_COUNT = 50;
+
 /** GET /v1/verify-jobs?limit= (signed): candidates this install has not reported, with the args to call them with */
 export interface VerifyJob {
   hash: string;
