@@ -22,6 +22,9 @@ and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELE
   operation from the catalog, `learn_site` and an operation an agent learned keep a separate signed-out
   context. A write that needs its page and a read whose steps act on the page are refused there. Not
   yet tried against a real Chrome.
+- Three more bundled sites from the demand list, learned from a home connection because each refuses a
+  cloud address on some page: Target (`getProduct` by TCIN; its search stays behind a CAPTCHA), Amazon
+  Canada and Amazon India (`search`, first page). All three answer over plain HTTP.
 - Two bundled sites from the catalog's demand list, each with two reads that answer over plain HTTP:
   KAYAK (`getRouteDeals`, `getRoutePrices`) and Kiwi.com (`getRouteDeals`, `getAirport`). They read the
   sites' public route pages, so they list featured fares and are not a search by travel date.
