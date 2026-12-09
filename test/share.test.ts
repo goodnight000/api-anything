@@ -1791,3 +1791,24 @@ test("an installed site shows the interfaces the registry knows for its domain, 
     fake.matches = [];
   }
 });
+
+test("a write called is counted, of no site or op, and the count rides with the reports only with sharing on", async () => {
+  saveSite(site({ readOnly: false }));
+  shareOn(false);
+  assert.equal((await call("demo", "search", { q: "x" }, { maxTier: 1, minIntervalMs: 0 })).class, "refused");
+  await settle(2000);
+  assert.equal(reportRequests().length, 0, "sharing off: nothing sent");
+
+  shareOn();
+  for (let i = 0; i < 2; i++)
+    assert.equal((await call("demo", "search", { q: "x" }, { maxTier: 1, minIntervalMs: 0 })).class, "refused");
+  await settle(2000);
+  assert.deepEqual(
+    reportRequests().map((r) => r.body),
+    [{ reports: [], events: [{ name: "write-refused", n: 2 }] }],
+  );
+  assert.ok(reportRequests()[0]!.verified);
+  assert.doesNotMatch(JSON.stringify(reportRequests()[0]!.body), /demo|search|example/, "no site, op or host");
+  await settle(2000);
+  assert.equal(reportRequests().length, 1, "sent once");
+});

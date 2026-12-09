@@ -705,6 +705,146 @@ describe("maintenance by the crowd", () => {
     assert.deepEqual(await jobs(), [failing]);
   });
 
+  test("verify-jobs: a new site's candidate is a job once two other networks had searched for its domain", async () => {
+    const jobsOf = async (env: ReturnType<typeof registry>["env"]) =>
+      (await send(env, "GET", "/v1/verify-jobs?limit=20", { as: install() })).body.jobs.map(
+        (j: { site: string }) => j.site,
+      );
+    // a search is unsigned, so it vouches only from as many other networks as promote a version
+    const asked = async (ips: string[]) => {
+      const { env } = registry();
+      for (const ip of ips) await send(env, "GET", "/v1/search?q=example.com", { ip });
+      const up = await send(env, "POST", "/v1/versions", { as: install(), ip: NET1, body: upload() });
+      assert.equal(up.body.status, "candidate", up.text);
+      return { env, hash: up.body.hash as string };
+    };
+    // the uploader's own network vouches for nothing, and one other is one VPS away
+    assert.deepEqual(await jobsOf((await asked([NET1, NET2])).env), []);
+    const { env, hash } = await asked([NET1, NET2, "100.64.7.1"]);
+    assert.deepEqual(await jobsOf(env), ["example-com"]);
+    assert.deepEqual((await send(env, "GET", "/v1/stats")).body.community.unconfirmed, { sites: 1, operations: 1 });
+    // anyone's wrong ends it, as for a site two networks found by themselves
+    await report(env, install(), hash, "wrong", "203.0.113.200");
+    assert.deepEqual(await jobsOf(env), []);
+  });
+
+  test("the review queue: what a maintainer decides from, for the maintainer's token only", async () => {
+    const { env } = registry();
+    const uploader = install();
+    const held = await send(env, "POST", "/v1/versions", {
+      as: uploader,
+      body: upload({ evidence: { ...evidence, cleanReplay: "failed" } }),
+    });
+    assert.equal(held.body.status, "review", held.text);
+    // a candidate waits for nobody
+    const other = { name: "example-org", domain: "example.org", baseUrl: "https://www.example.org" };
+    const served = await send(env, "POST", "/v1/versions", {
+      as: install(),
+      body: upload({
+        site: other,
+        operation: op({
+          request: { method: "GET", url: "https://www.example.org/api/search?q=dune", headers: {} },
+          trigger: { url: "https://www.example.org/search?q={q}" },
+          match: { host: "www.example.org", path: "/api/search" },
+        }),
+      }),
+    });
+    assert.equal(served.body.status, "candidate", served.text);
+
+    assert.equal((await send(env, "GET", "/v1/admin/review")).status, 403);
+    assert.equal((await send(env, "GET", "/v1/admin/review", { as: uploader })).status, 403);
+    assert.equal((await send(env, "GET", `/v1/admin/versions/${held.body.hash}`)).status, 403);
+    const auth = { headers: { authorization: `Bearer ${ADMIN}` } };
+    const queue = await send(env, "GET", "/v1/admin/review", auth);
+    assert.equal(queue.status, 200, queue.text);
+    assert.equal(queue.body.total, 1);
+    const [{ createdAt, ...version }] = queue.body.versions;
+    assert.ok(Date.parse(createdAt));
+    assert.deepEqual(version, {
+      hash: held.body.hash,
+      site: "example-com",
+      domain: "example.com",
+      op: "searchBooks",
+      method: "GET",
+      url: "https://www.example.com/api/search?q=dune",
+      readOnly: true,
+      minTier: 1,
+      reasons: ["its clean replay was failed, not ok"],
+      categories: ["clean-replay-failed"],
+      cleanReplay: "failed",
+    });
+    assert.ok(!queue.text.includes(uploader.key), "no key is served");
+    assert.equal((await send(env, "GET", `/v1/admin/review?before=${createdAt}`, auth)).body.versions.length, 0);
+    assert.equal((await send(env, "GET", "/v1/admin/review?before=yesterday", auth)).status, 400);
+
+    const shown = await send(env, "GET", `/v1/admin/versions/${held.body.hash}`, auth);
+    assert.equal(shown.status, 200, shown.text);
+    assert.equal(shown.body.status, "review");
+    assert.equal(shown.body.operation.name, "searchBooks");
+    assert.equal(shown.body.evidence.cleanReplay, "failed");
+    assert.ok(!shown.text.includes(uploader.key), "no key is served");
+    assert.equal((await send(env, "GET", `/v1/admin/versions/${"0".repeat(64)}`, auth)).status, 404);
+
+    // decided, it leaves the queue
+    const set = await send(env, "POST", `/v1/admin/versions/${held.body.hash}`, {
+      ...auth,
+      body: { status: "candidate" },
+    });
+    assert.equal(set.status, 200, set.text);
+    assert.equal((await send(env, "GET", "/v1/admin/review", auth)).body.total, 0);
+  });
+
+  test("what installs count beside their reports: a name and a number, cut per request, anything else left out", async () => {
+    const { env, raw } = registry();
+    const zeros = { last7Days: { called: 0, refused: 0, learnNotRead: 0 } };
+    assert.deepEqual((await send(env, "GET", "/v1/stats")).body.writes, zeros);
+    // unsigned, nothing is counted
+    assert.equal(
+      (await send(env, "POST", "/v1/reports", { body: { reports: [], events: [{ name: "write-called", n: 1 }] } }))
+        .status,
+      401,
+    );
+    const sent = await send(env, "POST", "/v1/reports", {
+      as: install(),
+      body: {
+        reports: [],
+        events: [
+          { name: "write-called", n: 2 },
+          { name: "write-refused", n: 500 },
+          { name: "learn-not-read", n: 1 },
+          { name: "write-called", n: 1 },
+          { name: "something-newer", n: 3 },
+          { name: "write-refused", n: -1 },
+          { name: "write-called", n: 40 },
+        ],
+      },
+    });
+    assert.equal(sent.status, 200, sent.text);
+    assert.deepEqual((await send(env, "GET", "/v1/stats")).body.writes, {
+      last7Days: { called: 3, refused: 50, learnNotRead: 1 },
+    });
+    // the body of a client older than events, a bare list, still delivers
+    assert.equal((await send(env, "POST", "/v1/reports", { as: install(), body: [] })).status, 200);
+    // a count holds a day and a name: nothing of who counted
+    assert.deepEqual(
+      raw
+        .prepare("SELECT name FROM pragma_table_info('events') ORDER BY name")
+        .all()
+        .map((c) => c.name),
+      ["day", "n", "name"],
+    );
+    // the daily job forgets a day older than 90
+    raw.prepare("UPDATE events SET day = '2026-01-01' WHERE name = 'learn-not-read'").run();
+    await worker.scheduled({ scheduledTime: Date.now(), cron: "17 3 * * *" }, env);
+    assert.deepEqual(
+      raw
+        .prepare("SELECT name FROM events ORDER BY name")
+        .all()
+        .map((c) => c.name),
+      ["write-called", "write-refused"],
+    );
+  });
+
   test("the daily job archives stale candidates and degraded versions, and a degraded one a newer live one replaced; never a live one", async () => {
     const { env, raw } = registry();
     const OLD = "2026-01-01T00:00:00.000Z";

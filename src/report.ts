@@ -8,7 +8,7 @@ import type { CallResult } from "./execute.js";
 import { loadSettings } from "./identity.js";
 import { siteFetch } from "./proxy.js";
 import { registryRequest, upgradeBundled } from "./registry.js";
-import type { Outcome, Report } from "./registry-api.js";
+import { type EventName, MAX_EVENT_COUNT, type Outcome, type Report } from "./registry-api.js";
 import type { Operation } from "./spec.js";
 
 const queue: Report[] = [];
@@ -30,6 +30,16 @@ export function queueReport(r: Report): void {
   if (queue.length < MAX_QUEUE) queue.push(r);
 }
 
+const counted = new Map<EventName, number>();
+
+/**
+ * Count one thing an install only counts (registry-api.ts `EVENT_NAMES`): how often, never of which site
+ * or op. Sent with the next reports, under the same answer to sharing, and dropped with them.
+ */
+export function countEvent(name: EventName): void {
+  counted.set(name, Math.min(MAX_EVENT_COUNT, (counted.get(name) ?? 0) + 1));
+}
+
 /** Run `task` in the background: a failure is dropped, and `settle` waits for it. */
 export function background(task: (signal: AbortSignal) => Promise<unknown>): void {
   const signal = stopper.signal;
@@ -43,11 +53,14 @@ export function background(task: (signal: AbortSignal) => Promise<unknown>): voi
 /** Send what is queued, signed, in batches; with sharing off it is dropped unsent. */
 export async function flushReports(signal = stopper.signal): Promise<void> {
   const all = queue.splice(0);
-  if (!all.length || !loadSettings().share) return;
-  for (let i = 0; i < all.length; i += BATCH)
+  const events = [...counted].map(([name, n]) => ({ name, n }));
+  counted.clear();
+  if ((!all.length && !events.length) || !loadSettings().share) return;
+  // the counts ride with the first batch; with no report queued, a batch of none carries them
+  for (let i = 0; i < Math.max(all.length, 1); i += BATCH)
     await registryRequest("/v1/reports", {
       method: "POST",
-      body: { reports: all.slice(i, i + BATCH) },
+      body: { reports: all.slice(i, i + BATCH), ...(i === 0 && events.length ? { events } : {}) },
       signed: true,
       timeoutMs: 10_000,
       signal,
@@ -71,6 +84,7 @@ export async function settle(ms: number): Promise<void> {
     stopper.abort();
     stopper = new AbortController();
     queue.length = 0;
+    counted.clear();
   }
 }
 

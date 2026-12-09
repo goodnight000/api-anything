@@ -777,8 +777,12 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
       { class: "refused", chosen: shown, alternatives, captures, nextCall: { action: "relearn", site, op } },
     );
   const early = refusal(chosen.request);
-  if (early)
+  if (early) {
+    // counted, of no site or page: how often an agent asks learn_site for what is no read
+    const { countEvent } = await import("./report.js");
+    countEvent("learn-not-read");
     return notRead(`request ${chosen.request} (${chosen.method} ${chosen.url.split("?")[0]}) is not a read: ${early}`);
+  }
 
   const paged = pagedOf(input, c1, run2, exchange(chosen.request)!);
   if (typeof paged === "string")

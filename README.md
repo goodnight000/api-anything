@@ -260,7 +260,8 @@ features, not whole sites. [How the catalog verifies and promotes operations](do
 
 A search sends its words, domain or URL to the catalog, which keeps no search words. With sharing on,
 operations learned from public pages are shared, and so are repairs and reports (the version, the
-outcome, the tier and the time; never your arguments or data). An operation learned signed in goes
+outcome, the tier and the time; never your arguments or data), and a count of writes called or
+refused that names no site. An operation learned signed in goes
 only after you say yes, or once 3 installs on 3 networks learned the identical thing. Background
 verification of new operations is a separate question, and its default is no. With sharing off,
 or with `--local-only`, nothing is shared or reported.

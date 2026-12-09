@@ -337,6 +337,7 @@ describe("the upload funnel in GET /v1/stats", () => {
     const u = r.body.uploads;
     assert.equal(u.last30Days, 3);
     assert.equal(u.byStatus.candidate, 1);
+    assert.equal(u.unconfirmed, 1, "no install but its uploader's reported it ok");
     assert.equal(u.byStatus.review, 2);
     assert.equal(u.byStatus.live, 0);
     assert.deepEqual(

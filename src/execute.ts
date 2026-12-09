@@ -1856,6 +1856,11 @@ async function run(
       next: "the site's request budget is spent: do not retry before retryAfterMs; nothing more was sent (the budget is the spec's pace, or API_ANYTHING_PACE)",
     });
   };
+  if (write && !proof && !opts.callOnly) {
+    // counted, of no site or op: whether agents ask for actions at all
+    const { countEvent } = await import("./report.js");
+    countEvent(opts.allowWrites ? "write-called" : "write-refused");
+  }
   if (write && !opts.allowWrites) {
     return done({
       ok: false,

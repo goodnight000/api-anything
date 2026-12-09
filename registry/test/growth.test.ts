@@ -194,8 +194,9 @@ describe("public stats", () => {
     assert.deepEqual(counts, {
       calls: { last7Days: 4, ok: 2, okRate: 0.667 },
       sites: { live: 2, operations: 2 },
-      community: { sites: 1, operations: 1, uploadsLast30Days: 1 },
+      community: { sites: 1, operations: 1, uploadsLast30Days: 1, unconfirmed: { sites: 0, operations: 0 } },
       wanted: 1,
+      writes: { last7Days: { called: 0, refused: 0, learnNotRead: 0 } },
     });
     for (const secret of [uploader.key, failing.key]) assert.ok(!r.text.includes(secret), "no key is served");
     assert.doesNotMatch(r.text, /[0-9a-f]{64}/, "no hash is served");

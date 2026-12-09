@@ -130,6 +130,16 @@ local-only and how to turn it off (`setup --no-local-only --share-only`, or unse
    is signed by the install's key and stored with it and the time it arrived: the key is anonymous, but
    it ties together every report and upload this install makes.
 
+   The same request may carry `events` beside `reports`: what the install only counts
+   (`EVENT_NAMES` in `src/registry-api.ts`). `write-called` is a call of a write that passed the
+   `allowWrites` gate, `write-refused` one refused for want of it, and `learn-not-read` a `learn_site`
+   that picked a request that is no read and refused it. Each is a name and a count, at most 50 a name
+   in one request, added to the day's total in `events`: no site, no op, no args, and the row keeps no
+   key and no network. A name the Worker does not know is left out and the reports beside it still
+   count, and a Worker older than events ignores the field. They answer one question, whether agents
+   ask for actions at all, which no report can: a report names a registry version, and the catalog
+   serves no write to anyone but its uploader.
+
 ## Learning an operation that does not exist
 
 1. After trying partial capabilities or broadening discovery, `find_sites` finds nothing, or the site
@@ -230,9 +240,11 @@ one install from another, no key and no network hash:
     "countedAt": "…" },
   "calls": { "last7Days": 2300, "ok": 2010, "okRate": 0.93 },
   "sites": { "live": 55, "operations": 140 },
-  "community": { "sites": 6, "operations": 19, "uploadsLast30Days": 33 },
+  "community": { "sites": 6, "operations": 19, "uploadsLast30Days": 33,
+    "unconfirmed": { "sites": 59, "operations": 83 } },
   "wanted": 18,
-  "uploads": { "last30Days": 264,
+  "writes": { "last7Days": { "called": 12, "refused": 40, "learnNotRead": 7 } },
+  "uploads": { "last30Days": 264, "unconfirmed": 120,
     "byStatus": { "candidate": 132, "live": 5, "degraded": 0, "review": 127, "archived": 0, "blocked": 0 },
     "reviewReasons": { "clean-replay-skipped": 95, "clean-replay-failed": 4, "signed-in": 4, "write": 0,
       "post-read": 14, "own-credential": 7, "cookie-lookup": 0, "login-site": 0, "established-site": 10,
@@ -263,13 +275,19 @@ one install from another, no key and no network hash:
   older than 90.
 - `sites`: sites with a live op, and their live ops. `community`: of those, the sites an install (not a
   maintainer's seed) first shared, and the live ops whose served version an install uploaded; and the
-  versions installs uploaded in 30 days, any status.
+  versions installs uploaded in 30 days, any status. `unconfirmed`: the sites an install first shared
+  that are served with no live op yet, so found by their domain only, and their candidate ops. Without
+  it the two counts above read as if nothing else installs taught were usable.
 - `wanted`: domains on the demand list.
+- `writes`: what installs counted in the last 7 UTC days, today included (`events`, above): writes
+  that passed the `allowWrites` gate, writes refused for want of it, and `learn_site` requests refused
+  as no read. The daily job deletes days older than 90.
 - `uploads`: the versions installs (not a seed) uploaded in the last 30 days, by their status now, and the
   reasons of those in review by category, each version once in each category its reasons fall in
   (`src/review.ts`, a fixed set; every category is listed, zeros included). Never a reason's own text,
   which can name a host, a cookie or an op someone learned. So the queue is visible: how much is held,
-  and for what.
+  and for what. `unconfirmed`: of the candidates, those no install but the uploader's has reported ok,
+  which is where an upload that passed every rule still stops.
 
 The home page shows a strip from the same counts ("N installs active this week · M calls this week · A of
 S installs seen made a call that worked · K sites taught by the community") when they could be read, and
@@ -495,11 +513,18 @@ or unique-local address, every redirect hop included. A job is a candidate that:
 - installs on fewer than 3 networks reported anything but ok. The uploader's host decides what a check
   sees, so `fail`, `wrong`, `rate`, `blocked`, `auth` and `error` all count. The count is by network:
   fresh keys on one network are cheap, and three of them must not take a stranger's candidate off the list;
-- belongs to a site that already has a live op, or has ok reports from installs on 2 distinct networks
-  other than the uploader's and no `wrong` report from anyone. Those installs found it by themselves,
-  through a domain search or a re-learn with the same hash. With the default thresholds such a candidate
-  is usually promoted by those same reports, so in practice a new site's ops are checked by the installs
-  that find it, not by background jobs. A `wrong` holds a version at candidate, and the uploader's own
+- belongs to a site that already has a live op, or has no `wrong` report from anyone and other networks
+  vouch for it in one of two ways. Installs on 2 distinct networks other than the uploader's reported it
+  ok: they found it by themselves, through a domain search or a re-learn with the same hash, and with the
+  default thresholds those same reports usually promote it. Or as many networks as promote a version
+  (`PROMOTE_NETWORKS`, at least 2), the uploader's not among them, searched for its domain while nothing
+  covered it (`demand`, kept 90 days): the site is one other people wanted before anyone shared it. In
+  December 2026, 76 of the 79 candidates installs had uploaded in 30 days had no confirmation from
+  anyone, all of them plain-HTTP reads with examples, and one of them on a site with a live op: without
+  the second way, background jobs reached almost none of what installs teach. A search is unsigned, so
+  demand is cheaper to make than a report, but it opens nothing new: whoever can search from 2 other
+  networks can report from them too, which promotes the candidate outright, or makes one op of a site
+  live and so admits every later candidate of that site. A `wrong` holds a version at candidate, and the uploader's own
   key may send one, so without the `wrong` rule its keys could keep a candidate of a site nobody vouched
   for on the list for as long as they liked. On a site with a live op a `wrong` is only one more network
   that did not confirm the candidate: there one key's `wrong` must not end the checks of someone else's
@@ -510,6 +535,18 @@ which would harvest their IP addresses: its candidate somebody disputes is hande
 other candidate reaches the installs of about three networks that fail to confirm it, or the few that do
 and promote it. Reports arrive after jobs are handed out, so a few more installs than that can hold one
 job at once.
+
+**The review queue.** What waits for a maintainer is read with the maintainer's token:
+`GET /v1/admin/review?limit=&before=` lists the versions installs uploaded that are in `review`, newest
+first (at most 200 a page; `before` is the `createdAt` of the last one of the page before), with the
+count of all of them. Each carries its hash, site, domain, op name, the method and URL of its request,
+`readOnly`, `minTier`, the registry's reasons and their categories (`src/review.ts`), what its uploader's
+clean replay met, and when it was uploaded. `GET /v1/admin/versions/:hash` answers one version with its
+operation, which is what a maintainer reads before deciding (CONTRIBUTING.md "Reviewing one").
+Neither serves an uploader's key or network. `registry/review.ts` prints the queue and sends the
+decision: `npx tsx registry/review.ts <registry url>`, `... show <hash>`, `... set <hash> <status>`.
+`candidate` hands a version to the crowd, `live` serves it as confirmed, `blocked` ends it. Before these
+routes the queue could be read only from the database, and it held 187 versions.
 
 Only public reads are promoted by reports. A version is `review`, served to its uploader only until a
 maintainer sets its status (`POST /v1/admin/versions/:hash`), when it:
@@ -680,7 +717,8 @@ What these rules leave open:
 Migrations go first, then the Worker: `npx wrangler d1 migrations apply api-anything-registry --remote`
 from `registry/`, then `npx wrangler deploy`. A Worker that reads a table or column its database lacks
 fails the requests that read it, and every read route reads `aliases` (`0013`): a Worker deployed before
-`0012` and `0013` are applied fails search, site, index and home requests until they are. A migration
+`0012` and `0013` are applied fails search, site, index and home requests until they are, and one
+deployed before `0015` fails the stats and every batch of reports that carries events. A migration
 only adds tables, columns and indexes, so the Worker already running keeps working on the migrated
 database. Then reseed (`registry/seed.ts`) when the bundled specs changed.
 
@@ -703,6 +741,7 @@ the last one's time and outcome class), `reports`
 counters, kept for a day), `claims` (fingerprint, site, key, network hash, name hash, at), `demand`
 (registrable domain, network hash, at; deleted after 90 days), `interfaces` and `interface_reports`
 (url, domain, kind; key, network hash, at), `calls` (UTC day, outcome, count; deleted after 90 days),
+`events` (UTC day, name, count: what installs only count, such as a write refused; deleted after 90 days),
 `snapshots` (the public stats' install funnel as last counted: counts only). No args, no response data,
 no IP addresses. A try (`/v1/try`) stores only its counters in `rates`; the cache holds its answer for 10
 minutes. A replay stores its outcome class on the version and its counters in `rates`.

@@ -441,12 +441,14 @@ const UNCONFIRMED_MAX = 3;
  * the op shadows them), that plain HTTP can call (minTier 1), and that installs on fewer than 3 networks
  * reported anything but ok on (the uploader's host decides what a check sees, so every such outcome counts;
  * by network, or a stranger's three fresh keys would take anyone's candidate off the list). On a site with
- * no live op, only one that installs on 2 networks other than the uploader's already reported ok (they
- * found the site by themselves) and that no install called wrong: a `wrong` holds a version at candidate
- * while that count stays met, so the uploader's own keys could keep every verifying install coming to a
- * host it watches. Where a live op admits the job, a `wrong` is one more network that did not confirm it.
+ * no live op, only one that no install called wrong and that other networks vouch for: installs on 2
+ * networks other than the uploader's already reported it ok (they found the site by themselves), or
+ * `wantedBy` networks other than the uploader's searched for its domain while nothing covered it (`demand`).
+ * A `wrong` holds a version at candidate while that count stays met, so the uploader's own keys could keep
+ * every verifying install coming to a host it watches. Where a live op admits the job, a `wrong` is one
+ * more network that did not confirm it.
  */
-export async function unverified(db: D1Database, key: string, limit: number) {
+export async function unverified(db: D1Database, key: string, limit: number, wantedBy: number) {
   return (
     await db
       .prepare(
@@ -459,14 +461,55 @@ export async function unverified(db: D1Database, key: string, limit: number) {
           AND NOT EXISTS (SELECT 1 FROM versions l WHERE l.site = v.site AND l.op_name = v.op_name AND l.status = 'live')
           AND (EXISTS (SELECT 1 FROM versions l WHERE l.site = v.site AND l.status = 'live')
             OR (NOT EXISTS (SELECT 1 FROM reports r WHERE r.hash = v.hash AND r.outcome = 'wrong')
-              AND (SELECT COUNT(DISTINCT r.network) FROM reports r WHERE r.hash = v.hash AND r.outcome = 'ok'
-                AND r.key <> v.uploader AND r.network <> COALESCE(v.uploader_network, '')) >= 2))
+              AND ((SELECT COUNT(DISTINCT r.network) FROM reports r WHERE r.hash = v.hash AND r.outcome = 'ok'
+                AND r.key <> v.uploader AND r.network <> COALESCE(v.uploader_network, '')) >= 2
+                OR (SELECT COUNT(*) FROM demand d WHERE d.domain = s.domain
+                  AND d.network <> COALESCE(v.uploader_network, '')) >= ?)))
         ORDER BY v.created_at LIMIT ?`,
       )
-      .bind(key, key, limit)
+      .bind(key, key, wantedBy, limit)
       .all<Pick<VersionRow, "hash" | "site" | "op_name" | "operation"> & { base_url: string }>()
   ).results;
 }
+
+/** What a maintainer reads of a version held for review: never its uploader's key or network. */
+export interface ReviewRow {
+  hash: string;
+  site: string;
+  domain: string;
+  op_name: string;
+  reasons: string | null;
+  evidence: string | null;
+  created_at: string;
+  method: string | null;
+  url: string | null;
+  read_only: number | null;
+  min_tier: number | null;
+}
+
+/** The versions installs uploaded that wait for a maintainer, newest first; `before`: only those created earlier. */
+export async function reviewQueue(db: D1Database, limit: number, before?: string): Promise<ReviewRow[]> {
+  return (
+    await db
+      .prepare(
+        `SELECT v.hash, v.site, s.domain, v.op_name, v.reasons, v.evidence, v.created_at,
+          json_extract(v.operation, '$.request.method') AS method, json_extract(v.operation, '$.request.url') AS url,
+          json_extract(v.operation, '$.readOnly') AS read_only, json_extract(v.operation, '$.minTier') AS min_tier
+        FROM versions v JOIN sites s ON s.name = v.site
+        WHERE v.status = 'review' AND v.uploader <> 'seed'${before ? " AND v.created_at < ?" : ""}
+        ORDER BY v.created_at DESC LIMIT ?`,
+      )
+      .bind(...(before ? [before] : []), limit)
+      .all<ReviewRow>()
+  ).results;
+}
+
+export const reviewCount = async (db: D1Database) =>
+  (
+    await db
+      .prepare("SELECT COUNT(*) AS n FROM versions WHERE status = 'review' AND uploader <> 'seed'")
+      .first<{ n: number }>()
+  )?.n ?? 0;
 
 /**
  * The op names the site has a live or degraded version of; whether any version was learned signed in; and

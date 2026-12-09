@@ -2,7 +2,7 @@
  * The public aggregate stats (`GET /v1/stats`, the home page's strip) and which sites installs taught.
  * Only counts leave here: never a key, a network hash or anything that tells one install from another.
  */
-import type { ServedSite, Status } from "../../src/registry-api.js";
+import type { EventCount, EventName, ServedSite, Status } from "../../src/registry-api.js";
 import { REVIEW_CATEGORIES, type ReviewCategory, reviewCategory } from "../../src/review.js";
 import { confirmed } from "./catalog.js";
 import { SERVED, successRate } from "./rules.js";
@@ -43,16 +43,36 @@ export interface PublicStats {
   calls: { last7Days: number; ok: number; okRate?: number };
   /** sites with a live op, and their live ops */
   sites: { live: number; operations: number };
-  /** of those, the sites an install first shared, and the live ops whose served version an install uploaded */
-  community: { sites: number; operations: number; uploadsLast30Days: number };
+  /**
+   * of those, the sites an install first shared, and the live ops whose served version an install uploaded.
+   * `unconfirmed`: the sites an install first shared that are served with no live op yet (found by their
+   * domain only), and their candidate ops
+   */
+  community: {
+    sites: number;
+    operations: number;
+    uploadsLast30Days: number;
+    unconfirmed: { sites: number; operations: number };
+  };
   /** domains asked for in the demand window that no site covers */
   wanted: number;
   /**
    * versions installs uploaded in the last 30 days: by their status now, and the reasons of those in
    * review by category (review.ts), each version once in each of its categories. Never a reason's own
-   * text, which can name a host or a cookie of what someone learned
+   * text, which can name a host or a cookie of what someone learned. `unconfirmed`: of the candidates,
+   * those no install but the uploader's has reported ok
    */
-  uploads: { last30Days: number; byStatus: Record<Status, number>; reviewReasons: Record<ReviewCategory, number> };
+  uploads: {
+    last30Days: number;
+    byStatus: Record<Status, number>;
+    reviewReasons: Record<ReviewCategory, number>;
+    unconfirmed: number;
+  };
+  /**
+   * what installs counted in the last 7 UTC days, today included: writes that passed the allowWrites gate,
+   * writes refused for want of it, and learn_site requests refused as no read. Counts only, of no site
+   */
+  writes: { last7Days: { called: number; refused: number; learnNotRead: number } };
 }
 
 const STATUSES: Status[] = ["candidate", "live", "degraded", "review", "archived", "blocked"];
@@ -60,11 +80,17 @@ const STATUSES: Status[] = ["candidate", "live", "degraded", "review", "archived
 /** The uploads since `since`; `all`: every one of them, whatever its status. */
 async function uploadFunnel(db: D1Database, since: string): Promise<PublicStats["uploads"] & { all: number }> {
   const byStatus = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<Status, number>;
-  const [rows, held] = await Promise.all([
+  const [rows, unconfirmed, held] = await Promise.all([
     db
       .prepare("SELECT status, COUNT(*) AS n FROM versions WHERE created_at >= ? AND uploader <> ? GROUP BY status")
       .bind(since, SEED)
       .all<{ status: Status; n: number }>(),
+    n(
+      db,
+      "SELECT COUNT(*) AS n FROM versions WHERE created_at >= ? AND uploader <> ? AND status = 'candidate' AND confirmations = 0",
+      since,
+      SEED,
+    ),
     db
       .prepare("SELECT reasons FROM versions WHERE status = 'review' AND created_at >= ? AND uploader <> ?")
       .bind(since, SEED)
@@ -86,7 +112,7 @@ async function uploadFunnel(db: D1Database, since: string): Promise<PublicStats[
     const found = new Set(Array.isArray(reasons) ? reasons.map((x) => reviewCategory(String(x))) : []);
     for (const c of found) reviewReasons[c]++;
   }
-  return { last30Days: Object.values(byStatus).reduce((a, b) => a + b, 0), byStatus, reviewReasons, all };
+  return { last30Days: Object.values(byStatus).reduce((a, b) => a + b, 0), byStatus, reviewReasons, unconfirmed, all };
 }
 
 const DAY = 86_400_000;
@@ -107,6 +133,19 @@ export function countCalls(db: D1Database, at: number, outcomes: string[]) {
 
 export const forgetCalls = (db: D1Database, before: number) =>
   db.prepare("DELETE FROM calls WHERE day < ?").bind(utcDay(before)).run();
+
+/** Statements adding what an install counted to today's events. */
+export const countEvents = (db: D1Database, at: number, events: EventCount[]) =>
+  events.map((e) =>
+    db
+      .prepare(
+        "INSERT INTO events (day, name, n) VALUES (?, ?, ?) ON CONFLICT (day, name) DO UPDATE SET n = n + excluded.n",
+      )
+      .bind(utcDay(at), e.name, e.n),
+  );
+
+export const forgetEvents = (db: D1Database, before: number) =>
+  db.prepare("DELETE FROM events WHERE day < ?").bind(utcDay(before)).run();
 
 /** Distinct installs that reported, uploaded, claimed or reported an interface since `week`, and since `month`. */
 async function activeInstalls(db: D1Database, week: string, month: string): Promise<{ week: number; month: number }> {
@@ -274,7 +313,7 @@ export async function publicStats(
   by?: { sites: Set<string>; hashes: Set<string> },
 ): Promise<PublicStats> {
   const ago = (days: number) => new Date(now - days * DAY).toISOString();
-  const [calls, wanted, taught, active, counted, { all: uploaded, ...uploads }] = await Promise.all([
+  const [calls, wanted, taught, active, counted, { all: uploaded, ...uploads }, events] = await Promise.all([
     db
       .prepare(
         `SELECT COALESCE(SUM(n), 0) AS total, COALESCE(SUM(CASE WHEN outcome = 'ok' THEN n END), 0) AS ok,
@@ -293,9 +332,15 @@ export async function publicStats(
     activeInstalls(db, ago(7), ago(30)),
     funnel(db, now),
     uploadFunnel(db, ago(30)),
+    db
+      .prepare("SELECT name, COALESCE(SUM(n), 0) AS n FROM events WHERE day >= ? GROUP BY name")
+      .bind(utcDay(now - 6 * DAY))
+      .all<{ name: EventName; n: number }>(),
   ]);
   const live = sites.filter(confirmed);
   const liveOps = live.flatMap((s) => s.operations.filter((o) => o.status === "live"));
+  const waiting = sites.filter((s) => !confirmed(s) && taught.sites.has(s.name));
+  const counted7 = (name: EventName) => events.results.find((e) => e.name === name)?.n ?? 0;
   const rate = successRate(calls?.ok ?? 0, calls?.bad ?? 0);
   return {
     generated: new Date(now).toISOString(),
@@ -306,8 +351,19 @@ export async function publicStats(
       sites: live.filter((s) => taught.sites.has(s.name)).length,
       operations: liveOps.filter((o) => taught.hashes.has(o.hash)).length,
       uploadsLast30Days: uploaded,
+      unconfirmed: {
+        sites: waiting.length,
+        operations: waiting.flatMap((s) => s.operations.filter((o) => o.status === "candidate")).length,
+      },
     },
     wanted: wanted?.n ?? 0,
     uploads,
+    writes: {
+      last7Days: {
+        called: counted7("write-called"),
+        refused: counted7("write-refused"),
+        learnNotRead: counted7("learn-not-read"),
+      },
+    },
   };
 }

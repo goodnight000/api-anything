@@ -2369,6 +2369,16 @@ whose stored request drifted. No args and no data. Reports go in signed batches 
 never waits or fails for one. The CLI waits at most 1.5 s for the background work after its answer
 is out, then stops it; the MCP server flushes every 5 seconds and on exit.
 
+**Counts (`countEvent`).** Three things are counted and sent with the next batch as `events`, each a
+name and a number (`EVENT_NAMES` in `registry-api.ts`): a call of a write that passed the `allowWrites`
+gate (`write-called`), one refused for want of it (`write-refused`), and a `learn_site` that picked a
+request that is no read and refused it (`learn-not-read`). A write's readback and a `callOnly` call
+count nothing. They carry no site, no op and no args, are counted whatever the spec's source (a user's
+own write has no `version`, so no report could say it was asked for), go only with `share` on, under
+the answer the user gave to the one question, and are dropped with the reports when the time runs
+out. With no report queued, a batch of none carries them. At most 50 of a name are kept between
+flushes. They say whether agents ask for actions at all, before any write is bundled.
+
 **Heal back.** When a call heals an op that was a registry version and `share` is on, the healed op
 is replayed clean with its examples (`cleanCall`); when that is ok and the op is public, it is
 uploaded with `parent` and `evidence.healedFrom` set to the old hash, and its new version recorded.
