@@ -1,5 +1,6 @@
 No account is needed. Reads public repositories only.
 
+- For Hub API listings, omit `q` to browse public repositories.
 - `searchModels` and `searchDatasets` match words in the repository id (`owner/name`), not in the
   model card, sorted by trending by default, first page (30) only. `searchModels` also accepts
   `sort=likes`, `downloads`, `created` or `modified`.
@@ -84,3 +85,15 @@ Every call answered at tier 1 (plain HTTP).
   an initial HTML recipe found the title but not a reliable author list or all requested counts.
   No paper operation was added. Additional model filters and daily papers were not attempted.
 - The pages sent AWS WAF and Stripe beacons on their own; `add` stopped non-read beacons.
+
+### 2026-12-09, logged out: public Hub listing endpoints
+
+- `listModels`, `listDatasets` and `listSpaces` send GETs to `/api/models`, `/api/datasets` and
+  `/api/spaces`, respectively. Each returns a JSON array. The requests use `expand[]` to ask for
+  the fields the recipe reads. See the [Hub API](https://huggingface.co/docs/hub/api) and
+  [HfApi reference](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api).
+- From a clean `API_ANYTHING_HOME`, `api-anything verify huggingface --strict` passed 20 cases
+  at tier 1, including searches, browsing without `q`, and empty results for all three new ops.
+- The Hub API uses `trendingScore`, `createdAt` and `lastModified` as sort keys. The dataset listing
+  doesn't expose the viewer metadata returned by `searchDatasets`. The existing searches retain
+  their endpoints and return fields.

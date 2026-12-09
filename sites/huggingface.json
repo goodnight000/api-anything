@@ -646,6 +646,341 @@
       "readOnly": true,
       "minTier": 1,
       "learnedLoggedIn": false
+    },
+    {
+      "name": "listModels",
+      "description": "Browse or search public models through the official Hugging Face Hub API, with a result limit and sort order.",
+      "request": {
+        "method": "GET",
+        "url": "https://huggingface.co/api/models?search=%7Bq%7D&sort=%7Bsort%7D&direction=-1&limit=%7Blimit%7D&expand[]=author&expand[]=pipeline_tag&expand[]=library_name&expand[]=downloads&expand[]=likes&expand[]=gated&expand[]=createdAt&expand[]=lastModified",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:search"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://huggingface.co/api/models?search={q}&sort={sort}&direction=-1&limit={limit}&expand[]=author&expand[]=pipeline_tag&expand[]=library_name&expand[]=downloads&expand[]=likes&expand[]=gated&expand[]=createdAt&expand[]=lastModified"
+      },
+      "match": {
+        "method": "GET",
+        "host": "huggingface.co",
+        "path": "/api/models"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": ".",
+        "pick": [
+          "id",
+          "author",
+          "task=pipeline_tag",
+          "library=library_name",
+          "downloads",
+          "likes",
+          "gated",
+          "createdAt",
+          "lastModified"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": false,
+          "description": "A substring of a model repository ID. Omit it to browse.",
+          "default": "",
+          "example": "bert"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Hub API sort key, descending.",
+          "default": "trendingScore",
+          "example": "downloads",
+          "enum": [
+            "trendingScore",
+            "likes",
+            "downloads",
+            "createdAt",
+            "lastModified"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Maximum number of repositories on the first page.",
+          "default": 10,
+          "example": 3,
+          "min": 1,
+          "max": 100,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "limit": 1
+          },
+          "expect": "result",
+          "purpose": "omitting the query browses the public Hub"
+        },
+        {
+          "args": {
+            "q": "zzqqxxwvnothingmatch",
+            "limit": 1
+          },
+          "expect": "empty",
+          "purpose": "an unmatched repository id returns an empty list"
+        }
+      ]
+    },
+    {
+      "name": "listDatasets",
+      "description": "Browse or search public datasets through the official Hugging Face Hub API, with a result limit and sort order.",
+      "request": {
+        "method": "GET",
+        "url": "https://huggingface.co/api/datasets?search=%7Bq%7D&sort=%7Bsort%7D&direction=-1&limit=%7Blimit%7D&expand[]=author&expand[]=downloads&expand[]=likes&expand[]=gated&expand[]=createdAt&expand[]=lastModified",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:search"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://huggingface.co/api/datasets?search={q}&sort={sort}&direction=-1&limit={limit}&expand[]=author&expand[]=downloads&expand[]=likes&expand[]=gated&expand[]=createdAt&expand[]=lastModified"
+      },
+      "match": {
+        "method": "GET",
+        "host": "huggingface.co",
+        "path": "/api/datasets"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": ".",
+        "pick": [
+          "id",
+          "author",
+          "downloads",
+          "likes",
+          "gated",
+          "createdAt",
+          "lastModified"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": false,
+          "description": "A substring of a dataset repository ID. Omit it to browse.",
+          "default": "",
+          "example": "squad"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Hub API sort key, descending.",
+          "default": "trendingScore",
+          "example": "downloads",
+          "enum": [
+            "trendingScore",
+            "likes",
+            "downloads",
+            "createdAt",
+            "lastModified"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Maximum number of repositories on the first page.",
+          "default": 10,
+          "example": 3,
+          "min": 1,
+          "max": 100,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "limit": 1
+          },
+          "expect": "result",
+          "purpose": "omitting the query browses the public Hub"
+        },
+        {
+          "args": {
+            "q": "zzqqxxwvnothingmatch",
+            "limit": 1
+          },
+          "expect": "empty",
+          "purpose": "an unmatched repository id returns an empty list"
+        }
+      ]
+    },
+    {
+      "name": "listSpaces",
+      "description": "Browse or search public Spaces through the official Hugging Face Hub API, with a result limit and sort order.",
+      "request": {
+        "method": "GET",
+        "url": "https://huggingface.co/api/spaces?search=%7Bq%7D&sort=%7Bsort%7D&direction=-1&limit=%7Blimit%7D&expand[]=author&expand[]=cardData&expand[]=sdk&expand[]=likes&expand[]=createdAt&expand[]=lastModified",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:search"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://huggingface.co/api/spaces?search={q}&sort={sort}&direction=-1&limit={limit}&expand[]=author&expand[]=cardData&expand[]=sdk&expand[]=likes&expand[]=createdAt&expand[]=lastModified"
+      },
+      "match": {
+        "method": "GET",
+        "host": "huggingface.co",
+        "path": "/api/spaces"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": ".",
+        "pick": [
+          "id",
+          "author",
+          "title=cardData.title",
+          "emoji=cardData.emoji",
+          "sdk",
+          "likes",
+          "createdAt",
+          "lastModified"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": false,
+          "description": "A substring of a Space repository ID. Omit it to browse.",
+          "default": "",
+          "example": "gradio"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Hub API sort key, descending.",
+          "default": "trendingScore",
+          "example": "likes",
+          "enum": [
+            "trendingScore",
+            "likes",
+            "createdAt",
+            "lastModified"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Maximum number of repositories on the first page.",
+          "default": 10,
+          "example": 3,
+          "min": 1,
+          "max": 100,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "limit": 1
+          },
+          "expect": "result",
+          "purpose": "omitting the query browses the public Hub"
+        },
+        {
+          "args": {
+            "q": "zzqqxxwvnothingmatch",
+            "limit": 1
+          },
+          "expect": "empty",
+          "purpose": "an unmatched repository id returns an empty list"
+        }
+      ]
     }
   ]
 }
