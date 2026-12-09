@@ -92,6 +92,8 @@ Config files and notes for Cursor, VS Code, Claude Desktop, Windsurf and Cline a
 [docs/CLIENTS.md](docs/CLIENTS.md). If a desktop app can't find `npx`, run
 `npx -y api-anything mcp --print-config` for an entry with absolute paths.
 
+To add only the agent skill, the [skills CLI](https://skills.sh) works too: `npx skills add goodnight000/api-anything`.
+
 ### Prompts to paste
 
 This first call needs only Node 22.13 or newer; it needs no browser, account or API key. The
@@ -202,7 +204,7 @@ The same operations work from an agent, a script, or an app.
 
 | Use it from | Start here |
 | --- | --- |
-| **MCP** | [Set up your agent](docs/QUICKSTART.md) or [connect an agent framework](docs/INTEGRATIONS.md) |
+| **MCP** | [Set up your agent](docs/QUICKSTART.md) or [connect an agent framework](docs/INTEGRATIONS.md): [OpenAI Agents SDK, LangGraph, Vercel AI SDK, Mastra, CrewAI, LlamaIndex, Pydantic AI](examples/integrations) |
 | **CLI** | [Call operations or batch reads as JSONL](docs/REFERENCE.md#read-batches-and-stdin) |
 | **TypeScript** | `import { call } from "api-anything"`, or use the [call-only host API](docs/HOST.md) |
 | **Python** | [Use the Python client](docs/PYTHON.md) with typed operations or framework adapters |

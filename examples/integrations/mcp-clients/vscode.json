@@ -1,0 +1,5 @@
+{
+  "servers": {
+    "api-anything": { "type": "stdio", "command": "npx", "args": ["-y", "api-anything", "mcp"] }
+  }
+}
