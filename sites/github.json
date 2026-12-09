@@ -2,7 +2,7 @@
   "name": "github",
   "displayName": "GitHub",
   "baseUrl": "https://github.com",
-  "description": "Public GitHub repository search, repository details, files, directories, releases, user profiles, issues and pull request lists, from github.com's own pages.",
+  "description": "Public GitHub repository search, repository details, files, directories, releases, user profiles, issues and pull request lists, from github.com's own pages. With your own sign-in, `starRepo` stars a repository.",
   "loginCookies": [
     "user_session"
   ],
@@ -1247,6 +1247,186 @@
           "purpose": "another repository has a different language breakdown"
         }
       ]
+    },
+    {
+      "name": "starRepo",
+      "description": "Stars a repository as the signed-in user: it joins that account's starred repositories and the repository's star count goes up by one. It changes the caller's own GitHub account and nothing else, and needs that account's sign-in (`api-anything login github.com`) and `--allow-writes`.",
+      "request": {
+        "method": "POST",
+        "url": "https://github.com/%7Bowner%7D/%7Brepo%7D/star",
+        "headers": {
+          "accept": "*/*",
+          "github-verified-fetch": "true",
+          "origin": "https://github.com",
+          "referer": "https://github.com/{owner}/{repo}",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "x-fetch-nonce": "",
+          "x-github-client-version": "",
+          "x-github-ui-service": "true",
+          "x-requested-with": "XMLHttpRequest",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\""
+        }
+      },
+      "slots": [
+        {
+          "param": "owner",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "repo",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "owner",
+          "at": [
+            "header:referer"
+          ],
+          "template": "https://github.com/{owner}/{repo}"
+        },
+        {
+          "ref": "session:starRepo/x-fetch-nonce@%5B%22header%3Ax-fetch-nonce%22%5D",
+          "at": [
+            "header:x-fetch-nonce"
+          ]
+        },
+        {
+          "ref": "session:starRepo/x-github-client-version@%5B%22header%3Ax-github-client-version%22%5D",
+          "at": [
+            "header:x-github-client-version"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://github.com/{owner}/{repo}",
+        "steps": [
+          {
+            "action": "wait",
+            "ms": 3000
+          },
+          {
+            "action": "click",
+            "selector": "button[data-testid=\"star-button\"][aria-label=\"Star {owner}/{repo}\"]"
+          }
+        ],
+        "companions": [
+          {
+            "method": "POST",
+            "host": "collector.github.com",
+            "path": "/github/collect"
+          },
+          {
+            "method": "POST",
+            "host": "api.github.com",
+            "path": "/_private/browser/stats"
+          }
+        ]
+      },
+      "match": {
+        "method": "POST",
+        "host": "github.com",
+        "path": "/*/*/star"
+      },
+      "response": {
+        "format": "json"
+      },
+      "params": [
+        {
+          "name": "owner",
+          "type": "string",
+          "required": true,
+          "description": "The repository's owner: a user or organization login, as in github.com/<owner>/<repo>.",
+          "example": "octocat"
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "required": true,
+          "description": "The repository's name, as in github.com/<owner>/<repo>.",
+          "example": "Hello-World"
+        }
+      ],
+      "readOnly": false,
+      "minTier": 1,
+      "learnedLoggedIn": true,
+      "readback": {
+        "read": {
+          "name": "getStarButton",
+          "request": {
+            "method": "GET",
+            "url": "https://github.com/%7Bowner%7D/%7Brepo%7D",
+            "headers": {
+              "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+              "upgrade-insecure-requests": "1",
+              "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+              "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+              "sec-ch-ua-mobile": "?0",
+              "sec-ch-ua-platform": "\"macOS\""
+            }
+          },
+          "slots": [
+            {
+              "param": "owner",
+              "at": [
+                "path:0"
+              ]
+            },
+            {
+              "param": "repo",
+              "at": [
+                "path:1"
+              ]
+            }
+          ],
+          "volatile": [],
+          "trigger": {
+            "url": "https://github.com/{owner}/{repo}"
+          },
+          "match": {
+            "method": "GET",
+            "host": "github.com",
+            "path": "/*/*"
+          },
+          "response": {
+            "format": "html",
+            "contentType": "text/html; charset=utf-8",
+            "html": {
+              "items": "button[data-testid=\"star-button\"]",
+              "fields": {
+                "label": "@aria-label"
+              }
+            }
+          },
+          "params": [
+            {
+              "name": "owner",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "repo",
+              "type": "string",
+              "required": true
+            }
+          ],
+          "minTier": 1,
+          "learnedLoggedIn": true
+        },
+        "args": {
+          "owner": "{owner}",
+          "repo": "{repo}"
+        },
+        "find": {
+          "field": "label",
+          "equals": "Unstar {owner}/{repo}"
+        }
+      }
     }
   ]
 }
