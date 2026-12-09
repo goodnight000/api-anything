@@ -288,7 +288,8 @@ features, not whole sites. [How the catalog verifies and promotes operations](do
   `login` imports a site's cookies from the browser you choose.
   [Session storage and encryption](docs/REFERENCE.md#logging-in)
 - **Writes are off** unless allowed, sent once, refused as `duplicate` if repeated, and reported
-  `applied` only when a read finds the result. No write operation is bundled.
+  `applied` only when a read finds the result. One write operation is bundled, GitHub's
+  `starRepo`: it was learned from intercepted requests and has never been sent.
   [Every write guard](docs/REFERENCE.md#write-guards-in-short)
 
 ### What leaves your machine

@@ -7,6 +7,10 @@ and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELE
 
 ### Added
 
+- The first bundled write: GitHub's `starRepo` stars a repository on your own account. It needs your
+  sign-in (`api-anything login github.com`) and `--allow-writes`, and its readback reads the repository
+  page's star button, so a call that landed says `applied`. It was learned from intercepted, aborted
+  requests and has never been sent.
 - Registry: an idle install's background verification now also takes a candidate of a new site when
   enough other networks had searched for its domain before anyone shared it. Until now it took one only
   on a site that already had a live operation, which left 76 of 79 recent candidates with no second
