@@ -1109,8 +1109,8 @@ own MCP server or OpenAPI document shows up in search beside the operations agen
 
 ## Status and known limits
 
-This is an early release for developers and agents. It ships 359 read operations and one write
-operation across 118 sites ([the list](#bundled-sites)). Those operations cover selected features, not the entire sites. LinkedIn messaging and
+This is an early release for developers and agents. It ships 362 read operations and one write
+operation across 121 sites ([the list](#bundled-sites)). Those operations cover selected features, not the entire sites. LinkedIn messaging and
 posting are not bundled. The engine's write handling is tested against a local fixture, not
 against every site's real write endpoints. Treat `write: "accepted"` as taken, not done: give the
 op a `readback`, so a call can say `applied`, or check the site before treating delivery as confirmed.
@@ -1297,7 +1297,7 @@ Known limits in detail:
 
 ## Bundled sites
 
-118 sites, 359 read operations and one write operation ship with the package (`api-anything sites`
+121 sites, 362 read operations and one write operation ship with the package (`api-anything sites`
 from an empty home, 2026-12-09), and the catalog serves the same ones. They cover selected features, not whole sites.
 On 2026-10-31, called from an empty home with their examples, 97 of the 99 operations that needed no
 account in the first 55 sites answered with data ([release notes](RELEASE-READINESS.md)). On
@@ -1325,6 +1325,8 @@ dates in `[start,end]`; it needs a browser instance Google does not treat as aut
 | `aljazeera` | 1 | Read Al Jazeera English section fronts. |
 | `allrecipes` | 4 | Allrecipes recipes, logged out: keyword search, ingredients, steps, nutrition and embedded reviews. |
 | `amazon` | 1 | Amazon.com product search |
+| `amazon-ca` | 1 | Public Amazon.ca product search. |
+| `amazon-in` | 1 | Public Amazon.in product search. |
 | `apple` | 4 | Public US iPhone technical specifications from Apple model-family pages. Includes public iPhone, iPad and Mac model-family catalog links. Includes selected public US retail store business details and source-declared opening hours. |
 | `appstore` | 4 | Public App Store app listings, displayed reviews, developer shelves and US iPhone search results. |
 | `archive` | 2 | Search Internet Archive items and inspect Wayback Machine capture summaries without an account. |
@@ -1412,6 +1414,7 @@ dates in `[start,end]`; it needs a browser instance Google does not treat as aut
 | `spotify` | 5 | Public track, album, playlist, artist and podcast episode metadata from Spotify embed documents. |
 | `steam` | 5 | Public Steam storefront product search without an API key. |
 | `substack` | 1 | Find public Substack profiles and their primary publications. |
+| `target` | 1 | Public Target US product details by TCIN. |
 | `ticketmaster` | 1 | Search public event metadata from the Ticketmaster US frontend. |
 | `tiktok` | 2 | Public TikTok profiles and videos, logged out: a profile's bio and counts, and one video's caption, stats, music and author, read from the data embedded in the server-rendered page. |
 | `timeanddate` | 2 | Local time, time zones and public holidays from timeanddate.com |
