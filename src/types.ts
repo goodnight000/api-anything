@@ -78,7 +78,7 @@ export interface SeenDialog {
 
 /** How to make the site's own frontend fire a request. */
 export interface TriggerStep {
-  action: "click" | "fill" | "press" | "wait" | "goto";
+  action: "click" | "fill" | "press" | "wait" | "goto" | "file";
   selector?: string;
   /** "fill"/"press": what to type; "wait": text that must appear in the page */
   value?: string;
@@ -86,4 +86,18 @@ export interface TriggerStep {
   state?: "attached" | "visible" | "hidden" | "detached";
   /** "wait": the longest it waits (ms); a bare wait with no selector/value sleeps this long (default 1000) */
   ms?: number;
+}
+
+/**
+ * A caller's file, kept in memory for one call: the bytes as base64 so they survive JSON (an MCP
+ * FileInput, `serve`, a CLI call) without a path to read. Never stored in a spec, call log or ledger.
+ */
+export interface FileArg {
+  name: string;
+  type: string;
+  size: number;
+  /** sha256 of the bytes, hex: the ledger and duplicate check see this, never the bytes */
+  digest: string;
+  /** the bytes, base64 */
+  data: string;
 }

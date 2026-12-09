@@ -1,6 +1,7 @@
 /** The ladder's rules with an injected fetch and maxTier 1 (no browser): writes, heal guards, rate. */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -867,6 +868,11 @@ test("the same write while the last one is unsettled is refused unless the calle
   // the args themselves are never stored
   const ledger = readFileSync(join(HOME, "writes.json"), "utf8");
   assert.ok(!ledger.includes("same") && !ledger.includes("other"), ledger);
+  const oldDigest = createHmac("sha256", Buffer.from(readFileSync(join(HOME, "write.key"), "utf8"), "hex"))
+    .update(JSON.stringify(["t", "post", { text: "same" }]))
+    .digest("hex")
+    .slice(0, 32);
+  assert.ok(ledger.includes(oldDigest), "still matches writes recorded before file support");
 });
 
 test("a write that did not run does not hold back the next one, and one a dead process left sending does", async () => {

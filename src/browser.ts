@@ -1119,6 +1119,19 @@ async function runStep(page: Page, s: TriggerStep): Promise<void> {
       // by selector, as before: an app that re-renders the input between the two finds the new one
       return page.fill(selector, s.value ?? "");
     }
+    case "file": {
+      // a learning placeholder, never the caller's bytes: the write guard aborts it, and the learner
+      // keeps only the field the browser put the file in
+      const selector = need(s.selector, "a selector");
+      return page.setInputFiles(selector, {
+        name: "placeholder.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+      });
+    }
     case "press":
       return s.selector ? page.press(s.selector, need(s.value, "a key")) : page.keyboard.press(need(s.value, "a key"));
     case "wait": {
@@ -1916,6 +1929,8 @@ export async function pageFetch(o: {
   method: string;
   headers: Record<string, string>;
   body?: string;
+  /** the body's bytes, base64: takes precedence over `body` for a multipart file */
+  bodyBase64?: string;
   profileDir: string;
   headless?: boolean;
   timeoutMs?: number;
@@ -1979,7 +1994,8 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
         cap: MAX_BODY_BYTES,
       };
       const run = page.evaluate(
-        async ({ url, method, headers, body, left, credentials, stream }) => {
+        async ({ url, method, headers, body: bodyText, bodyBase64, left, credentials, stream }) => {
+          const body = bodyBase64 ? Uint8Array.from(atob(bodyBase64), (c) => c.charCodeAt(0)) : bodyText;
           const r = await fetch(url, {
             method,
             headers,
@@ -2052,7 +2068,7 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
             ms: Date.now() - start,
           };
         },
-        { ...hop, left, credentials: o.credentials ?? ("include" as const), stream },
+        { ...hop, bodyBase64: o.bodyBase64, left, credentials: o.credentials ?? ("include" as const), stream },
       );
       // the page itself can hang (a stuck renderer): the budget holds either way
       let timer: NodeJS.Timeout | undefined;
@@ -2070,7 +2086,13 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
       });
       try {
         const r = await Promise.race([run, late, quiet]);
-        if (r.opaque) return await redirectOf(redirects, hop, r.url);
+        if (r.opaque) {
+          if (o.bodyBase64 !== undefined)
+            throw new Error(
+              "the upload was answered with a redirect, which a file body does not follow; the write may have run",
+            );
+          return await redirectOf(redirects, hop, r.url);
+        }
         const { cut, ms, ...answer } = r;
         return { ...answer, ...(cut ? { truncated: streamCut(cut, ms) } : {}), location: undefined };
       } catch (e) {

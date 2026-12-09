@@ -44,7 +44,7 @@ export function lookupOp(op: Operation, from: Lookup, path?: string): Operation 
     trigger: op.trigger,
     match: {},
     response: { format: "json", ...(path ? { extract: path } : {}) },
-    params: op.params,
+    params: op.params.filter((p) => p.type !== "file"),
     readOnly: true,
     minTier: 1,
     learnedLoggedIn: op.learnedLoggedIn,

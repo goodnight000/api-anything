@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getAt, setAt, walk } from "../src/codec.js";
+import {
+  getAt,
+  multipartFileFields,
+  setAt,
+  setFilePart,
+  setFileParts,
+  walk,
+  withoutMultipartFileData,
+} from "../src/codec.js";
 import type { Request } from "../src/spec.js";
 
 test("multipart form: JSONString and organization_id are separate leaves, and rewrites keep the other bytes", () => {
@@ -212,4 +220,87 @@ test("an empty part with no line break before the next delimiter is rewritten in
   assert.equal(getAt(req, ["form:a"]), "");
   assert.equal(setAt(req, ["form:a"], "").body, body);
   assert.equal(getAt(req, ["form:b"]), "bee");
+});
+
+test("a file part gets the caller's bytes and a fresh boundary, and the text fields survive", () => {
+  const body =
+    '--OLD\r\nContent-Disposition: form-data; name="title"\r\n\r\na post\r\n' +
+    '--OLD\r\nContent-Disposition: form-data; name="photo"; filename="captured.png"\r\n' +
+    "Content-Type: image/png\r\n\r\nOLD-BYTES\r\n--OLD--\r\n";
+  const req: Request = {
+    method: "POST",
+    url: "https://example.test/upload",
+    headers: { "content-type": "multipart/form-data; boundary=OLD" },
+    body,
+  };
+  assert.deepEqual(multipartFileFields(req), [{ field: "photo", filename: "captured.png", type: "image/png" }]);
+  const bytes = Buffer.from([0, 1, 2, 255]);
+  const out = setFilePart(req, "photo", {
+    name: 'bad"\r\nname.png',
+    type: "image/png",
+    size: bytes.length,
+    digest: "d",
+    data: bytes.toString("base64"),
+  });
+  assert.match(out.headers["content-type"]!, /^multipart\/form-data; boundary=[0-9a-f]{32}$/);
+  assert.ok(out.bodyBytes);
+  const sent = Buffer.from(out.bodyBytes).toString("latin1");
+  assert.match(sent, /name="title"\r\n\r\na post\r\n/);
+  assert.match(sent, /name="photo"; filename="badname.png"/);
+  assert.match(sent, /Content-Type: image\/png/);
+  assert.ok(sent.includes(bytes.toString("latin1")));
+  assert.ok(!sent.includes("OLD-BYTES"));
+  assert.ok(!sent.includes("--OLD"));
+  assert.equal(out.body, body, "the learned template keeps the captured bytes");
+});
+
+test("a file part needs exactly one matching field", () => {
+  const req: Request = {
+    method: "POST",
+    url: "https://example.test/upload",
+    headers: { "content-type": "multipart/form-data; boundary=B" },
+    body: '--B\r\nContent-Disposition: form-data; name="photo"; filename="a.png"\r\n\r\nx\r\n--B--\r\n',
+  };
+  const file = { name: "a.png", type: "image/png", size: 1, digest: "d", data: "eA==" };
+  assert.throws(() => setFilePart(req, "missing", file), /appears 0 times/);
+});
+
+test("file replacements preserve the captured preamble, epilogue and untouched part framing", () => {
+  const text = '--B \t\nContent-Disposition: form-data; name="title"\nX-Custom:  one\n\nhello\n';
+  const part = (field: string, value: string) =>
+    `--B\nContent-Disposition: form-data; name="${field}"; filename="old"\n\n${value}\n`;
+  const end = "--B--\t\nepilogue";
+  const req: Request = {
+    method: "POST",
+    url: "https://example.test/upload",
+    headers: { "content-type": "multipart/form-data; boundary=B" },
+    body: ["preamble\n", text, part("first", "old-first"), part("second", "old-second"), end].join(""),
+  };
+  const file = (data: string) => ({
+    name: "new",
+    type: "text/plain",
+    size: data.length,
+    digest: "",
+    data: Buffer.from(data).toString("base64"),
+  });
+  const sent = setFileParts(
+    req,
+    new Map([
+      ["first", file("one")],
+      ["second", file("two")],
+    ]),
+  );
+  const original = Buffer.from(sent.bodyBytes!)
+    .toString()
+    .replaceAll(sent.headers["content-type"]!.split("=")[1]!, "B");
+  assert.equal(
+    original,
+    ["preamble\n", text, part("first", "one"), part("second", "two"), end]
+      .join("")
+      .replaceAll('filename="old"\n', 'filename="new"\nContent-Type: text/plain\n'),
+  );
+  assert.equal(
+    withoutMultipartFileData(req).body,
+    ["preamble\n", text, part("first", ""), part("second", ""), end].join(""),
+  );
 });

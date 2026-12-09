@@ -3,7 +3,23 @@
  * one `next:` line on stderr. A command's own modules load inside its handler, so `sites`, `ops` and
  * `context` do not load the server modules unless `ops --openapi` needs their schemas.
  */
-import { createReadStream, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  closeSync,
+  constants,
+  createReadStream,
+  existsSync,
+  fstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  readSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, extname, isAbsolute, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { AttachError, attached, learnAgain, windowWhere } from "./attach.js";
@@ -59,7 +75,7 @@ import {
   userSitesDir,
 } from "./store.js";
 import { isEventStream } from "./stream.js";
-import type { Exchange, TriggerStep } from "./types.js";
+import type { Exchange, FileArg, TriggerStep } from "./types.js";
 import { VERSION } from "./version.js";
 import { readbackProblems, SHARED_NOTE } from "./vet.js";
 
@@ -135,7 +151,7 @@ function stepsOf(text: string | undefined): TriggerStep[] | undefined {
     .find((a) => typeof a === "string" && !actions.includes(a));
   if (bad)
     throw new Fail(
-      `--steps: unknown action "${bad}"${/upload/i.test(bad) ? " (file uploads are not supported)" : ""}; the actions are ${actions.join(", ")}`,
+      `--steps: unknown action "${bad}"${bad === "upload" ? " (upload is not supported; file sets a learning placeholder)" : ""}; the actions are ${actions.join(", ")}`,
       `api-anything ${command} --help shows --steps`,
     );
   return json(text, z.array(TriggerStepSchema), "steps");
@@ -204,6 +220,8 @@ const OPTIONS = {
   again: { type: "boolean" },
   "idempotency-key": { type: "string" },
   "max-tier": { type: "string" },
+  file: { type: "string", multiple: true },
+  "files-dir": { type: "string" },
   dry: { type: "boolean" },
   limit: { type: "string" },
   budget: { type: "string" },
@@ -1004,6 +1022,102 @@ async function cmdResult({ v, pos }: Parsed): Promise<number> {
   return r.ok ? 0 : 1;
 }
 
+const MIME: Record<string, string> = {
+  ".gif": "image/gif",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
+  ".json": "application/json",
+  ".pdf": "application/pdf",
+  ".png": "image/png",
+  ".txt": "text/plain",
+  ".webp": "image/webp",
+};
+
+/**
+ * The caller's `--file name=@path` values. A path is read only under --files-dir (or
+ * API_ANYTHING_FILES_DIR), resolved so a symlink cannot leave it; there is no default directory.
+ */
+function cliFiles(v: Parsed["v"]): Record<string, FileArg> {
+  const pairs = v.file ?? [];
+  if (!pairs.length) return {};
+  if (v.dry) throw new Fail("--file cannot be used with --dry", "nothing was read or sent");
+  if (!v["allow-writes"])
+    throw new Fail("--file needs --allow-writes", "only pass it if the user asked for this upload");
+  if (process.platform !== "linux")
+    throw new Fail("cannot verify upload descriptors on this platform", "use the library or inline file input instead");
+  const dir = v["files-dir"] ?? process.env.API_ANYTHING_FILES_DIR;
+  if (!dir)
+    throw new Fail(
+      "--file needs --files-dir (or API_ANYTHING_FILES_DIR)",
+      "pass the directory files may be read from; there is no default",
+    );
+  let root: string;
+  let directory: ReturnType<typeof statSync>;
+  try {
+    root = realpathSync(dir);
+    directory = statSync(root);
+    if (!directory.isDirectory()) throw new Error("not a directory");
+  } catch {
+    throw new Fail(`cannot read --files-dir ${dir}`, "pass a directory that exists");
+  }
+  const inside = (path: string) => {
+    const rel = relative(root, path);
+    return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+  };
+  const files: Record<string, FileArg> = Object.create(null);
+  for (const pair of pairs) {
+    const eq = pair.indexOf("=");
+    const name = eq > 0 ? pair.slice(0, eq) : "";
+    const raw = eq > 0 ? pair.slice(eq + 1) : "";
+    if (!name || !raw.startsWith("@"))
+      throw new Fail(`--file ${pair} is not name=@path`, "pass --file photo=@photo.jpg");
+    let path: string;
+    try {
+      path = realpathSync(raw.slice(1));
+    } catch {
+      throw new Fail(`cannot read ${raw.slice(1)}`, "pass a file under --files-dir");
+    }
+    if (!inside(path))
+      throw new Fail(`${path} is outside --files-dir`, "a file is read only under the directory the caller allows");
+    let fd: number | undefined;
+    try {
+      fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+      const st = fstatSync(fd);
+      const opened = readlinkSync(`/proc/self/fd/${fd}`);
+      const same = (a: typeof st, b: typeof st) => a.dev === b.dev && a.ino === b.ino;
+      if (!inside(opened) || !same(directory, statSync(root)) || !same(st, statSync(opened)))
+        throw new Fail("the opened file is not verified under --files-dir", "pass a file under that directory");
+      if (!st.isFile()) throw new Fail(`${path} is not a file`, "pass a file, not a directory");
+      const max = 16 * 1024 * 1024;
+      if (st.size > max) throw new Fail(`${path} is ${st.size} bytes; at most 16 MiB`, "pass a smaller file");
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for (;;) {
+        const chunk = Buffer.allocUnsafe(Math.min(64 * 1024, max + 1 - size));
+        const n = readSync(fd, chunk, 0, chunk.length, null);
+        if (!n) break;
+        size += n;
+        if (size > max) throw new Fail(`${path} is over 16 MiB`, "pass a smaller file");
+        chunks.push(chunk.subarray(0, n));
+      }
+      const data = Buffer.concat(chunks, size);
+      files[name] = {
+        name: basename(opened),
+        type: MIME[extname(opened).toLowerCase()] ?? "application/octet-stream",
+        size,
+        digest: createHash("sha256").update(data).digest("hex"),
+        data: data.toString("base64"),
+      };
+    } catch (e) {
+      if (e instanceof Fail) throw e;
+      throw new Fail(`cannot verify or read ${path}`, "pass a regular file under --files-dir");
+    } finally {
+      if (fd !== undefined) closeSync(fd);
+    }
+  }
+  return files;
+}
+
 async function cmdCall({ v, pos }: Parsed): Promise<number> {
   const [site, name, ...rest] = pos;
   if (!site || !name) throw new Fail("missing <site> <op>", "api-anything call --help");
@@ -1023,6 +1137,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     } else base = json(v.json, z.record(z.string(), z.unknown()), "json") ?? {};
   }
   const args = { ...base, ...kv(rest) };
+  const files = cliFiles(v);
   // A shared site this machine lacks is fetched first, as MCP does: an agent with a shell finds it by name.
   // It is marked as an agent's pull, so MCP keeps its writes hidden until a human runs pull.
   let pulled = false;
@@ -1061,6 +1176,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     maxTier,
     ignoreCoolDown: v.force,
     view,
+    ...(Object.keys(files).length ? { files } : {}),
     ...watch,
   });
   out(pulled ? { ...r, pulled: site } : r);
@@ -1977,6 +2093,8 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "again",
       "idempotency-key",
       "max-tier",
+      "file",
+      "files-dir",
       "force",
       "dry",
       "fields",

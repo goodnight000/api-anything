@@ -11,7 +11,9 @@
  * query[<n>]:<key> and form[<n>]:<key> (n counts from 0). Below them json:<RFC 6901 pointer>, and b64
  * (the current string is base64 of JSON, as some apps pack their state into one query param).
  */
+import { randomBytes } from "node:crypto";
 import type { Request } from "./spec.js";
+import type { FileArg } from "./types.js";
 
 export type Step = string;
 
@@ -313,6 +315,11 @@ interface MultipartPart {
   start: number;
   end: number;
   hasFilename: boolean;
+  /** the part's own header lines, without the blank line after them */
+  head: string;
+  delimiter: number;
+  headStart: number;
+  nextDelimiter: number;
 }
 
 /** The request's Content-Type, whatever case its header name has; "" without one. */
@@ -387,11 +394,147 @@ function multipartParts(req: Request): MultipartPart[] | undefined {
       start,
       end,
       hasFilename: /(?:^|[;\s])filename\*?=/i.test(head),
+      head,
+      delimiter: at,
+      headStart,
+      nextDelimiter: endAt,
     });
     // the end delimiter is the next part's opening delimiter; keep it for the next pass
     cursor = endAt;
   }
   return saw ? parts : undefined;
+}
+
+/** A multipart part that carried a filename in the captured request: a caller's file, not a text field. */
+export interface MultipartFileField {
+  field: string;
+  index?: number;
+  filename: string;
+  type: string;
+}
+
+const quotedFilename = /(?:^|[;\s])filename="([^"]*)"/i;
+
+/** The file parts of a captured multipart request, in body order. */
+export function multipartFileFields(req: Request): MultipartFileField[] {
+  const parts = multipartParts(req) ?? [];
+  const counts = new Map<string, number>();
+  for (const { name } of parts) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return parts.flatMap((p) => {
+    const index = seen.get(p.name) ?? 0;
+    seen.set(p.name, index + 1);
+    const filename = quotedFilename.exec(p.head)?.[1] ?? "file";
+    if (!p.hasFilename || (filename === "" && p.value === "")) return [];
+    return [
+      {
+        field: p.name,
+        ...(counts.get(p.name)! > 1 ? { index } : {}),
+        filename: filename || "file",
+        type: /content-type:\s*([^\r\n]+)/i.exec(p.head)?.[1]?.trim() || "application/octet-stream",
+      },
+    ];
+  });
+}
+
+/** A filled request whose multipart body holds a caller's bytes; `body` is still the template. */
+export interface RequestWithFileBody extends Request {
+  bodyBytes?: Uint8Array;
+}
+
+/**
+ * Replace one multipart part's text with the caller's file. The boundary is regenerated, so the
+ * bytes cannot collide with the template's; every other part keeps its own header and bytes.
+ */
+export function setFilePart(req: Request, field: string, file: FileArg): RequestWithFileBody {
+  return setFileParts(req, new Map([[field, file]]));
+}
+
+export function setFileParts(req: Request, files: ReadonlyMap<string, FileArg>): RequestWithFileBody {
+  return replaceFileParts(
+    req,
+    [...files].map(([field, file]) => ({ field, file })),
+  );
+}
+
+export function setFileSlots(req: Request, files: ReadonlyMap<string, FileArg>): RequestWithFileBody {
+  return replaceFileParts(
+    req,
+    [...files].map(([slot, file]) => {
+      const [, index, field] = /^multipart(?:\[(\d+)\])?:(.+)$/.exec(slot)!;
+      return { field: field!, ...(index === undefined ? {} : { index: Number(index) }), file };
+    }),
+  );
+}
+
+function replaceFileParts(
+  req: Request,
+  files: { field: string; index?: number; file: FileArg }[],
+): RequestWithFileBody {
+  const boundary = multipartBoundary(req);
+  const parts = multipartParts(req);
+  if (!boundary || !parts?.length || req.body === undefined) throw new Error("no multipart body for the files");
+  const replacements = new Map<MultipartPart, FileArg>();
+  for (const { field, index, file } of files) {
+    const hits = parts.filter((p) => p.name === field);
+    if (index === undefined && hits.length !== 1)
+      throw new Error(`multipart field ${JSON.stringify(field)} appears ${hits.length} times; expected once`);
+    const part = hits[index ?? 0];
+    if (!part?.hasFilename)
+      throw new Error(`multipart field ${JSON.stringify(field)} is not a file part at that index`);
+    if (replacements.has(part))
+      throw new Error(`more than one file param fills multipart field ${JSON.stringify(field)}`);
+    replacements.set(part, file);
+  }
+  const next = randomBytes(16).toString("hex");
+  const safeName = (s: string) => s.replace(/[\r\n"]/g, "");
+  const chunks: Uint8Array[] = [];
+  const body = req.body;
+  let cursor = 0;
+  const rewriteDelimiter = (at: number) => {
+    chunks.push(Buffer.from(body.slice(cursor, at + 2)), Buffer.from(next));
+    cursor = at + 2 + boundary.length;
+  };
+  for (const p of parts) {
+    rewriteDelimiter(p.delimiter);
+    const file = replacements.get(p);
+    if (file) {
+      const eol = body.slice(p.start - 4, p.start) === "\r\n\r\n" ? "\r\n" : "\n";
+      chunks.push(
+        Buffer.from(body.slice(cursor, p.headStart)),
+        Buffer.from(
+          `Content-Disposition: form-data; name="${safeName(p.name)}"; filename="${safeName(file.name)}"${eol}` +
+            `Content-Type: ${file.type.replace(/[\r\n]/g, "")}${eol}${eol}`,
+        ),
+        Buffer.from(file.data, "base64"),
+      );
+      if (p.end === p.nextDelimiter) chunks.push(Buffer.from(eol));
+      cursor = p.end;
+    }
+  }
+  rewriteDelimiter(parts.at(-1)!.nextDelimiter);
+  chunks.push(Buffer.from(body.slice(cursor)));
+  const headers = { ...req.headers };
+  const type = Object.keys(headers).find((k) => k.toLowerCase() === "content-type");
+  if (!type) throw new Error("a multipart body has no Content-Type");
+  headers[type] = headers[type]!.replace(/(^|[;\s])(boundary=)(?:"[^"]*"|[^;\s]+)/i, `$1$2${next}`);
+  for (const k of Object.keys(headers)) if (k.toLowerCase() === "content-length") delete headers[k];
+  return { ...req, headers, bodyBytes: Buffer.concat(chunks) };
+}
+
+export function withoutMultipartFileData(req: Request): Request {
+  const parts = multipartParts(req)?.filter((p) => p.hasFilename);
+  if (!parts?.length || req.body === undefined) return req;
+  let body = req.body;
+  for (const p of parts.reverse()) {
+    body = body.slice(0, p.start) + body.slice(p.end);
+    // Keep a nameless upload distinguishable from an unselected input after dropping its bytes.
+    if (p.value !== "" && quotedFilename.exec(p.head)?.[1] === "") {
+      const head = p.head.replace(quotedFilename, (match) => `${match.slice(0, -1)}file"`);
+      body = body.slice(0, p.headStart) + head + body.slice(p.headStart + p.head.length);
+    }
+  }
+  return { ...req, body };
 }
 
 export function isFormBody(req: Request): boolean {

@@ -40,6 +40,13 @@ test("the Claude Code plugin serves this package's MCP server and its skill", ()
   assert.match(readFileSync(skill, "utf8"), /^---\nname: api-anything\n/);
 });
 
+test("the Gemini CLI extension serves this package's MCP server at this version", () => {
+  const ext = read("gemini-extension.json");
+  assert.equal(ext.name, pkg.name);
+  assert.equal(ext.version, pkg.version);
+  assert.deepEqual(ext.mcpServers, { [pkg.name]: { command: "npx", args: ["-y", pkg.name, "mcp"] } });
+});
+
 test("glama.json names the repository's owner as a maintainer", () => {
   assert.ok(read("glama.json").maintainers.includes(owner));
 });

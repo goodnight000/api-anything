@@ -24,7 +24,17 @@ import {
   type Observed,
   pickedShape,
 } from "./classify.js";
-import { asText, escapeTemplate, fillTemplate, getAt, type Step, setAt, templateRefs, walk } from "./codec.js";
+import {
+  asText,
+  escapeTemplate,
+  fillTemplate,
+  getAt,
+  type Step,
+  setAt,
+  templateRefs,
+  walk,
+  withoutMultipartFileData,
+} from "./codec.js";
 import { acceptedConfirms, recordedConfirms } from "./confirm.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { capOutput, extract, tagsOf } from "./extract.js";
@@ -880,6 +890,7 @@ function saveCapture(
     softFrom: o.softFrom,
     ...(o.write ? { write: true } : {}),
     ...r,
+    exchanges: r.exchanges.map((ex) => ({ ...ex, request: withoutMultipartFileData(ex.request) })),
   };
   writeSealed(captureFile(id), JSON.stringify(file), captureLabel(id));
   pruneCaptures();
@@ -1345,12 +1356,13 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
   // The capture must carry the example values where the op takes them.
   const prior = old && i.from && !Object.keys(ex1).length ? old : undefined;
   if (prior?.params.length) {
-    const bare = prior.params.filter((p) => p.example === undefined).map((p) => p.name);
+    const exampleParams = prior.params.filter((p) => p.type !== "file");
+    const bare = exampleParams.filter((p) => p.example === undefined).map((p) => p.name);
     if (bare.length)
       throw new Error(
         `${i.op} has no stored example for ${bare.join(", ")}: pass --example with the values capture ${i.from?.capture.id} was made with`,
       );
-    ex1 = Object.fromEntries(prior.params.map((p) => [p.name, p.example as Args[string]]));
+    ex1 = Object.fromEntries(exampleParams.map((p) => [p.name, p.example as Args[string]]));
   }
   // Before any browser run: learned as a read, a write is sent while learning it, and then on every call.
   if (old && !old.readOnly && !i.write)
@@ -1558,7 +1570,42 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
       `the trigger sent ${dropped} more unsafe requests than the ${LIMITS.companions} recorded as companions: a tier-3 call stops those`,
     );
   // Learned again, an op also keeps what its params allow, and the checks whose args are all still params.
-  const params = learned.operation.params.map((p) => ({ ...p, ...allowedOf(p.name) }));
+  const multipartField = (s: Slot) =>
+    s.at.length === 1 ? /^multipart(?:\[\d+\])?:(.+)$/.exec(s.at[0]!)?.[1] : undefined;
+  const oldFiles = new Map<string, Param[]>();
+  for (const slot of old?.slots ?? []) {
+    const field = multipartField(slot);
+    const param = old?.params.find((p) => p.name === slot.param && p.type === "file");
+    if (!field || !param) continue;
+    const prior = oldFiles.get(field) ?? [];
+    prior.push(param);
+    oldFiles.set(field, prior);
+  }
+  // Same-named inputs can change which parts carry files, so keep every prior limit for the field.
+  const fileLimits = (name: string): Pick<Param, "accept" | "maxBytes"> => {
+    let accept: Param["accept"];
+    let maxBytes: Param["maxBytes"];
+    for (const slot of learned.operation.slots) {
+      if (slot.param !== name) continue;
+      const field = multipartField(slot);
+      if (!field) continue;
+      for (const prior of oldFiles.get(field) ?? []) {
+        const types = prior.accept;
+        if (types) accept = accept ? accept.filter((type) => types.includes(type)) : types;
+        if (prior.maxBytes !== undefined) maxBytes = Math.min(maxBytes ?? prior.maxBytes, prior.maxBytes);
+      }
+    }
+    if (accept?.length === 0)
+      throw new Error(`file param "${name}" has no common MIME types in the prior limits for its multipart field`);
+    return { accept, maxBytes };
+  };
+  const params = learned.operation.params.map((p) => {
+    return {
+      ...p,
+      ...allowedOf(p.name),
+      ...(p.type === "file" ? fileLimits(p.name) : {}),
+    };
+  });
   const checks = old?.checks?.filter((c) => Object.keys(c.args).every((k) => params.some((p) => p.name === k)));
   let operation: Operation = {
     ...learned.operation,

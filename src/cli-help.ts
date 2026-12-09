@@ -124,7 +124,7 @@ export const HELP: Readonly<Record<string, string>> = {
   so nothing shows the server reads those params (publish refuses the op until it does).
   An op whose captured response is a bot challenge, a sign-in page, a rate limit or a server failure
   is not saved.`,
-  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry]
+  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry]
   Calls an operation: {ok, class, data, tier, healed?, heal?, ms, next?}; a failure also says retry
   (safe, after_wait, after_fix, no), retryAfterMs and nextCall, and a write says write (not_sent,
   not_applied, accepted, may_have_applied, applied: its readback found it). A paged read says
@@ -147,6 +147,9 @@ export const HELP: Readonly<Record<string, string>> = {
                     answer never moves a baseline
   A site's budget (its spec's pace; API_ANYTHING_PACE="interval=2s,perHour=60,<site>:perHour=30"
   overrides it) answers rate with retryAfterMs and budget, sending nothing, once it is spent.
+  --file name=@path  a write's file param: reads the file only when --files-dir (or
+                    API_ANYTHING_FILES_DIR) names the directory it may come from; there is no default.
+                    The real path must stay inside it. Sends the bytes once, at tier 1 or 2.
   --again          send a write refused as a duplicate (the same args within 10 minutes, and the
                     first may have gone through): only when the user checked the site
   --idempotency-key <k>  on the first call: a repeat of the write with the same key returns that
@@ -387,7 +390,7 @@ export const usage = (version: string) =>
   api-anything logout <site>
   api-anything capture <url> [--steps ...]
   api-anything add <site> <op> (--trigger <url-template> | --har <file>) --example k=v [--example2 k=v] [--write]
-  api-anything call <site> <op> [k=v ...] [--allow-writes]
+  api-anything call <site> <op> [k=v ...] [--file name=@path] [--allow-writes]
   api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200]
   api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n]
   api-anything inspect <captureId> [<requestId>]

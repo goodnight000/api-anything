@@ -118,6 +118,12 @@ codex mcp add api-anything -- npx -y api-anything mcp
 gemini mcp add --scope user api-anything npx -- -y api-anything mcp
 ```
 
+Gemini CLI can also install it as an extension, which adds the MCP server and the skill together:
+
+```sh
+gemini extensions install https://github.com/goodnight000/api-anything
+```
+
 ## Other options
 
 - `--sites goodreads,hacker-news` serves each operation of those sites as its own tool, so the agent

@@ -12,10 +12,12 @@ import {
   fillTemplate,
   getAt,
   type Leaf,
+  multipartFileFields,
   type Step,
   setAt,
   templateRefs,
   walk,
+  withoutMultipartFileData,
 } from "./codec.js";
 import { getPath, inferShape, innerJson, isHtmlType, parseBody, xssiOf } from "./extract.js";
 import { matches, operationNameOf, tryGet } from "./match.js";
@@ -2264,6 +2266,20 @@ function learn(
     );
   }
 
+  // a multipart part with a filename is a caller's file: the page chose it, so it becomes a file
+  // param and a multipart slot; its bytes are never learned, only the field it belongs to
+  const uploaded = multipartFileFields(captured);
+  if (uploaded.length && input.readOnly)
+    throw new Error("the captured read uploads a file: file params are for writes");
+  const fileParams: Param[] = [];
+  for (const f of uploaded) {
+    let name = f.field;
+    for (let n = 2; param.slots.some((s) => s.param === name) || Object.hasOwn(args1, name); n++)
+      name = `${f.field}_${n}`;
+    param.slots.push({ param: name, at: [`multipart${f.index === undefined ? "" : `[${f.index}]`}:${f.field}`] });
+    fileParams.push({ name, type: "file", required: true, description: `the ${f.type} file sent as ${f.field}` });
+  }
+
   // 4. session refs: live cookie/storage values anywhere, per-session fields, credential-named values, auth headers
   let { request, slots, sessionValues, publicNames, settings } = sessionRefs(
     input,
@@ -2273,6 +2289,7 @@ function learn(
     [...param.slots, ...derived.slots],
     triggerArgs,
   );
+  request = withoutMultipartFileData(request);
 
   // 5. volatile anchors
   let volatile = volatileAnchors(request, leaves, slots);
@@ -2297,12 +2314,15 @@ function learn(
     warnings,
   );
 
-  const params: Param[] = Object.entries(args1).map(([name, example]) => ({
-    name,
-    type: param.types.get(name) ?? derived.types.get(name) ?? "string",
-    required: true,
-    example,
-  }));
+  const params: Param[] = [
+    ...Object.entries(args1).map(([name, example]) => ({
+      name,
+      type: param.types.get(name) ?? derived.types.get(name) ?? "string",
+      required: true,
+      example,
+    })),
+    ...fileParams,
+  ];
 
   const operation = OperationSchema.parse({
     name: input.name,

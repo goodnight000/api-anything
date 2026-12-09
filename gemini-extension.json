@@ -1,0 +1,15 @@
+{
+  "name": "api-anything",
+  "version": "0.6.1",
+  "description": "Learn reusable operations from a website's browser traffic and call them from a CLI, library or MCP server.",
+  "mcpServers": {
+    "api-anything": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "api-anything",
+        "mcp"
+      ]
+    }
+  }
+}

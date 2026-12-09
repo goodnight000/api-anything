@@ -39,6 +39,7 @@ import {
   windowLogin,
   windowRetry,
 } from "./login.js";
+import { containsFile, fileInput, inlineFile, negotiateFiles } from "./mcp-files.js";
 import { registerLearn } from "./mcp-learn.js";
 import { armSitePool } from "./proxy.js";
 import { LocalOnlyError, type Pulled, pull, relatedNext, search } from "./registry.js";
@@ -413,6 +414,10 @@ const INPUT = {
     site: z.string(),
     op: z.string().describe("a write operation's name from list_operations"),
     args: z.record(z.string(), z.unknown()).optional().describe("param name -> value"),
+    file: z
+      .unknown()
+      .meta(z.toJSONSchema(fileInput, { target: "draft-7" }))
+      .optional(),
     view: viewSchema.optional(),
     again: z
       .boolean()
@@ -626,7 +631,7 @@ export type CallExtra = Pick<CallOptions, "maxTier">;
 
 type OpInput = { site: string; op: string; args?: Record<string, unknown>; view?: ResultView };
 type CallInput = OpInput & Watch;
-type WriteInput = OpInput & { again?: boolean; idempotencyKey?: string };
+type WriteInput = OpInput & { again?: boolean; idempotencyKey?: string; file?: unknown };
 
 /**
  * A server's tools as functions beside the server itself: `serve` answers its REST endpoints with
@@ -691,6 +696,7 @@ export function createToolset({
         UNTRUSTED_NOTE,
     },
   );
+  const supportsFiles = allowWrites ? negotiateFiles(server) : () => false;
 
   // every tool registered, with the schema MCP checks its input against, for the Toolset's REST callers
   const tools = new Map<string, { tool: RegisteredTool; parse?: z.ZodType }>();
@@ -716,7 +722,7 @@ export function createToolset({
     write?: { again?: boolean; idempotencyKey?: string },
     view?: ResultView,
     watch: Watch = {},
-    extra: CallExtra = {},
+    extra: CallExtra & Pick<CallOptions, "files"> = {},
   ): Promise<Reply> => {
     const pulled = agentPulled(site);
     const r = await callOp(site, op, args, {
@@ -952,20 +958,44 @@ export function createToolset({
     );
   };
 
+  const fileRefusal = (reason: string) =>
+    reply(
+      {
+        ok: false,
+        class: "input",
+        reason,
+        next: "use the top-level file input, not args or a path",
+        retry: "after_fix",
+      },
+      true,
+    );
+
   const callWrite = (
-    { site, op, args = {}, again, idempotencyKey, view }: WriteInput,
+    { site, op, args = {}, again, idempotencyKey, view, file }: WriteInput,
     extra: CallExtra = {},
   ): Promise<Reply> =>
     guard(async () => {
       const got = await install(site);
       if ("error" in got) return installFailed(site, got);
+      const spec = loadSite(site)?.site.operations.find((o) => o.name === op);
+      const params = spec?.params.filter((p) => p.type === "file") ?? [];
+      if (params.some((p) => Object.hasOwn(args, p.name)) || containsFile(args))
+        return fileRefusal("files nested under args are not supported");
       const read = readHere(site, op, args);
       if (read) return read;
       // an agent-pulled site is read-only here, whatever the server allows
       if (agentPulled(site) && isWrite(site, op)) return pulledWrite(site, op);
+      const param = params[0];
+      if ((file !== undefined || param) && params.length !== 1)
+        return fileRefusal("the file input requires an operation with exactly one file param");
+      if (param && file === undefined) return fileRefusal("this write requires a file");
+      const bound = param ? inlineFile(file, param.maxBytes) : undefined;
+      if (bound && "error" in bound) return fileRefusal(bound.error);
+      const fileKey = bound ? [[param!.name, bound.name, bound.type, bound.digest]] : [];
       // `again` and `extra` are left out of the key: a write still on its way is joined, never sent
-      // beside itself, whatever tier cap the second caller asked for
-      return asJob(`write ${JSON.stringify([site, op, args, idempotencyKey ?? null])}`, WRITE_NOTE, () =>
+      // beside itself, whatever tier cap the second caller asked for. File bytes are left out too,
+      // but their digest is in the key so two different files are never joined.
+      return asJob(`write ${JSON.stringify([site, op, args, idempotencyKey ?? null, ...fileKey])}`, WRITE_NOTE, () =>
         callReply(
           site,
           op,
@@ -974,7 +1004,7 @@ export function createToolset({
           { again, idempotencyKey },
           view,
           {},
-          extra,
+          bound ? { ...extra, files: { [param!.name]: bound } } : extra,
         ),
       );
     });
@@ -1070,7 +1100,10 @@ export function createToolset({
         outputSchema: OUTPUT.callResult,
         annotations: WRITE_HINTS,
       },
-      (input: WriteInput) => callWrite(input),
+      (input: WriteInput, extra) =>
+        input.file !== undefined && !supportsFiles(extra._meta)
+          ? fileRefusal("the client must declare io.modelcontextprotocol/files to send a file")
+          : callWrite(input),
     );
 
   for (const name of sites) {
@@ -1078,6 +1111,7 @@ export function createToolset({
     if (!s) throw new Error(`no site "${name}"`);
     for (const o of s.operations) {
       if (!o.readOnly && (!allowWrites || agentPulled(s.name))) continue;
+      if (o.params.some((p) => p.type === "file")) continue;
       const tool = toolName(s.name, o);
       const returns = returnedFields(o.response);
       const description = [

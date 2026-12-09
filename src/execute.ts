@@ -3,7 +3,7 @@
  * the heal-loop guards, and the write rules. Always sends the stored template first; healing is
  * reactive only.
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { AttachError } from "./attach.js";
 import {
   browserAvailable,
@@ -120,7 +120,7 @@ import {
   type WriteGate,
   type WriteStatus,
 } from "./store.js";
-import type { StoredCookie } from "./types.js";
+import type { FileArg, StoredCookie } from "./types.js";
 import { proofOp } from "./vet.js";
 
 export type Tier = 1 | 2 | 3;
@@ -151,6 +151,11 @@ export interface CallOptions {
   watch?: string;
   /** required for any readOnly:false op, at every entry point */
   allowWrites?: boolean;
+  /**
+   * a write's file params, by name. Bytes stay in memory; a spec names only the param, never a path.
+   * A file op is sent at tier 1 or 2; tier 3 is refused before anything is sent.
+   */
+  files?: Record<string, FileArg>;
   /**
    * send a write even though the same one (same args) was sent within the last 10 minutes and may
    * have gone through; only when the user checked the site and wants it sent again
@@ -352,7 +357,8 @@ const unconfirmed = (site: Site, op: Operation) => !!site.shared?.by && op.versi
  * under a lower cap, the call starts at the op's own tier.
  */
 export function callTiers(site: Site, op: Operation, maxTier: Tier = 3, remembered?: Tier) {
-  const cap = unconfirmed(site, op) ? (Math.min(maxTier, 2) as Tier) : maxTier;
+  const cap =
+    unconfirmed(site, op) || op.params.some((p) => p.type === "file") ? (Math.min(maxTier, 2) as Tier) : maxTier;
   const tier = Math.max(op.minTier, remembered !== undefined && remembered <= cap ? remembered : 1) as Tier;
   return { tier, maxTier: cap };
 }
@@ -380,6 +386,15 @@ export function tierBlocked(
   notes: string[] = [],
 ): Result {
   const { tier, maxTier } = tiers;
+  if (tier === 3 && op.params.some((p) => p.type === "file"))
+    return {
+      ok: false,
+      class: "blocked",
+      tier,
+      reason: [...notes, "file uploads can only run at tiers 1 and 2"].join("; "),
+      next: "re-learn the operation so it can send the file without running the site's trigger",
+      nextCall: { action: "relearn" },
+    };
   if (unconfirmed(site, op) && tier === 3 && requestedMaxTier >= 3) return needsHuman(site, notes);
   return {
     ok: false,
@@ -903,7 +918,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
     const guarded = !!ctx.shared || !!op.publicOnly;
     // `run` tested the call's own op and args; a heal's candidate and the example args come here untested
     try {
-      checkingArgs(op, () => requestArgs(op, ctx.args));
+      checkingArgs(op, () => requestArgs(op, ctx.args, ctx.opts.files));
     } catch (e) {
       // any other fault of the args is the request's to report where it is built
       if (e instanceof DeadlineExceeded) return { tier, ...slowArgs(op, e), unsent: true };
@@ -924,6 +939,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
         publicOnly: guarded,
         gen: ctx.gen,
         budget: ctx.budget,
+        files: ctx.opts.files,
       });
       // A rotating cookie (a rolling session, __cf_bm) must ride on the next call. A bare call sent no
       // session, so what it was given is a guest's: it is hidden from messages, never put in the user's jar.
@@ -938,18 +954,20 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
       r = sent;
     } else {
       const viaPage = async (o: Operation) => {
-        const req = buildRequest(o, ctx.args, session, ctx.gen);
+        const req = buildRequest(o, ctx.args, session, ctx.gen, ctx.opts.files);
         // the page's fetch goes only to public addresses, as tier 1 does (tier 3 is not covered)
         if (guarded) await refusePrivate(o, req.url);
         const carries = !none && (session.cookies.length > 0 || carriesSessionRefs(o, session));
         refuseCleartext(req.url, carries);
         const { cookie: _jar, ...headers } = req.headers; // the page sends the profile's own cookies
+        const upload = req.bodyBytes !== undefined;
         return pageFetch({
           origin: new URL(req.url).origin,
           url: req.url,
           method: req.method,
           headers,
           body: req.body,
+          ...(req.bodyBytes ? { bodyBase64: Buffer.from(req.bodyBytes).toString("base64") } : {}),
           profileDir: profileDir(),
           timeoutMs: ctx.opts.timeoutMs,
           retryOnNavigation: o.readOnly,
@@ -958,13 +976,18 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
           pace: () => pace(ctx.site, ctx.opts.minIntervalMs, ctx.budget),
           // attached: what tier 1 may send of the user's own spec; someone else's spec gets none put in
           ...(ctx.shared ? {} : { jar: session.cookies }),
-          // tier 1's policy, one hop at a time: a page's own fetch() would follow with everything aboard
-          redirect: async (from, status, location, taken) => {
-            const next = nextHop(o, session, from, status, location, taken);
-            if (guarded) await refusePrivateHop(next, status);
-            refuseCleartextHop(next.url, carries, status);
-            return next;
-          },
+          // a file body is sent once: a redirect is the answer, not a new request to follow
+          ...(upload
+            ? {}
+            : {
+                // tier 1's policy, one hop at a time: a page's own fetch() would follow with everything aboard
+                redirect: async (from, status, location, taken) => {
+                  const next = nextHop(o, session, from, status, location, taken);
+                  if (guarded) await refusePrivateHop(next, status);
+                  refuseCleartextHop(next.url, carries, status);
+                  return next;
+                },
+              }),
         });
       };
       r = await viaPage(await derive(op, viaPage));
@@ -1119,7 +1142,9 @@ async function refreshCookies(ctx: Ctx, op: Operation, tier: Tier): Promise<bool
     const s = loadSession(ctx.site);
     const sent = (cookies: StoredCookie[]) => {
       try {
-        const req = buildRequest(op, ctx.args, { ...s, cookies }, ctx.gen);
+        const { bodyBytes: _bytes, ...req } = buildRequest(op, ctx.args, { ...s, cookies }, ctx.gen, ctx.opts.files);
+        if (_bytes)
+          req.headers["content-type"] = req.headers["content-type"]!.replace(/boundary=[0-9a-f]{32}/i, "boundary=");
         if (tier > 1) delete req.headers.cookie;
         return JSON.stringify(req);
       } catch {
@@ -1409,6 +1434,7 @@ async function readBack(
   const o: CallOptions = {
     ...opts,
     allowWrites: false,
+    files: undefined,
     again: undefined,
     idempotencyKey: undefined,
     onAnswered: undefined,
@@ -1840,6 +1866,16 @@ async function run(
   }
   const unknown = unknownArgs(op, args);
   if (unknown) return done({ ok: false, class: "input", reason: unknown, next: nextFor("input", siteName, op) });
+  const unexpectedFile = Object.keys(opts.files ?? {}).find(
+    (name) => !op.params.some((p) => p.type === "file" && p.name === name),
+  );
+  if (unexpectedFile !== undefined)
+    return done({
+      ok: false,
+      class: "input",
+      reason: `unknown file param ${JSON.stringify(unexpectedFile)}`,
+      next: nextFor("input", siteName, op),
+    });
   // Resolved once: the tier-3 trigger and its answer's match take a default just as the request does.
   args = withDefaults(op, args);
   // The session before any kept answer: one is only ever served to the session it was for, and an
@@ -1854,7 +1890,7 @@ async function run(
   }
   // the args as the request takes them: one that cannot go is refused before any kept answer is looked up
   try {
-    checkingArgs(op, () => buildRequest(op, args, session));
+    checkingArgs(op, () => buildRequest(op, args, session, undefined, opts.files));
   } catch (e) {
     return done(unsendable(siteName, op, e));
   }
@@ -1897,6 +1933,8 @@ async function run(
   const remembered = proof ? undefined : rememberedTier(siteName, op.name);
   const tiers = callTiers(site, op, opts.maxTier, remembered);
   let tier = tiers.tier;
+  if (tier === 3 && tier > tiers.maxTier && op.params.some((p) => p.type === "file"))
+    return done(tierBlocked(site, op, tiers, opts.maxTier));
   const unsafeWrite = opts.callOnly && callOnlyWriteRefusal(siteName, op, tier);
   if (unsafeWrite) return done(unsafeWrite);
   // A site that said stop is not asked again until its wait is over: before the write's ledger, as nothing is sent.
@@ -1941,7 +1979,20 @@ async function run(
   if (write) {
     let gate: WriteGate | undefined;
     try {
-      gate = beginWrite(siteName, op.name, args, { again: opts.again, idempotencyKey: opts.idempotencyKey });
+      gate = beginWrite(siteName, op.name, args, {
+        again: opts.again,
+        idempotencyKey: opts.idempotencyKey,
+        ...(opts.files
+          ? {
+              files: Object.fromEntries(
+                Object.entries(opts.files).map(([k, f]) => [
+                  k,
+                  { digest: createHash("sha256").update(f.data, "base64").digest("hex"), size: f.size, type: f.type },
+                ]),
+              ),
+            }
+          : {}),
+      });
     } catch (e) {
       // Another process holds the ledger, maybe recording this same write: never sent past it, even with again.
       if (e instanceof LockBusy)
@@ -2143,7 +2194,8 @@ async function run(
         }
       }
       // a proof that drifted is no answer: the write stays as it was, and its read is not healed here
-      if (a.class === "drift" && !proof) return done(await onDrift(ctx, site, op, a));
+      if (a.class === "drift" && !proof && !op.params.some((p) => p.type === "file"))
+        return done(await onDrift(ctx, site, op, a));
       // Recovery is spent, plain HTTP still says auth, and the site has no login on record that could
       // have run out: a wall that answers 419 or 401 to what is not a browser looks the same. One tier-2
       // attempt tells them apart, for a read only: a page can send a request more than once (its own

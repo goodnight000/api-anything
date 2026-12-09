@@ -912,6 +912,30 @@ module. The Python client has its own typed generator (`python -m api_anything g
 - Many sites' terms restrict automated access. Read them. You are responsible for how you use
   this tool.
 
+### File uploads
+
+A write can carry a file. Its spec has a `file` param and a `multipart:<field>` slot; the bytes always
+come from the caller, never from the spec.
+
+```sh
+api-anything call photos create title=holiday --file photo=@/home/me/cat.png \
+  --allow-writes --files-dir /home/me
+```
+
+- `--files-dir <dir>` (or `API_ANYTHING_FILES_DIR`) is required for `--file`, and there is no
+  default. The file's real path must stay inside that directory; a symlink cannot escape it.
+- One `--file name=@path` per file param. The file is read once, at most 16 MiB, and the param's
+  `accept` and `maxBytes` are checked before anything is sent. With `--dry`, a file is not read.
+- File params exist on local writes only. A shared spec cannot carry one, a file param cannot have a
+  default or example, and a read cannot carry one.
+- File writes run at tier 1 or 2, are sent once and never follow a redirect. The duplicate check
+  includes the file's digest, size and type; the bytes stay in memory and are not logged.
+- For an operation with exactly one file param, pass an inline `FileInput` as the top-level `file`
+  in MCP's `call_write_operation` or the REST write body, not inside `args`. MCP clients must
+  declare `io.modelcontextprotocol/files`. The object has `id`, `mimeType`, `size` in bytes,
+  and base64 `data` (with optional `name` and SHA-256 `digest`). The decoded limit is 512 KiB
+  or the op's `maxBytes`, whichever is lower. A path is never accepted.
+
 ### Write guards, in short
 
 - Nothing is sent without `--allow-writes` (MCP: `call_write_operation`, library: `allowWrites`).

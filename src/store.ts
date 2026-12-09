@@ -661,11 +661,21 @@ export function beginWrite(
   site: string,
   op: string,
   args: Record<string, unknown>,
-  o: { again?: boolean; idempotencyKey?: string } = {},
+  o: {
+    again?: boolean;
+    idempotencyKey?: string;
+    /** a write's files, by param: only digest, size and type enter the record's digest, never bytes */
+    files?: Record<string, { digest: string; size: number; type: string }>;
+  } = {},
   now = Date.now(),
 ): WriteGate {
   const secret = ledgerKey();
-  const digest = hmac(secret, [site, op, canonical(args)]);
+  const digest = hmac(secret, [
+    site,
+    op,
+    canonical(args),
+    ...(o.files && Object.keys(o.files).length ? [canonical(o.files)] : []),
+  ]);
   const key = o.idempotencyKey !== undefined ? hmac(secret, ["key", site, op, o.idempotencyKey]) : undefined;
   return withLock(writesFile(), () => {
     // a corrupt ledger is started over, like state.json, rather than refusing every write
