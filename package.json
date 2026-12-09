@@ -77,7 +77,7 @@
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },
-  "homepage": "https://api-anything-registry.forth-site.workers.dev",
+  "homepage": "https://apianything.sh",
   "bugs": {
     "url": "https://github.com/goodnight000/api-anything/issues"
   }

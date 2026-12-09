@@ -3,7 +3,7 @@
   "name": "io.github.goodnight000/api-anything",
   "title": "API Anything",
   "description": "Call websites as APIs: a shared catalog of operations learned from each site's own requests.",
-  "websiteUrl": "https://api-anything-registry.forth-site.workers.dev",
+  "websiteUrl": "https://apianything.sh",
   "repository": {
     "url": "https://github.com/goodnight000/api-anything",
     "source": "github",
