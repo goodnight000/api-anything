@@ -1,0 +1,10 @@
+[
+  {
+    "op": "getProduct",
+    "args": { "tcin": "95292928" },
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "note": "Trimmed from the signed-out Target product page for TCIN 95292928 on 2026-12-09.",
+    "body": "<html><head><link href=\"https://www.target.com/p/16-fl-oz-stainless-steel-beverage-water-bottle-christmas-morning-magic-all-in-motion/-/A-95292928\" rel=\"canonical\"><meta content=\"Shop 16 fl oz Stainless Steel Water Bottle - All In Motion™ at Target. Choose from Same Day Delivery, Drive Up or Order Pickup. Free standard shipping with $35 orders.\" name=\"description\"></head><body><h1 data-test=\"product-title\" id=\"pdp-product-title-id\">16 fl oz Stainless Steel Water Bottle Light Pink - All In Motion™</h1></body></html>"
+  }
+]
