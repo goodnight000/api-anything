@@ -5,7 +5,7 @@ and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELE
 
 ## 0.7.0, 2026-12-08
 
-The changes below are everything merged to `main` since 0.6.1.
+The notable changes merged to `main` since 0.6.1.
 
 ### Added
 
@@ -15,6 +15,7 @@ The changes below are everything merged to `main` since 0.6.1.
 - A bundled npm registry site with seven reads: `searchPackages`, `getPackage`, `getVersion`, `getLatestVersion`, `getVersions`, `getDependencies` and `getDownloads` (#228, carried from #227). Thanks to @Abdodiab2005, whose first contribution this is.
 - Zoho Books: 25 signed-in reads (#212). Thanks to @Omix01.
 - A walled read can open its own page in the login window (#214). Thanks to @Omix01.
+- `examples/integrations/`: runnable examples for the OpenAI Agents SDK, LangGraph, the Vercel AI SDK, Mastra, CrewAI, LlamaIndex and Pydantic AI, plus MCP config files for seven coding apps (#234). Each example has a `--check` mode that needs no API key. The README also shows `npx skills add goodnight000/api-anything` to install the agent skill alone.
 
 ### Faster
 
