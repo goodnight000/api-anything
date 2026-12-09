@@ -3,6 +3,41 @@
 Every release is on [npm](https://www.npmjs.com/package/api-anything). Live verification results
 and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md).
 
+## 0.7.0, 2026-12-08
+
+The changes below are everything merged to `main` since 0.6.1.
+
+### Added
+
+- `api-anything client <site> --lang ts [--out <file>]` writes one typed TypeScript function for each read of a site. Each function calls `call()`, so tiers, repair and sessions work as before. The command refuses to write a client that contains a live credential (#230, carried from #222). Thanks to @Omix01.
+- `api-anything ops <site> --openapi [--out <file>] [--url <url>]` prints an OpenAPI document for one site's reads. It sends no request, and it refuses to export one that contains a live credential (#231, carried from #223). Thanks to @Omix01.
+- `api-anything add <site> <op> --har <file> --example k=v` learns an operation from a HAR 1.2 export, with no browser and no network (#224). Thanks to @Omix01.
+- A bundled npm registry site with seven reads: `searchPackages`, `getPackage`, `getVersion`, `getLatestVersion`, `getVersions`, `getDependencies` and `getDownloads` (#228, carried from #227). Thanks to @Abdodiab2005, whose first contribution this is.
+- Zoho Books: 25 signed-in reads (#212). Thanks to @Omix01.
+- A walled read can open its own page in the login window (#214). Thanks to @Omix01.
+
+### Faster
+
+- A performance pass over the engine, runtime, storage, CLI and Python SDK (#219). On the PR's benchmark suite the geometric mean speedup is 3.17x over 33 workloads, with no output mismatches. `--version` and `--help` no longer load the command and MCP modules, and the Python `Client` keeps HTTP connections open between calls.
+- Path steps compile once per response in classify, changes and extract (#220).
+- A discovery call parses each unchanged site spec once (#215), and graph node words are split once per query (#210). A call that keeps no answer skips the results store (#209).
+- Long-lived servers (`mcp`, `serve`) keep site connections warm for 30 seconds (#203).
+
+### Fixed
+
+- google-flights `priceCalendar` returns the requested dates, through a new optional `response.range` filter (#221, carried from #218). Thanks to @Omix01.
+- A 200 page titled `Verifying...` is now a wall, not missing data (#229, carried from #226). Thanks to @Omix01.
+- A CAPTCHA widget counts as a wall only when the page has no data (#216). Thanks to @Omix01.
+- A read whose data sits only in hidden markup now reports drift and asks for a re-learn, instead of a browser heal that reads the same hidden copy. `x.getTweet` reads the status page's meta tags (#207). Thanks to @Omix01.
+- Site fixes: aldi (#197), workable (#202), gumtree (#201), eventbrite (#200), and booking and allrecipes start at tier 2 (#198, #199, #204). Thanks to @Omix01.
+
+### Docs and tests
+
+- The Claude Code plugin install and three prompts to paste into an agent (#208). The prompts are deduplicated and the Windows steps clarified (#213, thanks to @NginxL).
+- dominos-au gets examples and notes, so `verify` can run it (#195, thanks to @stan270).
+- A test for the Windows DPAPI key store, using a fake `powershell.exe` (#196, thanks to @Omix01).
+- A CI check that stops a reviewed PR from growing far past its first-reviewed size (#205).
+
 ## 0.6.1, 2026-12-04
 
 A patch release: the multipart codec merged after 0.6.0, new client docs, and test fixes.
