@@ -6,7 +6,7 @@
  * of a site from a browser profile waits for a person's yes (`ImportRefused` without one).
  */
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { attachEndpoint, attached } from "./attach.js";
+import { AttachError, attachEndpoint, attached, userSessions } from "./attach.js";
 import { addCookiesToProfile, browserAvailable, clearProfileSite, forgetAttachedSite, login } from "./browser.js";
 import { dropCaptures, profileDir } from "./heal.js";
 import { publicAddress } from "./http.js";
@@ -564,6 +564,21 @@ export function windowAnswer(site: string, w: Extract<WindowLogin, { ok: true }>
 }
 
 /**
+ * What `login --window` answers with API_ANYTHING_CDP_SESSIONS=user, over MCP and on the CLI alike:
+ * nothing was opened. The user's own specs run in the attached browser's own context, so they sign
+ * in, clear a challenge or answer a consent page there, in a tab of their own.
+ */
+export function ownBrowserLogin(site: string) {
+  // asked for after a wall: what the user cleared in their own tab counts, as after a window
+  clearCoolDown(site);
+  return { ok: true as const, site, source: "browser", opened: false, reason: NO_WINDOW, next: noWindowNext(site) };
+}
+const NO_WINDOW =
+  "no window was opened: with API_ANYTHING_CDP_SESSIONS=user, calls of the user's own specs run in the attached browser's own context and use the sign-ins it holds";
+const noWindowNext = (site: string) =>
+  `ask the user to sign in to ${site} (or clear what its page asks) in that browser, in a tab of their own; then retry the call. A spec pulled from the catalog never runs there: for one, unset API_ANYTHING_CDP and run api-anything login ${site} --window`;
+
+/**
  * The visible-window sign-in. It counts only when login cookies appear or change while the window is
  * open (guest names aside), since a profile that already held them proves nothing: they may be the
  * ones the site has signed out. Only then is the jar replaced. With no sign-in, the cookies the
@@ -579,6 +594,8 @@ export async function windowLogin(
   url: string,
   o: { loginCookies?: string[]; waitForEnter?: boolean; publicOnly?: boolean; signal?: AbortSignal } = {},
 ): Promise<WindowLogin> {
+  // the callers answer `ownBrowserLogin` first: a window here would sign in to a context no own spec runs in
+  if (userSessions()) throw new AttachError(NO_WINDOW, noWindowNext(site));
   // an attached window that would be refused (nothing at the endpoint) sends nothing to the site
   if (attached()) await attachEndpoint();
   const given = new Map<string, string>();
@@ -696,6 +713,8 @@ export interface LoggedOut {
   profile: "cleared" | "cookies-cleared" | "none" | "kept";
   /** why the profile kept them, or what clearing them left there */
   why?: string;
+  /** API_ANYTHING_CDP_SESSIONS=user: what the attached browser, whose sign-in is the user's own, still holds */
+  browser?: string;
   /** what to run instead, when the site's domain was not known */
   next?: string;
 }
@@ -712,6 +731,17 @@ const STORAGE_LEFT =
  * when the storage could not be.
  */
 export async function logout(target: string): Promise<LoggedOut> {
+  const out = await loggedOut(target);
+  // the user's own context is never cleared: the next call of their own spec there is signed in as before
+  return userSessions()
+    ? {
+        ...out,
+        browser: `the browser api-anything is attached to keeps its own sign-in (API_ANYTHING_CDP_SESSIONS=user), and calls of your own specs still use it: sign out of ${out.site} in that browser to end it`,
+      }
+    : out;
+}
+
+async function loggedOut(target: string): Promise<LoggedOut> {
   const { site, domain, origins } = logoutTarget(target);
   const file = sessionFile(site);
   // removed, not overwritten with an empty jar: a sealed file whose key is lost must still be resettable

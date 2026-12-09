@@ -5,7 +5,7 @@
  */
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { windowWhere } from "./attach.js";
+import { askWindow, userSessions } from "./attach.js";
 import { loadRecord, type Outcome, opHash } from "./checks.js";
 import { settingsFix, settingsProblem } from "./identity.js";
 import { strayLogin } from "./login.js";
@@ -183,7 +183,7 @@ function stepFor(
     case "blocked":
       return op
         ? wallStep(site, op, shared, { kind: "challenge" })!.next
-        : `ask the user to run api-anything login ${site} --window${windowWhere()} and clear the challenge in the window, then retry once`;
+        : `${askWindow(site)} and clear the challenge ${userSessions() ? "there" : "in the window"}, then retry once`;
     case "rate":
       return "rate limited: wait a few minutes before the next call";
     case "drift":

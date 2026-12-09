@@ -17,7 +17,7 @@ Learn a read once from the site's own traffic. Call it as JSON from MCP, the CLI
 [![api-anything MCP server](https://glama.ai/mcp/servers/goodnight000/api-anything/badges/score.svg)](https://glama.ai/mcp/servers/goodnight000/api-anything)
 [![Node ≥ 22.13](https://img.shields.io/badge/node-%E2%89%A5%2022.13-3c873a?logo=nodedotjs&logoColor=white)](INSTALL.md)
 
-[Website](https://apianything.sh) · [Quick start](#quick-start) · [Why](#why-not-just-drive-a-browser) · [Example](#whos-talking-about-your-project) · [Benchmarks](#performance) · [Integrations](#use-it-anywhere) · [Docs](#docs)
+[Website](https://apianything.sh) · [Quick start](#quick-start) · [Signed-in sites](#sites-you-are-signed-in-to) · [Why](#why-not-just-drive-a-browser) · [Example](#whos-talking-about-your-project) · [Benchmarks](#performance) · [Integrations](#use-it-anywhere) · [Docs](#docs)
 
 [![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=api-anything&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImFwaS1hbnl0aGluZyIsIm1jcCJdfQ%3D%3D) [![Install in VS Code](https://img.shields.io/badge/Install%20in-VS%20Code-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect/mcp/install?name=api-anything&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22api-anything%22%2C%22mcp%22%5D%7D)
 
@@ -26,7 +26,8 @@ Learn a read once from the site's own traffic. Call it as JSON from MCP, the CLI
 Look up a book rating, search for flights, or check who's talking about your project without
 driving a browser for each read. API Anything ships **118 sites and 359 read operations**. It
 uses plain HTTP when it can, falls back to the browser when needed, and can repair an operation
-when a site changes. Calls run on your machine, not through the shared catalog.
+when a site changes. For a site you are signed in to, it can [use the sign-in you already
+have](#sites-you-are-signed-in-to). Calls run on your machine, not through the shared catalog.
 
 <p align="center">
   <img alt="Two agents given the same Google Flights question. The one driving a browser takes 51.1 s for five dates; the one using API Anything takes 23.0 s." src="docs/media/agent-race.gif" width="860">
@@ -115,6 +116,39 @@ learning prompt needs a Chromium browser, and the script prompt installs the npm
 verification notes. The commands use `npx -y api-anything`, so they may run a newer release than
 the 0.6.1 verification recorded there.
 
+## Sites you are signed in to
+
+Your inbox, your orders, your saved posts: the reads you want most are often behind your own
+login. There are two ways to give API Anything that sign-in, and neither asks for a password.
+
+**Import the cookies.** `login` copies one site's cookies from the browser you name into a sealed
+file on your machine. Calls then go over plain HTTP where the site allows it.
+
+```sh
+npx -y api-anything login linkedin.com
+```
+
+**Or use the Chrome you have open.** New, and not yet tried against a real Chrome: its tests stand
+a browser in for one. In Chrome 144 or later, open `chrome://inspect/#remote-debugging`, turn on
+"Allow remote debugging for this browser instance", then:
+
+```sh
+export API_ANYTHING_CDP=chrome
+export API_ANYTHING_CDP_SESSIONS=user
+npx -y api-anything add mysite myOrders --trigger "https://mysite.example/orders?page={page}" --example page=1 --example2 page=2
+```
+
+Chrome asks you to allow the connection. API Anything opens a background tab of its own, reads the
+page with the sign-in Chrome already holds, and closes the tab. It never touches a tab of yours.
+
+- Only operations you taught yourself, and the bundled ones, run with your sign-ins. An operation
+  pulled from the shared catalog runs signed out, in a separate context.
+- Nothing is written to or cleared from your browser's cookies.
+- A write that needs its page, and a read whose steps click or type, are refused in this mode.
+
+[Every rule of both modes](docs/REFERENCE.md#your-own-sign-ins-api_anything_cdp_sessionsuser) ·
+[How sessions are stored](docs/REFERENCE.md#logging-in)
+
 ## Why not just drive a browser?
 
 A browser agent can read any page you can click through, so it is the more general tool. For a read
@@ -127,6 +161,7 @@ to the fields you ask for.
 | A read it knows | Loads and reads the page | One request, with no browser when the site allows plain HTTP |
 | Google Flights, 5 dates (median of 5) | 41.6 s | **21.1 s** |
 | Netflix, 3 episodes (median of 5) | 22.3 s | **9.6 s** |
+| A site behind your login | Signs in again, or drives your browser | Your imported cookies, or a background tab of your own Chrome |
 | Answer size | The agent decides what to keep | `--fields` returns only what you name |
 | Writes | Possible | Off unless you allow them, and sent once |
 

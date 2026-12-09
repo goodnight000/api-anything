@@ -4,7 +4,7 @@
  * value as example 2, the request and recipe taken from run 1's outline unless the agent chose them;
  * then a holdout call through call(), a replay with no cookies, and shareOps.
  */
-import { AttachError, learnAgain, windowWhere } from "./attach.js";
+import { AttachError, askWindow, learnAgain, userSessions } from "./attach.js";
 import { browserAvailable, ProfileInUse } from "./browser.js";
 import { type Proof, recordCases } from "./checks.js";
 import { botWall, consentReason, judge } from "./classify.js";
@@ -49,6 +49,10 @@ import { VERSION } from "./version.js";
 import { badAddress, LIMITS, notARead } from "./vet.js";
 
 export type Recipe = Pick<NonNullable<AddInput["response"]>, "extract" | "pick" | "html" | "embedded">;
+
+/** A wall hint's step: the sign-in window, or with API_ANYTHING_CDP_SESSIONS=user one for the user, in a tab of their own. */
+const windowCall = (login: { site: string; url?: string }): NextCall =>
+  userSessions() ? { action: "report" } : { action: "login", ...login, mode: "window" };
 
 export interface LearnSiteInput {
   /** a site name; default: named from the trigger's host, as `login <url>` names one */
@@ -644,8 +648,8 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
   if (consent)
     return fail(
       consentReason(consent),
-      `ask the user to run api-anything login ${login.cli} --window${windowWhere()}, make the choice on the site's page there and close the window; then ${learnAgain("learn again", "learn_site", site, op)}`,
-      { captures, wall: "consent", nextCall: { action: "login", ...login.call, mode: "window" } },
+      `${askWindow(login.cli)}, make the choice on the site's page there${userSessions() ? "" : " and close the window"}; then ${learnAgain("learn again", "learn_site", site, op)}`,
+      { captures, wall: "consent", nextCall: windowCall(login.call) },
     );
   // The rule holds for what the page requested, not only for the trigger typed: a request to this
   // machine or the local network (the page's redirect, a request its script sent, a capture of another
@@ -726,8 +730,8 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
   if (!chosen && wall)
     return fail(
       `the site served a bot challenge (${wall})`,
-      `ask the user to run api-anything login ${login.cli} --window${windowWhere()} and clear it; then ${learnAgain("learn again", "learn_site", site, op)}`,
-      { captures, nextCall: { action: "login", ...login.call, mode: "window" } },
+      `${askWindow(login.cli)} and clear it; then ${learnAgain("learn again", "learn_site", site, op)}`,
+      { captures, nextCall: windowCall(login.call) },
     );
   if (!chosen && page && page.status >= 400)
     return fail(

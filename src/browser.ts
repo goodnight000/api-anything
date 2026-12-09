@@ -1,9 +1,11 @@
 /**
  * The browser layer: an installed Chromium (Google Chrome by default, or Brave, Edge, Chromium,
  * Vivaldi, Arc, or any `API_ANYTHING_BROWSER`) via playwright-core, one persistent profile per
- * process; or, with `API_ANYTHING_CDP`, a context of api-anything's own in a browser the user runs.
+ * process; or, with `API_ANYTHING_CDP`, a context of api-anything's own in a browser the user runs,
+ * and with `API_ANYTHING_CDP_SESSIONS=user` tabs of its own in that browser's own context.
  * Produces raw Exchanges for the learner (tier 3 / create / heal) and tier-2 page fetches.
  */
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isIP } from "node:net";
 import { basename, join } from "node:path";
@@ -22,13 +24,19 @@ import type {
 } from "playwright-core";
 import {
   ATTACH_MS,
+  ATTACH_PROMPT_MS,
   AttachError,
   attachEndpoint,
   attached,
   attachLock,
   attachSetting,
+  chromeRefused,
+  discovered,
   lockRefused,
   ownProfileRefused,
+  sessionsRefusal,
+  unguardedRefused,
+  userSessions,
 } from "./attach.js";
 import { botWall } from "./classify.js";
 import { MAX_BODY_BYTES } from "./http.js";
@@ -42,9 +50,38 @@ import type { CaptureResult, Exchange, SeenDialog, StoredCookie, TriggerStep } f
 
 let current: { key: string; ctx: Promise<BrowserContext>; close: () => Promise<void> } | undefined;
 let headlessUA: string | undefined;
-const originPages = new Map<string, OriginPage>();
+/** each context's tier-2 pages, by origin: a page in one context is never handed to a call that runs in another */
+const originPages = new WeakMap<BrowserContext, Map<string, OriginPage>>();
+const originsIn = (ctx: BrowserContext): Map<string, OriginPage> => {
+  let pages = originPages.get(ctx);
+  if (!pages) {
+    pages = new Map();
+    originPages.set(ctx, pages);
+  }
+  return pages;
+};
 /** the contexts api-anything opened in an attached browser (API_ANYTHING_CDP) */
 const guests = new WeakSet<BrowserContext>();
+/**
+ * The user's own context of an attached browser (API_ANYTHING_CDP_SESSIONS=user). It holds their tabs,
+ * cookies, storage and service workers: nothing is installed on it, cleared from it or put into it,
+ * and it is never closed.
+ */
+const theirs = new WeakSet<BrowserContext>();
+/** api-anything's own context in a browser whose own context the user's specs run in, once a run needed one */
+const guestOf = new WeakMap<Browser, Promise<BrowserContext>>();
+/** api-anything's tabs in a user's context: the only pages there it listens to, answers, reads or closes */
+const ownTabs = new WeakMap<BrowserContext, Set<Page>>();
+const tabsIn = (ctx: BrowserContext): Set<Page> => {
+  let tabs = ownTabs.get(ctx);
+  if (!tabs) {
+    tabs = new Set();
+    ownTabs.set(ctx, tabs);
+  }
+  return tabs;
+};
+/** a context of a browser the user runs: api-anything's own in it, or the user's */
+const inAttached = (ctx: BrowserContext) => guests.has(ctx) || theirs.has(ctx);
 /** attached browsers api-anything is disconnecting from itself */
 const leaving = new WeakSet<Browser>();
 /** the pages a sign-in window shows, so a second window opens a page of its own */
@@ -231,8 +268,11 @@ export function browserChoice(): { name: string; bin: string } | undefined {
   return undefined;
 }
 
-/** Checked up front so callers can skip cleanly. An attached browser counts: attaching says what is wrong with it. */
-export const browserAvailable = (): boolean => attached() || !!browserChoice();
+/**
+ * Checked up front so callers can skip cleanly. An attached browser counts, and so does a setting the
+ * browser tiers refuse: attaching says what is wrong with it.
+ */
+export const browserAvailable = (): boolean => attached() || !!sessionsRefusal() || !!browserChoice();
 
 // Default headless UA says "HeadlessChrome/<v>" and x.com answers 403. sec-ch-ua already
 // carries the browser's name, so only the UA string needs the fix.
@@ -281,37 +321,44 @@ export async function headlessUserAgent(): Promise<string> {
 /**
  * The process-wide persistent context. A different profileDir or headless mode closes the old one
  * first, since Chrome locks a profile to one running instance. With API_ANYTHING_CDP it is a context
- * of api-anything's own in the attached browser instead, whatever the profileDir and mode.
+ * of api-anything's own in the attached browser instead, whatever the profileDir and mode. `own`:
+ * the run is of the user's own spec or a page they named, so with API_ANYTHING_CDP_SESSIONS=user it
+ * is in the browser's own context, with the sign-ins it holds; any other run there keeps to
+ * api-anything's own context.
  */
 export function openBrowser({
   profileDir,
   headless = true,
+  own = false,
 }: {
   profileDir: string;
   headless?: boolean;
+  own?: boolean;
 }): Promise<BrowserContext> {
+  const refused = sessionsRefusal();
+  if (refused) return Promise.reject(refused);
   const cdp = attachSetting();
-  const key = cdp ? `attached ${cdp}` : `${headless ? "headless" : "headed"} ${profileDir}`;
+  const key = cdp
+    ? `attached ${cdp}${userSessions() ? " user" : ""}`
+    : `${headless ? "headless" : "headed"} ${profileDir}`;
   if (current && current.key === key) {
     if (users === 0) scheduleIdleClose();
-    return current.ctx;
+    return forRun(current.ctx, own);
   }
   clearTimeout(idleTimer);
   const prev = current;
   if (cdp) {
     const ctx = (async () => {
       if (prev) await prev.close();
-      const c = await guest();
+      const c = await attach();
       const gone = () => {
-        if (current?.ctx !== ctx) return;
-        current = undefined;
-        originPages.clear();
+        if (current?.ctx === ctx) current = undefined;
       };
       c.on("close", gone);
       c.browser()?.on("disconnected", gone);
       return c;
     })();
-    return track({ key, ctx, close: () => leave(ctx) });
+    return forRun(track({ key, ctx, close: () => leave(ctx) }), own);
   }
   const ctx = (async () => {
     if (prev) await prev.close();
@@ -356,12 +403,52 @@ function track(entry: NonNullable<typeof current>): Promise<BrowserContext> {
 const firstLine = (e: unknown) => (e as Error).message.split("\n")[0]!;
 
 /**
- * Attach to the browser API_ANYTHING_CDP names, and open a context of api-anything's own in it. The
- * user's tabs, cookies, storage and service workers are in their default context, never in this one,
- * and what api-anything installs on a context (routes, the socket guard, the service-worker block)
- * reaches its own pages only. Throws AttachError when nothing of the call can have been sent.
+ * The context a run is in. Attached with API_ANYTHING_CDP_SESSIONS=user, the process's context is the
+ * user's own: a run that is not of their own spec (someone else's spec, a bare call, `learn_site`, the
+ * sign-in window) gets api-anything's own context in that browser instead, as when attached without it.
  */
-async function guest(): Promise<BrowserContext> {
+const forRun = (ctx: Promise<BrowserContext>, own: boolean): Promise<BrowserContext> =>
+  own || !userSessions() ? ctx : ctx.then((c) => (theirs.has(c) ? guestIn(c.browser()!) : c));
+
+/**
+ * A context of api-anything's own in an attached browser, opened once. The user's tabs, cookies,
+ * storage and service workers are in the browser's default context, never in this one, and what
+ * api-anything installs on a context (routes, the socket guard, the service-worker block) reaches
+ * its own pages only. `only`: it is all this connection is for, so a browser that opens none is left.
+ */
+function guestIn(browser: Browser, only = false): Promise<BrowserContext> {
+  let guest = guestOf.get(browser);
+  if (!guest) {
+    // A service worker's fetches bypass routing (so write interception): in a fresh context none is registered, and none can be.
+    guest = browser.newContext({ serviceWorkers: "block", viewport: null }).then(
+      (c) => {
+        guests.add(c);
+        return c;
+      },
+      async (e) => {
+        guestOf.delete(browser);
+        if (only) {
+          leaving.add(browser);
+          await within(browser.close(), undefined);
+        }
+        throw new AttachError(
+          `the browser at API_ANYTHING_CDP would not open a context for api-anything: ${firstLine(e)}`,
+          "attach to a Chromium browser, or unset API_ANYTHING_CDP",
+        );
+      },
+    );
+    guestOf.set(browser, guest);
+  }
+  return guest;
+}
+
+/**
+ * Attach to the browser API_ANYTHING_CDP names: a context of api-anything's own in it, or, with
+ * API_ANYTHING_CDP_SESSIONS=user, the browser's own context, where the user's own specs run in tabs
+ * api-anything opens. Throws AttachError when nothing of the call can have been sent.
+ */
+async function attach(): Promise<BrowserContext> {
+  const found = discovered();
   const endpoint = await attachEndpoint();
   const { host } = new URL(endpoint);
   // One process at a time, as with the profile: another DevTools client takes this one's tabs for the
@@ -378,10 +465,15 @@ async function guest(): Promise<BrowserContext> {
   const { chromium } = await import("playwright-core");
   let browser: Browser;
   try {
-    // noDefaults: Playwright leaves the user's own context as it is (no emulated media, no downloads policy)
-    browser = await chromium.connectOverCDP(endpoint, { timeout: ATTACH_MS, noDefaults: true });
+    // noDefaults: Playwright leaves the user's own context as it is (no emulated media, no downloads policy).
+    // The endpoint Chrome opened itself waits for the user to allow the connection.
+    browser = await chromium.connectOverCDP(endpoint, {
+      timeout: found ? ATTACH_PROMPT_MS : ATTACH_MS,
+      noDefaults: true,
+    });
   } catch (e) {
     release();
+    if (found) throw chromeRefused(host, e);
     throw new AttachError(
       `could not attach to the browser at API_ANYTHING_CDP: ${firstLine(e)}`,
       "check that the browser is running with --remote-debugging-port, or unset API_ANYTHING_CDP",
@@ -392,31 +484,126 @@ async function guest(): Promise<BrowserContext> {
     release();
     if (!leaving.has(browser)) losses++;
   });
-  try {
-    // A service worker's fetches bypass routing (so write interception): in a fresh context none is registered, and none can be.
-    const c = await browser.newContext({ serviceWorkers: "block", viewport: null });
-    guests.add(c);
-    return c;
-  } catch (e) {
+  if (!userSessions()) return guestIn(browser, true);
+  const c = browser.contexts()[0];
+  if (!c) {
     leaving.add(browser);
     await within(browser.close(), undefined);
     throw new AttachError(
-      `the browser at API_ANYTHING_CDP would not open a context for api-anything: ${firstLine(e)}`,
-      "attach to a Chromium browser, or unset API_ANYTHING_CDP",
+      "the browser at API_ANYTHING_CDP shows no context of its own to run in (API_ANYTHING_CDP_SESSIONS=user)",
+      "attach to a Chromium browser, or unset API_ANYTHING_CDP_SESSIONS",
     );
   }
+  theirs.add(c);
+  // Playwright dismisses a dialog nothing listens for (seen: a confirm in the user's own tab, answered
+  // "cancel" while api-anything was attached). With a listener on the context it is left open, theirs
+  // to answer; api-anything's own tabs each have a listener that answers.
+  c.on("dialog", () => {});
+  return c;
 }
 
-/** Close api-anything's own context (its tabs only), then disconnect: the browser keeps running. */
+/**
+ * Close what api-anything opened (its own context; in the user's context its own tabs, one by one),
+ * then disconnect: the browser, the user's context and their tabs stay as they are.
+ */
 async function leave(ctx: Promise<BrowserContext>): Promise<void> {
   const c = await ctx.catch(() => undefined);
   const browser = c?.browser();
   if (!c || !browser) return;
   leaving.add(browser);
-  await within(c.close(), undefined);
+  if (theirs.has(c)) {
+    await Promise.all([...tabsIn(c)].map((p) => within(p.close(), undefined)));
+    const guest = await guestOf.get(browser)?.catch(() => undefined);
+    if (guest) await within(guest.close(), undefined);
+  } else await within(c.close(), undefined);
   await within(browser.close(), undefined);
   // the disconnect lets go of it too, unless the browser did not answer
   locks.get(browser)?.();
+}
+
+/**
+ * What a tab of api-anything's in the user's context is given, on a DevTools session kept for as long
+ * as the tab: its requests go past the profile's service workers, which would answer them before any
+ * route, tap or capture sees them (in api-anything's own contexts none can be registered); and it acts
+ * as the visible tab, since a tab in the background runs no animation frame, so a click on it never
+ * settles (seen: every click step timed out).
+ */
+async function ownSession(ctx: BrowserContext, page: Page): Promise<void> {
+  const cdp = await ctx.newCDPSession(page);
+  // the bypass is honoured only on a session that has the Network domain on (seen: alone, the worker still answered)
+  await cdp.send("Network.enable");
+  await cdp.send("Network.setBypassServiceWorker", { bypass: true });
+  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
+}
+
+/**
+ * A new tab for a run. In the user's context it is opened in the background, so the tab they are on
+ * keeps the window, and found again by a mark in its address: a page is told from the user's by that
+ * alone, never by asking a tab that may be theirs. A browser that opens none in the background gets
+ * one in front.
+ */
+async function openTab(ctx: BrowserContext): Promise<Page> {
+  if (!theirs.has(ctx)) return ctx.newPage();
+  const mark = `about:blank#api-anything-${randomUUID()}`;
+  const found = ctx
+    .waitForEvent("page", { predicate: (p) => p.url() === mark, timeout: ATTACH_MS })
+    .catch(() => undefined);
+  let page: Page | undefined;
+  const cdp = await ctx.browser()!.newBrowserCDPSession();
+  try {
+    const { targetId } = await cdp.send("Target.createTarget", { url: mark, background: true });
+    page = await found;
+    if (!page) await cdp.send("Target.closeTarget", { targetId }).catch(() => {});
+  } catch {
+    /* no tab in the background here */
+  } finally {
+    void cdp.detach().catch(() => {});
+  }
+  page ??= await ctx.newPage();
+  const tabs = tabsIn(ctx);
+  tabs.add(page);
+  page.once("close", () => tabs.delete(page));
+  try {
+    await ownSession(ctx, page);
+  } catch (e) {
+    await within(page.close(), undefined);
+    throw new Error(`could not keep the profile's service workers from api-anything's tab: ${firstLine(e)}`);
+  }
+  return page;
+}
+
+/**
+ * The cookies the user's browser would send to `urls`, asked of the browser for those addresses
+ * alone through one of api-anything's own tabs: no other site's cookie leaves the browser.
+ */
+async function cookiesFor(ctx: BrowserContext, page: Page, urls: string[]): Promise<StoredCookie[]> {
+  const cdp = await ctx.newCDPSession(page);
+  try {
+    const { cookies } = await cdp.send("Network.getCookies", { urls });
+    return cookies.map((c) => ({
+      name: c.name,
+      value: c.value,
+      domain: c.domain,
+      path: c.path,
+      expires: c.session ? -1 : c.expires,
+      httpOnly: c.httpOnly,
+      secure: c.secure,
+      sameSite: c.sameSite,
+    }));
+  } finally {
+    void cdp.detach().catch(() => {});
+  }
+}
+
+/** Of `urls`, the http(s) addresses on the site of `url`, each once without its query: what a site's cookies are asked for. */
+function siteUrls(url: string, urls: string[]): string[] {
+  const site = siteOf(new URL(url).hostname);
+  const out = new Set<string>();
+  for (const u of [url, ...urls]) {
+    const at = URL.parse(u);
+    if (at && /^https?:$/.test(at.protocol) && siteOf(at.hostname) === site) out.add(at.origin + at.pathname);
+  }
+  return [...out];
 }
 
 /** A run in api-anything's context of an attached browser, by the cookies of one site it was seeded with. */
@@ -521,10 +708,12 @@ async function seed(ctx: BrowserContext, url: string, jar: StoredCookie[] | unde
 /**
  * Attached: take `site`'s cookies out of api-anything's context in the browser, if one is open
  * (`logout`). A run being seeded is let finish first, so nothing it puts in comes after. The user's
- * own context is not touched.
+ * own context is not touched, whether or not their own specs run in it.
  */
 export async function forgetAttachedSite(site: string): Promise<void> {
-  const ctx = current?.key.startsWith("attached ") ? await current.ctx.catch(() => undefined) : undefined;
+  const open = current?.key.startsWith("attached ") ? await current.ctx.catch(() => undefined) : undefined;
+  const browser = open?.browser();
+  const ctx = open && theirs.has(open) ? await (browser && guestOf.get(browser))?.catch(() => undefined) : open;
   if (!ctx || !guests.has(ctx)) return;
   const s = siteOf(site.toLowerCase());
   await Promise.allSettled([...(carrying.get(ctx)?.values() ?? [])].filter((c) => c.site === s).map((c) => c.ready));
@@ -568,7 +757,6 @@ async function closeContext(ctx: Promise<BrowserContext>): Promise<void> {
 export async function closeBrowser(): Promise<void> {
   const c = current;
   current = undefined;
-  originPages.clear();
   if (c) await c.close();
 }
 
@@ -594,29 +782,45 @@ const toStored = (c: Cookie): StoredCookie => ({
   sameSite: c.sameSite,
 });
 
-function siteCookies(cookies: Cookie[], url: string): StoredCookie[] {
+/** Of `cookies`, those of url's site: its registrable domain and every host under it. */
+function ofSite<C extends { domain: string }>(cookies: C[], url: string): C[] {
   const site = siteOf(new URL(url).hostname);
-  return cookies
-    .filter((c) => {
-      const d = c.domain.replace(/^\./, "");
-      return d === site || d.endsWith(`.${site}`);
-    })
-    .map(toStored);
+  return cookies.filter((c) => {
+    const d = c.domain.replace(/^\./, "");
+    return d === site || d.endsWith(`.${site}`);
+  });
 }
 
-/** The profile's current cookies for url's site: the cheap auth refresh, no page load. */
+const siteCookies = (cookies: Cookie[], url: string): StoredCookie[] => ofSite(cookies, url).map(toStored);
+
+/**
+ * The profile's current cookies for url's site: the cheap auth refresh, no page load. `own`: for the
+ * user's own spec, so with API_ANYTHING_CDP_SESSIONS=user they are the attached browser's own, asked
+ * for `url` and the site's other addresses (`pages`) only; any other read of an attached browser's
+ * cookies is refused.
+ */
 export async function profileCookies({
   url,
   profileDir,
+  own = false,
+  pages = [],
 }: {
   url: string;
   profileDir: string;
+  own?: boolean;
+  pages?: string[];
 }): Promise<StoredCookie[]> {
-  if (attached()) throw ownProfileRefused("reading the profile's cookies");
+  if (attached() && !(own && userSessions())) throw ownProfileRefused("reading the profile's cookies");
   const release = hold();
   try {
-    const ctx = await openBrowser({ profileDir });
-    return siteCookies(await ctx.cookies(), url);
+    const ctx = await openBrowser({ profileDir, own });
+    if (!theirs.has(ctx)) return siteCookies(await ctx.cookies(), url);
+    const page = await openTab(ctx);
+    try {
+      return ofSite(await cookiesFor(ctx, page, siteUrls(url, pages)), url);
+    } finally {
+      await within(page.close(), undefined);
+    }
   } finally {
     release();
   }
@@ -1068,7 +1272,23 @@ export interface TriggerOptions {
   timeoutMs?: number;
   /** attached (API_ANYTHING_CDP) only: the stored cookies the run may carry, put into api-anything's context first */
   jar?: StoredCookie[];
+  /**
+   * the run is of the user's own spec, or of a page they named themselves: with
+   * API_ANYTHING_CDP_SESSIONS=user it is in the attached browser's own context, in a tab of
+   * api-anything's, with the sign-ins that browser holds and no `jar`
+   */
+  own?: boolean;
+  /**
+   * the run learns or performs a write. In the user's own context that is refused, as is a read whose
+   * steps act on the page: the guard there is on the run's own tabs, one by one, which cannot be
+   * promised to hold (`unguardedRefused`). The socket guard is never installed there for the same
+   * reason: only a write's guard drops a send.
+   */
+  write?: boolean;
 }
+
+/** A step that acts on the page: what a run's guard is there to contain. A wait and a load do nothing a visit does not. */
+const acts = (s: TriggerStep) => s.action !== "wait" && s.action !== "goto";
 
 /**
  * A run's whole budget: the browser's start, the page's load, a challenge's wait and the steps. The
@@ -1193,6 +1413,8 @@ export async function runTrigger(o: TriggerOptions): Promise<CaptureResult> {
 }
 
 async function trigger(o: TriggerOptions): Promise<CaptureResult> {
+  // before anything is opened: nothing was sent
+  if (o.own && userSessions() && (o.write || o.steps?.some(acts))) throw unguardedRefused(!!o.write);
   const timeout = o.timeoutMs ?? TRIGGER_BUDGET_MS;
   const deadline = Date.now() + timeout;
   const using = hold();
@@ -1209,11 +1431,14 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     uncarry = await seed(ctx, o.url, o.jar, Math.max(0, deadline - Date.now()));
     // a guarded run does not start without the browser's record of who opens which tab
     if (o.intercept) tabs = await tabsOf(ctx);
-    page = await ctx.newPage();
+    page = await openTab(ctx);
   } catch (e) {
     release();
     throw e;
   }
+  // The user's own context holds their tabs: nothing of the run is installed on it. The run listens
+  // to, routes and answers its own pages one by one.
+  const perPage = theirs.has(ctx);
   // the run's budget counts from its start: time spent waiting for the profile is not given again
   page.setDefaultTimeout(Math.max(1, deadline - Date.now()));
 
@@ -1474,11 +1699,6 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     adopting.add(a);
     void a.then(() => adopting.delete(a));
   };
-  ctx.on("page", onPage);
-  ctx.on("request", onRequest);
-  ctx.on("requestfinished", onDone);
-  ctx.on("requestfailed", onDone);
-  ctx.on("response", onResponse);
 
   // The latest top-level document of this run's first page, when it is a bot challenge's interstitial.
   const walled = () => {
@@ -1524,6 +1744,38 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
         }
       }
     : undefined;
+
+  const listen = (p: Page) => {
+    p.on("request", onRequest);
+    p.on("requestfinished", onDone);
+    p.on("requestfailed", onDone);
+    p.on("response", onResponse);
+    p.on("popup", onPopup);
+  };
+  /**
+   * A tab a page of the run opened in the user's context: the run's own from the moment the browser
+   * reports it, which is after its first navigation. What it sent before that passed no guard, which
+   * is why no run that acts on a page is in that context.
+   */
+  const onPopup = (p: Page) => {
+    if (own.has(p)) return;
+    own.add(p);
+    tabsIn(ctx).add(p);
+    p.on("dialog", onDialog);
+    listen(p);
+    cover(p);
+    watchStreams(p);
+    void ownSession(ctx, p).catch(() => {});
+    if (guard) void p.route("**/*", guard).catch(() => {});
+  };
+  if (perPage) listen(page);
+  else {
+    ctx.on("page", onPage);
+    ctx.on("request", onRequest);
+    ctx.on("requestfinished", onDone);
+    ctx.on("requestfailed", onDone);
+    ctx.on("response", onResponse);
+  }
 
   const quiet = () =>
     ![...pending.values()].some((t) => Date.now() - t < LONG_MS) && Date.now() - lastActivity >= QUIET_MS;
@@ -1588,14 +1840,14 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
       const emptied = new Set<Page>();
       for (const end = Date.now() + 3 * SEAL_MS; Date.now() < end; ) {
         // an attached browser that went away has no tab left to empty, and reports none closing
-        if (guests.has(ctx) && !ctx.browser()?.isConnected()) break;
+        if (inAttached(ctx) && !ctx.browser()?.isConnected()) break;
         await within(Promise.all([...adopting, ...taps.values()]), []);
         const fresh = [...own].filter((p) => !emptied.has(p) && !p.isClosed());
         for (const p of fresh) {
           emptied.add(p);
           // A round trip through the new document, then (in `answered`) through the browser:
           // whatever the old one sent as it unloaded has been paused and failed before either returns.
-          const blank = (guests.has(ctx) ? replaceWithBlank(p) : p.goto("about:blank", { timeout: SEAL_MS })).then(
+          const blank = (inAttached(ctx) ? replaceWithBlank(p) : p.goto("about:blank", { timeout: SEAL_MS })).then(
             () => true,
           );
           if (await within(blank, false))
@@ -1620,9 +1872,9 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   };
 
   try {
-    if (guard) await ctx.route("**/*", guard);
+    if (guard) await (perPage ? page.route("**/*", guard) : ctx.route("**/*", guard));
     // A chat "send" goes over an open socket, where no HTTP route sees it; a popup's socket too.
-    if (intercept) dropSocketSends = await guardSockets(ctx, (ex) => intercept(ex, acting));
+    if (intercept && !perPage) dropSocketSends = await guardSockets(ctx, (ex) => intercept(ex, acting));
     // in place before the first document, so that what it defers (fetchLater) passes through it
     cover(page);
     // and so is the stream tap, so that a stream the first document opens is read from its start
@@ -1727,7 +1979,13 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     );
     return {
       exchanges,
-      cookies: siteCookies(await ctx.cookies(), o.url),
+      // the user's own context: only what the browser would send to the run's own site is read
+      cookies: perPage
+        ? ofSite(
+            await cookiesFor(ctx, page, siteUrls(o.url, [page.url(), ...exchanges.map((e) => e.request.url)])),
+            o.url,
+          )
+        : siteCookies(await ctx.cookies(), o.url),
       finalUrl: page.url(),
       storage,
       locations: [...locations],
@@ -1739,13 +1997,22 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   } finally {
     over = true;
     page.off("framenavigated", onNavigated);
-    ctx.off("request", onRequest);
-    ctx.off("requestfinished", onDone);
-    ctx.off("requestfailed", onDone);
-    ctx.off("response", onResponse);
+    for (const from of perPage ? [...own] : [ctx]) {
+      from.off("request", onRequest);
+      from.off("requestfinished", onDone);
+      from.off("requestfailed", onDone);
+      from.off("response", onResponse);
+    }
     const lift = async () => {
-      ctx.off("page", onPage);
-      if (guard) await ctx.unroute("**/*", guard).catch(() => {});
+      if (perPage)
+        for (const p of own) {
+          p.off("popup", onPopup);
+          if (guard) await p.unroute("**/*", guard).catch(() => {});
+        }
+      else {
+        ctx.off("page", onPage);
+        if (guard) await ctx.unroute("**/*", guard).catch(() => {});
+      }
       dropSocketSends?.();
     };
     // New tabs are still adopted while the run ends: one opened now is the run's to close as well.
@@ -1852,6 +2119,8 @@ interface Watch {
 /** A cached tier-2 page and the fetches watching its requests. */
 interface OriginPage {
   origin: string;
+  /** the pages of its context, which it is kept in */
+  pages: Map<string, OriginPage>;
   page: Page;
   watches: Set<Watch>;
   retired?: boolean;
@@ -1863,20 +2132,21 @@ class NotStarted extends Error {}
 /** Hand out a page no more, and close it once no fetch that may still be answered is using it. */
 function retire(e: OriginPage): void {
   e.retired = true;
-  if (originPages.get(e.origin) === e) originPages.delete(e.origin);
+  if (e.pages.get(e.origin) === e) e.pages.delete(e.origin);
   if ([...e.watches].every((w) => w.sealed)) void within(e.page.close(), undefined);
 }
 
 /** A page on `origin` to fetch from: its root, or a blank stand-in when the root redirects elsewhere (api.* to www). */
 async function originPage(ctx: BrowserContext, origin: string, left: () => number): Promise<OriginPage> {
-  const kept = originPages.get(origin);
+  const pages = originsIn(ctx);
+  const kept = pages.get(origin);
   if (kept && !kept.page.isClosed()) {
     if (new URL(kept.page.url()).origin === origin) return kept;
-    originPages.delete(origin);
+    pages.delete(origin);
     await within(kept.page.close(), undefined, Math.min(SEAL_MS, left()));
     if (left() <= 1) throw new Error("the origin page could not be replaced before the call's deadline");
   }
-  const page = await ctx.newPage();
+  const page = await openTab(ctx);
   // the same answers as a trigger run's, with no confirm accepted: this page only fetches
   page.on("dialog", (d) => answer(d, d.type() === "beforeunload"));
   await page.goto(origin, { waitUntil: "domcontentloaded", timeout: left() }).catch(() => {});
@@ -1897,7 +2167,7 @@ async function originPage(ctx: BrowserContext, origin: string, left: () => numbe
   // Every request the page sends waits in the browser until it is let go here. So a fetch none of
   // whose requests was let go provably sent nothing, and one given up on can be kept from leaving
   // later, when a stalled page wakes up.
-  const entry: OriginPage = { origin, page, watches: new Set() };
+  const entry: OriginPage = { origin, pages, page, watches: new Set() };
   const cdp = await ctx.newCDPSession(page);
   cdp.on("Fetch.requestPaused", ({ requestId, request }) => {
     let drop = false;
@@ -1913,7 +2183,7 @@ async function originPage(ctx: BrowserContext, origin: string, left: () => numbe
     ).catch(() => {}); // the page is gone
   });
   await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
-  originPages.set(origin, entry);
+  pages.set(origin, entry);
   return entry;
 }
 
@@ -1952,6 +2222,11 @@ export async function pageFetch(o: {
   pace?: () => Promise<void>;
   /** attached (API_ANYTHING_CDP) only: the stored cookies the fetch may carry, put into api-anything's context first */
   jar?: StoredCookie[];
+  /**
+   * the call is of the user's own spec: with API_ANYTHING_CDP_SESSIONS=user the page is a tab of
+   * api-anything's in the attached browser's own context, and sends the cookies that browser holds
+   */
+  own?: boolean;
 }): Promise<PageFetchResult> {
   const before = losses;
   try {
@@ -2242,7 +2517,7 @@ async function loginWindow(
     // api-anything's own: the blank window it opened with, unless a sign-in window (its tab or a popup)
     // or a call shows it
     const free = (p: Page) =>
-      !windowPages.has(p) && p.url() === "about:blank" && ![...originPages.values()].some((o) => o.page === p);
+      !windowPages.has(p) && p.url() === "about:blank" && ![...originsIn(ctx).values()].some((o) => o.page === p);
     page = own ? await ctx.newPage() : (ctx.pages().find(free) ?? (await ctx.newPage()));
     windowPages.add(page);
   } catch (e) {

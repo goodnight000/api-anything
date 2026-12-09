@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { McpServer, type RegisteredTool, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { AttachError, attached } from "./attach.js";
+import { AttachError, attached, userSessions } from "./attach.js";
 import { idleWork } from "./background.js";
 import { BATCH_CONCURRENCY, BatchItemSchema, callReads } from "./batch.js";
 import { closeBrowser, ProfileInUse } from "./browser.js";
@@ -33,6 +33,7 @@ import {
   importSession,
   importWarning,
   knownGuests,
+  ownBrowserLogin,
   resolveLoginTarget,
   strayLogin,
   windowAnswer,
@@ -1200,7 +1201,7 @@ export function createToolset({
     "login",
     {
       description:
-        "Sign in to a site so its operations work; use after a call returns class 'auth'. mode 'import' (default) refreshes the session from the browser profile the user already chose with `api-anything login` (no password); 'window' opens a visible browser for the user to sign in and clear 2FA/captcha by hand, or answer a cookie-consent page (a call's wall 'consent'): tell the user to close that window when done. With API_ANYTHING_CDP set it is a new window of the browser the user runs. A window still open after about 25 s answers class pending with a job (get_job); a second login for the site meanwhile returns the same job, and the window closes by itself after 10 minutes.",
+        "Sign in to a site so its operations work; use after a call returns class 'auth'. mode 'import' (default) refreshes the session from the browser profile the user already chose with `api-anything login` (no password); 'window' opens a visible browser for the user to sign in and clear 2FA/captcha by hand, or answer a cookie-consent page (a call's wall 'consent'): tell the user to close that window when done. With API_ANYTHING_CDP set it is a new window of the browser the user runs; with API_ANYTHING_CDP_SESSIONS=user no window is opened, since the user's own specs use that browser's own sign-ins, and the answer says where the user signs in instead. A window still open after about 25 s answers class pending with a job (get_job); a second login for the site meanwhile returns the same job, and the window closes by itself after 10 minutes.",
       inputSchema: INPUT.login,
       outputSchema: OUTPUT.login,
       annotations: LOGIN_HINTS,
@@ -1237,6 +1238,8 @@ export function createToolset({
             },
             true,
           );
+        // the user's own specs run in the attached browser's own context: there is no window to open
+        if (mode === "window" && userSessions()) return reply(ownBrowserLogin(t.site));
         // keyed by the site alone: while its window is open, a login of either mode joins it
         if (mode === "window")
           return asJob(

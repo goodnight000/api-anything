@@ -647,6 +647,44 @@ document.getElementById("gql").onclick=()=>fetch("/api/gql",{method:"POST",heade
       if (p === `/api/${kind}/flights`)
         return json(res, 200, { flights: FLIGHTS[u.searchParams.get("q") ?? ""] ?? [] });
     }
+    // A site with a service worker, as a browser profile a person uses has registered: it answers the
+    // page's /sw/relay itself, and sends a write as it does (an offline-first app's sync).
+    if (p === "/sw/worker.js")
+      return send(
+        res,
+        200,
+        "text/javascript",
+        'self.addEventListener("install",()=>self.skipWaiting());self.addEventListener("activate",(e)=>e.waitUntil(self.clients.claim()));self.addEventListener("fetch",(e)=>{if(new URL(e.request.url).pathname==="/sw/relay")e.respondWith(fetch("/api/sw-write",{method:"POST",body:"relayed"}).then(()=>new Response("from the worker")))})',
+      );
+    if (p === "/sw/register")
+      return send(
+        res,
+        200,
+        "text/html; charset=utf-8",
+        '<!doctype html><html><head><title>registering</title></head><body><script>navigator.serviceWorker.register("/sw/worker.js").then(()=>navigator.serviceWorker.ready).then(()=>{document.title="registered"})</script></body></html>',
+      );
+    if (p === "/sw/relay") return send(res, 200, "text/plain", "from the network");
+    if (p === "/api/sw/items") return json(res, 200, { items: ["one", "two"] });
+    if (p === "/sw/page")
+      return send(
+        res,
+        200,
+        "text/html; charset=utf-8",
+        '<!doctype html><html><head><title>items</title></head><body><script>fetch("/sw/relay").then(r=>r.text()).then(t=>{document.title=t;return fetch("/api/sw/items")})</script></body></html>',
+      );
+    // A page that marks what it showed as seen a moment after it loaded, as an inbox does on a visit;
+    // ?popup=1 also opens a tab of its own as it loads.
+    if (p === "/visit")
+      return send(
+        res,
+        200,
+        "text/html; charset=utf-8",
+        `<!doctype html><html><head><title>visit</title></head><body><script>${u.searchParams.get("popup") ? 'window.open("/visit/popup");' : ""}fetch("/api/visit/data").then(r=>r.json()).then(()=>setTimeout(()=>fetch("/api/visit/seen",{method:"POST"}).then(()=>{document.title="seen"},()=>{document.title="stopped"}),150))</script></body></html>`,
+      );
+    if (p === "/visit/popup")
+      return send(res, 200, "text/html; charset=utf-8", "<!doctype html><title>popup</title><p>opened by the page</p>");
+    if (p === "/api/visit/data") return json(res, 200, { data: { items: ["visited"] } });
+    if (p === "/api/visit/seen") return json(res, 200, { ok: true });
     // an answer that takes its time: a call still in flight while something else happens in the browser
     if (p === "/api/slow/data")
       return void setTimeout(() => json(res, 200, { data: ["slow"] }), Number(u.searchParams.get("ms") ?? 1000));

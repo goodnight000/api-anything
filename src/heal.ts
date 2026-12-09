@@ -4,7 +4,7 @@
  */
 import { readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { AttachError, attached, windowWhere } from "./attach.js";
+import { AttachError, askWindow, attached, userSessions, windowWhere } from "./attach.js";
 import {
   atStep,
   browserAvailable,
@@ -704,6 +704,10 @@ export async function runOpTrigger(
     match: isHit,
     confirm,
     jar: attachedJar(site, shared),
+    // someone else's spec never runs in the user's own context of an attached browser, nor does an op
+    // an agent learned over MCP, whose page a page's text may have chosen (`publicOnly`)
+    own: !shared && !op.publicOnly,
+    write: !op.readOnly || !!o.intercept,
   });
   const hits = capture.exchanges.filter(isHit);
   // a real write's answer is a request that left: a repeat that was stopped answers nothing
@@ -897,13 +901,19 @@ function saveCapture(
   return file;
 }
 
-/** Run a page, keep everything it sent under ~/.api-anything/captures/<id>.json (sealed, 0600: it holds cookies). */
+/**
+ * Run a page, keep everything it sent under ~/.api-anything/captures/<id>.json (sealed, 0600: it holds cookies).
+ * `own`: the user asked for this page themselves (`capture`), so with API_ANYTHING_CDP_SESSIONS=user it
+ * runs in the attached browser's own context; `learn_site`'s runs never do, so what they learn was
+ * learned signed out.
+ */
 export async function capturePage(o: {
   url: string;
   steps?: TriggerStep[];
   softFrom?: string;
   write?: boolean;
   args?: Args;
+  own?: boolean;
 }): Promise<CaptureFile> {
   const r = await runTrigger({
     url: o.url,
@@ -916,6 +926,8 @@ export async function capturePage(o: {
         ? learnGuard()
         : undefined,
     confirm: o.write ? () => true : undefined,
+    own: o.own,
+    write: o.write,
   });
   return saveCapture(o, r);
 }
@@ -1185,7 +1197,7 @@ function learnOrExplain(
       botWall({ status: doc.response.status, headers: doc.response.headers, body: doc.response.body ?? "" });
     if (wall)
       throw new Error(
-        `the page served a bot challenge (${wall}): ask the user to run api-anything login ${loginHint(site, page).cli} --window${windowWhere()} and clear it, then add again (learning said: ${(e as Error).message})`,
+        `the page served a bot challenge (${wall}): ${askWindow(loginHint(site, page).cli)} and clear it, then add again (learning said: ${(e as Error).message})`,
       );
     const asked = input.readOnly && run.dialogs?.find((d) => d.type === "confirm" && !d.accepted);
     if (asked)
@@ -1314,7 +1326,9 @@ function saveOperation(
         `refusing to save ${operation.name}: the captured response is ${j.class}: ${j.reason}, so it was learned from ${j.class === "rate" ? "a throttled answer" : j.class === "error" ? "a server failure" : "a challenge or sign-in page"}, not the op's own answer. ` +
           (j.class === "rate" || j.class === "error"
             ? "Wait a few minutes, then add again"
-            : `Ask the user to run api-anything login ${loginHint(site, page).cli}${j.class === "blocked" ? ` --window${windowWhere()} and clear the challenge` : ""}, then add again`),
+            : userSessions()
+              ? `Ask the user to ${j.class === "blocked" ? "clear the challenge" : "sign in"} on the page in a tab of their own in the browser api-anything is attached to (API_ANYTHING_CDP_SESSIONS=user), then add again`
+              : `Ask the user to run api-anything login ${loginHint(site, page).cli}${j.class === "blocked" ? ` --window${windowWhere()} and clear the challenge` : ""}, then add again`),
       );
     } else
       warnings.push(
@@ -1436,6 +1450,8 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
             : undefined,
         confirm: i.write ? () => true : undefined,
         jar: attachedJar(i.site),
+        own: true,
+        write: i.write,
       });
       const saved = saveCapture({ url: t.url, steps: t.steps, softFrom: t.softFrom, write: i.write }, r);
       captures.push(saved.id);
@@ -1457,7 +1473,9 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
     const consent = i.write ? undefined : consentWall(run1, page);
     if (consent)
       throw new Error(
-        `${consentReason(consent)}. Ask the user to run api-anything login ${loginHint(i.site, page).cli} --window${windowWhere()}, make the choice on the site's page there and close the window; then add again`,
+        userSessions()
+          ? `${consentReason(consent)}. Ask the user to make the choice on the site's page in a tab of their own in the browser api-anything is attached to (API_ANYTHING_CDP_SESSIONS=user); then add again`
+          : `${consentReason(consent)}. Ask the user to run api-anything login ${loginHint(i.site, page).cli} --window${windowWhere()}, make the choice on the site's page there and close the window; then add again`,
       );
     run2 = await run(ex2 ?? ex1);
   }

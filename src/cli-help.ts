@@ -24,7 +24,9 @@ export const HELP: Readonly<Record<string, string>> = {
               Without one, what the site set there that is no known tracker (a cookie-consent
               answer, a cleared challenge) is kept for the site: ok:true, loggedIn:false, with kept,
               a warning and a next. With nothing of that either, ok:false and the stored session
-              is kept. With API_ANYTHING_CDP set, it is a new window of that browser.
+              is kept. With API_ANYTHING_CDP set, it is a new window of that browser. With
+              API_ANYTHING_CDP_SESSIONS=user it opens nothing (opened:false): your own specs use
+              that browser's own sign-ins, so you sign in there, in a tab of your own.
   --cookies   import a cookies.txt (Netscape) or JSON export (Cookie-Editor / Playwright), for CI
   --site      with a page's URL: the name to keep its session under when no site has it yet, as a
               learn_site, add or capture hint gives it, so the learning that follows finds it there
@@ -37,7 +39,8 @@ export const HELP: Readonly<Record<string, string>> = {
   the site's domain is not known because its spec cannot be read) it answers ok:false with what to do:
   the profile may still hold the site's cookies. profile "cleared" means its cookies and what its
   pages stored there (localStorage, IndexedDB); "cookies-cleared" means the storage could not be
-  cleared, as why says.`,
+  cleared, as why says. With API_ANYTHING_CDP_SESSIONS=user the attached browser is yours and is left
+  as it is: browser says it keeps its own sign-in, which calls of your own specs still use.`,
   capture: `api-anything capture <url> [--steps <json>] [--soft-from <url>] [--example k=v]... [--write] [--limit n] [--outline]
   Loads the page in the browser and lists the requests it made, noise filtered and ranked (requests carrying
   the --example values first). Saves everything as a capture id for: add --from <id> --pick-request <n>,
