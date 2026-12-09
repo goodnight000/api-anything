@@ -5,8 +5,8 @@
   "description": "Featured round-trip fares and historical monthly prices from KAYAK's public flight route guides.",
   "operations": [
     {
-      "name": "searchFlights",
-      "description": "Find featured round-trip flight deals on a public KAYAK route page.",
+      "name": "getRouteDeals",
+      "description": "List the featured round-trip deals on KAYAK's public guide for a route. Not a search by travel date.",
       "request": {
         "method": "GET",
         "url": "https://www.kayak.com/flight-routes/%7Borigin%7D/%7Bdestination%7D",

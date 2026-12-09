@@ -1,6 +1,6 @@
 [
   {
-    "op": "searchFlights",
+    "op": "getRouteDeals",
     "args": {
       "origin": "los-angeles-california-united-states",
       "destination": "new-york-city-new-york-united-states"

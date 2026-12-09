@@ -24,7 +24,7 @@ Learn a read once from the site's own traffic. Call it as JSON from MCP, the CLI
 </div>
 
 Look up a book rating, search for flights, or check who's talking about your project without
-driving a browser for each read. API Anything ships **116 sites and 355 read operations**. It
+driving a browser for each read. API Anything ships **118 sites and 359 read operations**. It
 uses plain HTTP when it can, falls back to the browser when needed, and can repair an operation
 when a site changes. Calls run on your machine, not through the shared catalog.
 

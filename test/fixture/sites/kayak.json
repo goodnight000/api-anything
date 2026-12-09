@@ -1,6 +1,6 @@
 [
   {
-    "op": "searchFlights",
+    "op": "getRouteDeals",
     "args": {
       "origin": "San-Francisco-SFO",
       "destination": "Los-Angeles-LAX"

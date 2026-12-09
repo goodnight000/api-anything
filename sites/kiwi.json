@@ -5,7 +5,8 @@
   "description": "Featured fares and airport details from Kiwi.com's public pages.",
   "operations": [
     {
-      "name": "searchFlights",
+      "name": "getRouteDeals",
+      "description": "List the featured fares on Kiwi.com's public page for a route between two cities. Not a search by travel date.",
       "request": {
         "method": "GET",
         "url": "https://www.kiwi.com/en/cheap-flights/%7Borigin%7D/%7Bdestination%7D/",

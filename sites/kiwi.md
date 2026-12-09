@@ -1,4 +1,4 @@
-`searchFlights` takes the two city slugs from a Kiwi.com `/en/cheap-flights/`
+`getRouteDeals` takes the two city slugs from a Kiwi.com `/en/cheap-flights/`
 route URL. Use the full slug, including the country, such as
 `san-francisco-california-united-states`. The page shows a selection of fares.
 Prices and currency can change with the market and time. Departure times are

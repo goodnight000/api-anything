@@ -16,6 +16,9 @@ and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELE
   prints the queue and sends the decision. The queue could be read only from the database before.
 - `/v1/stats` counts the candidates no other install has confirmed (`uploads.unconfirmed`) and the
   community sites served with no live operation yet (`community.unconfirmed`).
+- Two bundled sites from the catalog's demand list, each with two reads that answer over plain HTTP:
+  KAYAK (`getRouteDeals`, `getRoutePrices`) and Kiwi.com (`getRouteDeals`, `getAirport`). They read the
+  sites' public route pages, so they list featured fares and are not a search by travel date.
 - With sharing on, an install counts three things and sends the counts with its reports: writes called
   with `allowWrites`, writes refused for want of it, and `learn_site` requests refused because they are
   no read. Each is a name and a number with no site or operation, and `/v1/stats` shows the week's totals

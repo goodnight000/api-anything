@@ -2,7 +2,7 @@ Use the two route segments from a KAYAK URL such as
 `/flight-routes/San-Francisco-SFO/Los-Angeles-LAX`. Include the city slug and the
 airport or metro code. KAYAK's own route links give the canonical spelling.
 
-`searchFlights` reads the featured round-trip cards on the route guide. The
+`getRouteDeals` reads the featured round-trip cards on the route guide. The
 first entry in each list of times, durations and stops is outbound, and the
 second is the return. The dates appear as shown, without a year. Prices can
 change. For specific travel dates or live availability, use KAYAK's flight
