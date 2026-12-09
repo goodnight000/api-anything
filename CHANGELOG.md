@@ -16,6 +16,12 @@ and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELE
   prints the queue and sends the decision. The queue could be read only from the database before.
 - `/v1/stats` counts the candidates no other install has confirmed (`uploads.unconfirmed`) and the
   community sites served with no live operation yet (`community.unconfirmed`).
+- `API_ANYTHING_CDP=chrome` attaches to the Chrome you have open (Chrome 144 or later, with remote
+  debugging allowed at `chrome://inspect/#remote-debugging`), and `API_ANYTHING_CDP_SESSIONS=user` runs
+  your own and the bundled operations in that browser's own context, with the sign-ins it holds. An
+  operation from the catalog, `learn_site` and an operation an agent learned keep a separate signed-out
+  context. A write that needs its page and a read whose steps act on the page are refused there. Not
+  yet tried against a real Chrome.
 - Two bundled sites from the catalog's demand list, each with two reads that answer over plain HTTP:
   KAYAK (`getRouteDeals`, `getRoutePrices`) and Kiwi.com (`getRouteDeals`, `getAirport`). They read the
   sites' public route pages, so they list featured fares and are not a search by travel date.
