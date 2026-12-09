@@ -11,7 +11,16 @@ import { after, before, describe, test } from "node:test";
 import { browserAvailable, closeBrowser, TRIGGER_BUDGET_MS } from "../src/browser.js";
 import { setAt } from "../src/codec.js";
 import { call } from "../src/execute.js";
-import { addOperation, capturePage, cutShort, readGuard, stoppedIn } from "../src/heal.js";
+import {
+  type AddInput,
+  addOperation,
+  type CaptureFile,
+  capturePage,
+  cutShort,
+  loadCapture,
+  readGuard,
+  stoppedIn,
+} from "../src/heal.js";
 import { buildRequest } from "../src/http.js";
 import { type Match, type Operation, parseSite, type Site } from "../src/spec.js";
 import { saveSite, staleMark, updateSite } from "../src/store.js";
@@ -22,6 +31,100 @@ import { type Fixture, startFixture } from "./fixture/server.js";
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-guards-"));
 process.env.API_ANYTHING_HOME = HOME;
 after(() => rmSync(HOME, { recursive: true, force: true }));
+
+test("relearning applies the strictest file limits by multipart field, regardless of selected inputs", async () => {
+  const url = "http://127.0.0.1/upload";
+  const capture = (fields: string[], unselected?: string): CaptureFile => ({
+    id: "cap",
+    at: new Date().toISOString(),
+    url,
+    finalUrl: url,
+    cookies: [],
+    write: true,
+    exchanges: [
+      {
+        id: 1,
+        resourceType: "fetch",
+        aborted: true,
+        request: {
+          method: "POST",
+          url,
+          headers: { "content-type": "multipart/form-data; boundary=B" },
+          body: `--B\r\nContent-Disposition: form-data; name="title"\r\n\r\nhello\r\n${fields
+            .map(
+              (field, index) =>
+                `--B\r\nContent-Disposition: form-data; name="${field}"; filename="${index === 0 && field === unselected ? "" : "example.png"}"\r\n\r\n\r\n`,
+            )
+            .join("")}--B--\r\n`,
+        },
+      },
+    ],
+  });
+  const input: AddInput = { site: "shifted-limits", op: "post", examples: [{ title: "hello" }], write: true };
+  const learned = await addOperation({ ...input, from: { capture: capture(["photo", "photo_2"]), id: 1 } });
+  updateSite(input.site, (s) => ({
+    ...s!,
+    operations: [
+      {
+        ...learned.operation,
+        params: learned.operation.params.map((p) =>
+          p.type === "file"
+            ? {
+                ...p,
+                accept: [p.name === "photo" ? "image/jpeg" : "image/png"],
+                maxBytes: p.name === "photo" ? 11 : 22,
+              }
+            : p,
+        ),
+      },
+    ],
+  }));
+  const again = await addOperation({ ...input, from: { capture: capture(["photo", "photo", "photo_2"]), id: 1 } });
+  const at = (op: Operation, step: string) => {
+    const slot = op.slots.find((s) => s.at[0] === step);
+    const param = op.params.find((p) => p.name === slot?.param);
+    assert.ok(param);
+    return [param.accept, param.maxBytes];
+  };
+  assert.deepEqual(at(again.operation, "multipart[0]:photo"), [["image/jpeg"], 11]);
+  assert.deepEqual(at(again.operation, "multipart[1]:photo"), [["image/jpeg"], 11]);
+  assert.deepEqual(at(again.operation, "multipart:photo_2"), [["image/png"], 22]);
+  const shifted = await addOperation({
+    ...input,
+    from: { capture: capture(["photo", "photo", "photo_2"], "photo"), id: 1 },
+  });
+  assert.deepEqual(at(shifted.operation, "multipart[1]:photo"), [["image/jpeg"], 11]);
+  assert.deepEqual(at(shifted.operation, "multipart:photo_2"), [["image/png"], 22]);
+  const filled = await addOperation({ ...input, from: { capture: capture(["photo", "photo", "photo_2"]), id: 1 } });
+  assert.deepEqual(at(filled.operation, "multipart[0]:photo"), [["image/jpeg"], 11]);
+  assert.deepEqual(at(filled.operation, "multipart[1]:photo"), [["image/jpeg"], 11]);
+  assert.deepEqual(at(filled.operation, "multipart:photo_2"), [["image/png"], 22]);
+
+  const setPriorLimits = (other: string[]) =>
+    updateSite(input.site, (s) => ({
+      ...s!,
+      operations: [
+        {
+          ...filled.operation,
+          params: filled.operation.params.map((p) => {
+            if (p.name === "photo") return { ...p, accept: ["image/jpeg", "image/png"], maxBytes: 11 };
+            if (p.name === "photo_2") return { ...p, accept: other, maxBytes: 7 };
+            return p;
+          }),
+        },
+      ],
+    }));
+  setPriorLimits(["image/png", "image/webp"]);
+  const combined = await addOperation({ ...input, from: { capture: capture(["photo", "photo", "photo_2"]), id: 1 } });
+  assert.deepEqual(at(combined.operation, "multipart[0]:photo"), [["image/png"], 7]);
+  assert.deepEqual(at(combined.operation, "multipart[1]:photo"), [["image/png"], 7]);
+  assert.deepEqual(at(combined.operation, "multipart:photo_2"), [["image/png"], 22]);
+  setPriorLimits(["image/webp"]);
+  await assert.rejects(
+    addOperation({ ...input, from: { capture: capture(["photo", "photo", "photo_2"]), id: 1 } }),
+    /no common MIME types/,
+  );
+});
 
 describe("the shared rules on a write's companions", () => {
   const site = (companions: unknown, readOnly = false): Site =>
@@ -395,6 +498,108 @@ describe("unsafe requests in browser runs", { skip: !browserAvailable() && "no C
   const sent = (path: string) => fx.calls.filter((c) => c.path.startsWith(path)).map((c) => `${c.method} ${c.path}`);
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const buy = { url: "", steps: [{ action: "click" as const, selector: "#buy" }] };
+
+  test("relearning an upload preserves its existing file limits", async () => {
+    const input: AddInput = {
+      site: "limited-upload",
+      op: "post",
+      trigger: {
+        url: `${fx.url}/upload`,
+        steps: [
+          { action: "file" as const, selector: "input[type=file]" },
+          { action: "click" as const, selector: "button" },
+        ],
+      },
+      match: { method: "POST", path: "/api/upload" },
+      examples: [{}],
+      write: true,
+    };
+    const learned = await addOperation(input);
+    const limits = { accept: ["image/png"], maxBytes: 123 };
+    updateSite(input.site, (s) => ({
+      ...s!,
+      operations: [{ ...learned.operation, params: learned.operation.params.map((p) => ({ ...p, ...limits })) }],
+    }));
+    const capture = loadCapture(learned.captures[0]!);
+    const id = capture.exchanges.find((ex) => new URL(ex.request.url).pathname === "/api/upload")!.id;
+    const again = await addOperation(input);
+    assert.equal(again.operation.params[0]?.maxBytes, limits.maxBytes);
+    assert.deepEqual(again.operation.params[0]?.accept, limits.accept);
+    const fromCapture = await addOperation({ ...input, trigger: undefined, from: { capture, id } });
+    assert.equal(fromCapture.operation.params[0]?.maxBytes, limits.maxBytes);
+    assert.deepEqual(fromCapture.operation.params[0]?.accept, limits.accept);
+  });
+
+  test("a guarded file step learns the multipart slot; tier 2 sends only the caller's bytes", async () => {
+    const r = await addOperation({
+      site: "photo-upload",
+      op: "post",
+      trigger: {
+        url: `${fx.url}/upload`,
+        steps: [
+          { action: "file", selector: "input[type=file]" },
+          { action: "click", selector: "button" },
+        ],
+      },
+      match: { method: "POST", path: "/api/upload" },
+      examples: [{}],
+      write: true,
+    });
+    assert.equal(fx.uploads.length, 0, "the learning upload reached the fixture");
+    assert.equal(r.operation.params.find((p) => p.name === "photo")?.type, "file");
+    assert.ok(r.operation.slots.some((slot) => slot.param === "photo" && slot.at.join() === "multipart:photo"));
+    const emptyPart = /name="photo"; filename="placeholder.png"\r\nContent-Type: image\/png\r\n\r\n\r\n--/;
+    assert.match(r.operation.request.body ?? "", emptyPart);
+    for (const id of r.captures) {
+      const upload = loadCapture(id).exchanges.find((ex) => new URL(ex.request.url).pathname === "/api/upload");
+      assert.match(upload?.request.body ?? "", emptyPart, "capture retained placeholder bytes");
+    }
+    const capturesBefore = readdirSync(join(HOME, "captures"));
+    const bytes = Buffer.from([0, 255, 128, 13, 10, 1]);
+    const options = {
+      allowWrites: true,
+      minIntervalMs: 0,
+      fetchImpl: async () => assert.fail("this upload must not use tier 1"),
+      files: {
+        photo: { name: "mine.png", type: "image/png", size: bytes.length, digest: "", data: bytes.toString("base64") },
+      },
+    };
+    const forceTier2 = (redirect = false) =>
+      updateSite("photo-upload", (s) => ({
+        ...s!,
+        operations: [
+          {
+            ...r.operation,
+            minTier: 2,
+            request: {
+              ...r.operation.request,
+              headers: { ...r.operation.request.headers, ...(redirect ? { "x-upload-redirect": "yes" } : {}) },
+            },
+          },
+        ],
+      }));
+    forceTier2();
+    const result = await call("photo-upload", "post", {}, options);
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.tier, 2);
+    assert.equal(fx.uploads.length, 1);
+    const body = fx.uploads[0]!;
+    const start = body.indexOf("\r\n\r\n") + 4;
+    assert.ok(start > 3);
+    assert.deepEqual(body.subarray(start, body.lastIndexOf("\r\n--")), bytes);
+    assert.match(body.subarray(0, start).toString(), /filename="mine.png"/);
+
+    forceTier2(true);
+    const redirect = await call("photo-upload", "post", {}, { ...options, again: true });
+    assert.equal(redirect.tier, 2);
+    assert.equal(redirect.write, "may_have_applied");
+    assert.match(redirect.reason ?? "", /does not follow/);
+    assert.equal(fx.uploads.length, 2);
+    assert.deepEqual(sent("/api/upload-redirect"), []);
+    assert.deepEqual(readdirSync(join(HOME, "captures")), capturesBefore);
+    const writes = readFileSync(join(HOME, "writes.json"), "utf8");
+    assert.doesNotMatch(writes, new RegExp(bytes.toString("base64")));
+  });
 
   test("a write is learned with its companion recorded, and a tier-3 call sends both, once, and says so", async () => {
     const r = await addOperation({

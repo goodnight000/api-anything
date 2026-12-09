@@ -277,7 +277,11 @@ const CallBody = z.strictObject({
   ...WATCH,
 });
 // a write is never cached or compared: the watch fields are taken, as in a read's body, and ignored
-const WriteBody = CallBody.extend({ again: z.unknown().optional(), idempotencyKey: z.unknown().optional() });
+const WriteBody = CallBody.extend({
+  again: z.unknown().optional(),
+  idempotencyKey: z.unknown().optional(),
+  file: z.unknown().optional(),
+});
 const BatchBody = z.strictObject({ calls: z.unknown(), concurrency: z.unknown().optional(), ...WATCH });
 
 function parse<T>(schema: z.ZodType<T>, v: unknown): T {
@@ -471,7 +475,7 @@ export async function serve(o: ServeOptions = {}): Promise<Served> {
       only("POST");
       const raw = objectBody(await readBody(req));
       const parsed: z.infer<typeof WriteBody> = parse(what === "write" ? WriteBody : CallBody, raw);
-      const { maxTier, args, view, again, idempotencyKey } = parsed;
+      const { maxTier, args, view, again, idempotencyKey, file } = parsed;
       const extra = maxTier ? { maxTier } : {};
       if (what === "call") {
         const value = input("call_operation", { site: a, op: b, args, view, ...watchIn(parsed) }) as Parameters<
@@ -479,9 +483,15 @@ export async function serve(o: ServeOptions = {}): Promise<Served> {
         >[0];
         return answer(res, await tools.callOperation(value, extra));
       }
-      const value = input("call_write_operation", { site: a, op: b, args, view, again, idempotencyKey }) as Parameters<
-        NonNullable<typeof tools.callWrite>
-      >[0];
+      const value = input("call_write_operation", {
+        site: a,
+        op: b,
+        args,
+        view,
+        again,
+        idempotencyKey,
+        file,
+      }) as Parameters<NonNullable<typeof tools.callWrite>>[0];
       return answer(res, await tools.callWrite!(value, extra));
     }
     if (what === "batch" && !a) {

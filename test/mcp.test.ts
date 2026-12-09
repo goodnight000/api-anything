@@ -32,11 +32,14 @@ import { type Operation, parseSite } from "../src/spec.js";
 import { loadSite, saveSite } from "../src/store.js";
 
 /** A fresh home and a client connected to a server made with `opts`; `done` undoes both. */
-async function connect(opts: ServerOptions = {}) {
+async function connect(opts: ServerOptions = {}, files = false) {
   const home = mkdtempSync(join(tmpdir(), "aa-mcp-"));
   const before = process.env.API_ANYTHING_HOME;
   process.env.API_ANYTHING_HOME = home;
-  const client = new Client({ name: "probe", version: "0" });
+  const client = new Client(
+    { name: "probe", version: "0" },
+    files ? { capabilities: { extensions: { "io.modelcontextprotocol/files": { upload: {} } } } } : {},
+  );
   const [a, b] = InMemoryTransport.createLinkedPair();
   let server: ReturnType<typeof createServer> | undefined;
   const tool = async (name: string, args: Record<string, unknown> = {}) => {
@@ -61,6 +64,94 @@ async function connect(opts: ServerOptions = {}) {
     },
   };
 }
+
+test("the generic write tool negotiates and binds a single top-level inline file", async () => {
+  const extension = "io.modelcontextprotocol/files";
+  const fixture = (base: string) => {
+    const photo = { name: "photo", type: "file", accept: ["image/png"] } as const;
+    saveSite(
+      parseSite({
+        name: "upload",
+        baseUrl: base,
+        operations: [
+          {
+            name: "post",
+            readOnly: false,
+            request: {
+              method: "POST",
+              url: `${base}/api/upload`,
+              headers: { "content-type": "multipart/form-data; boundary=T" },
+              body: '--T\r\nContent-Disposition: form-data; name="photo"; filename="old.png"\r\n\r\n\r\n--T--\r\n',
+            },
+            trigger: { url: base },
+            slots: [{ param: "photo", at: ["multipart:photo"] }],
+            params: [photo],
+          },
+        ],
+      }),
+    );
+  };
+  const base = "https://example.test";
+  const file = { id: "chosen", name: "mine.png", mimeType: "image/png", size: 2, data: "AP8=" };
+  const input = { site: "upload", op: "post" };
+  let sent = 0;
+  for (const files of [false, true]) {
+    const s = await connect({}, files);
+    try {
+      fixture(base);
+      await s.start({
+        allowWrites: true,
+        sites: ["upload"],
+        run: {
+          call: (site, op, args, opts) =>
+            call(site, op, args, {
+              ...opts,
+              fetchImpl: async (_url, init) => {
+                sent++;
+                const body = Buffer.from(init?.body as Uint8Array);
+                assert.ok(body.includes(Buffer.from([0, 255])));
+                assert.match(body.toString("latin1"), /filename="mine.png"/);
+                return Response.json({ uploaded: true });
+              },
+            }),
+        },
+      });
+      const tool = (value: Record<string, unknown>) => s.tool("call_write_operation", { ...input, ...value });
+      const settings = s.client.getServerCapabilities()?.extensions?.[extension] as { maxInlineBytes: number };
+      const limit = settings.maxInlineBytes;
+      assert.ok(limit > 0);
+      const write = (await s.client.listTools()).tools.find((t) => t.name === "call_write_operation");
+      assert.equal("file" in (write?.inputSchema.properties ?? {}), files);
+      if (files)
+        assert.ok((write?.inputSchema.properties?.file as Record<string, unknown> | undefined)?.["x-mcp-file"]);
+      assert.equal((await tool({ args: { photo: file } })).class, "input");
+      assert.equal((await tool({ args: { nested: [{ file }] } })).class, "input");
+      if (!files) {
+        assert.match((await tool({ file })).reason, /must declare/);
+        assert.equal(sent, 0);
+        continue;
+      }
+      assert.equal((await tool({ file: "/tmp/mine.png" })).class, "input");
+      assert.equal((await tool({ file: { ...file, mimeType: "image/gif" } })).class, "input");
+      assert.equal((await tool({ file: { ...file, data: "A!8=" } })).class, "input");
+      assert.equal((await tool({ file: { ...file, data: undefined } })).class, "input");
+      assert.match(
+        (await tool({ file: { ...file, digest: { algorithm: "sha-256", value: "not-the-digest" } } })).reason,
+        /does not match its digest/,
+      );
+      assert.match((await tool({ file: { ...file, size: limit + 1 } })).reason, /inline limit/);
+      assert.match(
+        (await tool({ file: { ...file, data: Buffer.alloc(limit + 1).toString("base64") } })).reason,
+        /inline limit/,
+      );
+      assert.equal(sent, 0);
+      assert.equal((await tool({ file })).ok, true);
+      assert.equal(sent, 1);
+    } finally {
+      await s.done();
+    }
+  }
+});
 
 /** A site with one read and one write against `base`; `readback`: the write is read back with the read. */
 function saveMixed(base: string, name = "mw", readback = false): void {

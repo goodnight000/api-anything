@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getAt, walk } from "../src/codec.js";
+import { getAt, walk, withoutMultipartFileData } from "../src/codec.js";
 import { buildRequest } from "../src/http.js";
 import {
   type Args,
@@ -573,6 +573,80 @@ test("HTML document op and an aborted write both learn", () => {
   assert.equal(write.operation.readOnly, false);
   assert.deepEqual(write.operation.response, { format: "json" });
   assert.equal(write.operation.learnedLoggedIn, false);
+});
+
+function learnUpload(...filenames: string[]) {
+  return learnOperation({
+    exchanges: [
+      {
+        id: 1,
+        resourceType: "fetch",
+        aborted: true,
+        request: {
+          method: "POST",
+          url: "https://example.test/upload",
+          headers: { "content-type": "multipart/form-data; boundary=B" },
+          body: `${filenames
+            .map(
+              (name) =>
+                `--B\r\nContent-Disposition: form-data; name="photo"; filename="${name}"\r\n\r\n${name ? "captured" : ""}\r\n`,
+            )
+            .join("")}--B--\r\n`,
+        },
+      },
+    ],
+    examples: [{}],
+    cookies: [],
+    name: "upload",
+    trigger: { url: "https://example.test" },
+    readOnly: false,
+    id: 1,
+  }).operation;
+}
+
+test("learned repeated file fields each replay into their own multipart part", () => {
+  const op = learnUpload("a.png", "b.png");
+  const part = (name: string, data: string) => ({
+    name,
+    type: "image/png",
+    size: data.length,
+    digest: "",
+    data: Buffer.from(data).toString("base64"),
+  });
+  const req = buildRequest(op, {}, { cookies: [], values: {} }, undefined, {
+    photo: part("first.png", "first file"),
+    photo_2: part("second.png", "second file"),
+  });
+  const body = Buffer.from(req.bodyBytes!).toString();
+  assert.match(body, /filename="first.png".*first file.*filename="second.png".*second file/s);
+});
+
+test("an unselected file input does not make a mandatory file param", () => {
+  const op = learnUpload("");
+  assert.deepEqual(op.params, []);
+  const req = buildRequest(op, {}, { cookies: [], values: {} });
+  assert.match(req.body ?? "", /filename=""\r\n\r\n\r\n--B--/);
+});
+
+test("a nameless nonempty upload remains a file slot after capture strips the bytes", () => {
+  const request = withoutMultipartFileData({
+    method: "POST",
+    url: "https://example.test/upload",
+    headers: { "content-type": "multipart/form-data; boundary=B" },
+    body: '--B\r\nContent-Disposition: form-data; name="photo"; filename=""\r\n\r\nprivate bytes\r\n--B--\r\n',
+  });
+  assert.doesNotMatch(request.body ?? "", /private bytes/);
+  const { operation } = learnOperation({
+    exchanges: [{ id: 1, resourceType: "fetch", aborted: true, request }],
+    examples: [{}],
+    cookies: [],
+    name: "upload",
+    trigger: { url: "https://example.test" },
+    readOnly: false,
+    id: 1,
+  });
+  assert.equal(operation.params[0]?.type, "file");
+  assert.throws(() => buildRequest(operation, {}, { cookies: [], values: {} }), /missing required file param "photo"/);
 });
 
 test("example validation and pick errors", () => {

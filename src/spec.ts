@@ -5,8 +5,8 @@ import { z } from "zod";
 const Step = z
   .string()
   .regex(
-    /^(path:\d+|(query|form)(\[\d+\])?:.+|header:.+|json:(\/.*)?|b64|body)$/,
-    "step must be path:<i>, query:<k>, header:<n>, form:<k>, json:<pointer>, or body",
+    /^(path:\d+|(query|form|multipart)(\[\d+\])?:.+|header:.+|json:(\/.*)?|b64|body)$/,
+    "step must be path:<i>, query:<k>, form:<k>, multipart:<k>, header:<n>, json:<pointer>, or body",
   );
 
 export const RequestSchema = z.object({
@@ -82,7 +82,7 @@ export const VolatileSchema = z.object({
 });
 
 export const TriggerStepSchema = z.object({
-  action: z.enum(["click", "fill", "press", "wait", "goto"]),
+  action: z.enum(["click", "fill", "press", "wait", "goto", "file"]),
   selector: z.string().optional(),
   value: z.string().optional(),
   state: z.enum(["attached", "visible", "hidden", "detached"]).optional(),
@@ -177,7 +177,7 @@ export const ResponseSchema = z.object({
 export const ParamSchema = z
   .object({
     name: z.string().min(1),
-    type: z.enum(["string", "number", "boolean", "object", "array"]).default("string"),
+    type: z.enum(["string", "number", "boolean", "object", "array", "file"]).default("string"),
     required: z.boolean().default(true),
     description: z.string().optional(),
     example: z.unknown().optional(),
@@ -191,8 +191,24 @@ export const ParamSchema = z
     /** bounds on the value read as a number; a value outside them, or not a number, is `input` */
     min: z.number().optional(),
     max: z.number().optional(),
+    /** a file's media types, as its caller supplies them; the input's own type must be one of these */
+    accept: z.array(z.string().min(1)).min(1).optional(),
+    /** the most this file may be, in bytes */
+    maxBytes: z.number().int().positive().optional(),
   })
-  .refine((p) => p.min === undefined || p.max === undefined || p.min <= p.max, "a param's min is above its max");
+  .refine((p) => p.min === undefined || p.max === undefined || p.min <= p.max, "a param's min is above its max")
+  .refine(
+    (p) => p.type === "file" || (p.accept === undefined && p.maxBytes === undefined),
+    "accept and maxBytes need a file param",
+  )
+  .refine(
+    (p) => p.type !== "file" || p.required,
+    "a file param is required: a call either carries its bytes or does not send it",
+  )
+  .refine(
+    (p) => p.type !== "file" || (p.default === undefined && p.example === undefined),
+    "a file param holds no default or example: its bytes come from the caller",
+  );
 
 /** A call a human confirmed, and what the site answers it with: data, no data, or a refusal of the args. */
 export const CheckSchema = z.object({
@@ -269,52 +285,57 @@ export const OperationLinkSchema = z.object({
   transform: z.string().min(1).optional(),
 });
 
-export const OperationSchema = z.object({
-  name: z.string().min(1),
-  description: z.string().optional(),
-  request: RequestSchema,
-  slots: z.array(SlotSchema).default([]),
-  volatile: z.array(VolatileSchema).default([]),
-  trigger: TriggerSchema,
-  match: MatchSchema.default({}),
-  response: ResponseSchema.default({ format: "json" }),
-  params: z.array(ParamSchema).default([]),
-  readOnly: z.boolean(),
-  /**
-   * header or field names whose captured value is a public constant, kept literal: a human's call (a
-   * web app's shared bearer), or a credential-named value the site ships in its own JS (an API key)
-   */
-  public: z.array(z.string()).optional(),
-  minTier: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
-  learnedLoggedIn: z.boolean().default(false),
-  learnedAt: z.string().optional(),
-  /** run by `verify` beside the examples; `publish` refuses while one fails */
-  checks: z.array(CheckSchema).optional(),
-  /** a read's list pages: a call returns the next page's cursor (nextPage), and verify checks page 2 is not page 1 again */
-  paging: PagingSchema.optional(),
-  /** a write's proof: a read run once after it is sent; finding it makes the call's `write` "applied" */
-  readback: ReadbackSchema.optional(),
-  links: z.array(OperationLinkSchema).optional(),
-  /**
-   * Learning could not show these params change the answer: example 2, which gave them other values,
-   * was answered with example 1's data. `publish` refuses while it is set; a `verify` clears it when
-   * two of its passing cases that differ only in these params answer differently.
-   */
-  unproven: z.object({ params: z.array(z.string()), reason: z.string() }).optional(),
-  /**
-   * The registry version this op is (its hash) and the status the registry gave it, set by `pull` and
-   * `shareOps`; `review`: why an upload of this install's was held for review, by category (review.ts).
-   * This machine's record, like `learnedAt`: never uploaded, hashed or exported.
-   */
-  version: z.object({ hash: z.string(), status: z.string(), review: z.array(z.string()).optional() }).optional(),
-  /**
-   * An agent learned this op over MCP (`learn_site`), where page text may have chosen the page. Tiers 1
-   * and 2 send it, and follow its redirects, only to https addresses on public hosts, as they do for a
-   * spec with `shared`; a heal keeps the mark, and an `add` or `learn` the user runs drops it. This
-   * machine's record, like `learnedAt`.
-   */
-  publicOnly: z.literal(true).optional(),
-});
+export const OperationSchema = z
+  .object({
+    name: z.string().min(1),
+    description: z.string().optional(),
+    request: RequestSchema,
+    slots: z.array(SlotSchema).default([]),
+    volatile: z.array(VolatileSchema).default([]),
+    trigger: TriggerSchema,
+    match: MatchSchema.default({}),
+    response: ResponseSchema.default({ format: "json" }),
+    params: z.array(ParamSchema).default([]),
+    readOnly: z.boolean(),
+    /**
+     * header or field names whose captured value is a public constant, kept literal: a human's call (a
+     * web app's shared bearer), or a credential-named value the site ships in its own JS (an API key)
+     */
+    public: z.array(z.string()).optional(),
+    minTier: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
+    learnedLoggedIn: z.boolean().default(false),
+    learnedAt: z.string().optional(),
+    /** run by `verify` beside the examples; `publish` refuses while one fails */
+    checks: z.array(CheckSchema).optional(),
+    /** a read's list pages: a call returns the next page's cursor (nextPage), and verify checks page 2 is not page 1 again */
+    paging: PagingSchema.optional(),
+    /** a write's proof: a read run once after it is sent; finding it makes the call's `write` "applied" */
+    readback: ReadbackSchema.optional(),
+    links: z.array(OperationLinkSchema).optional(),
+    /**
+     * Learning could not show these params change the answer: example 2, which gave them other values,
+     * was answered with example 1's data. `publish` refuses while it is set; a `verify` clears it when
+     * two of its passing cases that differ only in these params answer differently.
+     */
+    unproven: z.object({ params: z.array(z.string()), reason: z.string() }).optional(),
+    /**
+     * The registry version this op is (its hash) and the status the registry gave it, set by `pull` and
+     * `shareOps`; `review`: why an upload of this install's was held for review, by category (review.ts).
+     * This machine's record, like `learnedAt`: never uploaded, hashed or exported.
+     */
+    version: z.object({ hash: z.string(), status: z.string(), review: z.array(z.string()).optional() }).optional(),
+    /**
+     * An agent learned this op over MCP (`learn_site`), where page text may have chosen the page. Tiers 1
+     * and 2 send it, and follow its redirects, only to https addresses on public hosts, as they do for a
+     * spec with `shared`; a heal keeps the mark, and an `add` or `learn` the user runs drops it. This
+     * machine's record, like `learnedAt`.
+     */
+    publicOnly: z.literal(true).optional(),
+  })
+  .superRefine((op, ctx) => {
+    if (op.readOnly && op.params.some((p) => p.type === "file"))
+      ctx.addIssue({ code: "custom", message: "a read cannot carry a file param: file params are for writes" });
+  });
 
 /** The most a budget can say: an hour between requests, and one a second over the hour (store.ts keeps that many sends). */
 export const MAX_PACE_INTERVAL_MS = 60 * 60_000;
