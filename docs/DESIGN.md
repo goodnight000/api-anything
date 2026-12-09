@@ -479,7 +479,9 @@ Input: the captured exchanges plus one or two example arg sets. Output: an Opera
 
 ## Writes
 
-A write must never be performed to learn it. Create/heal for writes runs the UI trigger with a
+A write must never be performed to learn it. Where a guard cannot be made to hold, the run is
+refused instead: in the user's own context of an attached browser (`API_ANYTHING_CDP_SESSIONS=user`,
+see "Attached browser") no write is learned, healed or sent through its page. Create/heal for writes runs the UI trigger with a
 context-wide route (popups included) that **aborts** before it leaves: every non-GET request, every
 request but stylesheets, fonts and media once the UI steps start (a "Follow" button may send a GET,
 an upvote may be `new Image().src`, a link, a GET form, JSONP or an iframe), those too when they are
@@ -835,7 +837,8 @@ What a walled call is told (a consent step, a bot challenge, a bare 403) is deci
 (`wall.ts` `wallStep`), from what that call may carry, and `call`, the cool-down's answer and
 `status` all use it. A call of the user's own spec, or of a pulled one in api-anything's own browser,
 is sent to the window. A pulled spec while attached is sent to api-anything's own browser (below,
-under attached). A bare call (`bareCall`: a pulled candidate op, an agent-pulled non-GET op) sends no
+under attached). The user's own spec with `API_ANYTHING_CDP_SESSIONS=user` is sent to a tab of the
+user's in that browser, where the call runs (`own-tab`). A bare call (`bareCall`: a pulled candidate op, an agent-pulled non-GET op) sends no
 cookie at any tier, so nothing a window keeps reaches it: its `next` says so, names what works (the
 version confirmed and pulled again, the user's own pull, or the page learned as an op of the user's
 own) and never suggests a window; `nextCall` `report`, `retry: "no"`. A write that was sent, or may
@@ -959,7 +962,9 @@ answers `rate` or `blocked` without sending anything, a write before its ledger 
 naming what the site answered and when; nothing is reported to the registry for that answer. A blocked cool-down's `next`
 is the wall's step for the calling op (`coolStep`, the op that met the block recorded with the
 cool-down for `status`): `api-anything login <site> --window` for the user's own spec (while
-attached, a tab in the attached browser), api-anything's own browser for a pulled spec while attached,
+attached, a tab in the attached browser; with `API_ANYTHING_CDP_SESSIONS=user`, after the user
+cleared the page in a tab of their own, since the window opens nothing there),
+api-anything's own browser for a pulled spec while attached,
 and no window for a bare call. Any login for the site (an import, a cookies file, the
 window whether or not it saw a sign-in, since a challenge cleared there counts) ends it. A consent
 wall (Failure classifier) is `error` and sets none: the site asked a question, it did not say stop. The call
@@ -1333,7 +1338,10 @@ send a request again (its own scripts, a retry after a navigation or a connectio
 `API_ANYTHING_CDP` runs the browser tiers in a Chromium browser the user started with a DevTools
 port, instead of one api-anything launches: tiers 2 and 3, `add`, `capture`, `learn_site` and heals'
 recaptures. Unset, nothing changes and nothing is probed; api-anything never looks for a browser to
-attach to. A DevTools endpoint is full control of a browser.
+attach to unless the setting says `chrome` (below), and then only reads the port the user's Chrome
+wrote down. A DevTools endpoint is full control of a browser. What follows is the default, a guest;
+`API_ANYTHING_CDP_SESSIONS=user` (below) is the opt-in in which the user's own specs run in the
+browser's own context.
 
 - The value is an `http://` DevTools address (`http://127.0.0.1:9222`) or the browser's `ws://`
   address. Its host must be loopback: an address in `127.0.0.0/8` or `::1`, or a name all of whose
@@ -1463,6 +1471,187 @@ attach to. A DevTools endpoint is full control of a browser.
   the window, only the fixture's (`test/attach-window.test.ts`). A challenge the user clears in their
   own tabs is not carried into api-anything's context, which is separate: they clear it in the
   window instead.
+
+#### Chrome's own endpoint (`API_ANYTHING_CDP=chrome`)
+
+Chrome 144 and later let the user open a DevTools endpoint on the browser they are already running,
+default profile included, by turning on "Allow remote debugging for this browser instance" at
+`chrome://inspect/#remote-debugging`; Chrome then asks them to allow each new connection and shows
+its automation banner while one is open
+(<https://developer.chrome.com/blog/chrome-devtools-mcp-debug-your-browser-session>, the page that
+introduces it). `API_ANYTHING_CDP=chrome` (any case) uses that endpoint instead of an address.
+
+- Chrome's pages say how to turn the endpoint on and nothing about its wire. The client Chrome ships
+  for it does: Chrome DevTools MCP's `--autoConnect` ("connects to a browser (Chrome 144+) running
+  locally from the user data directory identified by the channel",
+  <https://github.com/ChromeDevTools/chrome-devtools-mcp/blob/main/docs/configuration.md>) is
+  Puppeteer's `channel` connection, which reads `DevToolsActivePort` in the channel's default user
+  data directory (the port on its first line, the browser's socket path on its second) and opens
+  `ws://localhost:<port><path>`, asking no HTTP endpoint
+  (<https://github.com/puppeteer/puppeteer/blob/main/packages/puppeteer-core/src/common/BrowserConnector.ts>).
+  api-anything does the same, for stable Chrome: `~/Library/Application Support/Google/Chrome` on
+  macOS, `$CHROME_CONFIG_HOME`, `$XDG_CONFIG_HOME` or `~/.config`, then `google-chrome`, on Linux,
+  `%LOCALAPPDATA%\Google\Chrome\User Data` on Windows (Chromium's `chrome_paths_*`). `/json/version`
+  is never asked there: no page of Chrome's says this endpoint serves it, its own client does not
+  use it, and a report against that client says it answers 404
+  (<https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/2283>, read by its title only). The
+  socket itself is the check.
+- Loopback only, as for an address: the file gives a port and a path, never a host. The port is
+  1 to 65535 in digits and the path `/devtools/browser/<id>`, anything else is refused, and the
+  address connected to is `127.0.0.1`. The lock is that address and port's, and a proxy
+  (`API_ANYTHING_PROXY`) is treated as with an address: it may be set, and the attached browser
+  keeps its own network.
+- Each failure is `AttachError`, nothing sent, with the step to take. No `DevToolsActivePort` and no
+  running Chrome's lock in the directory (`SingletonLock`, `lockfile` on Windows): "Chrome is not
+  running", start it and turn remote debugging on. The lock without the file: "remote debugging is
+  not turned on", turn it on. The file, and nothing listening at its port (a file left
+  behind): the same two, told apart by the lock. A socket that Chrome closes, answers with a
+  refusal or does not open within 30 s (`ATTACH_PROMPT_MS`, the time the user has to answer the
+  prompt): "Chrome did not allow the connection", choose Allow. A file that cannot be read (macOS
+  keeps other apps out of a browser's files until the user allows it): allow it. A lock left by a
+  Chrome that crashed reads as running, so its `next` says to turn debugging on where it should say
+  to start Chrome.
+- Every new connection is a prompt, and a process disconnects when idle (3 s, as the profile is let
+  go): an MCP server's calls more than 3 s apart each ask the user again. Not changed here, since a
+  connection kept longer keeps the lock from other api-anything processes and Chrome's banner on
+  the user's window; it is the first thing to decide once this is tried against a real Chrome.
+- A tab of the user's that shows a dialog (an `alert`, a `confirm`) holds every attach, with an
+  address too: Playwright waits for each open tab as it connects, and that tab answers nothing
+  until its dialog is answered. The attach fails after its time as above, and the `next` of the
+  prompt's refusal names the dialog as well.
+- Not tested against a real Chrome: the sandbox has Chromium 154, which writes no
+  `DevToolsActivePort` for a fixed `--remote-debugging-port` and has no prompt. The tests write the
+  file themselves and stand a refusing socket in for a declined prompt (`test/attach-user.test.ts`).
+  How Chrome answers a declined prompt is an assumption: anything but a refused connection is taken
+  for it.
+
+#### The user's own sessions (`API_ANYTHING_CDP_SESSIONS=user`)
+
+Opt-in. Unset or `guest`, everything above holds unchanged. With `user`, the user's own specs run
+in the attached browser's own (default) context, in tabs api-anything opens there: a call uses the
+sign-ins the browser already holds, with no import and no second sign-in, in the browser that
+already passed the site's wall. Any other value, and `user` without `API_ANYTHING_CDP`, is refused
+before a browser is opened or attached to (`sessionsRefusal`: `AttachError`, a `next`, nothing
+sent; `browserAvailable()` counts the setting so that the refusal is said instead of the tiers
+being skipped).
+
+- Whose runs. In the user's context: tier 2 and tier 3 of the user's own specs and the bundled
+  ones, `add`'s runs, `capture`, a heal's recapture, and the cookie refresh on `auth`
+  (`openBrowser`'s `own`). In api-anything's own context of the same browser, opened when first
+  needed, with the jar's cookies or none exactly as a guest's: a spec with a `shared` record (and
+  a heal's copy of one), a bare call, `learn_site`'s runs (`capturePage` without `own`: what it
+  learns was learned signed out, so it can be shared), and an op an agent learned over MCP
+  (`publicOnly`), whose page a page's text may have chosen: it lives in the user's own site but
+  was not the user's choice, until an `add` or `learn` of theirs drops the mark. One connection and
+  one lock serve both contexts. Tier 2's kept pages are per context (`originPages`): they were per
+  origin only, so a stranger's call on an origin the user's own call had just used would have
+  fetched from the user's signed-in page.
+- Only its own tabs. A tab is opened in the background (`Target.createTarget` with `background`,
+  so the tab the user is on keeps the window; a browser that refuses gets one in front) and found
+  again by a mark in its address (`about:blank#api-anything-<uuid>`): which page is
+  api-anything's is told by that alone, never by asking a tab that may be the user's. Its own tabs
+  are kept in a set, and idle close, `closeBrowser()` and a run's end close those and the tabs they
+  opened, one by one; the context is the user's and is never closed, and the browser is only
+  disconnected from. No page list of that context is read. Two things do see more than
+  api-anything's tabs, in guest mode as well:
+  Playwright attaches a DevTools session to every open tab as it connects, and a guarded run asks
+  the browser which tab opened which (`tabsOf`: ids only, to find and close a tab its own tab
+  opened).
+- A background tab runs no animation frame and reports itself hidden, so a click on it never
+  settled (seen: every click step timed out waiting for the element to be stable). Each of
+  api-anything's tabs there gets `Emulation.setFocusEmulationEnabled` on a DevTools session of its
+  own, which Playwright gives every page of a browser it launches and `noDefaults` had turned off
+  for this context. Seen to work headless and in a window on the suite's virtual display (Xvfb);
+  not tried on a desktop.
+- Dialogs. Playwright answers a dialog that nothing listens for, in any context it is connected
+  to: in guest mode a `confirm` in the user's own tab is dismissed while api-anything is attached
+  (seen; the user's page was told "cancel"; left as it is there, since guest mode is to stay
+  unchanged, and reported). In this mode a listener that does nothing is put on the user's context,
+  so their dialogs stay open and theirs to answer; api-anything's tabs each have a listener that
+  answers, as before.
+- The user's cookies and storage are never written or cleared. Nothing is seeded (`seed` works on
+  api-anything's own context only), nothing is cleared before a run, `login` and an import put
+  nothing into the browser (the import still fills the jar, which tier 1 sends), and
+  `clearProfileSite` and `addCookiesToProfile` are refused as in guest mode. `logout` removes the
+  jar and the captures, clears the site from api-anything's own context if one is open, leaves the
+  user's context alone, and answers `browser`: the browser keeps its own sign-in and calls of the
+  user's own specs still use it; signing out is done in that browser. What a site sets while
+  api-anything's tab is on it lands in the browser's own cookies, as on a visit of theirs: that is
+  the site writing, not api-anything.
+- Copied to the jar: yes, the run's own site only. After a trigger run in the user's context the
+  site's cookies are merged into the sealed session file as after every browser run, which is what
+  lets tier 1 send the sign-in on the next call; and the refresh on `auth` (`profileCookies`,
+  refused for a guest) replaces the jar with the browser's cookies for the site. Both ask the
+  browser for the cookies it would send to given addresses (`Network.getCookies` with `urls`, on a
+  DevTools session of api-anything's own tab): the addresses the run requested on the registrable
+  domain of its page, or the op's request and the spec's own addresses on that domain. The answer
+  is filtered to that domain again. No other site's cookie leaves the browser; `context.cookies()`
+  would have read every cookie it holds into the process first. A tier-2 fetch copies nothing, as
+  before. A write learned signed in is refused while the jar holds no login cookie (Writes), and a
+  jar here may never have been filled: before that refusal the browser's cookies for the site are
+  copied in the same way, so the write goes out once, signed in, over plain HTTP. A copy can go
+  stale against a site that rotates its session, as an import can.
+- Guards, per page. Nothing is installed on the user's context: no context route, no context-wide
+  socket route, no listener but the dialog one above. A run there listens to its own pages one by
+  one (`request`, `response`, `popup`), routes each (`page.route`), taps each (the per-page
+  DevTools session that was per page already), and answers each one's dialogs. The user's tabs'
+  requests reach none of it (tested: the same page, opened in the user's tab while a read's guard
+  was on, sent the request the guard stopped in api-anything's tab).
+- Service workers. In api-anything's own contexts none can be registered. The user's profile has
+  them, and a worker answers a controlled page's requests before any route, tap or capture sees
+  them (seen: the page's fetch never reached the network, and the worker's own POST did). Each of
+  api-anything's tabs there bypasses them (`Network.setBypassServiceWorker`, on a DevTools session
+  kept for as long as the tab; honoured only once `Network.enable` was sent on that session, seen:
+  alone, the worker still answered). A tab that cannot be given the bypass is closed and the run
+  fails.
+- What cannot be guaranteed, and so is refused. A guard on api-anything's own tab does not hold
+  what that page can reach in the user's context: a tab the page opens is resumed by Playwright in
+  the same step that reports it, so its first navigation and what its document sends at once pass
+  before any per-page route can be on it (seen: the opener's route and a route put on the popup as
+  it was reported saw neither the popup's document nor its first POST; in api-anything's own
+  context the context-wide route is on it from the start); and the bypass keeps a worker from
+  answering the page, not the page from handing it work (seen: with the bypass on,
+  `registration.active.postMessage` still had the worker send its POST), as the page could hand it
+  to another tab of the user's on the same site (a `BroadcastChannel`, a shared worker, a tab that
+  syncs for the others), which no guard may touch. So a run that needs its guard to hold is refused
+  in the user's context, before anything is opened, as `AttachError` with a `next`
+  (`unguardedRefused`): learning a write (`add --write`, `capture --write`), a heal's or a token
+  refresh's intercepted run of a write, a write's tier-3 call, and a read whose steps act on the
+  page (`click`, `fill`, `press`, `file`). A call that climbs to such a tier-3 run ends with that
+  refusal as its answer (`error`, unsent). The `next` is to run it with the setting unset:
+  api-anything's own context in that browser is guarded whole, and carries the jar, which the runs
+  above keep current. What still runs there has nothing of api-anything's doing to contain: a tier-2
+  fetch (unguarded in every mode), and a page that is loaded and waited on (`wait`, `goto`), which
+  sends what a visit of the user's sends; its read guard is on its own tabs all the same, so a page
+  that marks something as seen after it loaded is stopped as elsewhere. The socket guard is not
+  installed there: only a write's guard drops a send. Shared workers are the gap they are
+  elsewhere, and there one may be the user's own tab's.
+- Writes stay gated: `allowWrites` at every entry point, a tier-1 or tier-2 write sent once as in
+  every mode (tier 2 from api-anything's tab, with the browser's own sign-in), and a write never
+  performed to learn or heal it, here by refusing the run.
+- Walls and hints. A wall is cleared where the call runs: `wallStep`'s reach `own-tab` asks the
+  user to open the site's page in a tab of their own in that browser and clear it there, then to
+  run `login <site> --window`, which is also the `nextCall`. In this mode `login --window` (and
+  the MCP `login` tool's `mode: "window"`) opens nothing and answers `ok: true`, `opened: false`
+  with where the user signs in (`ownBrowserLogin`); it ends the site's cool-down as any login does,
+  since what the user cleared in their own tab counts (without that a cleared challenge waited out
+  the ten minutes). A spec with `shared` keeps the guest's step (api-anything's own browser). An op
+  an agent learned over MCP runs in api-anything's own context there, which the user's tab does not
+  reach and whose window is not opened in this mode: its step (`guest`) is to unset the setting and
+  use the window, or to learn the page as the user's own. An
+  `auth` answer's step is `sign_in_browser` (with no profile named): sign in in that browser,
+  which is where the refresh then finds the cookies. `askWindow` and `learnAgain`
+  say the same in `add`'s, `capture`'s, `learn_site`'s and `status`'s hints; `learn_site`'s runs
+  are signed out there, so its hint names `add`.
+- One process at a time, the same lock.
+- `test/attach-user.test.ts` proves it against the fixture, a Chromium with a profile of its own
+  standing in for the user's: the browser's own session answering with no jar; the user's tab, a
+  `confirm` it shows and every cookie of the browser unchanged; the jar holding the run's site and
+  no other; a stranger's fetch, a bare one, `learn_site` and an agent-learned op sending none of
+  the user's cookies, right after the user's own call on that origin; each refusal above with
+  nothing sent; the read guard on one tab and not the other; a tab a page opens closed with the
+  run; the worker not sending for api-anything's page; a challenge cleared in the user's tab; and
+  the endpoint found from a file. Not tested: a real Chrome, its prompt, a window on a display.
 
 ## Outbound proxy (`proxy.ts`)
 
@@ -1959,6 +2148,11 @@ local rules below are defense in depth on top of that.
   field and is not GraphQL (JSON-RPC) still lets out other POSTs to that path; the registry sends
   a POST read that is no GraphQL query to review.
 - *Writes stay gated.* `allowWrites` is required at every entry point, whatever the spec's source.
+- *A pulled spec never runs in the user's own browser context.* With `API_ANYTHING_CDP_SESSIONS=user`
+  the user's own specs run in the attached browser's default context, with every sign-in it holds.
+  A spec with `shared`, a heal's copy of one, a bare call, `learn_site`'s runs and an op an agent
+  learned over MCP (`publicOnly`) keep api-anything's own context there, with the jar or nothing as
+  a guest's, and a page kept for tier 2 is never shared between the two contexts.
 - *An unreviewed candidate goes without the user's sessions.* For a spec with `shared`, an op whose
   `version.status` is `candidate` gets no cookie jar and no session values at tier 1, and its tier-2
   page fetch sends none of the profile's cookies (`credentials: "omit"`), whatever its method and whoever
@@ -2520,6 +2714,8 @@ or whose literal (outside `{param}`s) is random-looking; add's save and `export`
 - Imported cookies go into the jar **and** into api-anything's own browser profile (`addCookies`), so
   tier 2/3 and heals are logged in too. With `API_ANYTHING_CDP` set the profile is not opened: they
   go into the jar only, and reach the attached browser's tabs from there (see "Attached browser").
+  With `API_ANYTHING_CDP_SESSIONS=user` nothing is put into the browser either: tier 1 sends the
+  jar, and tiers 2 and 3 of the user's own specs send what the browser itself holds.
 - With `API_ANYTHING_PROXY` set (new in 0.5.0), `--window` opens Chrome through the proxy, so the session comes from
   the address calls will use (some sites bind a session to it). Cookies imported from the everyday
   browser came from the user's own address, so a proxied call may answer `auth` there; `--window`
@@ -2527,7 +2723,8 @@ or whose literal (outside `{param}`s) is random-looking; add's save and `export`
   `api-anything --version`.
 - `--window` opens a visible browser window on api-anything's profile for a by-hand sign-in (an
   independent session); with `API_ANYTHING_CDP` set, a tab of api-anything's own context in the
-  attached browser instead (see "Attached browser"). It is also the automatic fallback when nothing is importable. The site's
+  attached browser instead (see "Attached browser"); with `API_ANYTHING_CDP_SESSIONS=user` it opens
+  nothing and says so (`opened: false`), since the user signs in in that browser themselves. It is also the automatic fallback when nothing is importable. The site's
   cookies are read as the window opens, before its page loads, and then while it is open: on every
   response (where a `Set-Cookie` lands) and every half second (for one a script sets), and once more
   on Enter. Of the reads that completed while it was open, the newest started is kept; one still in

@@ -343,6 +343,7 @@ export function loginSchema(): JsonSchema {
     renewed: {},
     kept: strings,
     warning: str,
+    opened: bool,
     error: str,
     reason: str,
     next: str,

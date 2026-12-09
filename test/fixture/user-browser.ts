@@ -102,6 +102,61 @@ export async function userCookies(port: number): Promise<string[]> {
   }
 }
 
+/**
+ * One of the user's own tabs, driven as the user drives it: a DevTools socket of that tab alone, with
+ * no automation library between (Playwright answers a dialog nobody listens for, which the user would not).
+ */
+interface Reply {
+  id?: number;
+  result?: Record<string, unknown>;
+  error?: { message: string };
+}
+export interface UserTab {
+  send(method: string, params?: Record<string, unknown>): Promise<Reply>;
+  /** the value of an expression in the tab's page */
+  value(expression: string): Promise<unknown>;
+  /** load `url`, and wait until the page's title is `title` */
+  open(url: string, title?: string): Promise<void>;
+  close(): void;
+}
+export async function userTab(port: number, id: string): Promise<UserTab> {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/devtools/page/${id}`);
+  await new Promise<void>((resolve, reject) => {
+    ws.onopen = () => resolve();
+    ws.onerror = () => reject(new Error("the tab's DevTools socket did not open"));
+  });
+  let n = 0;
+  const waiting = new Map<number, (m: Reply) => void>();
+  ws.onmessage = (m) => {
+    const d = JSON.parse(String(m.data)) as Reply;
+    if (d.id) waiting.get(d.id)?.(d);
+  };
+  const send: UserTab["send"] = (method, params = {}) =>
+    new Promise((resolve) => {
+      const id = ++n;
+      waiting.set(id, resolve);
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  const value = async (expression: string) =>
+    ((await send("Runtime.evaluate", { expression })).result?.result as { value?: unknown } | undefined)?.value;
+  return {
+    send,
+    value,
+    async open(url, title) {
+      await send("Page.navigate", { url });
+      for (const end = Date.now() + 10_000; Date.now() < end; await sleep(50))
+        if (
+          title === undefined
+            ? (await value("document.readyState")) === "complete"
+            : (await value("document.title")) === title
+        )
+          return;
+      throw new Error(`the user's tab did not show ${title ?? url}`);
+    },
+    close: () => ws.close(),
+  };
+}
+
 /** The user signs in to `url` in their own browser: `cookie` ("name=value") in its default context. */
 export async function userSignIn(port: number, url: string, cookie: string): Promise<void> {
   const b = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);

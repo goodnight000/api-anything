@@ -417,6 +417,67 @@ Attached mode refuses, with a reason and a `next`:
   shares one lock per browser and another user's never gets in your way; a lock or directory there
   that cannot be used is refused with a `next`.
 
+#### The Chrome you are running: `API_ANYTHING_CDP=chrome`
+
+Chrome 144 and later can open a DevTools endpoint on the browser you already have open, your
+default profile included. In Chrome, open `chrome://inspect/#remote-debugging` and turn on "Allow
+remote debugging for this browser instance". Then:
+
+```sh
+export API_ANYTHING_CDP=chrome
+```
+
+api-anything reads the port Chrome wrote to `DevToolsActivePort` in its default user data
+directory (`~/Library/Application Support/Google/Chrome`, `~/.config/google-chrome`,
+`%LOCALAPPDATA%\Google\Chrome\User Data`) and connects to it on `127.0.0.1` only. Chrome asks you
+to allow each new connection: choose Allow within 30 seconds. An MCP server disconnects after 3 s
+idle, so calls further apart than that each ask again. When it cannot attach, the answer says
+which step is missing: Chrome is not running, remote debugging is not turned on, the prompt was
+declined (a tab of yours showing an alert or a confirm holds the connection too: answer it), or
+the file could not be read (on macOS, allow your terminal to read Chrome's files in System
+Settings > Privacy & Security). Only stable Chrome is looked for; for another browser or channel,
+give its address. Not tried against a real Chrome yet: the tests write the file themselves.
+
+By itself this changes where the browser is, not whose sessions are used: api-anything is still a
+guest, in a context of its own.
+
+#### Your own sign-ins: `API_ANYTHING_CDP_SESSIONS=user`
+
+```sh
+export API_ANYTHING_CDP=chrome          # or a DevTools address
+export API_ANYTHING_CDP_SESSIONS=user   # unset or "guest": a context of api-anything's own
+```
+
+With `user`, calls of your own specs and the bundled ones run in that browser's own context, in
+tabs api-anything opens in the background and closes again: they use the sign-ins the browser
+already holds. No `login`, no cookie import, no second sign-in, and the browser is the one the
+site already let through. It needs `API_ANYTHING_CDP`; any other value is refused.
+
+- **What runs there:** tier 2 and tier 3 of your own specs, `add`, `capture`, a repair's recapture.
+  A spec you pulled from the catalog, `learn_site`, and an operation an agent learned over MCP
+  never do: they keep api-anything's own context in that browser, signed out or with the stored
+  session, exactly as without the setting.
+- **Your tabs are yours.** api-anything opens tabs of its own and closes only those and the tabs
+  they open. It does not navigate, focus or close a tab of yours, answers no dialog of yours, and
+  never closes the browser. While it is attached, Chrome shows its automation banner.
+- **Your cookies are not written or cleared.** Nothing is put into the browser by `login` or an
+  import, nothing is cleared before a run, and `logout` leaves the browser alone: it removes the
+  stored session and says the browser keeps its own sign-in (sign out there to end it). After a run,
+  the cookies of that run's own site, and no other site's, are copied into the stored session, so
+  the next call can go over plain HTTP.
+- **Refused there, with a `next`:** learning a write (`add --write`, `capture --write`), a write
+  that needs its page (tier 3), and a read whose steps click, fill or press. Their guard would be
+  on api-anything's own tab only, and a page in your profile can reach past it (a tab it opens, a
+  service worker, another tab of yours on the same site). Run those with
+  `API_ANYTHING_CDP_SESSIONS` unset: api-anything's own context is guarded whole, and carries the
+  stored session. Writes over plain HTTP or a page fetch (tiers 1 and 2) work as always, with
+  `--allow-writes`.
+- **Walls.** A bot challenge or a consent page is cleared where the call runs: open the site in a
+  tab of your own in that browser and clear it, then run `api-anything login <site> --window`. In
+  this mode that opens no window; it answers `opened: false` and ends the wait a blocked site was
+  put on.
+- One api-anything process at a time, as above.
+
 ### Health: `api-anything status [site]`
 
 An op can keep working and still be in trouble: an escalation to tier 3 is remembered for good, so
@@ -569,7 +630,8 @@ The imported session is the *same* one as your browser, so if the site logs it o
 go — avoid heavy automated traffic on it. Other ways in:
 
 - `--window` opens a visible Chrome window to sign in by hand (an independent session); with
-  `API_ANYTHING_CDP` set, a new window of that browser ([A browser you already run](#in-a-browser-you-already-run)). Use it when
+  `API_ANYTHING_CDP` set, a new window of that browser ([A browser you already run](#in-a-browser-you-already-run)), and with
+  `API_ANYTHING_CDP_SESSIONS=user` nothing, since you sign in in that browser yourself. Use it when
   the site asks for 2FA or a captcha, or when you don't want to share your browser's session. It is
   also the automatic fallback when nothing is importable. Finish signing in, 2FA included, then close
   the window or press Enter: it does not close itself, because some sites set their login cookie before
@@ -1215,6 +1277,17 @@ Known limits in detail:
   connection lets the window's signed-out probe reach the site before the login is refused.
 - Cookies a site sets during a tier-2 fetch in a browser you already run (`API_ANYTHING_CDP`) are not
   merged into the jar.
+- While api-anything is attached as a guest (`API_ANYTHING_CDP` without
+  `API_ANYTHING_CDP_SESSIONS=user`), an `alert` or `confirm` that one of your own tabs shows in that
+  browser is dismissed by the automation layer. With `API_ANYTHING_CDP_SESSIONS=user` it is left
+  for you. In either mode a tab already showing one keeps api-anything from attaching until you
+  answer it.
+- `API_ANYTHING_CDP=chrome` and `API_ANYTHING_CDP_SESSIONS=user` are tested against a Chromium the
+  tests start, not against a real Chrome: its prompt, its banner and a tab opened in the background
+  of a window are untried.
+- With `API_ANYTHING_CDP_SESSIONS=user`, a tab that a page opens by itself is api-anything's from
+  the moment the browser reports it; what it sent before that passed no guard, which is why no run
+  that clicks is made there.
 - The kept cookie of a consent answered in the window, when the site gave it no expiry, lives in
   api-anything's own browser profile for 400 days (Chrome's longest), or until a logout or a new
   value; the jar keeps it until then too.

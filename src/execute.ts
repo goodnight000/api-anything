@@ -4,7 +4,7 @@
  * reactive only.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { AttachError } from "./attach.js";
+import { AttachError, userSessions } from "./attach.js";
 import {
   browserAvailable,
   type PageFetchResult,
@@ -974,8 +974,9 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
           // the page's own cookies, unless they may not go (`bare`)
           ...(none ? { credentials: "omit" as const } : {}),
           pace: () => pace(ctx.site, ctx.opts.minIntervalMs, ctx.budget),
-          // attached: what tier 1 may send of the user's own spec; someone else's spec gets none put in
-          ...(ctx.shared ? {} : { jar: session.cookies }),
+          // attached: what tier 1 may send of the user's own spec; someone else's spec gets none put in.
+          // Neither it nor an op an agent learned over MCP runs in the user's own context of the browser.
+          ...(ctx.shared ? {} : { jar: session.cookies, own: !o.publicOnly }),
           // a file body is sent once: a redirect is the answer, not a new request to follow
           ...(upload
             ? {}
@@ -1127,17 +1128,37 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
 }
 
 /**
+ * The browser's cookies for the op's site, or undefined when they cannot be read: api-anything's own
+ * profile's; with API_ANYTHING_CDP_SESSIONS=user, for the user's own spec, the attached browser's own,
+ * asked for the site's addresses only. Any other spec's read of an attached browser is refused.
+ */
+async function browserCookies(
+  site: string,
+  shared: Site["shared"],
+  op: Operation,
+): Promise<StoredCookie[] | undefined> {
+  if (!browserAvailable()) return undefined;
+  try {
+    const spec = shared ? undefined : specOf(site);
+    const pages = spec ? [spec.baseUrl, ...spec.operations.flatMap((o) => [o.trigger.url, o.request.url])] : [];
+    return await profileCookies({
+      url: op.request.url,
+      profileDir: profileDir(),
+      own: !shared && !op.publicOnly,
+      pages,
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Replace the jar with the profile's cookies. True when that changes the request this tier sends:
  * a tier-2 page sends the profile's own cookies, so there the jar only fills `cookie:` refs.
  */
 async function refreshCookies(ctx: Ctx, op: Operation, tier: Tier): Promise<boolean> {
-  if (!browserAvailable()) return false;
-  let fresh: StoredCookie[];
-  try {
-    fresh = await profileCookies({ url: op.request.url, profileDir: profileDir() });
-  } catch {
-    return false;
-  }
+  const fresh = await browserCookies(ctx.site, ctx.shared, op);
+  if (!fresh) return false;
   const swap = () => {
     const s = loadSession(ctx.site);
     const sent = (cookies: StoredCookie[]) => {
@@ -1950,15 +1971,25 @@ async function run(
   if (over) return overBudget(over);
   // auth recovery steps taken this call: 1 re-import, 2 the profile's cookies, 3 a trigger run
   let authStep = 0;
+  // API_ANYTHING_CDP_SESSIONS=user: the user's own spec is signed in where the attached browser is, and
+  // nowhere else is there a sign-in to renew
+  const theirBrowser: { text: string; step: NextCall } | undefined =
+    userSessions() && !site.shared && !op.publicOnly
+      ? {
+          text: "sign in to the site in the browser api-anything is attached to, in a tab of their own (API_ANYTHING_CDP_SESSIONS=user: calls of their own specs use that browser's sign-ins)",
+          step: { action: "sign_in_browser" },
+        }
+      : undefined;
   /** where the user signs in again when a re-import brought back no new login (`reimportIfBrowser`) */
-  let signIn: { text: string; step: NextCall } | undefined;
+  let signIn = theirBrowser;
   const reimport = async () => {
     authStep = 1;
     if (opts.callOnly) return false;
     const { reimportIfBrowser } = await import("./login.js");
     const r = await reimportIfBrowser(siteName, op.request.url, site.loginCookies);
     signIn =
-      r.signIn && r.profile ? { text: r.signIn, step: { action: "sign_in_browser", profile: r.profile } } : undefined;
+      theirBrowser ??
+      (r.signIn && r.profile ? { text: r.signIn, step: { action: "sign_in_browser", profile: r.profile } } : undefined);
     return r.renewed;
   };
   // A write learned signed in, with no live login cookie in the jar (expired, or never there), would be
@@ -1969,6 +2000,12 @@ async function run(
   // 401 or 403 is still retried as below.
   if (write && op.learnedLoggedIn && !loggedIn(session.cookies, site.loginCookies)) {
     await reimport();
+    // API_ANYTHING_CDP_SESSIONS=user: the sign-in was never imported, it is the attached browser's own
+    if (theirBrowser && !capped && tiers.maxTier > 1 && !loggedIn(loadSession(siteName).cookies, site.loginCookies)) {
+      const fresh = await browserCookies(siteName, site.shared, op);
+      if (fresh && loggedIn(fresh, site.loginCookies))
+        withLock(sessionFile(siteName), () => saveSession(siteName, { ...loadSession(siteName), cookies: fresh }));
+    }
     if (!loggedIn(loadSession(siteName).cookies, site.loginCookies))
       return done({
         ok: false,

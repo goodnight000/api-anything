@@ -22,7 +22,7 @@ import {
 import { basename, extname, isAbsolute, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { AttachError, attached, learnAgain, windowWhere } from "./attach.js";
+import { AttachError, askWindow, attached, learnAgain, userSessions, windowWhere } from "./attach.js";
 import type { BatchItem } from "./batch.js";
 import { parseDuration, sitePace } from "./budget.js";
 import { botWall, consentReason, emptyResults, htmlFinds, loginPath, signInForm } from "./classify.js";
@@ -288,6 +288,7 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
     importSession,
     importWarning,
     knownGuests,
+    ownBrowserLogin,
     resolveLoginTarget,
     windowAnswer,
     windowLogin,
@@ -308,6 +309,11 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
 
   // The visible-window flow: --window, or the automatic fallback when nothing is importable.
   const runWindow = async (reason?: string) => {
+    // the user's own specs run in the attached browser's own context: there is no window to open
+    if (userSessions()) {
+      out(ownBrowserLogin(site));
+      return 0;
+    }
     await needBrowser();
     process.stderr.write(
       `${reason ? `${reason} ` : ""}Sign in to ${url} in ${attached() ? "the new window of the browser you are running (API_ANYTHING_CDP)" : "the browser window"} (or answer what the site asks there, such as a cookie choice), then close it or press Enter here.\n`,
@@ -343,8 +349,12 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
       throw new Fail(
         e.message,
         e.declined
-          ? `nothing was read. To sign in without your browser's cookies: api-anything login ${site} --window${windowWhere()}`
-          : `ask the user to run in a terminal: api-anything login ${site} (it asks before reading their browser's cookies), or to sign in in a window of its own: api-anything login ${site} --window${windowWhere()}. Automation the user set up can pre-approve the domain: API_ANYTHING_ALLOW_IMPORT=${e.domain}`,
+          ? userSessions()
+            ? "nothing was read, and nothing needs to be: with API_ANYTHING_CDP_SESSIONS=user, calls of your own specs use the sign-ins of the browser api-anything is attached to"
+            : `nothing was read. To sign in without your browser's cookies: api-anything login ${site} --window${windowWhere()}`
+          : userSessions()
+            ? `ask the user to run in a terminal: api-anything login ${site} (it asks before reading their browser's cookies); calls of their own specs use the attached browser's sign-ins without it (API_ANYTHING_CDP_SESSIONS=user). Automation the user set up can pre-approve the domain: API_ANYTHING_ALLOW_IMPORT=${e.domain}`
+            : `ask the user to run in a terminal: api-anything login ${site} (it asks before reading their browser's cookies), or to sign in in a window of its own: api-anything login ${site} --window${windowWhere()}. Automation the user set up can pre-approve the domain: API_ANYTHING_ALLOW_IMPORT=${e.domain}`,
         { site },
       );
     if (!(e instanceof AmbiguousProfile)) throw e;
@@ -415,6 +425,7 @@ async function cmdLogout({ pos }: Parsed): Promise<number> {
     profile: r.profile,
     // cookies-cleared: what the profile may still hold of the site
     ...(r.why ? { why: r.why } : {}),
+    ...(r.browser ? { browser: r.browser } : {}),
   });
   return 0;
 }
@@ -485,7 +496,8 @@ async function cmdCapture({ v, pos, steps }: Parsed): Promise<number> {
     load(import("./login.js")),
     import("./outline.js"),
   ]);
-  const c = await capturePage({ url, steps, softFrom: v["soft-from"], write: v.write, args: examples });
+  // own: the user named this page themselves (API_ANYTHING_CDP_SESSIONS=user: the attached browser's own context)
+  const c = await capturePage({ url, steps, softFrom: v["soft-from"], write: v.write, args: examples, own: true });
   const halted = v.write ? undefined : stoppedIn(c, c.url);
   const stopped = halted ? [...halted.site, ...halted.elsewhere] : [];
   const ranked = rankCandidates(c.exchanges, examples, { pages: pageUrls(c.exchanges, capturePages(c)) });
@@ -552,9 +564,9 @@ async function cmdCapture({ v, pos, steps }: Parsed): Promise<number> {
     ...(page.status ? { pageStatus: page.status } : {}),
     ...(stopped.length ? { stopped } : {}),
     next: wall
-      ? `the site served a bot challenge (${wall}): ask the user to run api-anything login ${login.pageLogin(named, url).cli} --window${windowWhere()} and clear the challenge in the window, then ${learnAgain("capture again", "a capture", named)}`
+      ? `the site served a bot challenge (${wall}): ${askWindow(login.pageLogin(named, url).cli)} and clear the challenge ${userSessions() ? "there" : "in the window"}, then ${learnAgain("capture again", "a capture", named, undefined, true)}`
       : consent
-        ? `${consentReason(consent)}: ask the user to run api-anything login ${login.pageLogin(named, url).cli} --window${windowWhere()}, make the choice on the site's page there and close the window, then ${learnAgain("capture again", "a capture", named)}`
+        ? `${consentReason(consent)}: ${askWindow(login.pageLogin(named, url).cli)}, make the choice on the site's page there${userSessions() ? "" : " and close the window"}, then ${learnAgain("capture again", "a capture", named, undefined, true)}`
         : halted?.site.length
           ? stoppedHint(halted.site, "capture again")
           : (page.stop ?? (page.also ? `${learn}; ${page.also}` : learn)),
