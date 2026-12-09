@@ -1,6 +1,7 @@
 No account is needed for public repositories. A missing or private repo, path, issue or user (an
 organization too, for `getUser`) answers `class: "input"`. Unset fields are absent.
 
+- `github-rest` offers paged public search, PR details, comments, branches and tags via GitHub's REST API.
 - `searchRepos`: page 1 (10), best match, not stars; `<em>` marks matched words in `description`.
   Logged-out search is rate-limited: space calls out.
 - `getRepo` follows renames (`facebook/react` -> `react/react`); an unrecognized license is

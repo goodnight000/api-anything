@@ -1,0 +1,859 @@
+{
+  "name": "github-rest",
+  "displayName": "GitHub REST API",
+  "baseUrl": "https://api.github.com",
+  "description": "Search public GitHub users, issues, pull requests, commits and topics, and read pull request details, comments, branches and tags through the official REST API.",
+  "operations": [
+    {
+      "name": "searchUsers",
+      "description": "Search public GitHub users and organizations.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/search/users?q=%7Bq%7D&page=%7Bpage%7D&per_page=%7BperPage%7D",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "user-agent": "api-anything"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "perPage",
+          "at": [
+            "query:per_page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.github.com/search/users?q={q}&page={page}&per_page={perPage}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.github.com",
+        "path": "/search/users"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "items",
+        "pick": [
+          "login",
+          "type",
+          "url=html_url"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "GitHub search text and qualifiers.",
+          "example": "octocat in:login",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank search text without control characters"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "One-based page number. Defaults to 1.",
+          "example": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 9007199254740991",
+          "min": 1,
+          "max": 9007199254740991,
+          "default": 1
+        },
+        {
+          "name": "perPage",
+          "type": "number",
+          "required": false,
+          "description": "Maximum results on one page. Defaults to 10.",
+          "example": 2,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100,
+          "default": 10
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "zzqqxxapianythingghnomatch987654321 in:login",
+            "perPage": 1
+          },
+          "expect": "empty",
+          "purpose": "A login search with no matches returns an empty list."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "searchIssues",
+      "description": "Search public issues and pull requests. Use is:issue or is:pr to limit the search to one kind.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/search/issues?q=%7Bq%7D&page=%7Bpage%7D&per_page=%7BperPage%7D",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "user-agent": "api-anything"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "perPage",
+          "at": [
+            "query:per_page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.github.com/search/issues?q={q}&page={page}&per_page={perPage}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.github.com",
+        "path": "/search/issues"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "items",
+        "pick": [
+          "number",
+          "title",
+          "state",
+          "author=user.login",
+          "repositoryUrl=repository_url",
+          "comments",
+          "createdAt=created_at",
+          "url=html_url",
+          "pullRequestUrl=pull_request.html_url"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "GitHub search text and qualifiers.",
+          "example": "repo:cli/cli workflow",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank search text without control characters"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "One-based page number. Defaults to 1.",
+          "example": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 9007199254740991",
+          "min": 1,
+          "max": 9007199254740991,
+          "default": 1
+        },
+        {
+          "name": "perPage",
+          "type": "number",
+          "required": false,
+          "description": "Maximum results on one page. Defaults to 10.",
+          "example": 2,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100,
+          "default": 10
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "searchCommits",
+      "description": "Search commits on the default branches of public repositories.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/search/commits?q=%7Bq%7D&page=%7Bpage%7D&per_page=%7BperPage%7D",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "user-agent": "api-anything"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "perPage",
+          "at": [
+            "query:per_page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.github.com/search/commits?q={q}&page={page}&per_page={perPage}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.github.com",
+        "path": "/search/commits"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "items",
+        "pick": [
+          "sha",
+          "message=commit.message",
+          "author=author.login",
+          "authoredAt=commit.author.date",
+          "repository=repository.full_name",
+          "url=html_url"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "GitHub search text and qualifiers.",
+          "example": "repo:cli/cli pagination",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank search text without control characters"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "One-based page number. Defaults to 1.",
+          "example": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 9007199254740991",
+          "min": 1,
+          "max": 9007199254740991,
+          "default": 1
+        },
+        {
+          "name": "perPage",
+          "type": "number",
+          "required": false,
+          "description": "Maximum results on one page. Defaults to 10.",
+          "example": 2,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100,
+          "default": 10
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "searchTopics",
+      "description": "Search GitHub topics by name or keyword.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/search/topics?q=%7Bq%7D&page=%7Bpage%7D&per_page=%7BperPage%7D",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "user-agent": "api-anything"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "perPage",
+          "at": [
+            "query:per_page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.github.com/search/topics?q={q}&page={page}&per_page={perPage}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.github.com",
+        "path": "/search/topics"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "items",
+        "pick": [
+          "name",
+          "displayName=display_name",
+          "description=short_description",
+          "featured",
+          "curated"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "GitHub search text and qualifiers.",
+          "example": "typescript",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank search text without control characters"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "One-based page number. Defaults to 1.",
+          "example": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 9007199254740991",
+          "min": 1,
+          "max": 9007199254740991,
+          "default": 1
+        },
+        {
+          "name": "perPage",
+          "type": "number",
+          "required": false,
+          "description": "Maximum results on one page. Defaults to 10.",
+          "example": 2,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100,
+          "default": 10
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "getPullRequest",
+      "description": "Read one public pull request, including its description, state, refs and comment counts.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/%7Bowner%7D/%7Brepo%7D/pulls/%7Bnumber%7D",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "user-agent": "api-anything"
+        }
+      },
+      "slots": [
+        {
+          "param": "owner",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "repo",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "number",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.github.com/repos/{owner}/{repo}/pulls/{number}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.github.com",
+        "path": "/repos/*/*/pulls/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "pick": [
+          "number",
+          "title",
+          "state",
+          "draft",
+          "merged",
+          "author=user.login",
+          "baseRef=base.ref",
+          "headRef=head.ref",
+          "body",
+          "comments",
+          "reviewComments=review_comments",
+          "url=html_url",
+          "createdAt=created_at",
+          "mergedAt=merged_at"
+        ]
+      },
+      "params": [
+        {
+          "name": "owner",
+          "type": "string",
+          "required": true,
+          "description": "The repository owner, which can be a user or organization.",
+          "example": "goodnight000",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9-]*",
+          "hint": "a GitHub user or organization name"
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "required": true,
+          "description": "The repository name on its own.",
+          "example": "api-anything",
+          "pattern": "(?!\\.{1,2}$)[A-Za-z0-9_.-]+",
+          "hint": "a GitHub repository name"
+        },
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "The pull request number within the repository.",
+          "example": 240,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 9007199254740991",
+          "min": 1,
+          "max": 9007199254740991
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "owner": "nodejs",
+            "repo": "node",
+            "number": 66
+          },
+          "expect": "input",
+          "purpose": "An issue number that does not name a pull request receives a 404."
+        }
+      ]
+    },
+    {
+      "name": "listIssueComments",
+      "description": "List conversation comments on a public issue or pull request.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/%7Bowner%7D/%7Brepo%7D/issues/%7Bnumber%7D/comments?page=%7Bpage%7D&per_page=%7BperPage%7D",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "user-agent": "api-anything"
+        }
+      },
+      "slots": [
+        {
+          "param": "owner",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "repo",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "number",
+          "at": [
+            "path:4"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "perPage",
+          "at": [
+            "query:per_page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.github.com/repos/{owner}/{repo}/issues/{number}/comments?page={page}&per_page={perPage}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.github.com",
+        "path": "/repos/*/*/issues/*/comments"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "pick": [
+          "id",
+          "author=user.login",
+          "body",
+          "createdAt=created_at",
+          "updatedAt=updated_at",
+          "url=html_url"
+        ]
+      },
+      "params": [
+        {
+          "name": "owner",
+          "type": "string",
+          "required": true,
+          "description": "The repository owner, which can be a user or organization.",
+          "example": "goodnight000",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9-]*",
+          "hint": "a GitHub user or organization name"
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "required": true,
+          "description": "The repository name on its own.",
+          "example": "api-anything",
+          "pattern": "(?!\\.{1,2}$)[A-Za-z0-9_.-]+",
+          "hint": "a GitHub repository name"
+        },
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "The issue or pull request number within the repository.",
+          "example": 227,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 9007199254740991",
+          "min": 1,
+          "max": 9007199254740991
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "One-based page number. Defaults to 1.",
+          "example": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 9007199254740991",
+          "min": 1,
+          "max": 9007199254740991,
+          "default": 1
+        },
+        {
+          "name": "perPage",
+          "type": "number",
+          "required": false,
+          "description": "Maximum results on one page. Defaults to 10.",
+          "example": 2,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100,
+          "default": 10
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "listBranches",
+      "description": "List branch names, tip commit SHAs and branch protection status in a public repository.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/%7Bowner%7D/%7Brepo%7D/branches?page=%7Bpage%7D&per_page=%7BperPage%7D",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "user-agent": "api-anything"
+        }
+      },
+      "slots": [
+        {
+          "param": "owner",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "repo",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "perPage",
+          "at": [
+            "query:per_page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.github.com/repos/{owner}/{repo}/branches?page={page}&per_page={perPage}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.github.com",
+        "path": "/repos/*/*/branches"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "pick": [
+          "name",
+          "sha=commit.sha",
+          "protected"
+        ]
+      },
+      "params": [
+        {
+          "name": "owner",
+          "type": "string",
+          "required": true,
+          "description": "The repository owner, which can be a user or organization.",
+          "example": "cli",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9-]*",
+          "hint": "a GitHub user or organization name"
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "required": true,
+          "description": "The repository name on its own.",
+          "example": "cli",
+          "pattern": "(?!\\.{1,2}$)[A-Za-z0-9_.-]+",
+          "hint": "a GitHub repository name"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "One-based page number. Defaults to 1.",
+          "example": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 9007199254740991",
+          "min": 1,
+          "max": 9007199254740991,
+          "default": 1
+        },
+        {
+          "name": "perPage",
+          "type": "number",
+          "required": false,
+          "description": "Maximum results on one page. Defaults to 10.",
+          "example": 2,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100,
+          "default": 10
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "listTags",
+      "description": "List tags and their commit SHAs in a public repository.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/%7Bowner%7D/%7Brepo%7D/tags?page=%7Bpage%7D&per_page=%7BperPage%7D",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "user-agent": "api-anything"
+        }
+      },
+      "slots": [
+        {
+          "param": "owner",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "repo",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "perPage",
+          "at": [
+            "query:per_page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.github.com/repos/{owner}/{repo}/tags?page={page}&per_page={perPage}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.github.com",
+        "path": "/repos/*/*/tags"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "pick": [
+          "name",
+          "sha=commit.sha"
+        ]
+      },
+      "params": [
+        {
+          "name": "owner",
+          "type": "string",
+          "required": true,
+          "description": "The repository owner, which can be a user or organization.",
+          "example": "nodejs",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9-]*",
+          "hint": "a GitHub user or organization name"
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "required": true,
+          "description": "The repository name on its own.",
+          "example": "node",
+          "pattern": "(?!\\.{1,2}$)[A-Za-z0-9_.-]+",
+          "hint": "a GitHub repository name"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "One-based page number. Defaults to 1.",
+          "example": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 9007199254740991",
+          "min": 1,
+          "max": 9007199254740991,
+          "default": 1
+        },
+        {
+          "name": "perPage",
+          "type": "number",
+          "required": false,
+          "description": "Maximum results on one page. Defaults to 10.",
+          "example": 2,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100,
+          "default": 10
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      },
+      "checks": [
+        {
+          "args": {
+            "owner": "nodejs",
+            "repo": "node",
+            "page": 0
+          },
+          "expect": "input",
+          "purpose": "Page numbers are one-based."
+        }
+      ]
+    }
+  ]
+}
