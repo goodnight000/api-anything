@@ -798,9 +798,9 @@ describe("heal without a browser (maxTier 1)", () => {
                     : "x";
     }
     const h: Handler = (url) => {
-      if (url === "https://x.com/nasa")
-        return html('<script src="https://abs.twimg.com/responsive-web/client-web/main.abc.js"></script>');
-      if (url.endsWith("main.abc.js"))
+      // A cross-origin script would trigger a DNS lookup before reaching the fetch mock.
+      if (url === "https://x.com/nasa") return html('<script src="/static/main.abc.js"></script>');
+      if (url === "https://x.com/static/main.abc.js")
         return new Response(`e.exports={queryId:"${NEWX}",operationName:"UserByScreenName",operationType:"query"}`);
       if (url.includes(`/graphql/${NEWX}/UserByScreenName`)) return json(body);
       if (url.includes(`/graphql/${OLDX}/`)) return new Response("", { status: 404 });
