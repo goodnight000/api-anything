@@ -15,6 +15,8 @@ The notable changes merged to `main` since 0.6.1.
 - A bundled npm registry site with seven reads: `searchPackages`, `getPackage`, `getVersion`, `getLatestVersion`, `getVersions`, `getDependencies` and `getDownloads` (#228, carried from #227). Thanks to @Abdodiab2005, whose first contribution this is.
 - Zoho Books: 25 signed-in reads (#212). Thanks to @Omix01.
 - A walled read can open its own page in the login window (#214). Thanks to @Omix01.
+- A local write can upload a file: a `file` param is sent as real multipart/form-data (`photo=@path --allow-writes --files-dir DIR`). The CLI reads only files inside `--files-dir`. MCP and REST take one top-level `file` argument, and only when the client declares the `io.modelcontextprotocol/files` capability (#233, carried from #225, closes #142). Thanks to @Omix01.
+- `gemini-extension.json`, so Gemini CLI can install the MCP server as an extension (#235).
 - `examples/integrations/`: runnable examples for the OpenAI Agents SDK, LangGraph, the Vercel AI SDK, Mastra, CrewAI, LlamaIndex and Pydantic AI, plus MCP config files for seven coding apps (#234). Each example has a `--check` mode that needs no API key. The README also shows `npx skills add goodnight000/api-anything` to install the agent skill alone.
 
 ### Faster
