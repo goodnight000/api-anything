@@ -654,7 +654,7 @@ test("a URL-valued example (link preview / archive lookup) locates its request",
   assert.equal(new URL(op.request.url).pathname, "/api/preview");
 });
 
-test("empty-string and very long args at call time (passes)", () => {
+test("empty and long Unicode args round-trip within the URL guardrail", () => {
   const ex = xhr({
     method: "POST",
     url: "https://site.test/api/search?q=nasa",
@@ -665,8 +665,13 @@ test("empty-string and very long args at call time (passes)", () => {
   const r = built(op, { q: "" });
   assert.equal(new URL(r.url).search, "?q=");
   assert.equal(r.body, '{"q":""}');
+  const withinLimit = "ü".repeat(2000);
+  assert.equal(q(built(op, { q: withinLimit }), "q"), withinLimit);
   const long = "ü".repeat(20000);
-  assert.equal(q(built(op, { q: long }), "q"), long);
+  assert.throws(
+    () => built(op, { q: long }),
+    /the filled URL is 120031 bytes; api-anything's URL guardrail is 16384 bytes/,
+  );
 });
 
 test("add --from templatizes a capture URL whose arg differs only in case from the example", async () => {
