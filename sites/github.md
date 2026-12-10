@@ -96,17 +96,18 @@ daily matched the page. Both use server-rendered `article.Box-row` lists. `getLa
 Topic markup was examined but no operation was added: the recipe could not return a structured
 topic with aligned repository records and metadata. Contributors were not investigated separately.
 
-### 2026-12-09, signed in: `starRepo`, a write never sent
+### 2026-12-09, signed in: `starRepo`, learned by interception, then sent once
 
 Learned by interception only: `capture --write` clicked the star button on two repositories,
 each `POST /<owner>/<repo>/star` was aborted in the browser, and `add --write --from --from2`
-learned the op. Its success answer and its readback after a real star are unobserved.
+learned the op.
+
+Sent once, 2026-12-09, from an empty home on the caller's own repository: tier 1, `applied`, and
+GitHub's REST API showed the star (404 before, 204 after). A repeat was `duplicate`. The home held
+no `x-fetch-nonce` or `x-github-client-version`, so GitHub takes the request without them.
 
 - No body; `x-fetch-nonce` and `x-github-client-version` are session refs.
-- A third interception (`octocat/Spoon-Knife`) matched `call ... --dry --allow-writes`: method,
-  path, header names, empty body.
-- The readback is inline (a seeded write may not name a read) and its read was run: a starred
-  repository's button reads `Unstar ...`, the three targets' `Star ...` after their clicks.
-- The steps wait 3 s for the button's script. The captures needed 120 s on a saturated uplink,
-  so that wait is untried on a normal connection.
+- A third interception (`octocat/Spoon-Knife`) matched the dry run: method, path, headers, no body.
+- The readback is inline: a seeded write may not name a read.
+- The trigger's 3 s wait for the button's script is untried: the real call was plain HTTP.
 - `unstarRepo` is not learned: that takes three starred repositories of the learner's own.

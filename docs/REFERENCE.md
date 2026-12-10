@@ -436,7 +436,10 @@ which step is missing: Chrome is not running, remote debugging is not turned on,
 declined (a tab of yours showing an alert or a confirm holds the connection too: answer it), or
 the file could not be read (on macOS, allow your terminal to read Chrome's files in System
 Settings > Privacy & Security). Only stable Chrome is looked for; for another browser or channel,
-give its address. Not tried against a real Chrome yet: the tests write the file themselves.
+give its address. Against a real Chrome (159, macOS) only the first half has run: the endpoint was
+found from the file, it answers no `/json/version`, and it holds the connection until the prompt
+is answered; left unanswered, the call ended with the refusal above after 30 seconds. A signed-in
+read after Allow has run only in the tests, which write the file themselves.
 
 By itself this changes where the browser is, not whose sessions are used: api-anything is still a
 guest, in a context of its own.
@@ -1014,7 +1017,7 @@ api-anything call photos create title=holiday --file photo=@/home/me/cat.png \
 
 [Recording: a write refused without `--allow-writes`, applied once, then refused as a duplicate](demos/README.md#5-a-write-refused-by-default-sent-once-never-twice),
 against the local test site the suite uses. One write operation is bundled, GitHub's `starRepo`: it
-was learned from intercepted, aborted requests and has never been sent.
+was learned from intercepted, aborted requests, then sent once for real and read back as `applied`.
 
 ## What leaves your machine
 
@@ -1144,8 +1147,8 @@ In short:
   and a challenge that doesn't clear is reported as `blocked`.
 - `verify` proves an op only as far as its examples and checks go: a few cases a human confirmed,
   not a test suite.
-- One write operation is bundled (GitHub's `starRepo`), learned from intercepted requests and never
-  sent, and writes are tested only against a local fixture. A 2xx doesn't prove a message was
+- One write operation is bundled (GitHub's `starRepo`), learned from intercepted requests and sent
+  once for real; beyond it, writes are tested only against a local fixture. A 2xx doesn't prove a message was
   delivered: only a write op with a `readback` that finds it says `applied`.
 - Paging hands back the site's own next cursor when the answer has one. Numbered pages get no hint.
 - Read each site's terms. You're responsible for how you use it.

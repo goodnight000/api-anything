@@ -1519,7 +1519,11 @@ introduces it). `API_ANYTHING_CDP=chrome` (any case) uses that endpoint instead 
   address too: Playwright waits for each open tab as it connects, and that tab answers nothing
   until its dialog is answered. The attach fails after its time as above, and the `next` of the
   prompt's refusal names the dialog as well.
-- Not tested against a real Chrome: the sandbox has Chromium 154, which writes no
+- Against a real Chrome (159, macOS, 2026-12-09) the endpoint was found from `DevToolsActivePort`,
+  it answered `/json/version` with 404, and it held the WebSocket upgrade with no answer while its
+  prompt was unanswered; the call then ended as the declined prompt does, after `ATTACH_PROMPT_MS`.
+  Allow, the banner and a read in a background tab are still untried there.
+- Not tested against a real Chrome in the suite: the sandbox has Chromium 154, which writes no
   `DevToolsActivePort` for a fixed `--remote-debugging-port` and has no prompt. The tests write the
   file themselves and stand a refusing socket in for a declined prompt (`test/attach-user.test.ts`).
   How Chrome answers a declined prompt is an assumption: anything but a refused connection is taken

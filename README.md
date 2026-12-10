@@ -128,8 +128,8 @@ file on your machine. Calls then go over plain HTTP where the site allows it.
 npx -y api-anything login linkedin.com
 ```
 
-**Or use the Chrome you have open.** New, and not yet tried against a real Chrome: its tests stand
-a browser in for one. In Chrome 144 or later, open `chrome://inspect/#remote-debugging`, turn on
+**Or use the Chrome you have open.** New: against a real Chrome it has found the endpoint and
+reported an unanswered prompt, but a signed-in read after Allow has run only in its tests. In Chrome 144 or later, open `chrome://inspect/#remote-debugging`, turn on
 "Allow remote debugging for this browser instance", then:
 
 ```sh
@@ -289,7 +289,7 @@ features, not whole sites. [How the catalog verifies and promotes operations](do
   [Session storage and encryption](docs/REFERENCE.md#logging-in)
 - **Writes are off** unless allowed, sent once, refused as `duplicate` if repeated, and reported
   `applied` only when a read finds the result. One write operation is bundled, GitHub's
-  `starRepo`: it was learned from intercepted requests and has never been sent.
+  `starRepo`: it was learned from intercepted requests, then sent once to prove it (`applied`).
   [Every write guard](docs/REFERENCE.md#write-guards-in-short)
 
 ### What leaves your machine
