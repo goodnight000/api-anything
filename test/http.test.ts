@@ -1024,3 +1024,31 @@ test("a transport failure names what ended it without exposing a path, query or 
     for (const s of servers) s.close();
   }
 });
+
+test("the fetch decoder's Brotli and Zstandard errors report broken compression", async (t) => {
+  const server = createServer((req, res) => {
+    res.writeHead(200, { "content-encoding": req.url?.startsWith("/private-br") ? "br" : "zstd" });
+    res.end("not compressed bytes");
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    for (const codec of ["br", "zstd"]) {
+      await t.test(codec, { skip: codec === "zstd" && Number(process.versions.node.split(".")[0]) < 24 }, async () => {
+        const get = OperationSchema.parse({
+          name: "things",
+          request: { method: "GET", url: `${origin}/private-${codec}?token=private-query` },
+          readOnly: true,
+          trigger: { url: origin },
+        });
+        await assert.rejects(send(get, {}, session, { site: "bad-compression", minIntervalMs: 0 }), (error: Error) => {
+          assert.match(error.message, /compression could not be read; the request was sent/);
+          assert.doesNotMatch(error.message, /private-|ERR__ERROR_|ZSTD_error_|padding|prefix_unknown/);
+          return true;
+        });
+      });
+    }
+  } finally {
+    server.close();
+  }
+});

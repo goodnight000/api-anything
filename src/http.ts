@@ -771,8 +771,11 @@ function transportFailure(op: Operation, hop: RequestWithFileBody, e: unknown, a
   if (!(e instanceof TypeError) || e.message !== (answered ? "terminated" : "fetch failed")) throw e;
   const code = (e.cause as { code?: unknown } | undefined)?.code;
   const socket = code === "UND_ERR_SOCKET" || code === "ECONNRESET";
+  const compression =
+    typeof code === "string" &&
+    (code === "Z_DATA_ERROR" || code === "Z_BUF_ERROR" || /^(?:ERR__ERROR_|ZSTD_error_)/.test(code));
   const why = answered
-    ? code === "Z_DATA_ERROR" || code === "Z_BUF_ERROR"
+    ? compression
       ? "the answer's compression could not be read; the request was sent"
       : socket
         ? "the answer ended early (its body was cut short); the request was sent"
