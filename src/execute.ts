@@ -310,8 +310,11 @@ export interface CallResult {
 type Result = Omit<CallResult, "ms">;
 
 const HEAL_GUARD_MS = 10 * 60_000;
-/** A call-only call's least interval: its shortest jittered gap between two sends is still a second. */
-const CALL_ONLY_INTERVAL_MS = 1000 / (1 - PACE_JITTER);
+/**
+ * A call-only call's least interval: its shortest jittered gap between two sends is still a second
+ * (`minIntervalMs` can raise it, never lower it; call-only is the one place that floor holds).
+ */
+const CALL_ONLY_MIN_INTERVAL_MS = 1000 / (1 - PACE_JITTER);
 // A write is retried only when the server certainly did not run it; timeouts and 5xx are ambiguous.
 const NOT_EXECUTED = new Set([400, 401, 403, 404]);
 /**
@@ -1766,7 +1769,7 @@ async function run(
 ): Promise<CallResult> {
   if (opts.callOnly) {
     const asked = opts.minIntervalMs ?? 0;
-    opts = { ...opts, minIntervalMs: Math.max(CALL_ONLY_INTERVAL_MS, Number.isFinite(asked) ? asked : 0) };
+    opts = { ...opts, minIntervalMs: Math.max(CALL_ONLY_MIN_INTERVAL_MS, Number.isFinite(asked) ? asked : 0) };
   }
   const log: Attempt[] = [];
   const siteName = site.name;

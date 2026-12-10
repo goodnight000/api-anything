@@ -92,6 +92,8 @@ test("ordered results, caller ids, partial failures, no caching and normal pacin
         sent.push(Date.now());
         return fetch(...args);
       },
+      // a loopback site's default is no wait, so the slot spacing is asked for here
+      minIntervalMs: 1000,
     },
   );
   assert.deepEqual(
@@ -113,6 +115,22 @@ test("ordered results, caller ids, partial failures, no caching and normal pacin
     r.some((x) => "args" in x),
     false,
   );
+});
+
+test("a batch's minIntervalMs paces each item's sends, as one call's would", async () => {
+  const sent: number[] = [];
+  const r = await collect([user("alice"), user("bob")], {
+    fetchImpl: async (...args) => {
+      sent.push(Date.now());
+      return fetch(...args);
+    },
+    minIntervalMs: 400,
+  });
+  assert.deepEqual(
+    r.map((x) => x.class),
+    ["ok", "ok"],
+  );
+  assert.ok(sent[1]! - sent[0]! >= 280, `batch gap ${sent[1]! - sent[0]!} ms`);
 });
 
 test("an item's view shapes that item's answer only, and a bad view fails that item before sending", async () => {

@@ -127,7 +127,7 @@ export const HELP: Readonly<Record<string, string>> = {
   so nothing shows the server reads those params (publish refuses the op until it does).
   An op whose captured response is a bot challenge, a sign-in page, a rate limit or a server failure
   is not saved.`,
-  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry]
+  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry]
   Calls an operation: {ok, class, data, tier, healed?, heal?, ms, next?}; a failure also says retry
   (safe, after_wait, after_fix, no), retryAfterMs and nextCall, and a write says write (not_sent,
   not_applied, accepted, may_have_applied, applied: its readback found it). A paged read says
@@ -149,6 +149,8 @@ export const HELP: Readonly<Record<string, string>> = {
   --watch <name>   whose baseline --changes compares with and moves on (default "default"): two
                     watchers of one query each see every change. Implies --changes. A --max-age
                     answer never moves a baseline
+  --min-interval <d>  the least gap between this site's sends: 0 (none), 50ms, 2s, at most 1h. The
+                    default is 1s apart with jitter; a spec's pace still sets a floor under it
   A site's budget (its spec's pace; API_ANYTHING_PACE="interval=2s,perHour=60,<site>:perHour=30"
   overrides it) answers rate with retryAfterMs and budget, sending nothing, once it is spent.
   --file name=@path  a write's file param: reads the file only when --files-dir (or
@@ -162,14 +164,14 @@ export const HELP: Readonly<Record<string, string>> = {
                     3 minutes) or a block at every tier (10 minutes) calls answer without sending.
                     A forced call that succeeds ends the wait; one limited or blocked again starts
                     it over. A login for the site also ends the wait`,
-  batch: `api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>]
+  batch: `api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>]
   Read JSONL {id?, site, op, args?} from a file or stdin (the default), at most 4 MiB.
   Write one JSONL {id, site, op, ...callResult} per line in input order. Missing ids are 1-based
   line numbers. A malformed line answers input without echoing its contents. Empty input is empty.
   Sequential by default; concurrency is across sites only, with the usual pacing and cool-downs.
   --limit lowers the 200-line cap; oversized input is rejected before any calls. Sites must already
   be installed (pull one first). Writes answer input: "writes are not batched". --max-age, --changes,
-  --changes-only and --watch apply to every item, as for call.
+  --changes-only and --watch apply to every item, as for call, and --min-interval as it does there.
   Exit 0 if every item is ok, otherwise 1. Failures do not stop later items.`,
   result: `api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n] [--format json]
   Reads a kept answer locally, with no site request or spec change. offset is an item index.

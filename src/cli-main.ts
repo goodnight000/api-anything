@@ -55,6 +55,7 @@ import { refreshSkills } from "./skill.js";
 import {
   CheckSchema,
   HtmlRecipeSchema,
+  MAX_PACE_INTERVAL_MS,
   MatchSchema,
   type Operation,
   type Paging,
@@ -204,6 +205,7 @@ const OPTIONS = {
   fields: { type: "string" },
   "max-chars": { type: "string" },
   "max-age": { type: "string" },
+  "min-interval": { type: "string" },
   changes: { type: "boolean" },
   "changes-only": { type: "boolean" },
   watch: { type: "string" },
@@ -978,6 +980,7 @@ async function cmdBatch({ v, pos }: Parsed): Promise<number> {
     maxItems,
     concurrency,
     maxTier: v["max-tier"] ? (Number(v["max-tier"]) as Tier) : undefined,
+    minIntervalMs: minInterval(v, "batch"),
     ...watchOptions(v, "batch"),
   })) {
     if (!out(r)) await new Promise<void>((resolve) => process.stdout.once("drain", resolve));
@@ -1006,6 +1009,19 @@ function watchOptions(
     ...(v["changes-only"] ? { changesOnly: true } : {}),
     ...(v.watch !== undefined ? { watch: v.watch } : {}),
   };
+}
+
+/** --min-interval <duration>: `0` (no pacing) or a duration such as 50ms, 2s or 1m, at most an hour. */
+function minInterval(v: Parsed["v"], command: string): number | undefined {
+  const text = v["min-interval"];
+  if (text === undefined) return undefined;
+  const ms = text.trim() === "0" ? 0 : parseDuration(text);
+  if (ms === undefined || ms > MAX_PACE_INTERVAL_MS)
+    throw new Fail(
+      `--min-interval must be 0 or a duration such as 50ms, 2s or 1m, at most 1h, got "${text}"`,
+      `api-anything ${command} --help`,
+    );
+  return ms;
 }
 
 async function callView(v: Parsed["v"]): Promise<ResultView> {
@@ -1135,6 +1151,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
   if (!site || !name) throw new Fail("missing <site> <op>", "api-anything call --help");
   if (v["max-tier"] !== undefined && !/^[123]$/.test(v["max-tier"]))
     throw new Fail(`--max-tier must be 1, 2 or 3, got "${v["max-tier"]}"`, "pass --max-tier 1, 2 or 3");
+  const every = minInterval(v, "call");
   const view = await callView(v);
   const watch = watchOptions(v, "call");
   let base: Record<string, unknown> = {};
@@ -1186,6 +1203,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     again: v.again,
     idempotencyKey: v["idempotency-key"],
     maxTier,
+    minIntervalMs: every,
     ignoreCoolDown: v.force,
     view,
     ...(Object.keys(files).length ? { files } : {}),
@@ -2095,7 +2113,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
   },
   batch: {
     run: cmdBatch,
-    flags: ["input", "concurrency", "limit", "max-tier", "max-age", "changes", "changes-only", "watch"],
+    flags: ["input", "concurrency", "limit", "max-tier", "max-age", "min-interval", "changes", "changes-only", "watch"],
   },
   call: {
     run: cmdCall,
@@ -2112,6 +2130,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "fields",
       "max-chars",
       "max-age",
+      "min-interval",
       "changes",
       "changes-only",
       "watch",
