@@ -416,6 +416,21 @@ export function cookieValue(cookies: StoredCookie[], name: string, url?: string,
   )?.value;
 }
 
+/** A cookie's domain attribute, restricted to the setting host's site and the host's domain suffixes. */
+export function cookieDomain(host: string, attribute: string): string | undefined {
+  const domain = attribute.trim().replace(/^\./, "").toLowerCase();
+  const site = siteOf(host);
+  if ((host !== domain && !host.endsWith(`.${domain}`)) || (domain !== site && !domain.endsWith(`.${site}`)))
+    return undefined;
+  // A host that is itself a suffix gets a host-only cookie.
+  return getDomain(domain, { allowPrivateDomains: true }) ? `.${domain}` : host;
+}
+
+export function defaultCookiePath(pathname: string): string {
+  const dir = pathname.slice(0, pathname.lastIndexOf("/"));
+  return dir.startsWith("/") ? dir : "/";
+}
+
 /** One Set-Cookie line, scoped per RFC 6265 to the URL that set it; undefined if it may not be set there. */
 export function parseSetCookie(line: string, url: string, now = Date.now()): StoredCookie | undefined {
   const [pair = "", ...attrs] = line.split(";");
@@ -423,12 +438,11 @@ export function parseSetCookie(line: string, url: string, now = Date.now()): Sto
   if (eq < 1) return undefined;
   const u = new URL(url);
   const host = u.hostname.toLowerCase();
-  const dir = u.pathname.slice(0, u.pathname.lastIndexOf("/"));
   const c: StoredCookie = {
     name: pair.slice(0, eq).trim(),
     value: pair.slice(eq + 1).trim(),
     domain: host,
-    path: dir.startsWith("/") ? dir : "/",
+    path: defaultCookiePath(u.pathname),
     expires: -1,
     httpOnly: false,
     secure: false,
@@ -439,12 +453,9 @@ export function parseSetCookie(line: string, url: string, now = Date.now()): Sto
     const k = (i < 0 ? attr : attr.slice(0, i)).trim().toLowerCase();
     const v = i < 0 ? "" : attr.slice(i + 1).trim();
     if (k === "domain" && v) {
-      const d = v.replace(/^\./, "").toLowerCase();
-      // never a cookie for another site, or for a public suffix
-      const site = siteOf(host);
-      if ((host !== d && !host.endsWith(`.${d}`)) || (d !== site && !d.endsWith(`.${site}`))) return undefined;
-      // a host that is itself a suffix (s3.amazonaws.com, localhost) gets a host-only cookie, as in a browser
-      if (getDomain(d, { allowPrivateDomains: true })) c.domain = `.${d}`;
+      const domain = cookieDomain(host, v);
+      if (domain === undefined) return undefined;
+      c.domain = domain;
     } else if (k === "path" && v.startsWith("/")) c.path = v;
     else if (k === "max-age" && /^-?\d+$/.test(v)) maxAge = Number(v);
     else if (k === "expires" && !Number.isNaN(Date.parse(v))) c.expires = Date.parse(v) / 1000;

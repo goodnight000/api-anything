@@ -2995,8 +2995,11 @@ independent alternative.
     is one more source of a run (`add --har <file>`): the browser layer's exchanges are built from
     `log.entries[]` (request headers, body and answer, cookies it sent or set), and the same learner
     runs with no browser and no network. It holds one run, so it cannot feed the two-run diff
-    (`--example2`) and is refused with `--write`, since a HAR records a write after it was sent; the
-    page is its document request unless `--trigger` names another. Captures hold
+    (`--example2`) and is refused with `--write`, since a HAR records a write after it was sent. The
+    learner accepts only requests it can validate as reads. Both structured cookies and Set-Cookie
+    headers are scoped to the entry's origin; cookies imported from HTTPS entries are marked Secure.
+    Save errors and warnings do not quote response body values. The page is its document request
+    unless `--trigger` names another. Captures hold
     full responses and the run's cookie values (one page can be tens of MB), so each new one prunes
     the directory to the newest 20, none older than 24 h, and `loadCapture` refuses (and deletes) one
     whose `at` is past 24 h, with a `next` to capture again. They are sealed like session files (see

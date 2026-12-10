@@ -3,6 +3,7 @@
  * from traffic the user already saved. Pure; the CLI reads the file and reports a bad one.
  */
 import type { CaptureFile } from "./heal.js";
+import { cookieDomain, defaultCookiePath, parseSetCookie } from "./session.js";
 import type { Exchange, StoredCookie } from "./types.js";
 
 /** A HAR file that cannot be read as one, saying which part is wrong (never a body's contents). */
@@ -74,55 +75,27 @@ function expiresAt(value: unknown): number {
   return Number.isNaN(at) ? -1 : Math.floor(at / 1000);
 }
 
-function cookieOf(raw: unknown, defaultDomain: string, defaultSecure: boolean): StoredCookie | undefined {
+function cookieOf(raw: unknown, url: URL, defaultPath = "/"): StoredCookie | undefined {
   if (!isObject(raw)) return undefined;
   const name = text(raw.name);
   const value = text(raw.value);
   if (!name || value === undefined) return undefined;
+  const host = url.hostname;
+  const declared = text(raw.domain)?.trim().toLowerCase();
+  const domain = !declared || declared === host ? host : cookieDomain(host, declared);
+  if (domain === undefined) return undefined;
   const site = sameSite(raw.sameSite);
+  const path = text(raw.path);
   return {
     name,
     value,
-    domain: text(raw.domain) ?? defaultDomain,
-    path: text(raw.path) ?? "/",
+    domain,
+    path: path?.startsWith("/") ? path : defaultPath,
     expires: expiresAt(raw.expires),
     httpOnly: raw.httpOnly === true,
-    secure: raw.secure === true || defaultSecure,
+    secure: raw.secure === true || url.protocol === "https:",
     ...(site ? { sameSite: site } : {}),
   };
-}
-
-/** `ct0=abc; Path=/; Domain=.example.com; Secure; HttpOnly; SameSite=Lax` */
-function setCookieOf(header: string, url: URL, now: number): StoredCookie | undefined {
-  const [pair, ...attributes] = header.split(";");
-  const eq = pair?.indexOf("=") ?? -1;
-  if (eq <= 0) return undefined;
-  const cookie: StoredCookie = {
-    name: pair!.slice(0, eq).trim(),
-    value: pair!.slice(eq + 1).trim(),
-    domain: url.hostname,
-    path: "/",
-    expires: -1,
-    httpOnly: false,
-    secure: url.protocol === "https:",
-  };
-  for (const attribute of attributes) {
-    const at = attribute.indexOf("=");
-    const key = (at < 0 ? attribute : attribute.slice(0, at)).trim().toLowerCase();
-    const value = at < 0 ? "" : attribute.slice(at + 1).trim();
-    if (key === "domain" && value) cookie.domain = value.startsWith(".") ? value : `.${value}`;
-    else if (key === "path" && value) cookie.path = value;
-    else if (key === "expires") cookie.expires = expiresAt(value);
-    else if (key === "max-age" && Number.isFinite(Number(value)))
-      cookie.expires = Math.floor(now / 1000) + Number(value);
-    else if (key === "httponly") cookie.httpOnly = true;
-    else if (key === "secure") cookie.secure = true;
-    else if (key === "samesite") {
-      const site = sameSite(value);
-      if (site) cookie.sameSite = site;
-    }
-  }
-  return cookie.name ? cookie : undefined;
 }
 
 /** Cookies in a request's `cookie` header, for a HAR that omits the structured `cookies` list. */
@@ -192,13 +165,19 @@ export function parseHar(value: unknown, options: HarOptions = {}): CaptureFile 
     const contentType = text(content?.mimeType) ?? responseHeaders["content-type"] ?? "";
     const resourceType = resourceTypeOf(raw._resourceType, contentType);
 
-    if (Array.isArray(request.cookies))
-      for (const c of request.cookies) putCookie(jar, cookieOf(c, url.hostname, url.protocol === "https:"));
+    if (Array.isArray(request.cookies)) for (const c of request.cookies) putCookie(jar, cookieOf(c, url));
     const sent = headers.cookie;
     if (sent) for (const c of headerCookies(sent, url)) putCookie(jar, c);
-    // A response's set-cookie is how a HAR keeps a session it started; take it as the browser would.
-    for (const line of (responseHeaders["set-cookie"] ?? "").split("\n"))
-      if (line) putCookie(jar, setCookieOf(line, url, now));
+    if (Array.isArray(response?.cookies)) {
+      const defaultPath = defaultCookiePath(url.pathname);
+      for (const c of response.cookies) putCookie(jar, cookieOf(c, url, defaultPath));
+    }
+    for (const line of (responseHeaders["set-cookie"] ?? "").split("\n")) {
+      if (!line) continue;
+      const cookie = parseSetCookie(line, address, now);
+      if (cookie && url.protocol === "https:") cookie.secure = true;
+      putCookie(jar, cookie);
+    }
 
     const body = postBody(request.postData, headers);
     const answer = bodyOf(content);

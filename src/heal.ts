@@ -1325,17 +1325,21 @@ function saveOperation(
     else if (learnedNothing(j)) {
       // A wall's request is not the op's (heal treats it the same way), and editing the recipe fixes nothing.
       throw new Error(
-        `refusing to save ${operation.name}: the captured response is ${j.class}: ${j.reason}, so it was learned from ${j.class === "rate" ? "a throttled answer" : j.class === "error" ? "a server failure" : "a challenge or sign-in page"}, not the op's own answer. ` +
+        `refusing to save ${operation.name}: the captured response is ${j.class}, so it was learned from ${j.class === "rate" ? "a throttled answer" : j.class === "error" ? "a server failure" : "a challenge or sign-in page"}, not the op's own answer. ` +
           (j.class === "rate" || j.class === "error"
             ? "Wait a few minutes, then add again"
             : userSessions()
               ? `Ask the user to ${j.class === "blocked" ? "clear the challenge" : "sign in"} on the page in a tab of their own in the browser api-anything is attached to (API_ANYTHING_CDP_SESSIONS=user), then add again`
               : `Ask the user to run api-anything login ${loginHint(site, page).cli}${j.class === "blocked" ? ` --window${windowWhere()} and clear the challenge` : ""}, then add again`),
       );
-    } else
+    } else {
+      // A classifier reason may quote body values. Only repeat the known, spec-authored extract path.
+      const missing = operation.response.extract ? `extract path "${operation.response.extract}" missing` : undefined;
+      const detail = missing && j.class === "drift" && j.reason === missing ? `: ${missing}` : "";
       warnings.push(
-        `on the captured response this op says ${j.class}: ${j.reason}. Fix --extract/--pick/--html/--embedded and re-run add --from ${again} (no browser needed)`,
+        `on the captured response this op says ${j.class}${detail}. Fix --extract/--pick/--html/--embedded and re-run add --from ${again} (no browser needed)`,
       );
+    }
   }
 
   const allowed = new Set((operation.public ?? []).map((h) => `$.request.headers.${h}`));

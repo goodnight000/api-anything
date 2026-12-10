@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HarError, parseHar } from "../src/har.js";
+import { cookieHeaderFor } from "../src/session.js";
 
 const at = Date.parse("2026-01-02T03:04:05Z");
 
@@ -82,6 +83,77 @@ test("a HAR becomes one run: exchanges, page and cookies", () => {
       ["theme", "dark", "har.example", "/", -1, false, undefined],
     ],
   );
+});
+
+test("HAR cookies are scoped to the entry's origin, including structured response cookies", () => {
+  const entry = page("https://har.example.com/api/resource");
+  const capture = parseHar(
+    har([
+      {
+        ...entry,
+        request: { ...entry.request, cookies: [{ name: "wrong-request", value: "1", domain: "other.test" }] },
+        response: {
+          ...entry.response,
+          cookies: [
+            { name: "session", value: "1", domain: ".example.com", httpOnly: true },
+            { name: "wrong-response", value: "1", domain: "other.test" },
+          ],
+          headers: [
+            ...entry.response.headers,
+            { name: "Set-Cookie", value: "wrong-header=1; Domain=other.test" },
+            { name: "Set-Cookie", value: "suffix=1; Domain=com" },
+            { name: "Set-Cookie", value: "path-cookie=1" },
+          ],
+        },
+      },
+    ]),
+  );
+  assert.deepEqual(
+    capture.cookies.map(({ name, domain, path, httpOnly }) => [name, domain, path, httpOnly]),
+    [
+      ["session", ".example.com", "/api", true],
+      ["path-cookie", "har.example.com", "/api", false],
+    ],
+  );
+});
+
+test("HAR Set-Cookie from HTTPS is not replayed to HTTP even without a Secure attribute", () => {
+  const entry = page("https://har.example/api/resource");
+  const capture = parseHar(
+    har([
+      {
+        ...entry,
+        response: { ...entry.response, headers: [{ name: "Set-Cookie", value: "sid=from-har" }] },
+      },
+    ]),
+  );
+  assert.equal(cookieHeaderFor(capture.cookies, "https://har.example/api/next"), "sid=from-har");
+  assert.equal(cookieHeaderFor(capture.cookies, "http://har.example/api/next"), "");
+});
+
+test("a structured HAR response cookie without a path is replaced by a header rotation in the same directory", () => {
+  const entry = page("https://har.example/api/resource");
+  const capture = parseHar(
+    har([
+      {
+        ...entry,
+        response: {
+          ...entry.response,
+          cookies: [
+            { name: "sid", value: "old" },
+            { name: "theme", value: "dark", path: "/" },
+          ],
+          headers: [{ name: "Set-Cookie", value: "sid=old" }],
+        },
+      },
+      {
+        ...entry,
+        response: { ...entry.response, headers: [{ name: "Set-Cookie", value: "sid=new" }] },
+      },
+    ]),
+  );
+  assert.equal(cookieHeaderFor(capture.cookies, "https://har.example/api/next"), "sid=new; theme=dark");
+  assert.equal(cookieHeaderFor(capture.cookies, "https://har.example/other"), "theme=dark");
 });
 
 test("a HAR without _resourceType infers it, and a form body from postData.params", () => {
