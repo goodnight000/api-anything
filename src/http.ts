@@ -744,14 +744,24 @@ export async function send(
       };
     }
   } catch (e) {
-    if ((e as Error).name === "TimeoutError") {
+    let error = e;
+    if (e instanceof Error && e.name === "TimeoutError") {
       // the bound is the promise; the socket and its teardown cost a little more, so say both
       const elapsed = Math.round(performance.now() - t0);
-      throw new Error(
+      error = new Error(
         `${op.name}: no response within ${timeoutMs} ms (${elapsed} ms elapsed since tier 1 send started)`,
       );
     }
-    throw e;
+    if (!op.readOnly && redirected) {
+      if (!(error instanceof Error)) throw new Error(`${op.name}: the redirect failed; the write may have run`);
+      if (error.message.includes("the write may have run")) throw error;
+      const reason = `${error.message}; the write may have run`;
+      if (error instanceof RedirectRefused) throw new RedirectRefused(reason, error.kind);
+      if (error instanceof BodyTooLarge) throw new BodyTooLarge(reason);
+      if (error instanceof TypeError) throw new TypeError(reason);
+      throw new Error(reason);
+    }
+    throw error;
   }
 }
 
@@ -763,7 +773,7 @@ function tlsFailure(code: unknown): string | undefined {
     ) ||
     code === "ERR_TLS_CERT_ALTNAME_INVALID"
   )
-    return "the TLS certificate could not be verified; the request was not sent";
+    return "the TLS certificate could not be verified";
   if (/^ERR_(?:SSL|TLS)_/.test(code)) return "the TLS handshake failed; the request may not have been received";
 }
 

@@ -967,6 +967,43 @@ test("a direct HTTPS handshake failure reports TLS without the raw cause or URL"
   }
 });
 
+test("a failed follow-up to a redirected write says the original write may have run", async () => {
+  const write = OperationSchema.parse({
+    name: "save",
+    request: { method: "POST", url: "https://origin.example/write" },
+    readOnly: false,
+    trigger: { url: "https://origin.example/" },
+  });
+  for (const [code, reason] of [
+    ["DEPTH_ZERO_SELF_SIGNED_CERT", /TLS certificate could not be verified/],
+    ["ECONNREFUSED", /connection was refused/],
+  ] as const) {
+    const methods: string[] = [];
+    await assert.rejects(
+      send(write, {}, session, {
+        site: "write-follow-up",
+        minIntervalMs: 0,
+        fetchImpl: async (_url, init) => {
+          methods.push(init!.method!);
+          if (methods.length === 1)
+            return new Response(null, {
+              status: 303,
+              headers: { location: "https://next.example/private-path?token=private-query" },
+            });
+          throw new TypeError("fetch failed", { cause: { code, message: "private-cause" } });
+        },
+      }),
+      (error: Error) => {
+        assert.match(error.message, reason);
+        assert.match(error.message, /the write may have run/);
+        assert.doesNotMatch(error.message, /request was not sent|private-/);
+        return true;
+      },
+    );
+    assert.deepEqual(methods, ["POST", "GET"]);
+  }
+});
+
 test("a transport failure names what ended it without exposing a path, query or raw cause", async () => {
   const partial = createServer((_req, res) => {
     res.writeHead(200, { "content-type": "application/json", "content-length": "100" });
