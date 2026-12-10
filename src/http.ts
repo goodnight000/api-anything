@@ -494,6 +494,22 @@ export async function pace(site: string, minIntervalMs = 1000, budget?: SendBudg
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
 }
 
+/**
+ * Whether `url` is this machine's (a literal loopback, private, link-local or CGNAT address, or a
+ * `localhost` name): its sends need no pacing for anyone else's sake, so their default interval is 0.
+ * A name is not resolved: pacing is decided per send, and a lookup would cost a request of its own.
+ */
+export function onThisMachine(url: string): boolean {
+  let host: string;
+  try {
+    host = new URL(url).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  } catch {
+    return false;
+  }
+  if (host === "localhost" || host.endsWith(".localhost")) return true;
+  return (isIPv4(host) || isIPv6(host)) && privateAddress(host);
+}
+
 export const REDIRECT = new Set([301, 302, 303, 307, 308]);
 // What describes a body, and goes with it when a redirect makes the request a GET: the Fetch
 // standard's request-body header names, and the length.
@@ -656,7 +672,7 @@ export async function send(
 ): Promise<Sent> {
   const req = buildRequest(op, args, session, opts.gen, opts.files);
   if (opts.publicOnly) await refusePrivate(op, req.url);
-  await pace(opts.site, opts.minIntervalMs, opts.budget);
+  await pace(opts.site, opts.minIntervalMs ?? (onThisMachine(req.url) ? 0 : undefined), opts.budget);
   const timeoutMs = opts.timeoutMs ?? 30_000;
   const signal = AbortSignal.timeout(timeoutMs);
   let hop: RequestWithFileBody = {

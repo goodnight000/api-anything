@@ -16,7 +16,10 @@ export type BatchItem = z.infer<typeof BatchItemSchema>;
 export type BatchResult = CallResult & { id: string | number; site: string; op: string };
 
 export interface BatchOptions
-  extends Pick<CallOptions, "fetchImpl" | "maxTier" | "timeoutMs" | "maxAgeMs" | "changes" | "changesOnly" | "watch"> {
+  extends Pick<
+    CallOptions,
+    "fetchImpl" | "maxTier" | "timeoutMs" | "maxAgeMs" | "changes" | "changesOnly" | "watch" | "minIntervalMs"
+  > {
   /** Default 1; at most 4, and only across different sites. */
   concurrency?: number;
   /** Default 200; may only lower the cap. The whole batch is checked before any call. */
@@ -68,7 +71,7 @@ export async function* callReads(items: readonly BatchItem[], opts: BatchOptions
     if (!parsed.success)
       return { id, site, op, ...input("expected {id?: string or number, site, op, args?: object, view?: object}") };
     try {
-      // Whitelist options: a JS caller's allowWrites, force or pacing override cannot escape the bounds.
+      // Whitelist options: a JS caller's allowWrites or force cannot escape the bounds.
       const r = await call(site, op, parsed.data.args ?? {}, {
         fetchImpl: opts.fetchImpl,
         maxTier: opts.maxTier,
@@ -77,6 +80,7 @@ export async function* callReads(items: readonly BatchItem[], opts: BatchOptions
         changes: opts.changes,
         changesOnly: opts.changesOnly,
         watch: opts.watch,
+        minIntervalMs: opts.minIntervalMs,
         ...(parsed.data.view ? { view: parsed.data.view } : {}),
         allowWrites: false,
       });

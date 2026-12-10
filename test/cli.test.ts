@@ -139,6 +139,21 @@ describe("flags and command names", () => {
     assert.equal((await cli("call", "--limit", "1", "--help")).code, 0, "--help still answers");
   });
 
+  test("--min-interval takes 0 or a duration, and a bad one is refused before sending", async () => {
+    const fast = await cli("call", "plain", "getUser", "name=carol", "--min-interval", "0", "--max-tier", "1");
+    assert.equal(fast.code, 0, fast.stdout);
+    assert.deepEqual(JSON.parse(fast.stdout).data, { name: "carol" });
+    const zero = await cli("call", "plain", "getUser", "name=carol", "--min-interval", "0ms", "--max-tier", "1");
+    assert.equal(zero.code, 0, zero.stdout);
+
+    const bad = await cli("call", "plain", "getUser", "name=carol", "--min-interval", "5");
+    assert.equal(bad.code, 1);
+    assert.match(JSON.parse(bad.stdout).error, /^--min-interval must be 0 or a duration/);
+    assert.match(bad.stderr, /^next: api-anything call --help/m);
+    const tooLong = await cli("call", "plain", "getUser", "name=carol", "--min-interval", "2h");
+    assert.match(JSON.parse(tooLong.stdout).error, /^--min-interval must be 0 or a duration/);
+  });
+
   test("ops <site> <op> --schema prints a portable contract without calling the site", async () => {
     const r = await cli("ops", "plain", "getUser", "--schema");
     assert.equal(r.code, 0, r.stderr);
