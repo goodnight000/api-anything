@@ -945,3 +945,147 @@ test("a filled URL past the URL guardrail is refused as input, naming the widest
   // the same op under the cap still builds
   assert.match(buildRequest(search, { q: "hello" }, session).url, /[?&]q=hello$/);
 });
+
+test("a direct HTTPS handshake failure reports TLS without the raw cause or URL", async () => {
+  const server = createServer();
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const origin = `https://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const get = OperationSchema.parse({
+      name: "things",
+      request: { method: "GET", url: `${origin}/private-path?token=private-query` },
+      readOnly: true,
+      trigger: { url: origin },
+    });
+    await assert.rejects(send(get, {}, session, { site: "bad-tls", minIntervalMs: 0 }), (error: Error) => {
+      assert.match(error.message, /TLS handshake failed.* \(GET 127\.0\.0\.1:\d+; after \d+ ms\)/);
+      assert.doesNotMatch(error.message, /private-path|private-query|WRONG_VERSION|wrong version number/i);
+      return true;
+    });
+  } finally {
+    server.close();
+  }
+});
+
+test("a failed follow-up to a redirected write says the original write may have run", async () => {
+  const write = OperationSchema.parse({
+    name: "save",
+    request: { method: "POST", url: "https://origin.example/write" },
+    readOnly: false,
+    trigger: { url: "https://origin.example/" },
+  });
+  for (const [code, reason] of [
+    ["DEPTH_ZERO_SELF_SIGNED_CERT", /TLS certificate could not be verified/],
+    ["ECONNREFUSED", /connection was refused/],
+  ] as const) {
+    const methods: string[] = [];
+    await assert.rejects(
+      send(write, {}, session, {
+        site: "write-follow-up",
+        minIntervalMs: 0,
+        fetchImpl: async (_url, init) => {
+          methods.push(init!.method!);
+          if (methods.length === 1)
+            return new Response(null, {
+              status: 303,
+              headers: { location: "https://next.example/private-path?token=private-query" },
+            });
+          throw new TypeError("fetch failed", { cause: { code, message: "private-cause" } });
+        },
+      }),
+      (error: Error) => {
+        assert.match(error.message, reason);
+        assert.match(error.message, /the write may have run/);
+        assert.doesNotMatch(error.message, /request was not sent|private-/);
+        return true;
+      },
+    );
+    assert.deepEqual(methods, ["POST", "GET"]);
+  }
+});
+
+test("a transport failure names what ended it without exposing a path, query or raw cause", async () => {
+  const partial = createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "application/json", "content-length": "100" });
+    res.write('{"a":');
+    setTimeout(() => res.destroy(), 20);
+  });
+  const reset = createServer((req) => req.socket.destroy());
+  const badGzip = createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "application/json", "content-encoding": "gzip" });
+    res.end(Buffer.from("not a gzip"));
+  });
+  const servers = [partial, reset, badGzip];
+  for (const s of servers) await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+  const url = (s: ReturnType<typeof createServer>) =>
+    `http://127.0.0.1:${(s.address() as AddressInfo).port}/private-path?token=private-query`;
+  const get = (u: string): Operation =>
+    OperationSchema.parse({
+      name: "things",
+      request: { method: "GET", url: u },
+      params: [],
+      readOnly: true,
+      trigger: { url: "http://127.0.0.1/" },
+    });
+  const reason = async (s: ReturnType<typeof createServer>) => {
+    try {
+      await send(get(url(s)), {}, session, { site: `transport-${Date.now()}`, minIntervalMs: 0 });
+    } catch (e) {
+      return (e as Error).message;
+    }
+    assert.fail("the send was expected to fail");
+  };
+  try {
+    const cut = await reason(partial);
+    assert.match(cut, /ended early \(its body was cut short\); the request was sent/, cut);
+    const gone = await reason(reset);
+    assert.match(gone, /connection was reset; the request may not have been received/, gone);
+    const gzip = await reason(badGzip);
+    assert.match(gzip, /compression could not be read/, gzip);
+    for (const r of [cut, gone, gzip]) {
+      assert.match(r, /things: .* \(GET 127\.0\.0\.1:\d+; after \d+ ms\)/, r);
+      assert.doesNotMatch(r, /private-path|private-query|UND_ERR_SOCKET|Z_DATA_ERROR|other side closed/, r);
+    }
+    const unrelated = new TypeError("not a network error");
+    await assert.rejects(
+      send(get(url(partial)), {}, session, {
+        site: "transport",
+        minIntervalMs: 0,
+        fetchImpl: async () => {
+          throw unrelated;
+        },
+      }),
+      (e: unknown) => e === unrelated,
+    );
+  } finally {
+    for (const s of servers) s.close();
+  }
+});
+
+test("the fetch decoder's Brotli and Zstandard errors report broken compression", async (t) => {
+  const server = createServer((req, res) => {
+    res.writeHead(200, { "content-encoding": req.url?.startsWith("/private-br") ? "br" : "zstd" });
+    res.end("not compressed bytes");
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    for (const codec of ["br", "zstd"]) {
+      await t.test(codec, { skip: codec === "zstd" && Number(process.versions.node.split(".")[0]) < 24 }, async () => {
+        const get = OperationSchema.parse({
+          name: "things",
+          request: { method: "GET", url: `${origin}/private-${codec}?token=private-query` },
+          readOnly: true,
+          trigger: { url: origin },
+        });
+        await assert.rejects(send(get, {}, session, { site: "bad-compression", minIntervalMs: 0 }), (error: Error) => {
+          assert.match(error.message, /compression could not be read; the request was sent/);
+          assert.doesNotMatch(error.message, /private-|ERR__ERROR_|ZSTD_error_|padding|prefix_unknown/);
+          return true;
+        });
+      });
+    }
+  } finally {
+    server.close();
+  }
+});

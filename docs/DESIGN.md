@@ -827,6 +827,8 @@ moved, and a heal would read the same answer again: an empty poll of a list is t
 not drift. The `input` row's "empty 2xx" names an empty `200`, which is still ambiguous: the example
 args tell (below), but a `204` or `205` to the example does not exercise the recipe.
 
+**A network failure.** Recognized transport failures such as a reset, a cut-short response, or broken compression say what ended the exchange. They report the method, host and elapsed time, not the path, query or raw cause. A write they hit is `may_have_applied` (`check_site`), as for a timeout.
+
 **A consent wall** (`consentStep`). A site may send a visitor it has no cookie choice from to a page
 that asks for one (Google sends an EU visitor's request to `consent.google.com`, issue #84), chosen by
 the caller's network. That page is not the site's change: a read whose data is missing (what would be

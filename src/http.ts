@@ -696,7 +696,7 @@ export async function send(
         ...(bodyBytes ? { body: bodyBytes as unknown as BodyInit } : {}),
         redirect: "manual",
         signal,
-      });
+      }).catch((e: unknown) => transportFailure(op, hop, e, false, t0));
       for (const line of res.headers.getSetCookie?.() ?? []) {
         const c = parseSetCookie(line, url);
         // a plain-http answer is whatever the network returned: it cannot touch a Secure cookie
@@ -725,10 +725,11 @@ export async function send(
       }
       const type = res.headers.get("content-type") ?? "";
       // a stream is read to its end or a bound, inside what is left of the request's timeout
+      const failedRead = (e: unknown): never => transportFailure(op, hop, e, true, t0);
       const streamed = isEventStream(type)
-        ? await readStream(res, timeoutMs - (performance.now() - t0) - STREAM_MARGIN_MS)
+        ? await readStream(res, timeoutMs - (performance.now() - t0) - STREAM_MARGIN_MS).catch(failedRead)
         : undefined;
-      const raw = streamed?.raw ?? (await readCappedBody(res));
+      const raw = streamed?.raw ?? (await readCappedBody(res).catch(failedRead));
       const text = decodeBody(streamed ? raw : unzstd(raw, res.headers.get("content-encoding")), type);
       return {
         ...(streamed?.truncated ? { truncated: streamed.truncated } : {}),
@@ -743,21 +744,66 @@ export async function send(
       };
     }
   } catch (e) {
-    if ((e as Error).name === "TimeoutError") {
+    let error = e;
+    if (e instanceof Error && e.name === "TimeoutError") {
       // the bound is the promise; the socket and its teardown cost a little more, so say both
       const elapsed = Math.round(performance.now() - t0);
-      throw new Error(
+      error = new Error(
         `${op.name}: no response within ${timeoutMs} ms (${elapsed} ms elapsed since tier 1 send started)`,
       );
     }
-    // "fetch failed" alone can't tell a refused connection from DNS or TLS: name the cause
-    const cause = (e as { cause?: { code?: string; message?: string } }).cause;
-    if (cause && (e as Error).message === "fetch failed")
-      throw new Error(
-        `fetch failed: ${cause.code ?? cause.message}${cause.code && cause.message ? ` (${cause.message})` : ""}`,
-      );
-    throw e;
+    if (!op.readOnly && redirected) {
+      if (!(error instanceof Error)) throw new Error(`${op.name}: the redirect failed; the write may have run`);
+      if (error instanceof RedirectRefused || error.message.includes("the write may have run")) throw error;
+      const reason = `${error.message}; the write may have run`;
+      if (error instanceof BodyTooLarge) throw new BodyTooLarge(reason);
+      if (error instanceof TypeError) throw new TypeError(reason);
+      throw new Error(reason);
+    }
+    throw error;
   }
+}
+
+function tlsFailure(code: unknown): string | undefined {
+  if (typeof code !== "string") return undefined;
+  if (
+    /^(?:CERT_|DEPTH_ZERO_SELF_SIGNED_CERT$|SELF_SIGNED_CERT_IN_CHAIN$|UNABLE_TO_(?:GET_ISSUER_CERT|VERIFY_LEAF_SIGNATURE))/.test(
+      code,
+    ) ||
+    code === "ERR_TLS_CERT_ALTNAME_INVALID"
+  )
+    return "the TLS certificate could not be verified";
+  if (/^ERR_(?:SSL|TLS)_/.test(code)) return "the TLS handshake failed; the request may not have been received";
+}
+
+function transportFailure(op: Operation, hop: RequestWithFileBody, e: unknown, answered: boolean, t0: number): never {
+  if (!(e instanceof TypeError) || e.message !== (answered ? "terminated" : "fetch failed")) throw e;
+  const code = (e.cause as { code?: unknown } | undefined)?.code;
+  const socket = code === "UND_ERR_SOCKET" || code === "ECONNRESET";
+  const compression =
+    typeof code === "string" &&
+    (code === "Z_DATA_ERROR" || code === "Z_BUF_ERROR" || /^(?:ERR__ERROR_|ZSTD_error_)/.test(code));
+  const why = answered
+    ? compression
+      ? "the answer's compression could not be read; the request was sent"
+      : socket
+        ? "the answer ended early (its body was cut short); the request was sent"
+        : undefined
+    : socket
+      ? "the connection was reset; the request may not have been received"
+      : code === "ECONNREFUSED"
+        ? "the connection was refused"
+        : code === "ENOTFOUND" || code === "EAI_AGAIN"
+          ? `the host could not be resolved (${code})`
+          : code === "UND_ERR_HEADERS_OVERFLOW"
+            ? "the answer's headers exceed the plain HTTP limit (UND_ERR_HEADERS_OVERFLOW)"
+            : new URL(hop.url).protocol === "https:"
+              ? tlsFailure(code)
+              : undefined;
+  if (!why) throw e;
+  throw new TypeError(
+    `${op.name}: ${why} (${hop.method} ${new URL(hop.url).host}; after ${Math.round(performance.now() - t0)} ms)`,
+  );
 }
 
 /**
