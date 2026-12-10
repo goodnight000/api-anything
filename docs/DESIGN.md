@@ -811,7 +811,7 @@ for a list read and `data: null` otherwise
 (and, for a write, a reason saying it ran with no body). There is no body to compare, so nothing
 moved, and a heal would read the same answer again: an empty poll of a list is that normal answer,
 not drift. The `input` row's "empty 2xx" names an empty `200`, which is still ambiguous: the example
-args tell (below).
+args tell (below), but a `204` or `205` to the example does not exercise the recipe.
 
 **A consent wall** (`consentStep`). A site may send a visitor it has no cookie choice from to a page
 that asks for one (Google sends an EU visitor's request to `consent.google.com`, issue #84), chosen by

@@ -1255,11 +1255,12 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
     if (sameArgs(examples, ctx.args, op)) examplesFail = true;
     else {
       const b = await attempt({ ...ctx, args: examples }, op, a.tier);
-      if (b.class === "ok" && lost)
+      const provesRecipe = b.class === "ok" && b.status !== 204 && b.status !== 205;
+      if (provesRecipe && lost)
         return success(a, {
           reason: `the answer for these args has no ${lost} (${a.reason}); the example args' answer does, so the operation works`,
         });
-      if (b.class === "ok") {
+      if (provesRecipe) {
         return fail(
           { ...a, class: "input" },
           {

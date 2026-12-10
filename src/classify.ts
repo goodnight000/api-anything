@@ -1,8 +1,8 @@
 /** Classify every response, never by status code alone. See DESIGN.md "Failure classifier". */
 import type { HTMLElement } from "node-html-parser";
 import { BodyTooDeep, templateRefs } from "./codec.js";
-import { siteOf } from "./domain.js";
 import { outputOf } from "./describe.js";
+import { siteOf } from "./domain.js";
 import {
   compile,
   escapeRe,

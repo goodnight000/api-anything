@@ -466,6 +466,18 @@ test("no data for an arg while the example still returns data is input, not drif
   );
   assert.equal(d.class, "drift");
   assert.ok(seen.length >= 2);
+
+  for (const status of [204, 205]) {
+    seen = [];
+    const noContent = await call(
+      "nf",
+      "user",
+      { name: "bob" },
+      opts((url) => new Response(null, { status: new URL(url).searchParams.get("name") === "alice" ? status : 200 })),
+    );
+    assert.equal(noContent.class, "drift", JSON.stringify(noContent));
+    assert.ok(seen.some(({ url }) => new URL(url).searchParams.get("name") === "alice"));
+  }
 });
 
 test("a write answered 204, HTML or plain text is ok, sent once", async () => {
