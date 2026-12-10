@@ -1,0 +1,10 @@
+[
+  {
+    "op": "search",
+    "args": { "k": "french press" },
+    "status": 200,
+    "contentType": "text/html;charset=UTF-8",
+    "note": "One card trimmed from the signed-out Amazon.in French press results on 2026-12-09.",
+    "body": "<div class=\"s-main-slot s-result-list s-search-results sg-row\"><div data-asin=\"B0G7GZ3MY8\" data-component-type=\"s-search-result\"><h2 class=\"a-text-normal\"><span>AXEON French Press Coffee Maker | Double Wall Insulated 304 Stainless Steel Plunger | 3-Layer Filtration for Grit-Free Brew | Heat Retention, Rust-Free, Portable for Home &amp; Office | Hot &amp; Cold (350ml)</span></h2><span class=\"a-price\"><span class=\"a-offscreen\">₹1,559</span></span></div></div>"
+  }
+]

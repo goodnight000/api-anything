@@ -1,0 +1,82 @@
+{
+  "name": "amazon-in",
+  "displayName": "Amazon India",
+  "baseUrl": "https://www.amazon.in",
+  "description": "Public Amazon.in product search.",
+  "operations": [
+    {
+      "name": "search",
+      "description": "Search the first results page on Amazon.in by keyword.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.amazon.in/s?k=%7Bk%7D",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "k",
+          "at": [
+            "query:k"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.amazon.in/s?k={k}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.amazon.in",
+        "path": "/s"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html;charset=UTF-8",
+        "pick": [
+          "asin",
+          "title",
+          "price"
+        ],
+        "html": {
+          "items": "div[data-component-type=s-search-result]",
+          "fields": {
+            "asin": "@data-asin",
+            "title": "h2.a-text-normal",
+            "price": ".a-price .a-offscreen"
+          },
+          "empty": ".s-no-outline h2 > span.a-text-normal:contains(\"No results for your search query.\")"
+        }
+      },
+      "params": [
+        {
+          "name": "k",
+          "type": "string",
+          "required": true,
+          "description": "Product search keywords.",
+          "example": "kettle"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "k": "french press"
+          },
+          "expect": "result",
+          "purpose": "French press search returns different products from the kettle example."
+        },
+        {
+          "args": {
+            "k": "zqvkmw8n9f3x6p2t7"
+          },
+          "expect": "empty",
+          "purpose": "The search page explicitly reports no results."
+        }
+      ]
+    }
+  ]
+}

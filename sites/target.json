@@ -1,0 +1,83 @@
+{
+  "name": "target",
+  "displayName": "Target US",
+  "baseUrl": "https://www.target.com",
+  "description": "Public Target US product details by TCIN.",
+  "operations": [
+    {
+      "name": "getProduct",
+      "description": "Read the title, canonical link, and page summary for a Target US product by TCIN.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.target.com/p/-/A-%7Btcin%7D",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "tcin",
+          "at": [
+            "path:2"
+          ],
+          "template": "A-{tcin}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.target.com/p/-/A-{tcin}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.target.com",
+        "path": "/p/-/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "title",
+          "url",
+          "description"
+        ],
+        "html": {
+          "items": "html:has(h1[data-test=product-title])",
+          "fields": {
+            "title": "h1[data-test=product-title]",
+            "url": "link[rel=canonical]@href",
+            "description": "meta[name=description]@content"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "tcin",
+          "type": "string",
+          "required": true,
+          "description": "Eight-digit TCIN after A- in a Target product URL.",
+          "example": "13051854",
+          "pattern": "^[0-9]{8}$"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "tcin": "95292928"
+          },
+          "expect": "result",
+          "purpose": "Different TCIN with a matching product title and canonical link."
+        },
+        {
+          "args": {
+            "tcin": "00000000"
+          },
+          "expect": "input",
+          "purpose": "Target returns HTTP 404 for this unassigned TCIN."
+        }
+      ]
+    }
+  ]
+}

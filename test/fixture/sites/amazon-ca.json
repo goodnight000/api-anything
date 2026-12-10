@@ -1,0 +1,10 @@
+[
+  {
+    "op": "search",
+    "args": { "k": "french press" },
+    "status": 200,
+    "contentType": "text/html;charset=UTF-8",
+    "note": "One card trimmed from the signed-out Amazon.ca French press results on 2026-12-09.",
+    "body": "<div class=\"s-main-slot s-result-list s-search-results sg-row\"><div data-asin=\"B01J4O0T4E\" data-component-type=\"s-search-result\"><h2 class=\"a-text-normal\"><span>Cafe Du Chateau French Press Coffee Maker, 34 oz Glass, Stainless Steel</span></h2><span class=\"a-price\"><span class=\"a-offscreen\">$40.95</span></span></div></div>"
+  }
+]

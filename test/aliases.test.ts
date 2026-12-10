@@ -332,10 +332,11 @@ test("related: another region's site differs only in the public suffix; a privat
 test("a search for another region's domain is no match: the related site is a hint, the registry's checked again here", async () => {
   fake.related = [
     { name: "amazon", domain: "amazon.com", displayName: "Amazon" },
-    // not related to amazon.in: dropped whatever the registry says
+    // not related to amazon.de: dropped whatever the registry says
     { name: "amazonaws", domain: "amazonaws.com" },
   ];
-  const r = await search("amazon.in", { local: [] });
+  // a region no bundled spec covers (amazon.ca and amazon.in have their own)
+  const r = await search("amazon.de", { local: [] });
   assert.deepEqual(r.matches, []);
   assert.deepEqual(r.related, [
     {
@@ -343,16 +344,16 @@ test("a search for another region's domain is no match: the related site is a hi
       domain: "amazon.com",
       displayName: "Amazon",
       installed: false,
-      note: "another region's site: it does not cover amazon.in",
+      note: "another region's site: it does not cover amazon.de",
     },
   ]);
   // this machine's sites count too, offline or not
   fake.related = [];
-  const local = await search("https://www.amazon.in/s?k=kettle");
+  const local = await search("https://www.amazon.de/s?k=kettle");
   assert.deepEqual(
     local.matches.filter((m) => m.site === "amazon"),
     [],
-    "amazon.com's spec is no answer for amazon.in",
+    "amazon.com's spec is no answer for amazon.de",
   );
   assert.equal(local.related?.[0]?.site, "amazon");
   assert.equal(local.related?.[0]?.installed, true);
@@ -376,12 +377,13 @@ test("MCP: find_sites and list_sites show a site's aliases, and another region's
     const listed = await tool("list_sites", {});
     assert.deepEqual(listed.find((s: { name: string }) => s.name === "imdb").aliases, ["imdb.com"]);
 
-    const other = await tool("find_sites", { query: "amazon.in" });
+    const other = await tool("find_sites", { query: "amazon.de" });
     assert.deepEqual(other.matches, []);
     assert.equal(other.related[0].site, "amazon");
     assert.match(
       other.next,
-      /nothing covers the asked domain\. related names another region's site \(amazon\.com, as amazon\)/,
+      // the bundled amazon-ca and amazon-in are other regions too, listed after it
+      /nothing covers the asked domain\. related names another region's site \(amazon\.com, as amazon[;)]/,
     );
     assert.match(other.next, /not an answer for it\. Tell the user so rather than calling it/);
     assert.doesNotMatch(JSON.stringify(other.nextCall ?? {}), /amazon/);
