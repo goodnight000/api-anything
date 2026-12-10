@@ -560,6 +560,48 @@ fetch("/api/"+"${QID.slice(0, 11)}"+"${QID.slice(11)}"+"/User?name="+location.pa
     assert.equal(pageLoads, 1);
   });
 
+  test("a failed heal page cools the site without making a rejected write look sent again", async () => {
+    let writes = 0;
+    let recovered = false;
+    const { server, base } = await serve((req, res) => {
+      if (req.method === "POST" && req.url === "/api") {
+        writes++;
+        return void res.writeHead(recovered ? 204 : 404).end();
+      }
+      if (req.url === "/page")
+        return void res.writeHead(503, { "content-type": "text/html", "retry-after": "60" }).end("<p>Maintenance</p>");
+      res.writeHead(404).end();
+    });
+    servers.push(server);
+    saveSite(
+      parseSite({
+        name: "healwritewait",
+        baseUrl: base,
+        operations: [
+          {
+            name: "save",
+            readOnly: false,
+            request: { method: "POST", url: `${base}/api` },
+            trigger: { url: `${base}/page` },
+            match: { method: "POST", path: "/api" },
+          },
+        ],
+      }),
+    );
+    const options = { ...fast, allowWrites: true };
+    const first = await call("healwritewait", "save", {}, options);
+    assert.equal(first.class, "rate", JSON.stringify(first));
+    assert.match(first.reason ?? "", /heal stopped: the trigger page answered HTTP 503/);
+    assert.equal(first.write, "not_applied");
+    assert.equal(writes, 1);
+    assert.equal((await call("healwritewait", "save", {}, options)).cooling, true);
+    assert.equal(writes, 1);
+    recovered = true;
+    const next = await call("healwritewait", "save", {}, { ...options, ignoreCoolDown: true });
+    assert.equal(next.write, "accepted", JSON.stringify(next));
+    assert.equal(writes, 2, "the known rejection did not reserve the write as possibly applied");
+  });
+
   test("a candidate whose replay gets no answer still returns the site's own answer for these args, and nothing is stale", async () => {
     const { server, base } = await serve((req, res) => {
       const u = new URL(req.url!, "http://x");

@@ -344,6 +344,7 @@ interface Ctx {
   maxTier: Tier;
   /** every attempt this call made, in order: what a write did is read from them */
   log: Attempt[];
+  onHealPageDown?: (attempt: Attempt) => void;
   /** the site's `shared` record: someone else wrote this spec (pulled, or a bundled one upgraded from the registry) */
   shared?: Site["shared"];
   /** `unconfirmed`: no browser run in the user's profile for it (tier 3, a recapture, a cookie refresh) */
@@ -1358,7 +1359,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
   const h = await safeHeal(
     healOperation(ctx.site, op, ctx.args, {
       validate: (candidate) => attempt(ctx, candidate, Math.min(a.tier, 2) as Tier),
-      onPageDown: (attempt) => ctx.log.push(attempt),
+      onPageDown: ctx.onHealPageDown,
       fetchImpl: ctx.opts.fetchImpl,
       loginCookies: site.loginCookies,
       // a recapture runs the trigger in the user's profile
@@ -1586,8 +1587,7 @@ function cooled(c: CoolDown, site: Site, op: Operation, now = Date.now()): Resul
  * Leave a site alone once it said stop: a rate limit (for its Retry-After, capped, or a few minutes),
  * a block at every tier the op climbs to, or a 451. Another call now would only meet it again.
  */
-function coolAfter(site: string, op: Operation, r: Result, log: Attempt[]): void {
-  const last = log.at(-1);
+function coolAfter(site: string, op: Operation, r: Result, last: Attempt | undefined): void {
   if (r.ok || !last || last.class !== r.class) return;
   if (r.class === "rate") {
     const ms = r.retryAfterMs ?? RATE_COOL_MS;
@@ -1781,6 +1781,7 @@ async function run(
     opts = { ...opts, minIntervalMs: Math.max(CALL_ONLY_MIN_INTERVAL_MS, Number.isFinite(asked) ? asked : 0) };
   }
   const log: Attempt[] = [];
+  let healPageDown: Attempt | undefined;
   const siteName = site.name;
   const { theirs, proof } = how;
   /** the args the caller passed: `args` takes the spec's defaults below, which are its author's text */
@@ -1840,7 +1841,7 @@ async function run(
     }
     if (ledger) settleWrite(ledger, f.write ?? "may_have_applied", f);
     // a proof's rate limit or block is the site's, as any call's; a spent budget is no answer of the site
-    if (!spent) coolAfter(siteName, op, f, log);
+    if (!spent) coolAfter(siteName, op, f, healPageDown ?? log.at(-1));
     const out = { ...f, ms: Date.now() - t0 };
     if (!proof)
       appendCall({
@@ -2102,6 +2103,9 @@ async function run(
     opts,
     maxTier: tiers.maxTier,
     log,
+    onHealPageDown: (attempt) => {
+      healPageDown = attempt;
+    },
     shared: site.shared,
     unconfirmed: capped,
     gen,
