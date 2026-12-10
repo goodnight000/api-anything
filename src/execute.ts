@@ -1358,6 +1358,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
   const h = await safeHeal(
     healOperation(ctx.site, op, ctx.args, {
       validate: (candidate) => attempt(ctx, candidate, Math.min(a.tier, 2) as Tier),
+      onPageDown: (attempt) => ctx.log.push(attempt),
       fetchImpl: ctx.opts.fetchImpl,
       loginCookies: site.loginCookies,
       // a recapture runs the trigger in the user's profile

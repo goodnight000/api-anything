@@ -2182,6 +2182,7 @@ export async function healOperation(
   args: Args,
   o: {
     validate: (candidate: Operation) => Promise<Attempt>;
+    onPageDown?: (attempt: Attempt) => void;
     fetchImpl?: typeof fetch;
     loginCookies?: string[];
     browser?: boolean;
@@ -2266,8 +2267,13 @@ export async function healOperation(
   // it would be replayed from here as one (seen: a GET read healed into the POST its click sends).
   const exchanges = op.readOnly ? run.capture.exchanges.filter((e) => !e.aborted) : run.capture.exchanges;
   if (!exchanges.some((e) => matches(op.match, e.request))) {
-    const down = pageDown(run.capture) ?? cutShort(op, run.capture);
-    if (down) return { outcome: "failed", attempt: down, transient: true, reason: down.reason };
+    const down = pageDown(run.capture);
+    if (down) {
+      o.onPageDown?.(down);
+      return { outcome: "failed", attempt: down, transient: true, reason: down.reason };
+    }
+    const cut = cutShort(op, run.capture);
+    if (cut) return { outcome: "failed", attempt: cut, transient: true, reason: cut.reason };
     return {
       outcome: "failed",
       attempt: last,
