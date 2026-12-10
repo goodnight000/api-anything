@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -42,7 +42,12 @@ test("the exploration benchmark refuses traversal before deleting state or launc
   }
 });
 
-test("the agent benchmark stops after one provider quota error without opening a truth browser", () => {
+// Claude Code installs as `claude.cmd` on Windows, and Node refuses to spawn a `.cmd` without a shell
+// (CVE-2024-27980); bench/run-agents.mjs spawns it without one, so the fake agent cannot run there.
+test("the agent benchmark stops after one provider quota error without opening a truth browser", {
+  skip:
+    process.platform === "win32" ? "a .cmd agent needs a shell spawn, which bench/run-agents.mjs does not use" : false,
+}, () => {
   const dir = mkdtempSync(join(tmpdir(), "aa-bench-quota-"));
   try {
     const bin = join(dir, "bin");
@@ -67,7 +72,7 @@ test("the agent benchmark stops after one provider quota error without opening a
       {
         encoding: "utf8",
         timeout: 15_000,
-        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+        env: { ...process.env, PATH: [bin, process.env.PATH].filter(Boolean).join(delimiter) },
       },
     );
     assert.equal(result.status, 1, result.stdout + result.stderr);
