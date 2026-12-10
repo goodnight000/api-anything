@@ -726,7 +726,11 @@ export async function send(
       };
     }
   } catch (e) {
-    if ((e as Error).name === "TimeoutError") throw new Error(`${op.name}: no response within ${timeoutMs} ms`);
+    if ((e as Error).name === "TimeoutError") {
+      // the bound is the promise; the socket and its teardown cost a little more, so say both
+      const elapsed = Math.round(performance.now() - t0);
+      throw new Error(`${op.name}: no response within ${timeoutMs} ms (${elapsed} ms elapsed)`);
+    }
     // "fetch failed" alone can't tell a refused connection from DNS or TLS: name the cause
     const cause = (e as { cause?: { code?: string; message?: string } }).cause;
     if (cause && (e as Error).message === "fetch failed")

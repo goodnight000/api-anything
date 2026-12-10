@@ -1213,7 +1213,11 @@ hop of the fetch, and the wait and second fetch after the page navigated all dra
 origin's root redirects to another origin, it fetches from a
 blank stand-in page on the request's origin. When the origin page navigates mid-fetch, after the request left (its own
 challenge or redirect destroys the context), a read waits for the new document and fetches once
-more; a write is never resent.
+more; a write is never resent. A request that runs out of time says both the bound and what the
+caller waited: at tier 1 the abort fires at the bound and the socket's teardown follows it, and at
+tier 2 the page's fetch gets what is left while the call's own timer fires 1 s later, so a stuck
+renderer is reported just past the bound. The reason carries the elapsed time beside `timeoutMs`,
+so a call that spent 31.2 s on a 30 s bound reads as the unwinding cost, not a broken timeout.
 Origin pages are kept per origin across a process's calls, and every request one sends waits in
 the browser until api-anything lets it go. A fetch none of whose requests was let go within 2 s
 (any with its method to its origin counts, the page's own included) never left: seen on a loaded
