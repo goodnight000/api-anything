@@ -4,7 +4,17 @@
  */
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -24,6 +34,17 @@ import { type Fixture, PUBLIC_BEARER, startFixture } from "./fixture/server.js";
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-cli-"));
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CLI = join(ROOT, "src", "cli.ts");
+
+/** Why `dist` cannot be compared with the source, or false when it can: absent, or older than a source file. */
+const unbuilt = (): string | false => {
+  const cli = join(ROOT, "dist", "cli.js");
+  if (!existsSync(cli)) return "dist is not built";
+  const built = statSync(cli).mtimeMs;
+  const stale = readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
+    .filter((f) => f.endsWith(".ts"))
+    .some((f) => statSync(join(ROOT, "src", f)).mtimeMs > built);
+  return stale ? "dist is stale; run npm run build" : false;
+};
 
 function runCli(
   home: string,
@@ -398,7 +419,7 @@ describe("flags and command names", () => {
   });
 
   test("the built entry point answers as the source does", {
-    skip: !existsSync(join(ROOT, "dist", "cli.js")) && "dist is not built",
+    skip: unbuilt(),
   }, async () => {
     const built = (...args: string[]) =>
       new Promise<{ code: number; stdout: string; stderr: string }>((resolve) =>
