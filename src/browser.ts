@@ -2238,7 +2238,7 @@ export async function pageFetch(o: {
 
 async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetchResult> {
   const timeoutMs = o.timeoutMs ?? 30_000;
-  // One deadline for the whole call, as a trigger run's: the browser's start, a wait for runs in flight
+  // One deadline for the whole page fetch: the browser's start, a wait for runs in flight
   // with other cookies (seed), the pace, the origin page's load, every hop of the fetch and a recovery
   // after the page navigated all draw on it.
   const began = Date.now();
@@ -2350,14 +2350,14 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
       let timer: NodeJS.Timeout | undefined;
       let quietTimer: NodeJS.Timeout | undefined;
       // the timer and Chrome's own unwind cost a little more than the bound: say both
-      const ran = () => `${Date.now() - began} ms elapsed`;
+      const ran = () => `${Date.now() - began} ms elapsed since tier 2 page fetch started`;
       const late = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error(`no response within ${timeoutMs} ms (${ran()})`)), left + 1000);
       });
       // cut short by the deadline, the window says nothing about the page: the call ran out of time
       const why = () =>
         left < START_MS
-          ? `no response within ${timeoutMs} ms (${ran()}): the page never sent the request`
+          ? `no response within ${timeoutMs} ms: the page never sent the request`
           : `the page did not send the request within ${START_MS} ms`;
       const quiet = new Promise<never>((_, reject) => {
         quietTimer = setTimeout(() => void (!w.started && reject(new NotStarted(why()))), Math.min(START_MS, left));
