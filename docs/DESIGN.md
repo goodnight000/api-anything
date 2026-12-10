@@ -621,6 +621,13 @@ holds. Reads get none of it. A read's data can carry an error field of its own (
 payment's failure), and a read without its data already goes through the example-args check
 below, which can tell a template that went stale (heal it) from bad args.
 
+A bare 502, 503 or 504 is the one ending a read does not take at once: it says nothing about the
+request, and a read sent again cannot double anything, so the same request goes again, at most
+twice, 250 and 500 ms apart, before the call fails with the last answer. A 500 may be
+deterministic, a 429 is `rate` and names its wait, a write may have run, and a call-only call owns
+its retry policy (`docs/HOST.md`): none of those is sent again. The final answer's `retry` is still
+`safe`.
+
 A write executes exactly once per call. Retry only on a definite non-execution (400/401/403/404 answered to the request
 itself: after a redirect, as in Post/Redirect/Get, it ran; at tier 3 the page sent it, and the
 answer judged may be a redirect's follow-up, so a tier-3 write is never retried); timeouts, 5xx and network errors are
