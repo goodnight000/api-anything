@@ -945,3 +945,54 @@ test("a filled URL past the URL guardrail is refused as input, naming the widest
   // the same op under the cap still builds
   assert.match(buildRequest(search, { q: "hello" }, session).url, /[?&]q=hello$/);
 });
+
+test("a transport failure is named: what ended it, whether the request may have arrived, and where, never the query", async () => {
+  const partial = createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "application/json", "content-length": "100" });
+    res.write('{"a":');
+    setTimeout(() => res.destroy(), 20);
+  });
+  const reset = createServer((req) => req.socket.destroy());
+  const badGzip = createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "application/json", "content-encoding": "gzip" });
+    res.end(Buffer.from("not a gzip"));
+  });
+  const servers = [partial, reset, badGzip];
+  for (const s of servers) await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+  const url = (s: ReturnType<typeof createServer>) =>
+    `http://127.0.0.1:${(s.address() as AddressInfo).port}/api/v1/things?token=secret123`;
+  const get = (u: string): Operation =>
+    OperationSchema.parse({
+      name: "things",
+      request: { method: "GET", url: u },
+      params: [],
+      readOnly: true,
+      trigger: { url: "http://127.0.0.1/" },
+    });
+  const reason = async (s: ReturnType<typeof createServer>) => {
+    try {
+      await send(get(url(s)), {}, session, { site: `transport-${Date.now()}`, minIntervalMs: 0 });
+    } catch (e) {
+      return (e as Error).message;
+    }
+    assert.fail("the send was expected to fail");
+  };
+  try {
+    const cut = await reason(partial);
+    assert.match(cut, /ended early \(its body was cut short\); the request was sent/, cut);
+    const gone = await reason(reset);
+    assert.match(gone, /connection was reset; the request may not have been received/, gone);
+    const gzip = await reason(badGzip);
+    assert.match(gzip, /compression could not be read/, gzip);
+    // the address, never the query string, and the raw cause as a suffix
+    for (const r of [cut, gone])
+      assert.match(
+        r,
+        /things: .* GET 127\.0\.0\.1:\d+\/api\/v1\/things \(UND_ERR_SOCKET; other side closed; after \d+ ms\)/,
+        r,
+      );
+    for (const r of [cut, gone, gzip]) assert.doesNotMatch(r, /secret123/, r);
+  } finally {
+    for (const s of servers) s.close();
+  }
+});

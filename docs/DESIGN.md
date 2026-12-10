@@ -827,6 +827,8 @@ moved, and a heal would read the same answer again: an empty poll of a list is t
 not drift. The `input` row's "empty 2xx" names an empty `200`, which is still ambiguous: the example
 args tell (below), but a `204` or `205` to the example does not exercise the recipe.
 
+**A network failure** reads as what ended it, not as Node's one word: a reset ("the request may not have been received"), an answer cut short, or a compression the answer declared and could not be read, each saying whether the request was sent. The method, host and path follow, never the query string (it can carry a session value), with Node's own code and message and the elapsed time as a suffix. A write it hit is `may_have_applied` (`check_site`), as for a timeout.
+
 **A consent wall** (`consentStep`). A site may send a visitor it has no cookie choice from to a page
 that asks for one (Google sends an EU visitor's request to `consent.google.com`, issue #84), chosen by
 the caller's network. That page is not the site's change: a read whose data is missing (what would be
