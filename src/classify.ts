@@ -2,6 +2,7 @@
 import type { HTMLElement } from "node-html-parser";
 import { BodyTooDeep, templateRefs } from "./codec.js";
 import { siteOf } from "./domain.js";
+import { outputOf } from "./describe.js";
 import {
   compile,
   escapeRe,
@@ -1157,8 +1158,8 @@ export function judge(op: Operation, r: Observed): Judged {
     return is("error", `the op's response recipe failed: ${(e as Error).message}`);
   }
   if (c.class !== "ok" && !c.lost) return c;
-  // a 204/205's emptiness is the answer, not a failed extract: hand back null rather than drift
-  if (c.class === "ok" && (r.status === 204 || r.status === 205)) return { ...c, data: null };
+  if (c.class === "ok" && (r.status === 204 || r.status === 205))
+    return { ...c, data: op.readOnly && outputOf(op.response).cardinality === "list" ? [] : null };
   try {
     // from the whole answer, before extract and pick throw the rest away
     const page = { ...pageOf(op, read), ...(r.truncated ? { truncated: r.truncated } : {}) };

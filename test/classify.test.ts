@@ -460,6 +460,10 @@ test("missing data is drift flagged missing, so the caller can check the example
 test("a 204/205 is the protocol's no content: ok with data null, so nothing is healed", () => {
   assert.deepEqual(judge(op(), json(204, "")), { class: "ok", reason: "HTTP 204: no content", data: null });
   assert.deepEqual(judge(op(), json(205, "")), { class: "ok", reason: "HTTP 205: no content", data: null });
+  const list = op({ response: { extract: "data.items[*].name" } });
+  assert.deepEqual(judge(list, json(200, { data: { items: [] } })).data, []);
+  assert.deepEqual(judge(list, json(204, "")).data, []);
+  assert.deepEqual(judge(list, json(205, "")).data, []);
   // a write that ran with no body says so, and hands back no data
   assert.deepEqual(judge(op({ readOnly: false }), json(204, "")), {
     class: "ok",
