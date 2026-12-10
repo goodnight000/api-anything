@@ -1143,7 +1143,9 @@ write is never moved to another tier. Every failure also carries
 `retry: "after_wait"`; a refused redirect `relearn`) and what was sent, so the fields cannot
 disagree: `safe` (now, once), `after_wait` (`retryAfterMs`, from the site's Retry-After, or a few
 minutes), `after_fix` (once the step is done), `no`. A `reason` quotes up to 160 characters of the
-site's answer, and a 401 or a CSRF failure can echo the token it refused. Each attempt's reason is
+site's answer, and a 401 or a CSRF failure can echo the token it refused. The quote is text a person
+prints or an agent logs, so C0 controls and DEL in it become U+FFFD: a body's ESC sequence cannot
+repaint a terminal, while `data` keeps the bytes the site sent. Each attempt's reason is
 redacted (`redact` in `secrets.ts`) against the jar as it was before the send and after it (a
 rotated cookie), and the result's `reason` and `next` again when the call returns, as are stale
 marks and the heal log when they are written. Every stored form of a live value (as stored,

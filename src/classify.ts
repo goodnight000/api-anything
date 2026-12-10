@@ -174,7 +174,10 @@ const CSRF_FAILED =
   /(csrf|xsrf)[^"<>\n]{0,40}?(missing|invalid|mismatch|incorrect|expired|fail|not (set|found|valid|match))|(invalid|missing|bad|expired|can'?t verify|could not verify|requires? an? (valid|matching))[^"<>\n]{0,30}?(csrf|xsrf|authenticity)|InvalidAuthenticityToken/i;
 // Instagram sends "require_login": false on its rate-limit answers, so the key alone means nothing.
 const REQUIRE_LOGIN = /"require_login"\s*:\s*true|login_required/i;
-const snippet = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 160);
+// A reason is printed and read by a person or an agent's log; the body may repaint a terminal. `data`
+// keeps its bytes: only these human-facing snippets are cleaned.
+const CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+const snippet = (s: string) => s.replace(CONTROLS, "\uFFFD").replace(/\s+/g, " ").trim().slice(0, 160);
 
 /**
  * The vendor challenging here. `rides`: the marker also sits on ordinary pages, so a sign-in form
