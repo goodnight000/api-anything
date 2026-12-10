@@ -7,6 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { AttachError, userSessions } from "./attach.js";
 import {
   browserAvailable,
+  PAGE_FETCH_TIMEOUT_MS,
   type PageFetchResult,
   PageUnreachable,
   ProfileInUse,
@@ -2113,6 +2114,7 @@ async function run(
   let plainTried = false;
   /** Transient 502/503/504 retries used by this call, across tiers. */
   let transientTries = 0;
+  let tier2RetryDeadline: number | undefined;
   /**
    * A remembered escalation is a speed hint: when the tier it names fails a read, the call starts once
    * more at the op's own tier, where an answer forgets it. `hinted` is that tier until then; `fellFrom`
@@ -2156,7 +2158,14 @@ async function run(
           nextCall: { action: "install_browser" },
         });
       }
-      const a = await attempt(ctx, op, tier);
+      const tier2Budget = tier === 2 ? (ctx.opts.timeoutMs ?? PAGE_FETCH_TIMEOUT_MS) : undefined;
+      const deadline = tier2Budget === undefined ? undefined : (tier2RetryDeadline ?? performance.now() + tier2Budget);
+      const attemptCtx =
+        deadline !== undefined && tier2RetryDeadline !== undefined
+          ? { ...ctx, opts: { ...ctx.opts, timeoutMs: Math.max(1, Math.ceil(deadline - performance.now())) } }
+          : ctx;
+      tier2RetryDeadline = undefined;
+      const a = await attempt(attemptCtx, op, tier);
       if (a.note) notes.push(a.note);
       if (a.class === "ok") {
         // Only an escalation is remembered; a tier the spec itself asks for is not, so editing minTier takes effect.
@@ -2179,9 +2188,15 @@ async function run(
       // anything. A call-only call owns its own retry policy.
       if (!write && !opts.callOnly && a.class === "error" && SERVER_TRANSIENT.has(a.status ?? 0)) {
         if (transientTries < SERVER_TRANSIENT_RETRIES) {
+          const delay = 250 * (transientTries + 1);
+          if (deadline !== undefined && performance.now() + delay >= deadline)
+            return fail(a, `${a.reason}; not retried within the tier 2 timeout budget`);
+          await new Promise((r) => setTimeout(r, delay));
+          if (deadline !== undefined && performance.now() >= deadline)
+            return fail(a, `${a.reason}; not retried within the tier 2 timeout budget`);
+          tier2RetryDeadline = deadline;
           transientTries++;
           notes.push(`tier ${tier} answered ${a.status} (${a.reason}); the read was sent again`);
-          await new Promise((r) => setTimeout(r, 250 * transientTries));
           continue;
         }
         return fail(a, `${a.reason}; transient retry budget exhausted after ${transientTries} retries`);

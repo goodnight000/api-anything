@@ -1230,7 +1230,8 @@ forgets the escalation. It also carries `storage`, whether credential files are 
 `plaintext` problem for each session file left unsealed with no key ("Sealed files").
 At tier 2 `timeoutMs` sets one deadline at the start of the page fetch, before opening Chrome:
 the browser's start, session seeding, pacing, the first load of the origin page, every hop of the
-fetch, and the wait and second fetch after the page navigated all draw on it. When the
+fetch, and the wait and second fetch after the page navigated all draw on it. A transient
+server retry and its backoff also draw on the original tier-2 attempt's budget. When the
 origin's root redirects to another origin, it fetches from a
 blank stand-in page on the request's origin. When the origin page navigates mid-fetch, after the request left (its own
 challenge or redirect destroys the context), a read waits for the new document and fetches once

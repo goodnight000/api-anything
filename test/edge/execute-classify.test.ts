@@ -1557,6 +1557,45 @@ describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser in
     }
   });
 
+  test("a transient tier-2 retry shares the original timeout budget", async () => {
+    let sends = 0;
+    const server = createHttpServer((req, res) => {
+      if (req.url === "/api") {
+        if (++sends === 1) setTimeout(() => res.writeHead(503).end("unavailable"), 900);
+        return;
+      }
+      res.writeHead(200, { "content-type": "text/html" }).end("<p>ready</p>");
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      saveSite(
+        parseSite({
+          name: "t2retry",
+          baseUrl: base,
+          operations: ["/up", "/api"].map((path) =>
+            rd(path.slice(1), path, {
+              minTier: 2,
+              request: { method: "GET", url: base + path },
+              response: { format: "html" },
+            }),
+          ),
+        }),
+      );
+      const options = { maxTier: 2, minIntervalMs: 0 } as const;
+      assert.equal((await call("t2retry", "up", {}, options)).ok, true);
+      const start = performance.now();
+      const r = await call("t2retry", "api", {}, { ...options, timeoutMs: 1800 });
+      const elapsed = performance.now() - start;
+      assert.equal(sends, 2, JSON.stringify(r));
+      assert.equal(r.class, "error", JSON.stringify(r));
+      assert.ok(elapsed < 2450, `the 1800 ms timeout took ${elapsed} ms`);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+
   test("a tier-2 page still busy at the deadline is reported as the deadline, not as a stalled page", async () => {
     // the root page's renderer is busy for 1.5 s right after load, so its fetch can't start before a 1 s deadline
     const busy = createHttpServer((req, res) => {
