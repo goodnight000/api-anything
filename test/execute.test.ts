@@ -1370,6 +1370,19 @@ test("readback: with no find, any data counts; read args take the write's values
   assert.equal(empty.write, "accepted");
 });
 
+test("a session value is redacted even when its controls were cleaned in the reason", async () => {
+  const value = "example-prefix\u0000\t example-suffix";
+  saveSession("t", { cookies: [], values: { "example-value": value } });
+  const r = await call(
+    "t",
+    "user",
+    { name: "bob" },
+    opts(() => new Response(`bad session ${value}`, { status: 401 })),
+  );
+  assert.equal(r.class, "auth");
+  assert.match(r.reason ?? "", /bad session \[redacted\]/);
+});
+
 test("a value of the jar before the send that redacting the rotated one would expose never reaches the reason", async () => {
   // Redacting each snapshot on its own checks the first before the second's replacement spells it.
   const rotated = "RotatedSid4Kq9Lm2";

@@ -1127,3 +1127,20 @@ test("judge reads embedded JSON once for the verdict, the data and the next page
     missing: true,
   });
 });
+
+test("a body's control characters reach data, never the reason a person reads", () => {
+  const value = '{"data":{"user":{"name":"a\\u0000b\\u001b[2Jc"}}}';
+  const kept = judge(op(), json(200, value));
+  assert.equal(kept.class, "ok");
+  assert.deepEqual(kept.data, { name: "a\u0000b\u001b[2Jc" });
+
+  // a text body reaches the reason as cleaned text: a NUL and an ESC become one replacement character
+  const refused = judge(op(), html(500, "a\u0000b\u001b[2Jc"));
+  assert.ok(refused.reason);
+  assert.match(refused.reason, /a\uFFFDb/);
+  assert.doesNotMatch(refused.reason, /[\u0000-\u001F\u007F]/);
+
+  // a JSON error keeps its escaped text, which holds no control character to clean
+  const failed = judge(op(), json(500, '{"errors":[{"message":"a\\u0000b\\u001b[2Jc"}]}'));
+  assert.doesNotMatch(failed.reason ?? "", /[\u0000-\u001F\u007F]/);
+});

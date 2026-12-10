@@ -605,6 +605,13 @@ export const liveIn = (text: string, session: Pick<Session, "cookies" | "values"
 /** What a redacted text says instead when a live value is left in it after the replacements. */
 export const OMITTED = "[left out: it holds a session value]";
 
+const CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+const replaceControls = (text: string) => text.replace(CONTROLS, "\uFFFD");
+const collapseSpace = (text: string) => text.replace(/\s+/g, " ");
+
+/** The printable form used in classifier snippets, also matched when redacting diagnostics. */
+export const diagnosticText = (text: string) => collapseSpace(replaceControls(text));
+
 /**
  * `text` with every live cookie and session value in it replaced by `[redacted]`: each stored form
  * (as stored, unquoted, URL-decoded) as it is and percent-encoded, form-encoded, JSON-escaped,
@@ -639,6 +646,11 @@ export function redact(
       const pct = encodeURIComponent(f);
       for (const g of [f, pct, pct.replace(/%20/g, "+"), JSON.stringify(f).slice(1, -1), htmlEscape(f)])
         if (!forms.has(g)) forms.set(g, as);
+      const printable = replaceControls(f);
+      if (printable !== f) {
+        const diagnostic = collapseSpace(printable);
+        if (!forms.has(diagnostic)) forms.set(diagnostic, as);
+      }
       for (const { core } of base64Places(f)) if (core.length >= 8 && !forms.has(core)) forms.set(core, as);
     }
   }
