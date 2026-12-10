@@ -118,9 +118,10 @@ is, "a date as YYYY-MM-DD"): an arg that fails it is `input`, named with the hin
 A numeric string whose exact value is past the largest safe integer (2^53 − 1) is never rounded: plain digits are sent exactly, and any other form (an
 exponent, a decimal point: `9007199254740993e0`) is `input`, saying so, with nothing sent. `"false"` is false.
 
-The filled request is refused as `input` when its URL is past 16 KiB (`MAX_URL_BYTES`): a request
-line that long is refused by Node and by most servers, and the socket's reset names nothing. The
-reason gives the URL's bytes, and the widest arg's name and bytes, and nothing is sent.
+The filled request is refused as `input` when its URL is past 16 KiB (`MAX_URL_BYTES`). This is
+api-anything's guardrail against oversized request lines, not a protocol limit or a guarantee that
+a shorter URL fits the server's limit. The reason gives the URL's bytes and the widest arg's name
+and bytes, and nothing is sent.
 
 ## Learning (`learn.ts`)
 
