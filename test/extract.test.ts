@@ -302,12 +302,25 @@ test("capOutput truncates arrays at item boundaries and notes it", () => {
   assert.ok(Array.isArray(out.data));
   assert.ok(JSON.stringify(out.data).length <= 1000);
   assert.match(out.truncated!, /showing \d+ of 100 items/);
+  // the same cut as counts, so a caller never parses the sentence
+  assert.equal(out.truncation?.shownItems, (out.data as unknown[]).length);
+  assert.equal(out.truncation?.totalItems, 100);
+  assert.equal(out.truncation?.shownChars, JSON.stringify(out.data).length);
+  assert.equal(out.truncation?.capChars, 1000);
+  assert.equal(out.truncation?.totalChars, undefined, "a list's length is not measured past the cap");
   assert.deepEqual(capOutput({ a: 1 }), { data: { a: 1 } });
+  assert.equal(capOutput({ a: 1 }).truncation, undefined);
   // an object stays an object, its long string shortened (edge EC-14)
   const s = capOutput({ s: "y".repeat(50) }, 20);
   assert.deepEqual(s.data, { s: "y".repeat(12) });
   assert.match(s.truncated!, /cut to 20/);
-  assert.equal(capOutput("z".repeat(50), 20).data, "z".repeat(18));
+  assert.equal(s.truncation?.shownChars, 20);
+  assert.equal(s.truncation?.totalChars, 58);
+  assert.equal(s.truncation?.capChars, 20);
+  const str = capOutput("z".repeat(50), 20);
+  assert.equal(str.data, "z".repeat(18));
+  assert.equal(str.truncation?.totalChars, 52);
+  assert.equal(str.truncation?.shownChars, 20);
 });
 
 test("capOutput fits the longest whole-code-point prefix after JSON escaping", () => {
@@ -561,6 +574,7 @@ test("capOutput keeps an array's leading items themselves, as many as fit, sizin
   assert.deepEqual(capOutput(rows, 3), {
     data: [],
     truncated: `showing 0 of ${rows.length} items (cap 3 chars); narrow with pick or extract`,
+    truncation: { shownItems: 0, totalItems: rows.length, shownChars: 2, capChars: 3 },
   });
   // an array that fits exactly, holes and undefined read as null, comes back as it is
   const exact = [undefined, 1, "ab", { a: null }];

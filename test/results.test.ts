@@ -67,6 +67,11 @@ test("a cut fixture page is fully retrievable in order without another request; 
   assert.ok(r.resultId);
   assert.ok(r.more);
   assert.match(r.truncated!, /get_result/);
+  // the cut as counts names the kept answer, so no caller needs the sentence
+  assert.equal(r.truncation?.resultId, r.resultId);
+  assert.ok(r.truncation!.shownItems! > 0 && r.truncation!.shownItems! < r.truncation!.totalItems!);
+  assert.equal(r.truncation!.shownChars, JSON.stringify(r.data).length);
+  assert.equal(r.truncation!.capChars, 20_000);
   const items = [...(r.data as { id: number }[])];
   let more: ResultCursor | undefined = r.more;
   while (more) {

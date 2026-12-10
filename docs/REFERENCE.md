@@ -787,7 +787,10 @@ view refuses as `input`), per item; empty projections stay `{}` so indexes do no
 extraction/pick happen first. A view cannot restore fields that recipe discarded.
 `maxChars` must be an integer from 256 to 200,000 and caps `data`, not its envelope.
 
-A cut answer has `resultId` and `more`, independent of the site's `nextPage`/`hasMore`.
+A cut answer has `resultId`, `more` and `truncation`, independent of the site's `nextPage`/`hasMore`:
+`truncation` gives the same cut as counts (`shownItems`/`totalItems` for a list, `shownChars`,
+`totalChars` where measured, `capChars`, `resultId`), so a program need not read `truncated`'s
+sentence.
 MCP `get_result` takes `more` unchanged. CLI `result` takes its id and the corresponding
 `--offset`, `--fields`, `--max-chars`, and `--format` flags. It only reads the local kept answer,
 with no site request or spec change. To reshape from the start, use just the id and new fields.

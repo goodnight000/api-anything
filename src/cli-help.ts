@@ -137,7 +137,8 @@ export const HELP: Readonly<Record<string, string>> = {
   --json -         read the args object from stdin (at most 4 MiB); k=v args override its keys
   --fields a,b     project each extracted item (pick paths, including name=path); not site args
   --max-chars n    data budget, 256 to 200000 JSON characters (default 20000)
-  A cut answer has resultId and more: retrieve it locally with api-anything result, not nextPage.
+  A cut answer has resultId, more and truncation: what was kept against the total and the cap, with
+  no sentence to parse; retrieve the rest locally with api-anything result, not nextPage.
   --max-age <d>    a read: answer from the last ok answer kept for the same args when it is at most
                     this old (30s, 10m, 2h, 1d), sending nothing: cached, ageMs. Kept only for calls
                     with --max-age or --changes, in ~/.api-anything/snapshots (0600, 30 days unused)
