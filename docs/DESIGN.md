@@ -954,7 +954,9 @@ replay of `learn_site` and the background verification); a heal's rescan fetches
 its scripts as a browser loads them, unpaced, and learning's own trigger runs are page loads.
 
 A site that said stop is left alone for a while: a cool-down per site in `state.json`. A `rate` answer
-sets it for the site's Retry-After, capped at 30 minutes, or 3 minutes without one; a `blocked` answer
+sets it for the site's Retry-After, capped at 30 minutes, or 3 minutes without one. For HTTP 403 or
+429 with `X-RateLimit-Remaining: 0` and no valid Retry-After, a future `X-RateLimit-Reset` in epoch
+seconds sets the cool-down through that reset when it is no more than an hour away. A `blocked` answer
 at every tier the op climbs to (3 for a read, 2 for a write), or a 451 at any tier, sets 10 minutes. A
 local `blocked` (a tier cap, no browser, an unconfirmed op) sets none. While it lasts, `call()`
 answers `rate` or `blocked` without sending anything, a write before its ledger records it

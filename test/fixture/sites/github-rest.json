@@ -1,0 +1,216 @@
+[
+  {
+    "op": "searchUsers",
+    "args": {
+      "q": "octocat in:login",
+      "page": 2,
+      "perPage": 2
+    },
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "note": "Trimmed anonymous GitHub REST response recorded 2026-12-09.",
+    "body": {
+      "items": [
+        {
+          "login": "octocato",
+          "type": "User",
+          "html_url": "https://github.com/octocato"
+        }
+      ]
+    }
+  },
+  {
+    "op": "searchIssues",
+    "args": {
+      "q": "repo:cli/cli workflow",
+      "page": 1,
+      "perPage": 10
+    },
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "note": "Trimmed anonymous GitHub REST response recorded 2026-12-09.",
+    "body": {
+      "items": [
+        {
+          "number": 13015,
+          "title": "Improve release workflow",
+          "state": "open",
+          "user": {
+            "login": "babakks"
+          },
+          "repository_url": "https://api.github.com/repos/cli/cli",
+          "comments": 1,
+          "created_at": "2026-03-24T10:22:50Z",
+          "html_url": "https://github.com/cli/cli/issues/13015"
+        },
+        {
+          "number": 15292,
+          "title": "Enable auto-merge for bug-fixer pull requests",
+          "state": "open",
+          "user": {
+            "login": "tidy-dev"
+          },
+          "repository_url": "https://api.github.com/repos/cli/cli",
+          "comments": 0,
+          "created_at": "2026-12-08T12:37:55Z",
+          "html_url": "https://github.com/cli/cli/pull/15292",
+          "pull_request": {
+            "html_url": "https://github.com/cli/cli/pull/15292"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "op": "searchCommits",
+    "args": {
+      "q": "repo:cli/cli pagination",
+      "page": 1,
+      "perPage": 2
+    },
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "note": "Trimmed anonymous GitHub REST response recorded 2026-12-09. The commit message is trimmed to its subject. Public commit SHAs are abbreviated in the fixture.",
+    "body": {
+      "items": [
+        {
+          "sha": "fbd733e3a255",
+          "commit": {
+            "message": "refactor(discussion): add Cursor field and ExportData to DiscussionListResult",
+            "author": {
+              "date": "2026-06-05T20:50:19.000+01:00"
+            }
+          },
+          "author": {
+            "login": "babakks"
+          },
+          "repository": {
+            "full_name": "cli/cli"
+          },
+          "html_url": "https://github.com/cli/cli/commit/fbd733e3a255"
+        }
+      ]
+    }
+  },
+  {
+    "op": "searchTopics",
+    "args": {
+      "q": "typescript",
+      "page": 1,
+      "perPage": 2
+    },
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "note": "Trimmed anonymous GitHub REST response recorded 2026-12-09.",
+    "body": {
+      "items": [
+        {
+          "name": "typescript",
+          "display_name": "TypeScript",
+          "short_description": "TypeScript is a typed superset of JavaScript that compiles to plain JavaScript.",
+          "featured": true,
+          "curated": true
+        }
+      ]
+    }
+  },
+  {
+    "op": "getPullRequest",
+    "args": {
+      "owner": "goodnight000",
+      "repo": "api-anything",
+      "number": 240
+    },
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "note": "Trimmed anonymous GitHub REST response recorded 2026-12-09.",
+    "body": {
+      "number": 240,
+      "title": "fix: prevent stalled JSON result pagination",
+      "state": "open",
+      "draft": false,
+      "merged": false,
+      "user": {
+        "login": "Abdodiab2005"
+      },
+      "base": {
+        "ref": "main"
+      },
+      "head": {
+        "ref": "fix/json-result-continuation"
+      },
+      "body": "## Problem\n\n`get_result` can return an empty JSON fragment and repeat `more.offset` when a retained result contains many backslashes or quotes. A client that follows the cursor keeps requesting the same portion of the result.\n\n## Reproduction\n\nRetain a string of 600 backslashes with `resultView` and `maxChars: 256`. Pass its `more` cursor to `getResult`. On `main`, the first fragment is empty and the next offset is still `0`. With this fix, the first fragment advances the cursor to `127`, and concatenating and parsing all fragments restores the original string exactly.\n\n## Fix\n\nThe string cap subtracted the JSON-encoded overflow from the raw string length. Since an escaped character can take several positions in JSON, that subtraction could remove the entire prefix. The cap now counts the actual serialized cost of each Unicode code point and keeps the longest prefix that fits. The continuation advances by the length of the fragment it returns.\n\n## Verification\n\n- The continuation regression failed on `main` and passes with the fix. It checks that fragments are nonempty, stay within the serialized character budget, advance the cursor, and reconstruct the full result.\n- `node --import tsx --test test/extract.test.ts test/results.test.ts` passed all 57 tests, including cases for escape-heavy strings, control characters, and Unicode surrogate handling.\n- `npm run lint` and `npm run check` passed.\n- The full local run recorded 1,618 passes, 12 skips, and one failure in the existing DNS-dependent healing test tracked in #238.",
+      "comments": 0,
+      "review_comments": 0,
+      "html_url": "https://github.com/goodnight000/api-anything/pull/240",
+      "created_at": "2026-12-09T18:19:11Z",
+      "merged_at": null
+    }
+  },
+  {
+    "op": "listIssueComments",
+    "args": {
+      "owner": "goodnight000",
+      "repo": "api-anything",
+      "number": 227,
+      "page": 2,
+      "perPage": 1
+    },
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "note": "Trimmed anonymous GitHub REST response recorded 2026-12-09.",
+    "body": [
+      {
+        "id": 7534409401,
+        "user": {
+          "login": "devin-ai-integration[bot]"
+        },
+        "body": "Merged via #228 with your commit and credit preserved. Thanks!",
+        "created_at": "2026-12-08T23:18:10Z",
+        "updated_at": "2026-12-08T23:18:10Z",
+        "html_url": "https://github.com/goodnight000/api-anything/pull/227#issuecomment-7534409401"
+      }
+    ]
+  },
+  {
+    "op": "listBranches",
+    "args": {
+      "owner": "cli",
+      "repo": "cli",
+      "page": 1,
+      "perPage": 2
+    },
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "note": "Trimmed anonymous GitHub REST response recorded 2026-12-09. Public commit SHAs are abbreviated in the fixture.",
+    "body": [
+      {
+        "name": "1119-support-for-owner-based-queries",
+        "commit": {
+          "sha": "e8cc7f94367a"
+        },
+        "protected": true
+      }
+    ]
+  },
+  {
+    "op": "listTags",
+    "args": {
+      "owner": "nodejs",
+      "repo": "node",
+      "page": 1,
+      "perPage": 2
+    },
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "note": "Trimmed anonymous GitHub REST response recorded 2026-12-09. Public commit SHAs are abbreviated in the fixture.",
+    "body": [
+      {
+        "name": "v27.0.0-alpha.0.2.0",
+        "commit": {
+          "sha": "67d935706f79"
+        }
+      }
+    ]
+  }
+]

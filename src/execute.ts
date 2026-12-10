@@ -1570,7 +1570,8 @@ function coolAfter(site: string, op: Operation, r: Result, log: Attempt[]): void
   if (r.ok || !last || last.class !== r.class) return;
   if (r.class === "rate") {
     const ms = r.retryAfterMs ?? RATE_COOL_MS;
-    if (ms > 0) coolDown(site, { class: "rate", reason: r.reason ?? last.reason }, ms);
+    if (ms > 0)
+      coolDown(site, { class: "rate", reason: r.reason ?? last.reason, rateLimitResetAt: last.rateLimitResetAt }, ms);
   } else if (r.class === "blocked" && (last.status === 451 || last.tier === (op.readOnly ? 3 : 2)))
     coolDown(
       site,

@@ -162,6 +162,8 @@ export interface Attempt {
   rejected?: boolean;
   /** rate: the wait the server asked for; see Classified.retryAfterMs */
   retryAfterMs?: number;
+  /** rate: an absolute quota reset; see Classified.rateLimitResetAt */
+  rateLimitResetAt?: number;
   /** the step `hint` asks for, when it is not the class's usual one; see CallResult.nextCall */
   step?: NextAction;
   /** the same-site page the request was sent to instead of its data; see Classified.unfinished */

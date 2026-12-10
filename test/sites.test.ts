@@ -9,7 +9,7 @@ import { judge } from "../src/classify.js";
 import { asText, getAt } from "../src/codec.js";
 import { call } from "../src/execute.js";
 import { returnedFields, withinRange } from "../src/extract.js";
-import { buildRequest, holdsRef } from "../src/http.js";
+import { buildRequest, holdsRef, MAX_BODY_BYTES } from "../src/http.js";
 import { personalIn } from "../src/publish.js";
 import { providerKeys, scanSecrets } from "../src/secrets.js";
 import { type Operation, parseSite, type Site } from "../src/spec.js";
@@ -619,6 +619,95 @@ test("npm rejects malformed args before sending and observes Retry-After across 
   const held = await callBundled("npm", "getPackage", { name: "express" }, throttled);
   assert.deepEqual([held.class, held.cooling], ["rate", true]);
   assert.equal(sent, 1);
+});
+
+test("GitHub REST pages are numbered, qualifiers stay in q, and issue search distinguishes pull requests", () => {
+  const search = op("github-rest", "searchIssues");
+  const q = 'repo:cli/cli in:title "A & B"';
+  const url = new URL(buildRequest(search, { q, page: 2, perPage: 3 }, noSession).url);
+  assert.equal(url.origin, "https://api.github.com");
+  assert.deepEqual(Object.fromEntries(url.searchParams), { q, page: "2", per_page: "3" });
+  assert.deepEqual(search.paging, { param: "page" });
+  const out = ok(search, fixture("github-rest", "searchIssues"));
+  assert.equal(out[0]?.pullRequestUrl, undefined);
+  assert.match(String(out[1]?.pullRequestUrl), /\/pull\/\d+$/);
+  const empty = judge(search, {
+    status: 200,
+    headers: { "content-type": "application/json" },
+    body: '{"total_count":0,"incomplete_results":false,"items":[]}',
+  });
+  assert.deepEqual([empty.class, empty.data], ["ok", []]);
+});
+
+test("GitHub REST validates inputs and distinguishes a missing pull request from a rate limit", async () => {
+  const owner = "nodejs";
+  const repo = "node";
+  const args = { owner, repo, number: 66 };
+  let sent = 0;
+  const missing: typeof fetch = async () => {
+    sent++;
+    return Response.json({ message: "Not Found", status: "404" }, { status: 404 });
+  };
+  for (const [name, bad] of [
+    ["getPullRequest", { ...args, number: 0 }],
+    ["getPullRequest", { ...args, owner: "nodejs/node" }],
+    ["listTags", { owner, repo, perPage: 101 }],
+    ["listTags", { owner, repo, page: 1.5 }],
+    ["searchUsers", { q: " " }],
+  ] as const) {
+    assert.equal((await callBundled("github-rest", name, bad, missing)).class, "input");
+  }
+  assert.equal(sent, 0);
+  const result = await callBundled("github-rest", "getPullRequest", args, missing);
+  assert.deepEqual([result.class, result.tier, sent], ["input", 1, 1]);
+});
+
+test("GitHub REST preserves slash-separated refs and enforces the normal output and transport limits", async () => {
+  const body = JSON.parse(fixture("github-rest", "getPullRequest"));
+  const args = { owner: "goodnight000", repo: "api-anything", number: 240 };
+  const output = await call("github-rest", "getPullRequest", args, {
+    maxTier: 1,
+    minIntervalMs: 0,
+    view: { fields: ["headRef", "body"], maxChars: 256 },
+    fetchImpl: async () => Response.json({ ...body, body: "x".repeat(1000) }),
+  });
+  assert.equal(output.ok, true);
+  assert.equal((output.data as { headRef: string }).headRef, body.head.ref);
+  assert.match(body.head.ref, /\//);
+  assert.ok(output.truncated && JSON.stringify(output.data).length <= 256);
+
+  const capped = await callBundled("github-rest", "getPullRequest", args, async () =>
+    Response.json(body, { headers: { "content-length": String(MAX_BODY_BYTES + 1) } }),
+  );
+  assert.deepEqual([capped.class, capped.tier, capped.retry], ["error", 1, "no"]);
+  assert.match(capped.reason ?? "", /32 MiB/);
+});
+
+test("GitHub REST cools through a primary quota reset without cooling the GitHub website operations", async () => {
+  let sent = 0;
+  const reset = Math.floor(Date.now() / 1000) + 45 * 60;
+  const throttled: typeof fetch = async () => {
+    sent++;
+    return Response.json(
+      { message: "API rate limit exceeded" },
+      { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset) } },
+    );
+  };
+  const args = { owner: "nodejs", repo: "node" };
+  const limited = await callBundled("github-rest", "listTags", args, throttled);
+  assert.deepEqual([limited.class, limited.tier, limited.retry], ["rate", 1, "after_wait"]);
+  const held = await callBundled("github-rest", "listBranches", args, throttled);
+  assert.deepEqual([held.class, held.cooling, sent], ["rate", true, 1]);
+  assert.ok(held.retryAfterMs! > 30 * 60_000, String(held.retryAfterMs));
+
+  const website: typeof fetch = async (input) => {
+    assert.equal(String(input), "https://github.com/nodejs/node/_sidebar");
+    return Response.json({ languages: { languages: [{ name: "JavaScript", percentage: 70 }] } });
+  };
+  const legacy = await callBundled("github", "getLanguages", args, website);
+  assert.deepEqual([legacy.class, legacy.data], ["ok", [{ name: "JavaScript", percentage: 70 }]]);
+  const issueUrl = new URL(buildRequest(op("github", "listIssues"), args, noSession).url);
+  assert.equal(issueUrl.searchParams.get("q"), "is:issue state:open");
 });
 
 // ---------------------------------------------------------------- notes

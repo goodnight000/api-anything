@@ -181,6 +181,31 @@ test("rate: any failure that names its wait in Retry-After; a 2xx with one is st
   assert.equal(cls(op(), { ...wall, headers: { ...wall.headers, "retry-after": "10" } }), "blocked");
 });
 
+test("rate: a 403 or 429 with an exhausted quota uses a valid epoch reset when Retry-After is absent", () => {
+  const reset = Math.floor(Date.now() / 1000) + 45 * 60;
+  const quota = { "x-ratelimit-limit": "60", "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset) };
+  for (const status of [403, 429]) {
+    const c = classify(op(), json(status, {}, quota));
+    assert.deepEqual([c.class, c.rateLimitResetAt], ["rate", reset * 1000]);
+    assert.ok(c.retryAfterMs! > 30 * 60_000 && c.retryAfterMs! <= 45 * 60_000);
+  }
+  const explicit = classify(op(), json(403, {}, { ...quota, "retry-after": "120" }));
+  assert.deepEqual([explicit.class, explicit.retryAfterMs, explicit.rateLimitResetAt], ["rate", 120_000, undefined]);
+  for (const value of ["invalid", "120", String(reset + 7200)]) {
+    const c = classify(op(), json(403, {}, { ...quota, "x-ratelimit-reset": value }));
+    assert.deepEqual([c.class, c.retryAfterMs, c.rateLimitResetAt], ["rate", undefined, undefined]);
+  }
+  assert.equal(cls(op(), json(403, {}, { ...quota, "x-ratelimit-remaining": "42" })), "blocked");
+  assert.equal(cls(op(), json(200, { data: { user: { id: 1 } } }, quota)), "ok");
+  for (const status of [403, 429]) {
+    const c = classify(
+      op(),
+      json(status, { message: "You have exceeded a secondary rate limit" }, { "x-ratelimit-remaining": "42" }),
+    );
+    assert.deepEqual([c.class, c.retryAfterMs], ["rate", undefined]);
+  }
+});
+
 test("blocked: 451 is refused to this network or region, with or without a body", () => {
   for (const r of [json(451, { message: "Unavailable for legal reasons" }), json(451, "")]) {
     const c = classify(op(), r);

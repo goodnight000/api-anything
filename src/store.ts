@@ -445,7 +445,7 @@ export function rememberedTier(site: string, op: string): 1 | 2 | 3 | undefined 
   return loadState().tier[key(site, op)];
 }
 
-/** A rate limit's wait when the site names none, and the longest one kept whatever it names. */
+/** A rate limit's default wait, and the cap for a wait without a confirmed quota reset. */
 export const RATE_COOL_MS = 3 * 60_000;
 export const MAX_COOL_MS = 30 * 60_000;
 /** A block on every tier a call could use: each further call would only meet the wall again. */
@@ -453,13 +453,14 @@ export const BLOCKED_COOL_MS = 10 * 60_000;
 
 export function coolDown(
   site: string,
-  c: Pick<CoolDown, "class" | "reason" | "status" | "op">,
+  c: Pick<CoolDown, "class" | "reason" | "status" | "op"> & { rateLimitResetAt?: number },
   ms: number,
   now = Date.now(),
 ): void {
-  const reason = hidden(site, c.reason);
+  const { rateLimitResetAt, ...entry } = c;
+  const reason = hidden(site, entry.reason);
   updateState((s) => {
-    s.cool[safeName(site)] = { ...c, reason, at: now, until: now + Math.min(ms, MAX_COOL_MS) };
+    s.cool[safeName(site)] = { ...entry, reason, at: now, until: rateLimitResetAt ?? now + Math.min(ms, MAX_COOL_MS) };
   });
 }
 
