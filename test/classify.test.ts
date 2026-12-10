@@ -457,6 +457,20 @@ test("missing data is drift flagged missing, so the caller can check the example
     missing: true,
   });
 });
+test("a 204/205 is the protocol's no content: ok with data null, so nothing is healed", () => {
+  assert.deepEqual(judge(op(), json(204, "")), { class: "ok", reason: "HTTP 204: no content", data: null });
+  assert.deepEqual(judge(op(), json(205, "")), { class: "ok", reason: "HTTP 205: no content", data: null });
+  // a write that ran with no body says so, and hands back no data
+  assert.deepEqual(judge(op({ readOnly: false }), json(204, "")), {
+    class: "ok",
+    reason: "HTTP 204, the write ran with no body",
+    data: null,
+  });
+  // an empty poll is the site working, not a shape change
+  assert.equal(classify(op(), json(204, "")).missing, undefined);
+  // a 200 with an empty body is still ambiguous: the example args tell (edge EC-09)
+  assert.equal(classify(op(), json(200, "")).missing, true);
+});
 
 test("a write's 2xx is ok whatever the body; judge hands back the text; a bad recipe is an error, not a throw", async () => {
   const { judge } = await import("../src/classify.js");

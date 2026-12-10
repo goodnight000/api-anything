@@ -962,6 +962,11 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
   // 201 with a Location: the resource was created, whatever its body names
   if (!op.readOnly && r.status === 201 && r.headers.location) return ok(`HTTP 201, created at ${r.headers.location}`);
 
+  // 204/205 is the protocol's own "nothing here": there is no body to compare, so nothing moved.
+  // A heal would read the same answer again, and an empty poll is a normal state of a list, not drift.
+  if (r.status === 204 || r.status === 205)
+    return ok(op.readOnly ? `HTTP ${r.status}: no content` : `HTTP ${r.status}, the write ran with no body`);
+
   let data: unknown;
   try {
     data = readJson();
@@ -1152,6 +1157,8 @@ export function judge(op: Operation, r: Observed): Judged {
     return is("error", `the op's response recipe failed: ${(e as Error).message}`);
   }
   if (c.class !== "ok" && !c.lost) return c;
+  // a 204/205's emptiness is the answer, not a failed extract: hand back null rather than drift
+  if (c.class === "ok" && (r.status === 204 || r.status === 205)) return { ...c, data: null };
   try {
     // from the whole answer, before extract and pick throw the rest away
     const page = { ...pageOf(op, read), ...(r.truncated ? { truncated: r.truncated } : {}) };
