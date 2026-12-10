@@ -37,6 +37,12 @@ export class BodyTooLarge extends Error {}
 
 const CAP = `${MAX_BODY_BYTES / 1024 / 1024} MiB`;
 
+/**
+ * A request line's limit: Node refuses a header block past 16 KiB, and most servers do too, so a URL
+ * past this cannot go. Refused before a send, as an input error, rather than dying as a socket reset.
+ */
+export const MAX_URL_BYTES = 16 * 1024;
+
 export interface Sent {
   status: number;
   headers: Record<string, string>;
@@ -447,6 +453,19 @@ export function buildRequest(
   // read a mutation, as a looked-up value must not (lookup.ts `derive`).
   if (op.readOnly && graphqlDocuments(req).some((d) => writesGraphql(d) && OPERATION.test(d)))
     throw new ReadWrites(op.name);
+  // A URL past a request line's limit would die in the socket as a reset, which names nothing: refuse
+  // it here, before a send, and name the widest arg so the caller knows which one to shorten.
+  const urlBytes = Buffer.byteLength(req.url);
+  if (urlBytes > MAX_URL_BYTES) {
+    const widest = op.params
+      .filter((p) => p.type !== "file" && vals[p.name] !== undefined)
+      .map((p) => [p.name, Buffer.byteLength(asText(vals[p.name]))] as const)
+      .sort((a, b) => b[1] - a[1])[0];
+    throw new Error(
+      `the filled URL is ${urlBytes} bytes; at most ${MAX_URL_BYTES} fit in a request line` +
+        (widest ? `. The widest arg is "${widest[0]}" at ${widest[1]} bytes` : ""),
+    );
+  }
   return req;
 }
 
