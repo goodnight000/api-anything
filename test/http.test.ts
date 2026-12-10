@@ -946,6 +946,27 @@ test("a filled URL past the URL guardrail is refused as input, naming the widest
   assert.match(buildRequest(search, { q: "hello" }, session).url, /[?&]q=hello$/);
 });
 
+test("a direct HTTPS handshake failure reports TLS without the raw cause or URL", async () => {
+  const server = createServer();
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const origin = `https://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const get = OperationSchema.parse({
+      name: "things",
+      request: { method: "GET", url: `${origin}/private-path?token=private-query` },
+      readOnly: true,
+      trigger: { url: origin },
+    });
+    await assert.rejects(send(get, {}, session, { site: "bad-tls", minIntervalMs: 0 }), (error: Error) => {
+      assert.match(error.message, /TLS handshake failed.* \(GET 127\.0\.0\.1:\d+; after \d+ ms\)/);
+      assert.doesNotMatch(error.message, /private-path|private-query|WRONG_VERSION|wrong version number/i);
+      return true;
+    });
+  } finally {
+    server.close();
+  }
+});
+
 test("a transport failure names what ended it without exposing a path, query or raw cause", async () => {
   const partial = createServer((_req, res) => {
     res.writeHead(200, { "content-type": "application/json", "content-length": "100" });

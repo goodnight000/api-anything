@@ -755,6 +755,18 @@ export async function send(
   }
 }
 
+function tlsFailure(code: unknown): string | undefined {
+  if (typeof code !== "string") return undefined;
+  if (
+    /^(?:CERT_|DEPTH_ZERO_SELF_SIGNED_CERT$|SELF_SIGNED_CERT_IN_CHAIN$|UNABLE_TO_(?:GET_ISSUER_CERT|VERIFY_LEAF_SIGNATURE))/.test(
+      code,
+    ) ||
+    code === "ERR_TLS_CERT_ALTNAME_INVALID"
+  )
+    return "the TLS certificate could not be verified; the request was not sent";
+  if (/^ERR_(?:SSL|TLS)_/.test(code)) return "the TLS handshake failed; the request may not have been received";
+}
+
 function transportFailure(op: Operation, hop: RequestWithFileBody, e: unknown, answered: boolean, t0: number): never {
   if (!(e instanceof TypeError) || e.message !== (answered ? "terminated" : "fetch failed")) throw e;
   const code = (e.cause as { code?: unknown } | undefined)?.code;
@@ -773,7 +785,9 @@ function transportFailure(op: Operation, hop: RequestWithFileBody, e: unknown, a
           ? `the host could not be resolved (${code})`
           : code === "UND_ERR_HEADERS_OVERFLOW"
             ? "the answer's headers exceed the plain HTTP limit (UND_ERR_HEADERS_OVERFLOW)"
-            : undefined;
+            : new URL(hop.url).protocol === "https:"
+              ? tlsFailure(code)
+              : undefined;
   if (!why) throw e;
   throw new TypeError(
     `${op.name}: ${why} (${hop.method} ${new URL(hop.url).host}; after ${Math.round(performance.now() - t0)} ms)`,
