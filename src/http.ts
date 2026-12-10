@@ -727,14 +727,46 @@ export async function send(
     }
   } catch (e) {
     if ((e as Error).name === "TimeoutError") throw new Error(`${op.name}: no response within ${timeoutMs} ms`);
-    // "fetch failed" alone can't tell a refused connection from DNS or TLS: name the cause
-    const cause = (e as { cause?: { code?: string; message?: string } }).cause;
-    if (cause && (e as Error).message === "fetch failed")
-      throw new Error(
-        `fetch failed: ${cause.code ?? cause.message}${cause.code && cause.message ? ` (${cause.message})` : ""}`,
-      );
+    // Node's fetch says "fetch failed" or "terminated" for every network ending, which names neither the
+    // cause nor whether the request arrived. Only a transport's TypeError is renamed: a body over the cap
+    // or a cut zstd frame is our own, and already says what it is.
+    if (e instanceof TypeError) throw new TypeError(transportReason(op, hop, e, performance.now() - t0));
     throw e;
   }
+}
+
+/**
+ * A transport failure, named: what ended the exchange, whether the request may have arrived, and where it
+ * went (the method and address, never the query string, which can carry a session value). The raw code and
+ * message stay as a suffix, so a bug report still carries what Node said.
+ */
+function transportReason(op: Operation, hop: RequestWithFileBody, e: TypeError, elapsedMs: number): string {
+  const cause = (e as { cause?: { code?: string; message?: string } }).cause;
+  const said = `${cause?.code ?? ""} ${cause?.message ?? ""}`;
+  // Node 22, measured: a body cut short is "terminated" with UND_ERR_SOCKET "other side closed"; a reset
+  // before any answer is "fetch failed" with the same cause; a bad or truncated gzip is "terminated" with
+  // a Z_DATA_ERROR or a zlib message.
+  const compressed = /^Z_|incorrect header check|unexpected end of file/i.test(said);
+  const why =
+    cause?.code === "ECONNRESET"
+      ? "the connection was reset; the request may not have been received"
+      : e.message === "terminated"
+        ? compressed
+          ? "the answer's compression could not be read (a bad or truncated encoding); the request was sent"
+          : "the answer ended early (its body was cut short); the request was sent"
+        : /socket hang up|other side closed/i.test(said)
+          ? "the connection was reset; the request may not have been received"
+          : `fetch failed: ${cause?.code ?? cause?.message ?? e.message}`;
+  const where = (() => {
+    try {
+      const u = new URL(hop.url);
+      return ` ${hop.method} ${u.host}${u.pathname}`;
+    } catch {
+      return "";
+    }
+  })();
+  const raw = [cause?.code, cause?.message].filter(Boolean).join("; ") || e.message;
+  return `${op.name}: ${why}${where} (${raw}; after ${Math.round(elapsedMs)} ms)`;
 }
 
 /**

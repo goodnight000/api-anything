@@ -1141,6 +1141,28 @@ test("contract through call(): a read's rate limit and a write's three outcomes"
   assert.deepEqual([unknown.class, unknown.write, unknown.nextCall?.action], ["input", "not_sent", "fix_args"]);
 });
 
+test("a transport failure names what ended it, and a write it hit may have run", async () => {
+  const reset = () =>
+    Promise.reject(new TypeError("fetch failed", { cause: { code: "UND_ERR_SOCKET", message: "other side closed" } }));
+  const read = await call("t", "user", { name: "bob" }, opts(reset));
+  assert.deepEqual([read.class, read.retry], ["error", "safe"], JSON.stringify(read));
+  assert.match(
+    read.reason ?? "",
+    /the connection was reset; the request may not have been received/,
+    read.reason ?? "",
+  );
+  assert.match(
+    read.reason ?? "",
+    / GET t\.test\/api\/[^/]+\/User \(UND_ERR_SOCKET; other side closed; after \d+ ms\)/,
+    read.reason ?? "",
+  );
+  assert.doesNotMatch(read.reason ?? "", /bob/, "the query string can carry a value: it is not in the reason");
+  const write = await call("t", "post", { text: "hi" }, { ...opts(reset), allowWrites: true });
+  assert.deepEqual([write.class, write.write, write.retry], ["error", "may_have_applied", "no"], JSON.stringify(write));
+  assert.match(write.reason ?? "", /the connection was reset/, write.reason ?? "");
+  assert.match(write.next ?? "", /the write may have gone through: check the site before any retry/, write.next ?? "");
+});
+
 /** A read whose list pages by `after`, and a to-do write whose readback is a read of the same site. */
 const pagedAndTodos = (paging: Record<string, unknown>, readback?: Record<string, unknown>) =>
   parseSite({
