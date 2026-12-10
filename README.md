@@ -24,7 +24,7 @@ Learn a read once from the site's own traffic. Call it as JSON from MCP, the CLI
 </div>
 
 Look up a book rating, search for flights, or check who's talking about your project without
-driving a browser for each read. API Anything ships **121 sites and 362 read operations**. It
+driving a browser for each read. API Anything ships **121 sites, 362 read operations** and one write. It
 uses plain HTTP when it can, falls back to the browser when needed, and can repair an operation
 when a site changes. For a site you are signed in to, it can [use the sign-in you already
 have](#sites-you-are-signed-in-to). Calls run on your machine, not through the shared catalog.
@@ -288,7 +288,8 @@ features, not whole sites. [How the catalog verifies and promotes operations](do
   `login` imports a site's cookies from the browser you choose.
   [Session storage and encryption](docs/REFERENCE.md#logging-in)
 - **Writes are off** unless allowed, sent once, refused as `duplicate` if repeated, and reported
-  `applied` only when a read finds the result. No write operation is bundled.
+  `applied` only when a read finds the result. One write operation is bundled, GitHub's
+  `starRepo`: it was learned from intercepted requests and has never been sent.
   [Every write guard](docs/REFERENCE.md#write-guards-in-short)
 
 ### What leaves your machine

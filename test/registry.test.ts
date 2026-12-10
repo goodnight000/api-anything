@@ -67,6 +67,8 @@ test("every bundled spec passes the shared rules: CI runs this on every pull req
     assert.deepEqual(errors(site, existsSync(md) ? readFileSync(md, "utf8") : undefined), [], f);
     // vetShared takes a readback by its shape; here the whole site is at hand
     for (const op of site.operations) assert.deepEqual(readbackProblems(site, op), [], `${f} ${op.name}`);
+    // registry/seed.ts seeds every op here on its own, and a seed is held to an upload's rule
+    for (const op of site.operations) assert.deepEqual(uploadProblems(op), [], `${f} ${op.name}`);
   }
 });
 

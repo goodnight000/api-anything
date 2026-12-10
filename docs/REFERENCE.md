@@ -1013,7 +1013,8 @@ api-anything call photos create title=holiday --file photo=@/home/me/cat.png \
 - `accepted` is a 2xx. Only a `readback` that finds the new item makes it `applied`.
 
 [Recording: a write refused without `--allow-writes`, applied once, then refused as a duplicate](demos/README.md#5-a-write-refused-by-default-sent-once-never-twice),
-against the local test site the suite uses. No write operation is bundled.
+against the local test site the suite uses. One write operation is bundled, GitHub's `starRepo`: it
+was learned from intercepted, aborted requests and has never been sent.
 
 ## What leaves your machine
 
@@ -1108,8 +1109,8 @@ own MCP server or OpenAPI document shows up in search beside the operations agen
 
 ## Status and known limits
 
-This is an early release for developers and agents. It ships 348 read operations across 115
-sites ([the list](#bundled-sites)). Those operations cover selected features, not the entire sites. LinkedIn messaging and
+This is an early release for developers and agents. It ships 362 read operations and one write
+operation across 121 sites ([the list](#bundled-sites)). Those operations cover selected features, not the entire sites. LinkedIn messaging and
 posting are not bundled. The engine's write handling is tested against a local fixture, not
 against every site's real write endpoints. Treat `write: "accepted"` as taken, not done: give the
 op a `readback`, so a call can say `applied`, or check the site before treating delivery as confirmed.
@@ -1143,8 +1144,9 @@ In short:
   and a challenge that doesn't clear is reported as `blocked`.
 - `verify` proves an op only as far as its examples and checks go: a few cases a human confirmed,
   not a test suite.
-- No write operations are bundled, and writes are tested only against a local fixture. A 2xx doesn't
-  prove a message was delivered: only a write op with a `readback` that finds it says `applied`.
+- One write operation is bundled (GitHub's `starRepo`), learned from intercepted requests and never
+  sent, and writes are tested only against a local fixture. A 2xx doesn't prove a message was
+  delivered: only a write op with a `readback` that finds it says `applied`.
 - Paging hands back the site's own next cursor when the answer has one. Numbered pages get no hint.
 - Read each site's terms. You're responsible for how you use it.
 
@@ -1295,8 +1297,8 @@ Known limits in detail:
 
 ## Bundled sites
 
-115 sites and 348 read operations ship with the package (`api-anything sites` from an empty home,
-2026-12-05), and the catalog serves the same ones. They cover selected features, not whole sites.
+121 sites, 362 read operations and one write operation ship with the package (`api-anything sites`
+from an empty home, 2026-12-09), and the catalog serves the same ones. They cover selected features, not whole sites.
 On 2026-10-31, called from an empty home with their examples, 97 of the 99 operations that needed no
 account in the first 55 sites answered with data ([release notes](RELEASE-READINESS.md)). On
 2026-11-26, `npm run verify:live` from an empty home on a cloud VM: 291 of the 323 operations then
@@ -1323,6 +1325,8 @@ dates in `[start,end]`; it needs a browser instance Google does not treat as aut
 | `aljazeera` | 1 | Read Al Jazeera English section fronts. |
 | `allrecipes` | 4 | Allrecipes recipes, logged out: keyword search, ingredients, steps, nutrition and embedded reviews. |
 | `amazon` | 1 | Amazon.com product search |
+| `amazon-ca` | 1 | Public Amazon.ca product search. |
+| `amazon-in` | 1 | Public Amazon.in product search. |
 | `apple` | 4 | Public US iPhone technical specifications from Apple model-family pages. Includes public iPhone, iPad and Mac model-family catalog links. Includes selected public US retail store business details and source-declared opening hours. |
 | `appstore` | 4 | Public App Store app listings, displayed reviews, developer shelves and US iPhone search results. |
 | `archive` | 2 | Search Internet Archive items and inspect Wayback Machine capture summaries without an account. |
@@ -1356,7 +1360,7 @@ dates in `[start,end]`; it needs a browser instance Google does not treat as aut
 | `federalregister` | 3 | Search public US federal regulations, notices and presidential documents and read their publication details. |
 | `flashscore` | 2 | Public competition document pair navigation and identity/competition metadata for the fixture selected by a known football pair link. Pair links do not uniquely select a date or event. |
 | `flixbus` | 2 | Public city stop directories and published route guide FAQs. |
-| `github` | 12 | Public GitHub repository search, repository details, files, directories, releases, user profiles, issues and pull request lists, from github.com's own pages. |
+| `github` | 13 | Public GitHub repository search, repository details, files, directories, releases, user profiles, issues and pull request lists, from github.com's own pages. With your own sign-in, `starRepo` stars a repository. |
 | `goodreads` | 6 | Goodreads books, logged out: search, book details, an author's books, and community reviews. Explored and built by an agent with the api-anything skill (bench/explore). |
 | `google-flights` | 3 | Logged-out one-way flight search and a cheapest-date price calendar on Google Flights. Prices in USD, en-US. |
 | `google-maps` | 1 | Public signed-out Google Maps place search with English/US result context. |
@@ -1377,7 +1381,9 @@ dates in `[start,end]`; it needs a browser instance Google does not treat as aut
 | `instagram` | 2 | Public Instagram profiles, logged out: profile details and the 12 most recent posts, read from the Relay data embedded in the server-rendered profile page. |
 | `jet2holidays` | 1 | Public destination descriptions, popular resort labels and editorial activity categories. |
 | `justwatch` | 1 | Regular public streaming, rental, purchase and other provider offers on US movie pages. |
+| `kayak` | 2 | Featured round-trip fares and historical monthly prices from KAYAK's public flight route guides. |
 | `khan-academy` | 2 | Public course identity and ordered unit metadata from signed-out Khan Academy course pages. |
+| `kiwi` | 2 | Featured fares and airport details from Kiwi.com's public pages. |
 | `lever` | 2 | Public job boards hosted on Lever (jobs.lever.co/<company>), read through Lever's public postings API: every open posting of a company, and one posting's full description. |
 | `linkedin` | 5 | LinkedIn read operations over the Voyager API: your own mini profile, a member profile, a company, people search, company search. Needs login: `api-anything login linkedin --profile <browser/profile>` imports your session. |
 | `mastodon` | 7 | Read public accounts and recent posts on mastodon.social without signing in. |
@@ -1391,6 +1397,7 @@ dates in `[start,end]`; it needs a browser instance Google does not treat as aut
 | `nasdaq` | 1 | Public stock listing identity from observed Nasdaq frontend requests. |
 | `netflix` | 3 | Public signed-out title metadata from Netflix title documents in the observed US English context. |
 | `nike` | 5 | Public US catalog categories, product details and initial free-text search shelves, signed out. |
+| `npm` | 7 | Search public JavaScript and TypeScript packages, inspect npm releases and dependencies, and read download counts. |
 | `npr` | 3 | NPR's public text-only front page, sections and articles. |
 | `openfoodfacts` | 1 | Look up public food product information by barcode. |
 | `openlibrary` | 7 | Open Library (the Internet Archive's book catalog): book search from the site's search page, and a work's or an author's record from the site's own JSON. Public, logged out. |
@@ -1407,6 +1414,7 @@ dates in `[start,end]`; it needs a browser instance Google does not treat as aut
 | `spotify` | 5 | Public track, album, playlist, artist and podcast episode metadata from Spotify embed documents. |
 | `steam` | 5 | Public Steam storefront product search without an API key. |
 | `substack` | 1 | Find public Substack profiles and their primary publications. |
+| `target` | 1 | Public Target US product details by TCIN. |
 | `ticketmaster` | 1 | Search public event metadata from the Ticketmaster US frontend. |
 | `tiktok` | 2 | Public TikTok profiles and videos, logged out: a profile's bio and counts, and one video's caption, stats, music and author, read from the data embedded in the server-rendered page. |
 | `timeanddate` | 2 | Local time, time zones and public holidays from timeanddate.com |

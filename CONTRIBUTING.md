@@ -50,6 +50,9 @@ Rules for bundled specs (CI checks the mechanical ones with `vetShared`, in `tes
 
 - Read ops first. A write (`"readOnly": false`) must have been learned with `--write`, which
   learns from intercepted requests. It must never be exercised against someone else's account.
+  Its site lists `loginCookies`, its readback carries the read itself (`readback.read`, as
+  `publish` embeds it: the registry seeds each op on its own and refuses a readback that names
+  another op), and its notes say that it was learned by interception and whether it was ever sent.
 - No credentials, no personal data, no response samples.
 - Don't hand-write a queryId or hash into `match`: match on method, host, a wildcarded path,
   and operationName only. Otherwise rotation can't be healed.

@@ -15,6 +15,9 @@ organization too, for `getUser`) answers `class: "input"`. Unset fields are abse
 - `getIssue`: the main post in Markdown and the comment count, not the thread.
 - Trending: `since` defaults to `daily`, empty `language` means all; counts are display strings.
 - `getLanguages`: GitHub's rounded percentages, with an `Other` group when present.
+- `starRepo` is a write: it stars the repository on your own account, so it needs your sign-in
+  (`api-anything login github.com`) and `--allow-writes` (MCP: `call_write_operation`). Its
+  readback reads the repository page's star button, so a call that landed says `write: "applied"`.
 
 ## Maintainer notes
 
@@ -92,3 +95,18 @@ daily matched the page. Both use server-rendered `article.Box-row` lists. `getLa
 `/<owner>/<repo>/_sidebar` JSON; Node and Rust learned, Go matched its sidebar response.
 Topic markup was examined but no operation was added: the recipe could not return a structured
 topic with aligned repository records and metadata. Contributors were not investigated separately.
+
+### 2026-12-09, signed in: `starRepo`, a write never sent
+
+Learned by interception only: `capture --write` clicked the star button on two repositories,
+each `POST /<owner>/<repo>/star` was aborted in the browser, and `add --write --from --from2`
+learned the op. Its success answer and its readback after a real star are unobserved.
+
+- No body; `x-fetch-nonce` and `x-github-client-version` are session refs.
+- A third interception (`octocat/Spoon-Knife`) matched `call ... --dry --allow-writes`: method,
+  path, header names, empty body.
+- The readback is inline (a seeded write may not name a read) and its read was run: a starred
+  repository's button reads `Unstar ...`, the three targets' `Star ...` after their clicks.
+- The steps wait 3 s for the button's script. The captures needed 120 s on a saturated uplink,
+  so that wait is untried on a normal connection.
+- `unstarRepo` is not learned: that takes three starred repositories of the learner's own.
