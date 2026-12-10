@@ -1175,7 +1175,7 @@ test("a bare 502/503/504 read is sent again, at most twice; a 500, a write and a
   const down = seq([busy(), busy(), busy()], busy);
   const d = await call("t", "user", { name: "alice" }, opts(down.h));
   assert.deepEqual([d.ok, d.class, down.hits()], [false, "error", 3], JSON.stringify(d));
-  assert.match(d.reason ?? "", /it answered 503 to 3 sends in all/, d.reason ?? "");
+  assert.match(d.reason ?? "", /transient retry budget exhausted after 2 retries/, d.reason ?? "");
   assert.equal(d.retry, "safe");
   // a 500 may be deterministic, a write may have run, and a call-only call owns its own retry policy
   const broken = seq([json({ error: "boom" }, 500)], () => json({ error: "boom" }, 500));
@@ -1187,6 +1187,15 @@ test("a bare 502/503/504 read is sent again, at most twice; a 500, a write and a
   const c = seq([busy()], busy);
   const cr = await call("t", "user", { name: "alice" }, { ...opts(c.h), callOnly: true });
   assert.deepEqual([cr.class, c.hits()], ["error", 1], JSON.stringify(cr));
+
+  const zero = seq([new Response(null, { status: 503, headers: { "retry-after": "0" } })], () =>
+    json({ user: { name: "alice" } }),
+  );
+  const zr = await call("t", "user", { name: "alice" }, opts(zero.h));
+  assert.deepEqual([zr.class, zero.hits()], ["ok", 2]);
+  const limited = seq([new Response(null, { status: 503, headers: { "retry-after": "30" } })], busy);
+  const lr = await call("t", "user", { name: "alice" }, opts(limited.h));
+  assert.deepEqual([lr.class, limited.hits()], ["rate", 1]);
 });
 
 /** A read whose list pages by `after`, and a to-do write whose readback is a read of the same site. */

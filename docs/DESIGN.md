@@ -621,10 +621,12 @@ holds. Reads get none of it. A read's data can carry an error field of its own (
 payment's failure), and a read without its data already goes through the example-args check
 below, which can tell a template that went stale (heal it) from bad args.
 
-A bare 502, 503 or 504 is the one ending a read does not take at once: it says nothing about the
+A 502, 503 or 504 classified as `error` is an ending a read does not take at once: it says nothing about the
 request, and a read sent again cannot double anything, so the same request goes again, at most
-twice, 250 and 500 ms apart, before the call fails with the last answer. A 500 may be
-deterministic, a 429 is `rate` and names its wait, a write may have run, and a call-only call owns
+twice per call across tiers, after backoffs of 250 and 500 ms (normal pacing still applies), before
+the call fails with the last answer. A `Retry-After: 0` names no wait and does not by itself make
+the answer `rate`. A 500 may be deterministic, a classified rate limit is not retried, a write
+may have run, and a call-only call owns
 its retry policy (`docs/HOST.md`): none of those is sent again. The final answer's `retry` is still
 `safe`.
 

@@ -318,10 +318,11 @@ const CALL_ONLY_MIN_INTERVAL_MS = 1000 / (1 - PACE_JITTER);
 // A write is retried only when the server certainly did not run it; timeouts and 5xx are ambiguous.
 const NOT_EXECUTED = new Set([400, 401, 403, 404]);
 /**
- * A 5xx that says nothing about the request: a bare 502, 503 or 504 is sent once more for a read. Never
- * 500 (it may be deterministic), never a 429 (that is `rate`, which names its wait).
+ * A 502, 503 or 504 classified as error can be retried for a read. Never 500 (it may be
+ * deterministic) or a rate limit.
  */
 const SERVER_TRANSIENT = new Set([502, 503, 504]);
+const SERVER_TRANSIENT_RETRIES = 2;
 /**
  * Certainly not run: a 400/401/403/404 answered to the request itself. After a redirect
  * (Post/Redirect/Get) it ran. At tier 3 the page sent it and the answer judged may be a redirect's
@@ -2110,7 +2111,7 @@ async function run(
   const noted = (a: Attempt) => success(a, notes.length ? { reason: notes.join("; ") } : {});
   let examplesChecked = false;
   let plainTried = false;
-  /** bare 502/503/504 answers a read survived with another send: at most two, one per try */
+  /** Transient 502/503/504 retries used by this call, across tiers. */
   let transientTries = 0;
   /**
    * A remembered escalation is a speed hint: when the tier it names fails a read, the call starts once
@@ -2174,18 +2175,16 @@ async function run(
         fallBack(`said ${a.class} (${a.reason})`);
         continue;
       }
-      // A bare 502, 503 or 504 is the most common transient failure, and it says nothing about the
-      // request: a read sent again cannot double anything (`docs/DESIGN.md`). Two more sends at most, 250
-      // and 500 ms apart. A 429 is `rate` and names its wait, a 500 may be deterministic, a write may have
-      // run, and a call-only call owns its own retry policy (`docs/HOST.md`).
+      // A transient server error says nothing about the request; repeating a read cannot double
+      // anything. A call-only call owns its own retry policy.
       if (!write && !opts.callOnly && a.class === "error" && SERVER_TRANSIENT.has(a.status ?? 0)) {
-        if (transientTries < 2) {
+        if (transientTries < SERVER_TRANSIENT_RETRIES) {
           transientTries++;
           notes.push(`tier ${tier} answered ${a.status} (${a.reason}); the read was sent again`);
           await new Promise((r) => setTimeout(r, 250 * transientTries));
           continue;
         }
-        return fail(a, `${a.reason}; it answered ${a.status} to ${transientTries + 1} sends in all`);
+        return fail(a, `${a.reason}; transient retry budget exhausted after ${transientTries} retries`);
       }
       // Plain HTTP refused a read from a site with no login on record. Some walls refuse a client that
       // claims to be Chrome without Chrome's TLS (Hacker News's 419 "Sorry"): the same request goes once

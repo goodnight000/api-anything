@@ -206,7 +206,7 @@ Host calls always set `CallOptions.callOnly`. Direct library callers can also se
   cookie-refresh resend, intercept recapture or other retry, even after a definite non-execution.
   A read can still climb within the approved cap and refresh cookies/session values, and a read
   that starts at a remembered tier tries the operation's own tier once when that tier fails, as
-  `call()` does. A bare 502, 503 or 504 is not sent again: a call-only call owns its retry policy,
+  `call()` does. A 502, 503 or 504 classified as `error` is not sent again: a call-only call owns its retry policy,
   as it owns every other one.
 - A tier-3 write must have a `companions` list, even if empty, and a non-empty `match`.
   Planning and direct call-only execution refuse older or incomplete specs with
