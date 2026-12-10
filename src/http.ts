@@ -754,9 +754,8 @@ export async function send(
     }
     if (!op.readOnly && redirected) {
       if (!(error instanceof Error)) throw new Error(`${op.name}: the redirect failed; the write may have run`);
-      if (error.message.includes("the write may have run")) throw error;
+      if (error instanceof RedirectRefused || error.message.includes("the write may have run")) throw error;
       const reason = `${error.message}; the write may have run`;
-      if (error instanceof RedirectRefused) throw new RedirectRefused(reason, error.kind);
       if (error instanceof BodyTooLarge) throw new BodyTooLarge(reason);
       if (error instanceof TypeError) throw new TypeError(reason);
       throw new Error(reason);
