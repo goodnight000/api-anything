@@ -927,3 +927,21 @@ test("publicAddress: https to a public host whose every address is public", asyn
     resolver.lookup = lookup;
   }
 });
+
+test("a filled URL past a request line is refused as input, naming the widest arg, before any send", () => {
+  const search = op({
+    name: "search",
+    readOnly: true,
+    request: { method: "GET", url: "https://a.com/search?q={q}", headers: {} },
+    slots: [{ param: "q", at: ["query:q"] }],
+    params: [{ name: "q" }],
+    trigger: { url: "https://a.com/search" },
+  });
+  // 20 KB of arg: the URL is past 16 KiB, so nothing is built to send and the reason names "q"
+  assert.throws(
+    () => buildRequest(search, { q: "x".repeat(20_000) }, session),
+    /the filled URL is 20023 bytes; at most 16384 fit in a request line\. The widest arg is "q" at 20000 bytes/,
+  );
+  // the same op under the cap still builds
+  assert.match(buildRequest(search, { q: "hello" }, session).url, /[?&]q=hello$/);
+});
