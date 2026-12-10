@@ -1,0 +1,73 @@
+[
+  {
+    "op": "listModels",
+    "args": {
+      "q": "google-bert/bert-base-uncased",
+      "sort": "downloads",
+      "limit": 3
+    },
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "note": "Logged-out response from the Hub API, trimmed to one result's picked fields.",
+    "body": [
+      {
+        "id": "google-bert/bert-base-uncased",
+        "author": "google-bert",
+        "pipeline_tag": "fill-mask",
+        "library_name": "transformers",
+        "downloads": 30539820,
+        "likes": 2839,
+        "gated": false,
+        "createdAt": "2022-03-02T23:29:04.000Z",
+        "lastModified": "2024-02-19T11:06:12.000Z"
+      }
+    ]
+  },
+  {
+    "op": "listDatasets",
+    "args": {
+      "q": "rajpurkar/squad_v2",
+      "sort": "downloads",
+      "limit": 3
+    },
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "note": "Logged-out response from the Hub API, trimmed to one result's picked fields.",
+    "body": [
+      {
+        "id": "rajpurkar/squad_v2",
+        "author": "rajpurkar",
+        "downloads": 83298,
+        "likes": 270,
+        "gated": false,
+        "createdAt": "2022-03-02T23:29:22.000Z",
+        "lastModified": "2024-03-04T13:55:27.000Z"
+      }
+    ]
+  },
+  {
+    "op": "listSpaces",
+    "args": {
+      "q": "gradio-hello-world",
+      "sort": "likes",
+      "limit": 3
+    },
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "note": "Logged-out response from the Hub API, trimmed to one result's picked fields.",
+    "body": [
+      {
+        "id": "nateraw/hello-world-gradio",
+        "author": "nateraw",
+        "cardData": {
+          "title": "Hello World Gradio",
+          "emoji": "📊"
+        },
+        "sdk": "gradio",
+        "likes": 1,
+        "createdAt": "2022-10-17T05:01:13.000Z",
+        "lastModified": "2022-10-27T01:47:47.000Z"
+      }
+    ]
+  }
+]
