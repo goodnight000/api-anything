@@ -1495,6 +1495,9 @@ describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser in
       new Promise<"hung">((res) => setTimeout(() => res("hung"), 15_000).unref()),
     ]);
     assert.notEqual(r, "hung", `no answer after ${Date.now() - t0} ms with timeoutMs 1000`);
+    if (r !== "hung") {
+      assert.match(r.reason ?? "", /no response within 1000 ms \(\d+ ms elapsed since tier 2 page fetch started\)/);
+    }
   });
 
   test("tier 2's timeoutMs is one deadline once Chrome is up: opening the site's page and the fetch share it", async () => {
@@ -1542,7 +1545,7 @@ describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser in
       saveSite(parseSite({ name: "t2busy", baseUrl: base, operations: [rd("n", "/api", { minTier: 2, request })] }));
       const r = await call("t2busy", "n", {}, { maxTier: 2, minIntervalMs: 0, timeoutMs: 1000 });
       assert.equal(r.ok, false, JSON.stringify(r));
-      assert.match(r.reason ?? "", /no response within 1000 ms/);
+      assert.match(r.reason ?? "", /no response within 1000 ms: the page never sent the request/);
       assert.doesNotMatch(r.reason ?? "", /within 2000 ms/);
     } finally {
       busy.closeAllConnections();

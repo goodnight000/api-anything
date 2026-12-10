@@ -698,6 +698,19 @@ test("send against a local server: GET has no body, per-site pacing, timeout", a
       send(slow, { id: "1" }, local, { site: "slow", minIntervalMs: 0, timeoutMs: 50 }),
       /no response within 50 ms/,
     );
+    // a hanging server: the reason says how long the caller actually waited, and the abort holds
+    const started = Date.now();
+    await assert.rejects(
+      send(slow, { id: "1" }, local, { site: "slow", minIntervalMs: 0, timeoutMs: 500 }),
+      (e: Error) => {
+        assert.match(e.message, /no response within 500 ms \(\d+ ms elapsed since tier 1 send started\)/);
+        const said = Number(/\((\d+) ms elapsed/.exec(e.message)?.[1]);
+        assert.ok(said >= 500, `the reason says ${said} ms elapsed`);
+        return true;
+      },
+    );
+    const waited = Date.now() - started;
+    assert.ok(waited < 1200, `the 500 ms bound took ${waited} ms to return`);
   } finally {
     server.closeAllConnections();
     server.close();

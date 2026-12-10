@@ -1212,13 +1212,19 @@ carries `next`, phrased as a call's is. A read remembered above its own `minTier
 with `--max-tier` at that tier. That needs no new mechanism: an answer at the op's own tier already
 forgets the escalation. It also carries `storage`, whether credential files are sealed here, and a
 `plaintext` problem for each session file left unsealed with no key ("Sealed files").
-At tier 2 `timeoutMs` is one deadline for the whole call, counted from the moment Chrome is up
-(starting it, seconds on a busy machine, is not counted): the first load of the origin page, every
-hop of the fetch, and the wait and second fetch after the page navigated all draw on it. When the
+At tier 2 `timeoutMs` sets one deadline at the start of the page fetch, before opening Chrome:
+the browser's start, session seeding, pacing, the first load of the origin page, every hop of the
+fetch, and the wait and second fetch after the page navigated all draw on it. When the
 origin's root redirects to another origin, it fetches from a
 blank stand-in page on the request's origin. When the origin page navigates mid-fetch, after the request left (its own
 challenge or redirect destroys the context), a read waits for the new document and fetches once
-more; a write is never resent.
+more; a write is never resent. A request that runs out of time says both the bound and what the
+caller waited: at tier 1 the abort fires at the bound and the socket's teardown follows it, and at
+tier 2 the page's fetch gets what is left while the call's own timer fires 1 s later, so a stuck
+renderer is reported just past the bound. Tier 1 reports elapsed time from the start of the send,
+after request building and pacing, through any redirect hops and response reading. Tier 2 reports
+elapsed time from the start of that same page-fetch deadline. If the page never sent the request,
+its diagnostic instead says so.
 Origin pages are kept per origin across a process's calls, and every request one sends waits in
 the browser until api-anything lets it go. A fetch none of whose requests was let go within 2 s
 (any with its method to its origin counts, the page's own included) never left: seen on a loaded
