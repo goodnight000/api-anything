@@ -773,6 +773,34 @@ test("auth stays at tier 1 when no browser tier may run, and when a login is on 
 /* ----------------------------------------------------------------- Chrome-only */
 
 describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser installed" }, () => {
+  test("a tier-3 read does not retry a trigger page's positive Retry-After", async () => {
+    let pageLoads = 0;
+    let apiHits = 0;
+    const server = createHttpServer((req, res) => {
+      if (req.url === "/page") {
+        pageLoads++;
+        return void res.writeHead(503, { "content-type": "text/html", "retry-after": "60" }).end("<p>Maintenance</p>");
+      }
+      if (req.url === "/api/items") apiHits++;
+      res.writeHead(404).end();
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      site("pagewaiting", {
+        ...rd("items", "/api/items", { minTier: 3, trigger: { url: `${base}/page` } }),
+        request: { method: "GET", url: `${base}/api/items` },
+      });
+      const r = await call("pagewaiting", "items", {}, { maxTier: 3, minIntervalMs: 0 });
+      assert.equal(r.class, "rate", JSON.stringify(r));
+      assert.equal(r.retryAfterMs, 60_000);
+      assert.equal(pageLoads, 1);
+      assert.equal(apiHits, 0);
+    } finally {
+      server.close();
+    }
+  });
+
   test("a write whose POST was redirected (303) to a 403 page ran: it is not re-sent at tier 2", async () => {
     site("prg", {
       name: "follow",
@@ -1526,6 +1554,45 @@ describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser in
     } finally {
       slow.closeAllConnections();
       slow.close();
+    }
+  });
+
+  test("a transient tier-2 retry shares the original timeout budget", async () => {
+    let sends = 0;
+    const server = createHttpServer((req, res) => {
+      if (req.url === "/api") {
+        if (++sends === 1) setTimeout(() => res.writeHead(503).end("unavailable"), 900);
+        return;
+      }
+      res.writeHead(200, { "content-type": "text/html" }).end("<p>ready</p>");
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      saveSite(
+        parseSite({
+          name: "t2retry",
+          baseUrl: base,
+          operations: ["/up", "/api"].map((path) =>
+            rd(path.slice(1), path, {
+              minTier: 2,
+              request: { method: "GET", url: base + path },
+              response: { format: "html" },
+            }),
+          ),
+        }),
+      );
+      const options = { maxTier: 2, minIntervalMs: 0 } as const;
+      assert.equal((await call("t2retry", "up", {}, options)).ok, true);
+      const start = performance.now();
+      const r = await call("t2retry", "api", {}, { ...options, timeoutMs: 1800 });
+      const elapsed = performance.now() - start;
+      assert.equal(sends, 2, JSON.stringify(r));
+      assert.equal(r.class, "error", JSON.stringify(r));
+      assert.ok(elapsed < 2450, `the 1800 ms timeout took ${elapsed} ms`);
+    } finally {
+      server.closeAllConnections();
+      server.close();
     }
   });
 

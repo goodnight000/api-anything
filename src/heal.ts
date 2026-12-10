@@ -23,6 +23,7 @@ import {
   judge,
   type Observed,
   pickedShape,
+  retryAfter,
 } from "./classify.js";
 import {
   asText,
@@ -779,10 +780,13 @@ function lastLoad(capture: CaptureResult): Exchange["response"] {
 
 /** The trigger page's own failure (a 5xx): its requests never fired, which says nothing about the op. */
 export function pageDown(capture: CaptureResult): Attempt | undefined {
-  const status = lastLoad(capture)?.status;
-  return status !== undefined && status >= 500
-    ? { tier: 3, class: "error", status, server: true, reason: `the trigger page answered HTTP ${status}` }
-    : undefined;
+  const response = lastLoad(capture);
+  if (!response || response.status < 500) return undefined;
+  const status = response.status;
+  const reason = `the trigger page answered HTTP ${status}`;
+  const wait = retryAfter(response.headers);
+  if (wait.ms) return { tier: 3, class: "rate", status, reason: reason + wait.text, retryAfterMs: wait.ms };
+  return { tier: 3, class: "error", status, server: true, reason };
 }
 
 /**
@@ -2178,6 +2182,7 @@ export async function healOperation(
   args: Args,
   o: {
     validate: (candidate: Operation) => Promise<Attempt>;
+    onPageDown?: (attempt: Attempt) => void;
     fetchImpl?: typeof fetch;
     loginCookies?: string[];
     browser?: boolean;
@@ -2262,8 +2267,13 @@ export async function healOperation(
   // it would be replayed from here as one (seen: a GET read healed into the POST its click sends).
   const exchanges = op.readOnly ? run.capture.exchanges.filter((e) => !e.aborted) : run.capture.exchanges;
   if (!exchanges.some((e) => matches(op.match, e.request))) {
-    const down = pageDown(run.capture) ?? cutShort(op, run.capture);
-    if (down) return { outcome: "failed", attempt: down, transient: true, reason: down.reason };
+    const down = pageDown(run.capture);
+    if (down) {
+      o.onPageDown?.(down);
+      return { outcome: "failed", attempt: down, transient: true, reason: down.reason };
+    }
+    const cut = cutShort(op, run.capture);
+    if (cut) return { outcome: "failed", attempt: cut, transient: true, reason: cut.reason };
     return {
       outcome: "failed",
       attempt: last,

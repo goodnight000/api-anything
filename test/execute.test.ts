@@ -1,4 +1,4 @@
-/** The ladder's rules with an injected fetch and maxTier 1 (no browser): writes, heal guards, rate. */
+﻿/** The ladder's rules with an injected fetch and maxTier 1 (no browser): writes, heal guards, rate. */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHmac } from "node:crypto";
@@ -1153,6 +1153,51 @@ test("contract through call(): a read's rate limit and a write's three outcomes"
   assert.deepEqual([unknown.class, unknown.write, unknown.nextCall?.action], ["input", "not_sent", "fix_args"]);
 });
 
+test("a bare 502/503/504 read is sent again, at most twice; a 500, a write and a callOnly read are not", async () => {
+  const seq = (answers: Response[], last: () => Response) => {
+    let n = 0;
+    const h: Handler = () => answers[n++] ?? last();
+    return { h, hits: () => n };
+  };
+  const busy = () => json({ error: "unavailable" }, 503);
+  // 503, 503, then the data: one call, three sends, and the reason says it was tried again
+  const flaky = seq([busy(), busy(), json({ user: { name: "alice" } })], busy);
+  const r = await call("t", "user", { name: "alice" }, opts(flaky.h));
+  assert.deepEqual([r.ok, flaky.hits()], [true, 3], JSON.stringify(r));
+  assert.match(r.reason ?? "", /answered 503 .*the read was sent again/, r.reason ?? "");
+  // a 502 and a 504 are the same ending as a 503
+  for (const status of [502, 504]) {
+    const one = seq([json({ error: "x" }, status), json({ user: { name: "alice" } })], busy);
+    const ok = await call("t", "user", { name: "alice" }, opts(one.h));
+    assert.deepEqual([ok.ok, one.hits()], [true, 2], `${status}: ${JSON.stringify(ok)}`);
+  }
+  // three 5xx in a row end the call: two more sends, never a third
+  const down = seq([busy(), busy(), busy()], busy);
+  const d = await call("t", "user", { name: "alice" }, opts(down.h));
+  assert.deepEqual([d.ok, d.class, down.hits()], [false, "error", 3], JSON.stringify(d));
+  assert.match(d.reason ?? "", /transient retry budget exhausted after 2 retries/, d.reason ?? "");
+  assert.equal(d.retry, "safe");
+  // a 500 may be deterministic, a write may have run, and a call-only call owns its own retry policy
+  const broken = seq([json({ error: "boom" }, 500)], () => json({ error: "boom" }, 500));
+  const b = await call("t", "user", { name: "alice" }, opts(broken.h));
+  assert.deepEqual([b.class, broken.hits()], ["error", 1], JSON.stringify(b));
+  const w = seq([busy()], busy);
+  const wr = await call("t", "post", { text: "hi" }, { ...opts(w.h), allowWrites: true });
+  assert.deepEqual([wr.class, wr.write, w.hits()], ["error", "may_have_applied", 1], JSON.stringify(wr));
+  const c = seq([busy()], busy);
+  const cr = await call("t", "user", { name: "alice" }, { ...opts(c.h), callOnly: true });
+  assert.deepEqual([cr.class, c.hits()], ["error", 1], JSON.stringify(cr));
+
+  const zero = seq([new Response(null, { status: 503, headers: { "retry-after": "0" } })], () =>
+    json({ user: { name: "alice" } }),
+  );
+  const zr = await call("t", "user", { name: "alice" }, opts(zero.h));
+  assert.deepEqual([zr.class, zero.hits()], ["ok", 2]);
+  const limited = seq([new Response(null, { status: 503, headers: { "retry-after": "30" } })], busy);
+  const lr = await call("t", "user", { name: "alice" }, opts(limited.h));
+  assert.deepEqual([lr.class, limited.hits()], ["rate", 1]);
+});
+
 /** A read whose list pages by `after`, and a to-do write whose readback is a read of the same site. */
 const pagedAndTodos = (paging: Record<string, unknown>, readback?: Record<string, unknown>) =>
   parseSite({
@@ -1826,7 +1871,7 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     const at = hits.sort((a, b) => a - b);
     const gaps = at.slice(1).map((t, i) => t - at[i]!);
     assert.equal(gaps.length, 2);
-    // slots are reserved at least 0.7 × the interval apart; arrival adds each process's own send latency
+    // slots are reserved at least 0.7 Ã— the interval apart; arrival adds each process's own send latency
     for (const g of gaps) assert.ok(g >= interval * 0.7 - 50, `arrivals ${gaps.join(", ")} ms apart`);
   });
 

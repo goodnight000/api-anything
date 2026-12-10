@@ -517,6 +517,91 @@ fetch("/api/"+"${QID.slice(0, 11)}"+"${QID.slice(11)}"+"/User?name="+location.pa
     assert.equal(staleMark("down", "get"), undefined);
   });
 
+  test("a trigger page's Retry-After during automatic healing cools the site", async () => {
+    let apiHits = 0;
+    let pageLoads = 0;
+    const { server, base } = await serve((req, res) => {
+      if (req.url === "/api") {
+        apiHits++;
+        return void res.writeHead(200, { "content-type": "application/json" }).end("{}");
+      }
+      if (req.url === "/page") {
+        pageLoads++;
+        return void res.writeHead(503, { "content-type": "text/html", "retry-after": "60" }).end("<p>Maintenance</p>");
+      }
+      res.writeHead(404).end();
+    });
+    servers.push(server);
+    saveSite(
+      parseSite({
+        name: "healwait",
+        baseUrl: base,
+        operations: [
+          {
+            name: "get",
+            readOnly: true,
+            request: { method: "GET", url: `${base}/api` },
+            trigger: { url: `${base}/page` },
+            match: { method: "GET", path: "/api" },
+            response: { extract: "items" },
+          },
+        ],
+      }),
+    );
+    const first = await call("healwait", "get", {}, fast);
+    assert.equal(first.class, "rate", JSON.stringify(first));
+    assert.match(first.reason ?? "", /heal stopped: the trigger page answered HTTP 503/);
+    assert.equal(first.retryAfterMs, 60_000);
+    assert.equal(pageLoads, 1);
+    const sent = apiHits;
+    const second = await call("healwait", "get", {}, fast);
+    assert.equal(second.cooling, true, JSON.stringify(second));
+    assert.equal(apiHits, sent, "the cooldown prevents even a tier-1 request");
+    assert.equal(pageLoads, 1);
+  });
+
+  test("a failed heal page cools the site without making a rejected write look sent again", async () => {
+    let writes = 0;
+    let recovered = false;
+    const { server, base } = await serve((req, res) => {
+      if (req.method === "POST" && req.url === "/api") {
+        writes++;
+        return void res.writeHead(recovered ? 204 : 404).end();
+      }
+      if (req.url === "/page")
+        return void res.writeHead(503, { "content-type": "text/html", "retry-after": "60" }).end("<p>Maintenance</p>");
+      res.writeHead(404).end();
+    });
+    servers.push(server);
+    saveSite(
+      parseSite({
+        name: "healwritewait",
+        baseUrl: base,
+        operations: [
+          {
+            name: "save",
+            readOnly: false,
+            request: { method: "POST", url: `${base}/api` },
+            trigger: { url: `${base}/page` },
+            match: { method: "POST", path: "/api" },
+          },
+        ],
+      }),
+    );
+    const options = { ...fast, allowWrites: true };
+    const first = await call("healwritewait", "save", {}, options);
+    assert.equal(first.class, "rate", JSON.stringify(first));
+    assert.match(first.reason ?? "", /heal stopped: the trigger page answered HTTP 503/);
+    assert.equal(first.write, "not_applied");
+    assert.equal(writes, 1);
+    assert.equal((await call("healwritewait", "save", {}, options)).cooling, true);
+    assert.equal(writes, 1);
+    recovered = true;
+    const next = await call("healwritewait", "save", {}, { ...options, ignoreCoolDown: true });
+    assert.equal(next.write, "accepted", JSON.stringify(next));
+    assert.equal(writes, 2, "the known rejection did not reserve the write as possibly applied");
+  });
+
   test("a candidate whose replay gets no answer still returns the site's own answer for these args, and nothing is stale", async () => {
     const { server, base } = await serve((req, res) => {
       const u = new URL(req.url!, "http://x");

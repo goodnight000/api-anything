@@ -2192,6 +2192,8 @@ async function originPage(ctx: BrowserContext, origin: string, left: () => numbe
 // command reached it, so its fetch waited out the whole deadline) and is replaced.
 const START_MS = 2000;
 
+export const PAGE_FETCH_TIMEOUT_MS = 30_000;
+
 /** Tier 2: fetch() from inside a page on the site origin, so TLS, cookies and sec-fetch are the browser's own. */
 export async function pageFetch(o: {
   origin: string;
@@ -2237,7 +2239,7 @@ export async function pageFetch(o: {
 }
 
 async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetchResult> {
-  const timeoutMs = o.timeoutMs ?? 30_000;
+  const timeoutMs = o.timeoutMs ?? PAGE_FETCH_TIMEOUT_MS;
   // One deadline for the whole page fetch: the browser's start, a wait for runs in flight
   // with other cookies (seed), the pace, the origin page's load, every hop of the fetch and a recovery
   // after the page navigated all draw on it.

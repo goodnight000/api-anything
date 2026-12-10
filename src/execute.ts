@@ -7,6 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { AttachError, userSessions } from "./attach.js";
 import {
   browserAvailable,
+  PAGE_FETCH_TIMEOUT_MS,
   type PageFetchResult,
   PageUnreachable,
   ProfileInUse,
@@ -318,6 +319,12 @@ const CALL_ONLY_MIN_INTERVAL_MS = 1000 / (1 - PACE_JITTER);
 // A write is retried only when the server certainly did not run it; timeouts and 5xx are ambiguous.
 const NOT_EXECUTED = new Set([400, 401, 403, 404]);
 /**
+ * A 502, 503 or 504 classified as error can be retried for a read. Never 500 (it may be
+ * deterministic) or a rate limit.
+ */
+const SERVER_TRANSIENT = new Set([502, 503, 504]);
+const SERVER_TRANSIENT_RETRIES = 2;
+/**
  * Certainly not run: a 400/401/403/404 answered to the request itself. After a redirect
  * (Post/Redirect/Get) it ran. At tier 3 the page sent it and the answer judged may be a redirect's
  * follow-up, with nothing to tell the two apart: never proof.
@@ -337,6 +344,7 @@ interface Ctx {
   maxTier: Tier;
   /** every attempt this call made, in order: what a write did is read from them */
   log: Attempt[];
+  onHealPageDown?: (attempt: Attempt) => void;
   /** the site's `shared` record: someone else wrote this spec (pulled, or a bundled one upgraded from the registry) */
   shared?: Site["shared"];
   /** `unconfirmed`: no browser run in the user's profile for it (tier 3, a recapture, a cookie refresh) */
@@ -1351,6 +1359,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
   const h = await safeHeal(
     healOperation(ctx.site, op, ctx.args, {
       validate: (candidate) => attempt(ctx, candidate, Math.min(a.tier, 2) as Tier),
+      onPageDown: ctx.onHealPageDown,
       fetchImpl: ctx.opts.fetchImpl,
       loginCookies: site.loginCookies,
       // a recapture runs the trigger in the user's profile
@@ -1578,8 +1587,7 @@ function cooled(c: CoolDown, site: Site, op: Operation, now = Date.now()): Resul
  * Leave a site alone once it said stop: a rate limit (for its Retry-After, capped, or a few minutes),
  * a block at every tier the op climbs to, or a 451. Another call now would only meet it again.
  */
-function coolAfter(site: string, op: Operation, r: Result, log: Attempt[]): void {
-  const last = log.at(-1);
+function coolAfter(site: string, op: Operation, r: Result, last: Attempt | undefined): void {
   if (r.ok || !last || last.class !== r.class) return;
   if (r.class === "rate") {
     const ms = r.retryAfterMs ?? RATE_COOL_MS;
@@ -1773,6 +1781,7 @@ async function run(
     opts = { ...opts, minIntervalMs: Math.max(CALL_ONLY_MIN_INTERVAL_MS, Number.isFinite(asked) ? asked : 0) };
   }
   const log: Attempt[] = [];
+  let healPageDown: Attempt | undefined;
   const siteName = site.name;
   const { theirs, proof } = how;
   /** the args the caller passed: `args` takes the spec's defaults below, which are its author's text */
@@ -1832,7 +1841,7 @@ async function run(
     }
     if (ledger) settleWrite(ledger, f.write ?? "may_have_applied", f);
     // a proof's rate limit or block is the site's, as any call's; a spent budget is no answer of the site
-    if (!spent) coolAfter(siteName, op, f, log);
+    if (!spent) coolAfter(siteName, op, f, healPageDown ?? log.at(-1));
     const out = { ...f, ms: Date.now() - t0 };
     if (!proof)
       appendCall({
@@ -2094,6 +2103,9 @@ async function run(
     opts,
     maxTier: tiers.maxTier,
     log,
+    onHealPageDown: (attempt) => {
+      healPageDown = attempt;
+    },
     shared: site.shared,
     unconfirmed: capped,
     gen,
@@ -2105,6 +2117,9 @@ async function run(
   const noted = (a: Attempt) => success(a, notes.length ? { reason: notes.join("; ") } : {});
   let examplesChecked = false;
   let plainTried = false;
+  /** Transient 502/503/504 retries used by this call, across tiers. */
+  let transientTries = 0;
+  let tier2RetryDeadline: number | undefined;
   /**
    * A remembered escalation is a speed hint: when the tier it names fails a read, the call starts once
    * more at the op's own tier, where an answer forgets it. `hinted` is that tier until then; `fellFrom`
@@ -2148,7 +2163,14 @@ async function run(
           nextCall: { action: "install_browser" },
         });
       }
-      const a = await attempt(ctx, op, tier);
+      const tier2Budget = tier === 2 ? (ctx.opts.timeoutMs ?? PAGE_FETCH_TIMEOUT_MS) : undefined;
+      const deadline = tier2Budget === undefined ? undefined : (tier2RetryDeadline ?? performance.now() + tier2Budget);
+      const attemptCtx =
+        deadline !== undefined && tier2RetryDeadline !== undefined
+          ? { ...ctx, opts: { ...ctx.opts, timeoutMs: Math.max(1, Math.ceil(deadline - performance.now())) } }
+          : ctx;
+      tier2RetryDeadline = undefined;
+      const a = await attempt(attemptCtx, op, tier);
       if (a.note) notes.push(a.note);
       if (a.class === "ok") {
         // Only an escalation is remembered; a tier the spec itself asks for is not, so editing minTier takes effect.
@@ -2166,6 +2188,23 @@ async function run(
         fellFrom = { tier, a };
         fallBack(`said ${a.class} (${a.reason})`);
         continue;
+      }
+      // A transient server error says nothing about the request; repeating a read cannot double
+      // anything. A call-only call owns its own retry policy.
+      if (!write && !opts.callOnly && a.class === "error" && SERVER_TRANSIENT.has(a.status ?? 0)) {
+        if (transientTries < SERVER_TRANSIENT_RETRIES) {
+          const delay = 250 * (transientTries + 1);
+          if (deadline !== undefined && performance.now() + delay >= deadline)
+            return fail(a, `${a.reason}; not retried within the tier 2 timeout budget`);
+          await new Promise((r) => setTimeout(r, delay));
+          if (deadline !== undefined && performance.now() >= deadline)
+            return fail(a, `${a.reason}; not retried within the tier 2 timeout budget`);
+          tier2RetryDeadline = deadline;
+          transientTries++;
+          notes.push(`tier ${tier} answered ${a.status} (${a.reason}); the read was sent again`);
+          continue;
+        }
+        return fail(a, `${a.reason}; transient retry budget exhausted after ${transientTries} retries`);
       }
       // Plain HTTP refused a read from a site with no login on record. Some walls refuse a client that
       // claims to be Chrome without Chrome's TLS (Hacker News's 419 "Sorry"): the same request goes once

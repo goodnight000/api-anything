@@ -621,6 +621,15 @@ holds. Reads get none of it. A read's data can carry an error field of its own (
 payment's failure), and a read without its data already goes through the example-args check
 below, which can tell a template that went stale (heal it) from bad args.
 
+A 502, 503 or 504 classified as `error` is an ending a read does not take at once: it says nothing about the
+request, and a read sent again cannot double anything, so the same request goes again, at most
+twice per call across tiers, after backoffs of 250 and 500 ms (normal pacing still applies), before
+the call fails with the last answer. A `Retry-After: 0` names no wait and does not by itself make
+the answer `rate`. A 500 may be deterministic, a classified rate limit is not retried, a write
+may have run, and a call-only call owns
+its retry policy (`docs/HOST.md`): none of those is sent again. The final answer's `retry` is still
+`safe`.
+
 A write executes exactly once per call. Retry only on a definite non-execution (400/401/403/404 answered to the request
 itself: after a redirect, as in Post/Redirect/Get, it ran; at tier 3 the page sent it, and the
 answer judged may be a redirect's follow-up, so a tier-3 write is never retried); timeouts, 5xx and network errors are
@@ -1221,7 +1230,8 @@ forgets the escalation. It also carries `storage`, whether credential files are 
 `plaintext` problem for each session file left unsealed with no key ("Sealed files").
 At tier 2 `timeoutMs` sets one deadline at the start of the page fetch, before opening Chrome:
 the browser's start, session seeding, pacing, the first load of the origin page, every hop of the
-fetch, and the wait and second fetch after the page navigated all draw on it. When the
+fetch, and the wait and second fetch after the page navigated all draw on it. A transient
+server retry and its backoff also draw on the original tier-2 attempt's budget. When the
 origin's root redirects to another origin, it fetches from a
 blank stand-in page on the request's origin. When the origin page navigates mid-fetch, after the request left (its own
 challenge or redirect destroys the context), a read waits for the new document and fetches once
