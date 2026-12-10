@@ -773,6 +773,34 @@ test("auth stays at tier 1 when no browser tier may run, and when a login is on 
 /* ----------------------------------------------------------------- Chrome-only */
 
 describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser installed" }, () => {
+  test("a tier-3 read does not retry a trigger page's positive Retry-After", async () => {
+    let pageLoads = 0;
+    let apiHits = 0;
+    const server = createHttpServer((req, res) => {
+      if (req.url === "/page") {
+        pageLoads++;
+        return void res.writeHead(503, { "content-type": "text/html", "retry-after": "60" }).end("<p>Maintenance</p>");
+      }
+      if (req.url === "/api/items") apiHits++;
+      res.writeHead(404).end();
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      site("pagewaiting", {
+        ...rd("items", "/api/items", { minTier: 3, trigger: { url: `${base}/page` } }),
+        request: { method: "GET", url: `${base}/api/items` },
+      });
+      const r = await call("pagewaiting", "items", {}, { maxTier: 3, minIntervalMs: 0 });
+      assert.equal(r.class, "rate", JSON.stringify(r));
+      assert.equal(r.retryAfterMs, 60_000);
+      assert.equal(pageLoads, 1);
+      assert.equal(apiHits, 0);
+    } finally {
+      server.close();
+    }
+  });
+
   test("a write whose POST was redirected (303) to a 403 page ran: it is not re-sent at tier 2", async () => {
     site("prg", {
       name: "follow",

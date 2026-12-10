@@ -23,6 +23,7 @@ import {
   judge,
   type Observed,
   pickedShape,
+  retryAfter,
 } from "./classify.js";
 import {
   asText,
@@ -779,10 +780,13 @@ function lastLoad(capture: CaptureResult): Exchange["response"] {
 
 /** The trigger page's own failure (a 5xx): its requests never fired, which says nothing about the op. */
 export function pageDown(capture: CaptureResult): Attempt | undefined {
-  const status = lastLoad(capture)?.status;
-  return status !== undefined && status >= 500
-    ? { tier: 3, class: "error", status, server: true, reason: `the trigger page answered HTTP ${status}` }
-    : undefined;
+  const response = lastLoad(capture);
+  if (!response || response.status < 500) return undefined;
+  const status = response.status;
+  const reason = `the trigger page answered HTTP ${status}`;
+  const wait = retryAfter(response.headers);
+  if (wait.ms) return { tier: 3, class: "rate", status, reason: reason + wait.text, retryAfterMs: wait.ms };
+  return { tier: 3, class: "error", status, server: true, reason };
 }
 
 /**
