@@ -696,7 +696,7 @@ export async function send(
         ...(bodyBytes ? { body: bodyBytes as unknown as BodyInit } : {}),
         redirect: "manual",
         signal,
-      });
+      }).catch((e: unknown) => transportFailure(op, hop, e, false, t0));
       for (const line of res.headers.getSetCookie?.() ?? []) {
         const c = parseSetCookie(line, url);
         // a plain-http answer is whatever the network returned: it cannot touch a Secure cookie
@@ -725,10 +725,11 @@ export async function send(
       }
       const type = res.headers.get("content-type") ?? "";
       // a stream is read to its end or a bound, inside what is left of the request's timeout
+      const failedRead = (e: unknown): never => transportFailure(op, hop, e, true, t0);
       const streamed = isEventStream(type)
-        ? await readStream(res, timeoutMs - (performance.now() - t0) - STREAM_MARGIN_MS)
+        ? await readStream(res, timeoutMs - (performance.now() - t0) - STREAM_MARGIN_MS).catch(failedRead)
         : undefined;
-      const raw = streamed?.raw ?? (await readCappedBody(res));
+      const raw = streamed?.raw ?? (await readCappedBody(res).catch(failedRead));
       const text = decodeBody(streamed ? raw : unzstd(raw, res.headers.get("content-encoding")), type);
       return {
         ...(streamed?.truncated ? { truncated: streamed.truncated } : {}),
@@ -750,46 +751,33 @@ export async function send(
         `${op.name}: no response within ${timeoutMs} ms (${elapsed} ms elapsed since tier 1 send started)`,
       );
     }
-    // Node's fetch says "fetch failed" or "terminated" for every network ending, which names neither the
-    // cause nor whether the request arrived. Only a transport's TypeError is renamed: a body over the cap
-    // or a cut zstd frame is our own, and already says what it is.
-    if (e instanceof TypeError) throw new TypeError(transportReason(op, hop, e, performance.now() - t0));
     throw e;
   }
 }
 
-/**
- * A transport failure, named: what ended the exchange, whether the request may have arrived, and where it
- * went (the method and address, never the query string, which can carry a session value). The raw code and
- * message stay as a suffix, so a bug report still carries what Node said.
- */
-function transportReason(op: Operation, hop: RequestWithFileBody, e: TypeError, elapsedMs: number): string {
-  const cause = (e as { cause?: { code?: string; message?: string } }).cause;
-  const said = `${cause?.code ?? ""} ${cause?.message ?? ""}`;
-  // Node 22, measured: a body cut short is "terminated" with UND_ERR_SOCKET "other side closed"; a reset
-  // before any answer is "fetch failed" with the same cause; a bad or truncated gzip is "terminated" with
-  // a Z_DATA_ERROR or a zlib message.
-  const compressed = /^Z_|incorrect header check|unexpected end of file/i.test(said);
-  const why =
-    cause?.code === "ECONNRESET"
+function transportFailure(op: Operation, hop: RequestWithFileBody, e: unknown, answered: boolean, t0: number): never {
+  if (!(e instanceof TypeError) || e.message !== (answered ? "terminated" : "fetch failed")) throw e;
+  const code = (e.cause as { code?: unknown } | undefined)?.code;
+  const socket = code === "UND_ERR_SOCKET" || code === "ECONNRESET";
+  const why = answered
+    ? code === "Z_DATA_ERROR" || code === "Z_BUF_ERROR"
+      ? "the answer's compression could not be read; the request was sent"
+      : socket
+        ? "the answer ended early (its body was cut short); the request was sent"
+        : undefined
+    : socket
       ? "the connection was reset; the request may not have been received"
-      : e.message === "terminated"
-        ? compressed
-          ? "the answer's compression could not be read (a bad or truncated encoding); the request was sent"
-          : "the answer ended early (its body was cut short); the request was sent"
-        : /socket hang up|other side closed/i.test(said)
-          ? "the connection was reset; the request may not have been received"
-          : `fetch failed: ${cause?.code ?? cause?.message ?? e.message}`;
-  const where = (() => {
-    try {
-      const u = new URL(hop.url);
-      return ` ${hop.method} ${u.host}${u.pathname}`;
-    } catch {
-      return "";
-    }
-  })();
-  const raw = [cause?.code, cause?.message].filter(Boolean).join("; ") || e.message;
-  return `${op.name}: ${why}${where} (${raw}; after ${Math.round(elapsedMs)} ms)`;
+      : code === "ECONNREFUSED"
+        ? "the connection was refused"
+        : code === "ENOTFOUND" || code === "EAI_AGAIN"
+          ? `the host could not be resolved (${code})`
+          : code === "UND_ERR_HEADERS_OVERFLOW"
+            ? "the answer's headers exceed the plain HTTP limit (UND_ERR_HEADERS_OVERFLOW)"
+            : undefined;
+  if (!why) throw e;
+  throw new TypeError(
+    `${op.name}: ${why} (${hop.method} ${new URL(hop.url).host}; after ${Math.round(performance.now() - t0)} ms)`,
+  );
 }
 
 /**

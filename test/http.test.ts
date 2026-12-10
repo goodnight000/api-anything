@@ -946,7 +946,7 @@ test("a filled URL past the URL guardrail is refused as input, naming the widest
   assert.match(buildRequest(search, { q: "hello" }, session).url, /[?&]q=hello$/);
 });
 
-test("a transport failure is named: what ended it, whether the request may have arrived, and where, never the query", async () => {
+test("a transport failure names what ended it without exposing a path, query or raw cause", async () => {
   const partial = createServer((_req, res) => {
     res.writeHead(200, { "content-type": "application/json", "content-length": "100" });
     res.write('{"a":');
@@ -960,7 +960,7 @@ test("a transport failure is named: what ended it, whether the request may have 
   const servers = [partial, reset, badGzip];
   for (const s of servers) await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
   const url = (s: ReturnType<typeof createServer>) =>
-    `http://127.0.0.1:${(s.address() as AddressInfo).port}/api/v1/things?token=secret123`;
+    `http://127.0.0.1:${(s.address() as AddressInfo).port}/private-path?token=private-query`;
   const get = (u: string): Operation =>
     OperationSchema.parse({
       name: "things",
@@ -984,14 +984,21 @@ test("a transport failure is named: what ended it, whether the request may have 
     assert.match(gone, /connection was reset; the request may not have been received/, gone);
     const gzip = await reason(badGzip);
     assert.match(gzip, /compression could not be read/, gzip);
-    // the address, never the query string, and the raw cause as a suffix
-    for (const r of [cut, gone])
-      assert.match(
-        r,
-        /things: .* GET 127\.0\.0\.1:\d+\/api\/v1\/things \(UND_ERR_SOCKET; other side closed; after \d+ ms\)/,
-        r,
-      );
-    for (const r of [cut, gone, gzip]) assert.doesNotMatch(r, /secret123/, r);
+    for (const r of [cut, gone, gzip]) {
+      assert.match(r, /things: .* \(GET 127\.0\.0\.1:\d+; after \d+ ms\)/, r);
+      assert.doesNotMatch(r, /private-path|private-query|UND_ERR_SOCKET|Z_DATA_ERROR|other side closed/, r);
+    }
+    const unrelated = new TypeError("not a network error");
+    await assert.rejects(
+      send(get(url(partial)), {}, session, {
+        site: "transport",
+        minIntervalMs: 0,
+        fetchImpl: async () => {
+          throw unrelated;
+        },
+      }),
+      (e: unknown) => e === unrelated,
+    );
   } finally {
     for (const s of servers) s.close();
   }
