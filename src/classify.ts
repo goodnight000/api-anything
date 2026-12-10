@@ -1,6 +1,7 @@
 /** Classify every response, never by status code alone. See DESIGN.md "Failure classifier". */
 import type { HTMLElement } from "node-html-parser";
 import { BodyTooDeep, templateRefs } from "./codec.js";
+import { outputOf } from "./describe.js";
 import { siteOf } from "./domain.js";
 import {
   compile,
@@ -965,6 +966,11 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
   // 201 with a Location: the resource was created, whatever its body names
   if (!op.readOnly && r.status === 201 && r.headers.location) return ok(`HTTP 201, created at ${r.headers.location}`);
 
+  // 204/205 is the protocol's own "nothing here": there is no body to compare, so nothing moved.
+  // A heal would read the same answer again, and an empty poll is a normal state of a list, not drift.
+  if (r.status === 204 || r.status === 205)
+    return ok(op.readOnly ? `HTTP ${r.status}: no content` : `HTTP ${r.status}, the write ran with no body`);
+
   let data: unknown;
   try {
     data = readJson();
@@ -1155,6 +1161,8 @@ export function judge(op: Operation, r: Observed): Judged {
     return is("error", `the op's response recipe failed: ${(e as Error).message}`);
   }
   if (c.class !== "ok" && !c.lost) return c;
+  if (c.class === "ok" && (r.status === 204 || r.status === 205))
+    return { ...c, data: op.readOnly && outputOf(op.response).cardinality === "list" ? [] : null };
   try {
     // from the whole answer, before extract and pick throw the rest away
     const page = { ...pageOf(op, read), ...(r.truncated ? { truncated: r.truncated } : {}) };

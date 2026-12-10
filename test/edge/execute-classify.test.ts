@@ -343,14 +343,15 @@ describe("response bodies", () => {
     assert.equal(typeof data, "object", `got a ${typeof data}: ${JSON.stringify(data).slice(0, 60)}`);
   });
 
-  test("a read answered 204 with no body is not ok, and is sent once more at most", async () => {
+  test("a read answered 204 with no body succeeds without another send", async () => {
     site("e204", rd("e", "/empty"));
     const r = await call("e204", "e", {}, t1);
-    assert.notEqual(r.class, "ok");
-    assert.equal(fx.hits.length, 2, "the request, and a second try for missing data");
+    assert.equal(r.class, "ok");
+    assert.equal(r.data, null);
+    assert.equal(fx.hits.length, 1, "no retry or example check after a 204");
   });
 
-  test("an empty 204 read while the example args still answer is input (the missing-data check), not a heal", async () => {
+  test("an empty 200 read while the example args still answer is input (the missing-data check), not a heal", async () => {
     site("m204", {
       ...rd("s", "/maybe?q=alice"),
       slots: [{ param: "q", at: ["query:q"] }],

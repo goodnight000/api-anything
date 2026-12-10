@@ -806,6 +806,13 @@ Every response is classified, never by status code alone:
 | `input` | 400 with validation error mentioning a param; 404 with the param in the path; a read's 404, empty 2xx or missing data while the example args still answer; a GraphQL not-found; an unknown arg name | return the error to the caller |
 | `error` | a write refused in its 2xx answer (see Writes); a read, signed in or not and in any format (JSON, html, embedded), redirected to the site's cookie-consent step instead of its data (below): `wall: "consent"`, its address in `reason`, a `next` to answer it (`nextCall` `login`, with `mode: "window"` for a public read); a signed-in JSON read (it holds a credential ref, or was learned signed in) redirected off its path to an HTML page of the same site with no sign-in form or challenge: a consent, terms or "verify it's you" step, reported with its address and a `next` to finish it in the browser and run `api-anything login <site>` (`nextCall` `login`; the address is the site's own text, so `next` shows it as it shows a spec's address: no part that spells words, and the origin alone past 200 characters) (a real redirect only: an SPA's shell at the request's own address is drift); a tier-1 answer over 32 MiB (a declared length, the bytes streamed, or a zstd body as it decodes), refused before it is read whole: no tier climbs, `retry: "no"`, `nextCall` `report` (a write's `check_site`); an html read's page of more than 200,000 elements (or closing tags, comments and CDATA sections), refused before it is parsed (not drift: a heal would read the same page; `next` says not to retry and `nextCall` is `report`, a write's `check_site`, as for an answer over 32 MiB); an event stream that sent an `error` event (its words can make it `auth` or `rate`), one cut at its bound before any event, or whose recipe found nothing in what arrived before the bound (not drift: the data may come later; see Streamed answers); an answer whose reading ran past the read deadline (5 s), with the same `next` and `nextCall`, and args whose test against the op's patterns ran past its own (500 ms), before anything is sent (`nextCall` `report`); anything else (a network error names its cause) | return with details; no heal, nothing stale |
 
+**A 204/205 is the answer.** A `204` or `205` to a read or a write is `ok`, with `data: []`
+for a list read and `data: null` otherwise
+(and, for a write, a reason saying it ran with no body). There is no body to compare, so nothing
+moved, and a heal would read the same answer again: an empty poll of a list is that normal answer,
+not drift. The `input` row's "empty 2xx" names an empty `200`, which is still ambiguous: the example
+args tell (below), but a `204` or `205` to the example does not exercise the recipe.
+
 **A consent wall** (`consentStep`). A site may send a visitor it has no cookie choice from to a page
 that asks for one (Google sends an EU visitor's request to `consent.google.com`, issue #84), chosen by
 the caller's network. That page is not the site's change: a read whose data is missing (what would be
@@ -2039,7 +2046,9 @@ them. Whole-site exports keep them; individual
 registry uploads omit them, since an upload carries no target operations to validate against.
 `api-anything export <site>` writes a shareable copy. It strips examples (unless `--keep-examples`:
 a human confirmed they are public, so `verify` works for others) and samples (response shapes,
-whose keys can be user data, but for the picked fields' learned types: the pick names them already, and they let every copy tell a picked field that went; typed example values in the request become null), and it runs an
+whose keys can be user data, except picked fields' learned types and the array type of a learned list;
+their keys are already in the recipe or denote the whole response. Typed example values in the request
+become null), and it runs an
 exact-match secret scan against live jar/session values, found under any encoding the spec may
 carry them in (percent-encoded up to three layers, JSON- or `\u`-escaped, base64), plus regex
 heuristics. It also refuses any literal the learner would have made a ref (a session field or
@@ -2379,7 +2388,7 @@ calling), `list_sites {}` for no match; an interface-only match has none. Learni
 examples, so a bare `learn_site` is not a next call.
 
 **Sharing what this install learned (`shareOps`).** Each op's upload (`VersionUpload`) is built by
-`publish.ts`'s `plan`: the export's stripping (no example values in the request, no response shapes but the picked fields' types,
+`publish.ts`'s `plan`: the export's stripping (no example values in the request, no response shapes but picked fields' types and list cardinality,
 no `learnedAt`, no `shared`, no `version`), the param examples kept (learning arranges for them to be
 the agent's chosen second example and holdout, never the user's own request), the site context
 (name, domain, baseUrl, display fields, login cookies) and the caller notes (`<site>.md` before

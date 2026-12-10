@@ -198,11 +198,11 @@ export async function startFixture(): Promise<Fixture> {
         return void req.socket.destroy();
       case "/empty":
         return void res.writeHead(204).end();
-      // "no results" answered as 204; the example query has results
+      // "no results" answered as an empty 200; the example query has results
       case "/maybe":
         return u.searchParams.get("q") === "alice"
           ? json(res, { items: [{ q: "alice" }] })
-          : void res.writeHead(204).end();
+          : void res.writeHead(200).end();
       case "/r429":
         return json(res, { error: "Too Many Requests" }, 429, { "retry-after": u.searchParams.get("ra") ?? "120" });
       case "/gql":
