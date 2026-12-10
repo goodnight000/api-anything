@@ -37,6 +37,12 @@ export class BodyTooLarge extends Error {}
 
 const CAP = `${MAX_BODY_BYTES / 1024 / 1024} MiB`;
 
+/**
+ * An application guardrail for large URLs, which can hit request-line limits before a server can
+ * give a useful error. The server's actual limit can differ.
+ */
+export const MAX_URL_BYTES = 16 * 1024;
+
 export interface Sent {
   status: number;
   headers: Record<string, string>;
@@ -447,6 +453,17 @@ export function buildRequest(
   // read a mutation, as a looked-up value must not (lookup.ts `derive`).
   if (op.readOnly && graphqlDocuments(req).some((d) => writesGraphql(d) && OPERATION.test(d)))
     throw new ReadWrites(op.name);
+  const urlBytes = Buffer.byteLength(req.url);
+  if (urlBytes > MAX_URL_BYTES) {
+    const widest = op.params
+      .filter((p) => p.type !== "file" && vals[p.name] !== undefined)
+      .map((p) => [p.name, Buffer.byteLength(asText(vals[p.name]))] as const)
+      .sort((a, b) => b[1] - a[1])[0];
+    throw new Error(
+      `the filled URL is ${urlBytes} bytes; api-anything's URL guardrail is ${MAX_URL_BYTES} bytes` +
+        (widest ? `. The widest arg is "${widest[0]}" at ${widest[1]} bytes` : ""),
+    );
+  }
   return req;
 }
 

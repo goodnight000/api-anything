@@ -1907,6 +1907,19 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     assert.ok(sentAt[1]! - sentAt[0]! >= 650, `public gap ${sentAt[1]! - sentAt[0]!} ms`);
   });
 
+  test("an arg that fills a URL past the URL guardrail is refused as input, and nothing is sent", async () => {
+    answer = reply(200, { items: [1] });
+    const refused = await call("local", "get", { q: "x".repeat(20_000) }, fast);
+    assert.deepEqual([refused.ok, refused.class, hits.length], [false, "input", 0]);
+    assert.match(
+      refused.reason ?? "",
+      /the filled URL is \d+ bytes; api-anything's URL guardrail is 16384 bytes\. The widest arg is "q" at 20000 bytes/,
+    );
+    // under the cap the same op still sends
+    const sent = await call("local", "get", { q: "ok" }, fast);
+    assert.deepEqual([sent.ok, hits.length], [true, 1], sent.reason ?? "the short arg must still send");
+  });
+
   test("a 429's Retry-After is kept: the next calls send nothing until it is over, a write too", async () => {
     answer = reply(429, { message: "Too Many Requests" }, { "retry-after": "300" });
     const first = await call("local", "get", { q: "x" }, fast);
