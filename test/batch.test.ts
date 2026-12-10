@@ -140,7 +140,7 @@ test("writes answer input even if a JS caller supplies allowWrites, and later re
   );
 });
 
-test("a rate limit cools the remaining same-site items, including case variants", async () => {
+test("a rate limit cools the remaining items of that op, not another op on the same site", async () => {
   seed("other");
   const r = await collect(
     [
@@ -150,17 +150,19 @@ test("a rate limit cools the remaining same-site items, including case variants"
     ],
     { concurrency: 4 },
   );
+  // the site's case variant is the same site; the limit named `limited`, so its own items are held and `user` is not
   assert.deepEqual(
     r.map((x) => x.class),
-    ["ok", "ok", "rate", "rate", "rate", "ok"],
+    ["ok", "ok", "rate", "rate", "ok", "ok"],
   );
-  for (const x of r.slice(3, 5)) {
+  for (const x of r.slice(3, 4)) {
     assert.equal(x.cooling, true);
     assert.equal(x.retry, "after_wait");
     assert.ok(x.retryAfterMs! > 0);
   }
   assert.equal(fx.calls.filter((x) => x.path === "/api/limited").length, 3);
-  assert.equal(fx.calls.length, 4);
+  assert.equal(fx.calls.filter((x) => x.path.startsWith("/api/spa/user")).length, 2);
+  assert.equal(fx.calls.length, 5);
 });
 
 test("an existing block cannot be bypassed by batch options", async () => {

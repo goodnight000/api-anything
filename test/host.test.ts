@@ -791,7 +791,7 @@ test("callOnly keeps truncation and rate cool-downs and refuses sending during a
   const plan = planCall("limited", "search", {}, opts);
   assert.ok(plan.ok);
   for (let i = 0; i < 3; i++) await callPlanned(plan, opts);
-  assert.ok(cooling("limited"));
+  assert.ok(cooling("limited", "search"));
   const count = fixture.calls.length;
   const held = await callPlanned(plan, opts);
   assert.equal(held.class, "rate");

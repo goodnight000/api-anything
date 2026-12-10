@@ -953,15 +953,17 @@ within the process only. Tier 1's `send` is paced for every caller (`add`'s repl
 replay of `learn_site` and the background verification); a heal's rescan fetches the trigger page and
 its scripts as a browser loads them, unpaced, and learning's own trigger runs are page loads.
 
-A site that said stop is left alone for a while: a cool-down per site in `state.json`. A `rate` answer
-sets it for the site's Retry-After, capped at 30 minutes, or 3 minutes without one. For HTTP 403 or
-429 with `X-RateLimit-Remaining: 0` and no valid Retry-After, a future `X-RateLimit-Reset` in epoch
-seconds sets the cool-down through that reset when it is no more than an hour away. A `blocked` answer
-at every tier the op climbs to (3 for a read, 2 for a write), or a 451 at any tier, sets 10 minutes. A
-local `blocked` (a tier cap, no browser, an unconfirmed op) sets none. While it lasts, `call()`
-answers `rate` or `blocked` without sending anything, a write before its ledger records it
-(`write: "not_sent"`), with `cooling: true`, `retryAfterMs` counting down to its end and a `reason`
-naming what the site answered and when; nothing is reported to the registry for that answer. A blocked cool-down's `next`
+A site that said stop is left alone for a while: a cool-down in `state.json`, keyed by the site, or by
+the op a `rate` answer named. A `rate` answer holds that op alone, for its Retry-After, capped at 30
+minutes, or 3 minutes without one: a quota that met one endpoint says nothing of the site's others,
+and `status` names it. For HTTP 403 or 429 with `X-RateLimit-Remaining: 0` and no valid Retry-After,
+a future `X-RateLimit-Reset` in epoch seconds sets the cool-down through that reset when it is no
+more than an hour away. A `blocked` answer at every tier the op climbs to (3 for a read, 2 for a
+write), or a 451 at any tier, holds the whole site for 10 minutes. A local `blocked` (a tier cap, no
+browser, an unconfirmed op) sets none. While it lasts, a call it holds answers `rate` or `blocked`
+without sending anything, a write before its ledger records it (`write: "not_sent"`), with
+`cooling: true`, `retryAfterMs` counting down to its end and a `reason` naming what the site
+answered, when, and the op a `rate` answer named; nothing is reported to the registry for that answer. A blocked cool-down's `next`
 is the wall's step for the calling op (`coolStep`, the op that met the block recorded with the
 cool-down for `status`): `api-anything login <site> --window` for the user's own spec (while
 attached, a tab in the attached browser; with `API_ANYTHING_CDP_SESSIONS=user`, after the user

@@ -384,6 +384,52 @@ test("a byte-identical rescan is not a heal; rate is reported without heal or re
   assert.match(rate.next ?? "", /do not retry/);
 });
 
+test("a rate answer holds the op it met, not the site; a 451 holds every op", async () => {
+  const feed = {
+    name: "feed",
+    readOnly: true,
+    request: { method: "GET" as const, url: `https://t.test/api/${QID}/Feed`, headers: {} },
+    trigger: { url: "https://t.test/feed" },
+    params: [],
+    response: { extract: "items" },
+  };
+  saveSite(parseSite({ ...site, operations: [...site.operations, feed] }));
+  let feedHits = 0;
+  const slow: Handler = (url) => {
+    if (url.endsWith("/Feed")) {
+      feedHits++;
+      return json({ items: [1] });
+    }
+    return new Response("slow down", { status: 429, headers: { "retry-after": "2" } });
+  };
+  const first = await call("t", "user", { name: "alice" }, opts(slow));
+  assert.equal(first.class, "rate");
+  assert.equal(cooling("t", "user")?.class, "rate");
+  assert.equal(cooling("t", "feed"), undefined, "another op's quota is not this op's");
+  // the op that met it is held, and the refusal names it
+  const again = await call("t", "user", { name: "alice" }, opts(slow));
+  assert.equal(again.class, "rate");
+  assert.match(again.reason ?? "", /nothing goes to that op until/, again.reason ?? "");
+  assert.equal(seen.length, 1, "the held op sent nothing");
+  // the site's other op still sends
+  const other = await call("t", "feed", {}, opts(slow));
+  assert.deepEqual([other.ok, feedHits], [true, 1], JSON.stringify(other));
+  // a 451 is the site's whatever op met it
+  rmSync(join(HOME, "state.json"), { force: true });
+  const refused: Handler = () => new Response("unavailable here", { status: 451 });
+  const blocked = await call("t", "user", { name: "alice" }, opts(refused));
+  assert.equal(blocked.class, "blocked");
+  assert.equal(cooling("t", "feed")?.status, 451);
+  seen = [];
+  const held = await call("t", "feed", {}, opts(slow));
+  assert.equal(held.class, "blocked");
+  assert.equal(seen.length, 0, "a site-wide block sends nothing at all");
+  assert.match(held.reason ?? "", /nothing goes to it until/, held.reason ?? "");
+  // a write under a site-wide block is not sent either, and its ledger records nothing
+  const write = await call("t", "post", { text: "hi" }, { ...opts(slow), allowWrites: true });
+  assert.deepEqual([write.class, write.write, seen.length], ["blocked", "not_sent", 0], JSON.stringify(write));
+});
+
 test("items only in hidden markup are drift with no heal: every tier would read the same hidden copy", async () => {
   saveSite(
     parseSite({
@@ -1482,7 +1528,8 @@ test("readback: a read the site limits cools it down, carried or named, after a 
       const what = `${shape}${force ? ", forced" : ""}`;
       assert.deepEqual([r.ok, r.write, seen.map((x) => x.method)], [true, "accepted", ["POST", "GET"]], what);
       assert.match(r.reason ?? "", /could not read it back with todos \(rate/, what);
-      const c = cooling("t");
+      // the readback's rate is the read's own: only that op is held, not the whole site
+      const c = cooling("t", "todos");
       assert.equal(c?.class, "rate", what);
       assert.ok(c!.until - Date.now() <= 30_000, `${what}: the read's Retry-After, not the old wait`);
     }
@@ -1805,14 +1852,14 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     for (const g of gaps) assert.ok(g >= interval * 0.7 - 50, `arrivals ${gaps.join(", ")} ms apart`);
   });
 
-  test("a 429's Retry-After is kept: the next calls send nothing until it is over, a write too", async () => {
+  test("a 429's Retry-After is kept: the next calls of that op send nothing until it is over", async () => {
     answer = reply(429, { message: "Too Many Requests" }, { "retry-after": "300" });
     const first = await call("local", "get", { q: "x" }, fast);
     assert.deepEqual([first.class, first.retryAfterMs, hits.length], ["rate", 300_000, 1]);
 
     answer = reply(200, { items: [1] });
     const second = await call("local", "get", { q: "y" }, fast);
-    assert.equal(hits.length, 1, "nothing sent while the site cools down");
+    assert.equal(hits.length, 1, "nothing sent while the op cools down");
     assert.deepEqual(
       [second.ok, second.class, second.retry, second.nextCall?.action],
       [false, "rate", "after_wait", "retry"],
@@ -1820,21 +1867,18 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     assert.ok(second.retryAfterMs! <= 300_000 && second.retryAfterMs! > 290_000, String(second.retryAfterMs));
     assert.match(
       second.reason ?? "",
-      /^not sent: local answered rate at .*HTTP 429 \(the server says retry after 300 s\)/,
+      /^not sent: local answered rate(?: on op get)? at .*HTTP 429 \(the server says retry after 300 s\)/,
     );
     await new Promise((r) => setTimeout(r, 20));
-    const third = await call("local", "get", { q: "z" }, fast);
-    assert.ok(third.retryAfterMs! < second.retryAfterMs!, "counts down");
-
-    // a write is not sent either, and its ledger holds nothing that would refuse it later as a duplicate
+    // the limit named `get`: another op is a fresh send of its own
     const w = await call("local", "post", { text: "hi" }, { ...fast, allowWrites: true });
-    assert.deepEqual([w.class, w.write, hits.length], ["rate", "not_sent", 1]);
+    assert.deepEqual([w.write, hits.length], ["accepted", 2]);
 
     // the user's override sends
     const forced = await call("local", "get", { q: "x" }, { ...fast, ignoreCoolDown: true });
-    assert.deepEqual([forced.ok, hits.length], [true, 2]);
-    const sent = await call("local", "post", { text: "hi" }, { ...fast, allowWrites: true, ignoreCoolDown: true });
-    assert.deepEqual([sent.write, hits.length], ["accepted", 3]);
+    assert.deepEqual([forced.ok, hits.length], [true, 3]);
+    const sent = await call("local", "post", { text: "ho" }, { ...fast, allowWrites: true, ignoreCoolDown: true });
+    assert.deepEqual([sent.write, hits.length], ["accepted", 4]);
   });
 
   test("a forced call the site answers ends the cool-down; one it limits again starts it over", async () => {

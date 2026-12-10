@@ -62,7 +62,8 @@ export interface OpStatus {
 
 export interface SiteStatus {
   site: string;
-  cooling?: { class: string; until: string; reason: string };
+  /** `op`: a rate answer that named one op's quota; absent when every op is held (a block, a 451) */
+  cooling?: { class: string; until: string; reason: string; op?: string };
   ops: OpStatus[];
 }
 
@@ -306,17 +307,27 @@ function siteStatus(
   const problem = (p: Omit<Problem, "site">) => problems.push({ site: name, ...p });
 
   const status: SiteStatus = { site: name, ops: [] };
-  const cool = local.cools.find((c) => c.site === name);
+  const cools = local.cools.filter((c) => c.site === name);
+  // A block or a 451 holds the whole site; a rate answer that named an op holds that op alone.
+  const siteWide = cools.find((c) => c.scope === "site");
+  const rateOps = cools.filter((c) => c.scope === "op" && c.op).map((c) => c.op as string);
+  const cool = siteWide ?? cools[0];
   if (cool) {
-    status.cooling = { class: cool.class, until: iso(cool.until), reason: cool.reason };
+    const on = siteWide ? "" : rateOps.length === 1 ? ` on ${rateOps[0]}` : ` on ops ${rateOps.join(", ")}`;
+    status.cooling = {
+      class: cool.class,
+      until: iso(cool.until),
+      reason: cool.reason,
+      ...(siteWide || rateOps.length !== 1 ? {} : { op: rateOps[0] }),
+    };
     problem({
       problem: "cooling",
-      detail: `${cool.class} at ${iso(cool.at)}: calls answer without sending until ${iso(cool.until)}`,
+      detail: `${cool.class}${on} at ${iso(cool.at)}: ${siteWide ? "calls" : "that op's calls"} answer without sending until ${iso(cool.until)}`,
       next:
         cool.status === 451
           ? "the site refuses this network or region (HTTP 451): no call changes that; tell the user"
           : cool.class === "rate"
-            ? `rate limited: wait until ${iso(cool.until)}; only if the user asks, send one sooner with api-anything call ${name} <op> --force`
+            ? `rate limited: wait until ${iso(cool.until)}; only if the user asks, send one sooner with api-anything call ${name} ${siteWide ? "<op>" : rateOps[0]} --force`
             : coolStep(name, cool.op ? byName.get(cool.op) : undefined, shared).next,
     });
   }

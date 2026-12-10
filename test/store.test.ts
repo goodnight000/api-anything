@@ -15,6 +15,7 @@ import {
   clearStale,
   coolDown,
   cooling,
+  coolList,
   lastHealAt,
   listResolved,
   listSites,
@@ -485,17 +486,36 @@ test("send slots: each moves the site's next send on by the interval ±30%, kept
   assert.equal(reserveSend("a", 1000, now), now);
 });
 
-test("cool-downs: one per site, until it runs out or a login clears it; the wait is capped", () => {
+test("cool-downs: one per site, one per op a rate answer named, until it runs out or a login clears it; the wait is capped", () => {
   fresh();
   const now = Date.now();
   coolDown("Demo", { class: "rate", reason: "HTTP 429" }, 60_000, now);
-  assert.deepEqual(cooling("demo", now + 1)?.class, "rate");
-  assert.equal(cooling("demo", now + 60_001), undefined);
+  assert.deepEqual(cooling("demo", undefined, now + 1)?.class, "rate");
+  assert.equal(cooling("demo", undefined, now + 60_001), undefined);
   coolDown("demo", { class: "blocked", reason: "x", status: 451 }, 365 * 24 * 3600_000, now);
-  assert.equal(cooling("demo", now)?.until, now + 30 * 60_000);
-  assert.equal(cooling("demo", now)?.status, 451);
+  assert.equal(cooling("demo", undefined, now)?.until, now + 30 * 60_000);
+  assert.equal(cooling("demo", undefined, now)?.status, 451);
   clearCoolDown("demo");
-  assert.equal(cooling("demo", now), undefined);
+  assert.equal(cooling("demo", undefined, now), undefined);
+  // a rate answer that named an op holds that op alone: the site's other ops still send, and status sees both scopes
+  coolDown("demo", { class: "rate", reason: "HTTP 429", op: "search" }, 60_000, now);
+  assert.equal(cooling("demo", "search", now)?.class, "rate");
+  assert.equal(cooling("demo", "list", now), undefined);
+  assert.deepEqual(
+    coolList(now).map((c) => [c.site, c.scope, c.op]),
+    [["demo", "op", "search"]],
+  );
+  // a block or a 451 is the site's whatever op met it (the op is kept for the wall step, not the scope)
+  coolDown("demo", { class: "blocked", reason: "challenge", op: "search" }, 60_000, now);
+  assert.equal(cooling("demo", "list", now)?.class, "blocked");
+  assert.deepEqual(
+    coolList(now)
+      .map((c) => c.scope)
+      .sort(),
+    ["op", "site"],
+  );
+  clearCoolDown("demo");
+  assert.equal(cooling("demo", "search", now), undefined);
 });
 
 test("send slots and the write ledger: a lock another process keeps throws LockBusy, reserving and recording nothing", async () => {

@@ -426,11 +426,13 @@ export function tierList(): { site: string; op: string; tier: 1 | 2 | 3 }[] {
   return Object.entries(loadState().tier).map(([k, tier]) => ({ ...unkey(k), tier }));
 }
 
-/** Every cool-down that has not run out. */
-export function coolList(now = Date.now()): (CoolDown & { site: string })[] {
+/** Every cool-down that has not run out: one per site, or one per op a rate answer named. */
+export function coolList(now = Date.now()): (CoolDown & { site: string; scope: "site" | "op" })[] {
   return Object.entries(loadState().cool)
     .filter(([, c]) => c.until > now)
-    .map(([site, c]) => ({ site, ...c }));
+    .map(([k, c]) =>
+      k.includes("/") ? { ...unkey(k), ...c, scope: "op" as const } : { site: k, ...c, scope: "site" as const },
+    );
 }
 
 /** The tier an op escalated to; undefined forgets it (the op's own minTier applies again). */
@@ -459,20 +461,30 @@ export function coolDown(
 ): void {
   const { rateLimitResetAt, ...entry } = c;
   const reason = hidden(site, entry.reason);
+  // A rate answer can name one op's quota; a block or a 451 applies to everything the site answers.
+  const k = entry.class === "rate" && entry.op ? key(safeName(site), entry.op) : safeName(site);
   updateState((s) => {
-    s.cool[safeName(site)] = { ...entry, reason, at: now, until: rateLimitResetAt ?? now + Math.min(ms, MAX_COOL_MS) };
+    s.cool[k] = { ...entry, reason, at: now, until: rateLimitResetAt ?? now + Math.min(ms, MAX_COOL_MS) };
   });
 }
 
-/** The site's cool-down, if it has not run out. */
-export function cooling(site: string, now = Date.now()): CoolDown | undefined {
-  const c = loadState().cool[safeName(site)];
-  return c && c.until > now ? c : undefined;
+/**
+ * The cool-down that holds this op, if it has not run out: the op's own before the site's. With no op,
+ * only a site-wide one (a block, a 451, a rate answer that named no op) holds it.
+ */
+export function cooling(site: string, op?: string, now = Date.now()): CoolDown | undefined {
+  const cool = loadState().cool;
+  const live = (k: string) => (cool[k] && cool[k].until > now ? cool[k] : undefined);
+  const held = op ? live(key(safeName(site), op)) : undefined;
+  return held ?? live(safeName(site));
 }
 
-/** A login ends a site's cool-down: the user has seen the site, and what it answers may have changed. */
+/** A login ends a site's cool-down, its ops' as well: the user has seen the site, and what it answers may have changed. */
 export function clearCoolDown(site: string): void {
-  if (loadState().cool[safeName(site)]) updateState((s) => void delete s.cool[safeName(site)]);
+  const base = safeName(site);
+  const cool = loadState().cool;
+  const ks = Object.keys(cool).filter((k) => k === base || k.startsWith(`${base}/`));
+  if (ks.length) updateState((s) => ks.forEach((k) => void delete s.cool[k]));
 }
 
 /* ----------------------------------------------------------------- pacing */

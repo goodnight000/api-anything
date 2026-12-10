@@ -488,7 +488,8 @@ a read that took 4 ms can take 700 ms and a browser launch on every call while `
 nothing. `status` shows what this machine knows of each op, from local files only. It sends
 nothing and needs no browser. Output is one line of JSON:
 
-- per site, `cooling` `{class, until, reason}` while calls answer without sending;
+- per site, `cooling` `{class, until, reason, op?}` while calls answer without sending; `op` is
+  there when a `rate` answer named one op's quota (the site's other ops still send);
 - per op, `stale` `{until, reason}`, `tier` `{remembered, minTier}`, `lastHeal` `{at, strategy}`,
   `lastVerify` `{at, outcome, current}` (`current: false`: the op changed after that verify),
   `writes` (the ledger's writes of the last 24 h, counted by `accepted`, `applied`,

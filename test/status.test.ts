@@ -453,3 +453,20 @@ test("status reads each record file once and answers as before, for every site a
       site,
     );
 });
+
+test("status names the op a rate answer held; a block is the site's and names none", () => {
+  saveDemo("https://demo.example.com");
+  coolDown("demo", { class: "rate", reason: "HTTP 429", op: "get" }, 60_000);
+  const s = status("demo");
+  const site = s.sites.find((x) => x.site === "demo")!;
+  assert.deepEqual([site.cooling?.class, site.cooling?.op], ["rate", "get"]);
+  const p = s.problems.find((x) => x.problem === "cooling")!;
+  assert.match(p.detail, /^rate on get at .*: that op's calls answer without sending until /, p.detail);
+  assert.match(p.next, /api-anything call demo get --force/, p.next);
+  // a block is the site's: no op is named, and its next is the wall's step
+  rmSync(join(home, "state.json"), { force: true });
+  coolDown("demo", { class: "blocked", reason: "challenge", op: "get" }, 60_000);
+  const b = status("demo");
+  assert.equal(b.sites.find((x) => x.site === "demo")!.cooling?.op, undefined);
+  assert.match(b.problems.find((x) => x.problem === "cooling")!.detail, /^blocked at .*: calls answer without sending/);
+});

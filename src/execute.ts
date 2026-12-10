@@ -1554,7 +1554,9 @@ function whereToLook(op: Operation, args: Record<string, unknown>, given: Record
 /** The answer while the site cools down (`coolAfter`): nothing is sent. `op`: the call's, whose reach decides the step. */
 function cooled(c: CoolDown, site: Site, op: Operation, now = Date.now()): Result {
   const name = site.name;
-  const reason = `not sent: ${name} answered ${c.class} at ${new Date(c.at).toISOString()} (${c.reason}), so nothing goes to it until ${new Date(c.until).toISOString()}`;
+  // A rate answer can be one op's quota: the refusal names the op, and only that op is held.
+  const on = c.class === "rate" && c.op ? ` on op ${c.op}` : "";
+  const reason = `not sent: ${name} answered ${c.class}${on} at ${new Date(c.at).toISOString()} (${c.reason}), so nothing goes to ${on ? "that op" : "it"} until ${new Date(c.until).toISOString()}`;
   const wait = { ok: false, class: c.class, reason, retryAfterMs: Math.max(0, c.until - now), cooling: true as const };
   if (c.class === "rate") return { ...wait, next: "rate limited: do not retry before retryAfterMs; nothing was sent" };
   if (c.status === 451) return { ...wait, next: REGION, nextCall: { action: "report" }, retry: "no" };
@@ -1570,8 +1572,13 @@ function coolAfter(site: string, op: Operation, r: Result, log: Attempt[]): void
   if (r.ok || !last || last.class !== r.class) return;
   if (r.class === "rate") {
     const ms = r.retryAfterMs ?? RATE_COOL_MS;
+    // The op is named, so a quota that met one endpoint holds that op, not every op on the site.
     if (ms > 0)
-      coolDown(site, { class: "rate", reason: r.reason ?? last.reason, rateLimitResetAt: last.rateLimitResetAt }, ms);
+      coolDown(
+        site,
+        { class: "rate", reason: r.reason ?? last.reason, op: op.name, rateLimitResetAt: last.rateLimitResetAt },
+        ms,
+      );
   } else if (r.class === "blocked" && (last.status === 451 || last.tier === (op.readOnly ? 3 : 2)))
     coolDown(
       site,
@@ -1965,7 +1972,8 @@ async function run(
   const unsafeWrite = opts.callOnly && callOnlyWriteRefusal(siteName, op, tier);
   if (unsafeWrite) return done(unsafeWrite);
   // A site that said stop is not asked again until its wait is over: before the write's ledger, as nothing is sent.
-  held = opts.ignoreCoolDown ? undefined : cooling(siteName);
+  // A rate answer that named one op holds that op alone; a block or a 451 holds every op.
+  held = opts.ignoreCoolDown ? undefined : cooling(siteName, op.name);
   if (held) return done(cooled(held, site, op));
   // An early answer, before a write's ledger; each send is held to the budget again as it goes (`reserveSend`).
   const over = sendBudget && !sendBudget.exempt ? budgetCheck(siteName, budget) : undefined;

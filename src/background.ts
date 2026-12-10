@@ -84,8 +84,8 @@ export async function verifyCandidates(
     for (const job of jobs ?? []) {
       if (o.signal?.aborted) break;
       const c = await candidate(job, sites, o.signal).catch(() => undefined);
-      // a site that said stop (a limit, a block) is left alone here too
-      if (!c?.op.readOnly || c.op.minTier > 1 || cooling(c.site)) continue;
+      // a site that said stop (a limit, a block) is left alone here too, for this op
+      if (!c?.op.readOnly || c.op.minTier > 1 || cooling(c.site, c.op.name)) continue;
       if (!spend(o.now ?? new Date())) break;
       const fetchImpl = o.fetchImpl ?? siteFetch;
       const r = await cleanCall(c.op, job.args ?? {}, {
