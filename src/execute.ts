@@ -1215,18 +1215,13 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
     );
   }
 
-  // Everything below sends again or heals, and a call-only call does neither.
-  if (ctx.opts.callOnly)
-    return fail(
-      a,
-      op.readOnly
-        ? { next: `ask the user to run: api-anything heal ${ctx.site} ${op.name}`, nextCall: { action: "heal" } }
-        : {},
-    );
+  // Everything below sends again or heals. A call-only call returns after the example-args check
+  // below, which is the one request it makes and not a heal.
 
   // A server that sometimes answers without the data (Google's fallback page, issue #21) answers a second
-  // try: before the args are blamed or a browser heals, the same request goes once more.
-  if (a.missing && op.readOnly && a.tier < 3) {
+  // try: before the args are blamed or a browser heals, the same request goes once more. A call-only
+  // call never re-sends (`docs/HOST.md`), so it goes straight to the example-args check.
+  if (!ctx.opts.callOnly && a.missing && op.readOnly && a.tier < 3) {
     const again = await attempt(ctx, op, a.tier);
     if (again.class === "ok")
       return success(again, { reason: `the first answer had no data (${a.reason}); a second try did` });
@@ -1273,6 +1268,16 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
       examplesFail = true;
     }
   }
+
+  // Everything below heals, and a call-only call does not (`docs/HOST.md`). The example-args check
+  // above was the one request it makes: it keeps the answer from advising a heal for a missing entity.
+  if (ctx.opts.callOnly)
+    return fail(
+      a,
+      op.readOnly
+        ? { next: `ask the user to run: api-anything heal ${ctx.site} ${op.name}`, nextCall: { action: "heal" } }
+        : {},
+    );
   // The site no longer sends a picked field, for any args: the call fails, naming it, rather than answer
   // without it. The name is the spec author's text (a pick entry is held to no pattern), so `reason`
   // carries it and `next`, the tool's own step, only points there.

@@ -1721,9 +1721,11 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
   let base = "";
   let hits: number[] = [];
   let answer: (res: ServerResponse) => void = (res) => res.end();
+  let url = "";
   before(async () => {
-    server = createServer((_req, res) => {
+    server = createServer((req, res) => {
       hits.push(Date.now());
+      url = req.url ?? "/";
       answer(res);
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -1803,6 +1805,30 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     assert.equal(gaps.length, 2);
     // slots are reserved at least 0.7 × the interval apart; arrival adds each process's own send latency
     for (const g of gaps) assert.ok(g >= interval * 0.7 - 50, `arrivals ${gaps.join(", ")} ms apart`);
+  });
+
+  test("a callOnly missing read tries the example args once, so a 404 the args caused is input, not a heal", async () => {
+    // only the op's own example arg ("a") answers; any other value is "no such entity"
+    const only = (res: ServerResponse) => {
+      const q = new URL(url, "http://x").searchParams.get("q");
+      return q === "a" ? reply(200, { items: [1] })(res) : reply(404, { error: "missing" })(res);
+    };
+    answer = only;
+    const denied = await call("local", "get", { q: "nosuch" }, { ...fast, callOnly: true });
+    assert.deepEqual([denied.class, hits.length], ["input", 2], JSON.stringify(denied));
+    assert.match(denied.reason ?? "", /no results for these args/);
+    assert.match(denied.next ?? "", /check the args against: api-anything ops local/);
+    assert.doesNotMatch(denied.next ?? "", /api-anything heal/);
+    // the example args fail too: the site moved, so the heal advice stands
+    answer = (res) => reply(404, { error: "missing" })(res);
+    hits = [];
+    const moved = await call("local", "get", { q: "nosuch" }, { ...fast, callOnly: true });
+    assert.deepEqual([moved.class, hits.length], ["drift", 2], JSON.stringify(moved));
+    assert.match(moved.next ?? "", /api-anything heal local get/);
+    // the call's args are the example args: nothing to compare, so no second request
+    hits = [];
+    const same = await call("local", "get", { q: "a" }, { ...fast, callOnly: true });
+    assert.deepEqual([same.class, hits.length], ["drift", 1], JSON.stringify(same));
   });
 
   test("a 429's Retry-After is kept: the next calls send nothing until it is over, a write too", async () => {

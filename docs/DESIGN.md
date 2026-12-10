@@ -910,7 +910,8 @@ answers a good request without the data (Google sends its homepage for a valid f
 and then). A read below tier 3 is first sent once more: if that answers, it is the call's answer.
 Then, before healing, the stored template is replayed once with the op's example args; if that
 answers, nothing drifted and the call returns `input`. This costs two requests instead of a browser
-run. If that replay is
+run. A call-only call skips the first re-send (`docs/HOST.md`): the replay is the one request it
+makes. If that replay is
 throttled, challenged or logged out, the call stops there with that class and nothing is healed.
 If the examples get no data either and re-learning gives the same request, the response recipe
 drifted (a renamed field): `drift`, with a hint to re-add with a new `--extract`.
@@ -3395,6 +3396,7 @@ independent alternative.
   redacted request planning (`planCall`), approval-bound execution (`callPlanned`), `setBundledDir`
   for a compiled host's extracted specs, and `closeHost`. Every host call sets `callOnly`: no
   learning, healing, everyday-browser import, registry traffic, reporting or background work.
+  A missing read still tries its own example args once (one request, not a heal).
   Installed specs remain unchanged. The transport ladder, own-profile sessions, write ledger and
   readback, pacing, cool-downs, local logs and result caps stay in use. See [HOST.md](HOST.md) for
   approval binding, dynamic-value placeholders and the Bun export condition.

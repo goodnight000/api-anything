@@ -201,7 +201,10 @@ Host calls always set `CallOptions.callOnly`. Direct library callers can also se
   or the arguments.
 - The HTTP, page-fetch and own-profile trigger-run tiers remain available. Those transports may
   make the operation's derived lookups and readback requests. Browser tiers load the site's pages
-  and resources as before. No example-argument probes are sent in call-only mode.
+  and resources as before. No example-argument probes are sent in call-only mode, with one
+  exception: a read whose answer is missing (a 404, or no data at the extract) tries the operation's
+  own example args once, at the same tier. That one request tells "no such entity" from a moved
+  site, and the difference is a `heal` (a browser run) the host would otherwise ask for wrongly.
 - A write stays at its planned starting tier. Any failure returns without a transport escalation,
   cookie-refresh resend, intercept recapture or other retry, even after a definite non-execution.
   A read can still climb within the approved cap and refresh cookies/session values, and a read
