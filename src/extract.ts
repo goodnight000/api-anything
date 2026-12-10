@@ -585,12 +585,20 @@ const ATOM = 200;
  */
 function cut(v: unknown, budget: number, total = size(v), sizes?: number[]): unknown {
   if (total <= budget) return v;
-  if (typeof v === "string") {
-    let s = v.slice(0, Math.max(0, budget - 2));
-    while (s && size(s) > budget) s = s.slice(0, s.length - Math.max(1, size(s) - budget));
-    return size(s) <= budget ? s : undefined;
-  }
   if (budget < 2) return undefined;
+  if (typeof v === "string") {
+    const prefix = v.slice(0, budget - 2);
+    if (size(prefix) <= budget) return prefix;
+    // Escapes can take several JSON characters. Count their actual cost without splitting code points.
+    let remaining = budget - 2;
+    let end = 0;
+    for (const char of v) {
+      remaining -= size(char) - 2;
+      if (remaining < 0) break;
+      end += char.length;
+    }
+    return v.slice(0, end);
+  }
   if (Array.isArray(v)) {
     const out: unknown[] = [];
     let used = 2;

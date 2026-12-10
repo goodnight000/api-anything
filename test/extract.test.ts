@@ -310,6 +310,15 @@ test("capOutput truncates arrays at item boundaries and notes it", () => {
   assert.equal(capOutput("z".repeat(50), 20).data, "z".repeat(18));
 });
 
+test("capOutput fits the longest whole-code-point prefix after JSON escaping", () => {
+  const backslashes = "\\".repeat(18);
+  assert.equal(capOutput(backslashes, 20).data, "\\".repeat(9));
+  const mixed = "\u0000😀\\";
+  assert.equal(capOutput(mixed, 10).data, "\u0000😀");
+  assert.equal(capOutput(mixed, 9).data, "\u0000");
+  assert.equal(capOutput("\ud800x", 8).data, "\ud800");
+});
+
 test("inferShape records key paths and types, first array item only", () => {
   assert.deepEqual(inferShape({ data: { users: [{ id: "1", n: 2 }, { other: true }], ok: null } }), {
     data: "object",
