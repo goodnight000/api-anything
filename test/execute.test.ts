@@ -1805,6 +1805,37 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     for (const g of gaps) assert.ok(g >= interval * 0.7 - 50, `arrivals ${gaps.join(", ")} ms apart`);
   });
 
+  test("this machine's host is paced by no default; a public one keeps a second, and a spec's floor holds under a flag", async () => {
+    // the child test above left a slot in the future: this one is about this machine's default
+    rmSync(join(HOME, "pace.json"), { force: true });
+    answer = reply(200, { items: [1] });
+    const t0 = hits.length;
+    await call("local", "get", { q: "a" }, { maxTier: 1 });
+    await call("local", "get", { q: "b" }, { maxTier: 1 });
+    const loopback = hits.slice(t0);
+    assert.equal(loopback.length, 2);
+    assert.ok(loopback[1]! - loopback[0]! < 300, `loopback gap ${loopback[1]! - loopback[0]!} ms`);
+
+    // a spec's pace is a floor under --min-interval 0
+    saveSite({ ...local(), pace: { minIntervalMs: 400 } });
+    const t1 = hits.length;
+    await call("local", "get", { q: "c" }, { maxTier: 1, minIntervalMs: 0 });
+    await call("local", "get", { q: "d" }, { maxTier: 1, minIntervalMs: 0 });
+    const paced = hits.slice(t1);
+    assert.equal(paced.length, 2);
+    assert.ok(paced[1]! - paced[0]! >= 280, `spec floor gap ${paced[1]! - paced[0]!} ms`);
+
+    // a public host keeps the 1 s default: two sends land at least 0.7 s apart
+    const sentAt: number[] = [];
+    const publicFetch = fake(() => {
+      sentAt.push(Date.now());
+      return json({ user: { name: "x" } });
+    });
+    await call("t", "user", { name: "a" }, { fetchImpl: publicFetch, maxTier: 1 });
+    await call("t", "user", { name: "b" }, { fetchImpl: publicFetch, maxTier: 1 });
+    assert.ok(sentAt[1]! - sentAt[0]! >= 650, `public gap ${sentAt[1]! - sentAt[0]!} ms`);
+  });
+
   test("a 429's Retry-After is kept: the next calls send nothing until it is over, a write too", async () => {
     answer = reply(429, { message: "Too Many Requests" }, { "retry-after": "300" });
     const first = await call("local", "get", { q: "x" }, fast);

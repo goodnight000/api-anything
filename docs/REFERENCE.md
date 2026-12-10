@@ -926,7 +926,9 @@ module. The Python client has its own typed generator (`python -m api_anything g
 - api-anything automates your own browser session on your own accounts. It is meant for things you
   could do by hand, at human pace. Requests to one site are spaced about 1 s apart (0.7 to 1.3 s, at
   random), at every tier and across processes: separate CLI runs and agents in parallel queue up for
-  the same slot. A trigger run is a page load, which may fire many requests of the page's own.
+  the same slot. A host on this machine (a loopback or private address, or localhost) is the
+  exception: its default is no wait, and `--min-interval <duration>` sets the gap for one call or
+  batch. A trigger run is a page load, which may fire many requests of the page's own.
 - When a site answers a rate limit, api-anything leaves it alone for its Retry-After (at most 30
   minutes), or 3 minutes without one; after a block at every tier, or a 451, for 10 minutes. Calls
   meanwhile answer `rate` or `blocked` at once with nothing sent, and `retryAfterMs` counts down.
