@@ -948,11 +948,8 @@ once Chrome is up, so its start overlaps it) and tier 3's trigger runs take the 
 slot. The slots are kept in `pace.json` in the home, read and moved on under its lock, so separate
 processes (a CLI loop, agents in parallel, an MCP server beside them) queue up as one. Each send moves
 the site's slot on by `minIntervalMs` times a random 0.7 to 1.3: about a second apart, never one fixed
-period. The interval is 1 s by default and 0 for a send to a host on this machine (a loopback,
-private, link-local or CGNAT literal, or `localhost`): nobody else shares it, and a name is not
-resolved to decide it. A caller's `minIntervalMs` (`--min-interval 0|50ms|2s|1m` on `call` and
-`batch`) takes the default's place, and a spec's `pace.minIntervalMs` sets a floor under both: spec,
-then flag, then this machine, then 1 s. A call-only call keeps its own floor,
+period. A caller's `minIntervalMs` (`--min-interval 0|50ms|2s|1m` on `call` and `batch`) takes the
+1 s default's place, and a spec's `pace.minIntervalMs` sets a floor under either. A call-only call keeps its own floor,
 `CALL_ONLY_MIN_INTERVAL_MS` (about 1.43 s), so its shortest jittered gap is still a second and a
 lower ask is raised to it. An idle site's call waits for nothing; a home that cannot be written paces
 within the process only. Tier 1's `send` is paced for every caller (`add`'s replay check, the clean

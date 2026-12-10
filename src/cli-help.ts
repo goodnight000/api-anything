@@ -150,8 +150,7 @@ export const HELP: Readonly<Record<string, string>> = {
                     watchers of one query each see every change. Implies --changes. A --max-age
                     answer never moves a baseline
   --min-interval <d>  the least gap between this site's sends: 0 (none), 50ms, 2s, at most 1h. The
-                    default is 1s apart with jitter, and 0 for a host on this machine (a loopback or
-                    private address, or localhost); a spec's pace still sets a floor under it
+                    default is 1s apart with jitter; a spec's pace still sets a floor under it
   A site's budget (its spec's pace; API_ANYTHING_PACE="interval=2s,perHour=60,<site>:perHour=30"
   overrides it) answers rate with retryAfterMs and budget, sending nothing, once it is spent.
   --file name=@path  a write's file param: reads the file only when --files-dir (or

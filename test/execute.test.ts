@@ -1805,8 +1805,8 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     for (const g of gaps) assert.ok(g >= interval * 0.7 - 50, `arrivals ${gaps.join(", ")} ms apart`);
   });
 
-  test("this machine's host is paced by no default; a public one keeps a second, and a spec's floor holds under a flag", async () => {
-    // the child test above left a slot in the future: this one is about this machine's default
+  test("loopback is paced by default, and a spec's floor holds under a flag", async () => {
+    // the child test above left a slot in the future
     rmSync(join(HOME, "pace.json"), { force: true });
     answer = reply(200, { items: [1] });
     const t0 = hits.length;
@@ -1814,9 +1814,10 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     await call("local", "get", { q: "b" }, { maxTier: 1 });
     const loopback = hits.slice(t0);
     assert.equal(loopback.length, 2);
-    assert.ok(loopback[1]! - loopback[0]! < 300, `loopback gap ${loopback[1]! - loopback[0]!} ms`);
+    assert.ok(loopback[1]! - loopback[0]! >= 650, `loopback gap ${loopback[1]! - loopback[0]!} ms`);
 
     // a spec's pace is a floor under --min-interval 0
+    rmSync(join(HOME, "pace.json"), { force: true });
     saveSite({ ...local(), pace: { minIntervalMs: 400 } });
     const t1 = hits.length;
     await call("local", "get", { q: "c" }, { maxTier: 1, minIntervalMs: 0 });
