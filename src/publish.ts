@@ -389,7 +389,7 @@ export function plan(
     operations: ops.map((p) => summarize(p.upload.operation)),
     stripped: [
       "the example values in each request (the param examples stay)",
-      "response shapes (the picked fields' types stay)",
+      "captured response shape keys (picked field types and list cardinality stay)",
       "when each op was learned",
       ...(ops.some((p) => r.site.operations.find((op) => op.name === p.op)?.links?.length)
         ? ["operation links (an upload carries one operation, without its link targets)"]

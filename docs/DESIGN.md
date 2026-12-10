@@ -2032,7 +2032,9 @@ them. Whole-site exports keep them; individual
 registry uploads omit them, since an upload carries no target operations to validate against.
 `api-anything export <site>` writes a shareable copy. It strips examples (unless `--keep-examples`:
 a human confirmed they are public, so `verify` works for others) and samples (response shapes,
-whose keys can be user data, but for the picked fields' learned types: the pick names them already, and they let every copy tell a picked field that went; typed example values in the request become null), and it runs an
+whose keys can be user data, except picked fields' learned types and the array type of a learned list;
+their keys are already in the recipe or denote the whole response. Typed example values in the request
+become null), and it runs an
 exact-match secret scan against live jar/session values, found under any encoding the spec may
 carry them in (percent-encoded up to three layers, JSON- or `\u`-escaped, base64), plus regex
 heuristics. It also refuses any literal the learner would have made a ref (a session field or
@@ -2372,7 +2374,7 @@ calling), `list_sites {}` for no match; an interface-only match has none. Learni
 examples, so a bare `learn_site` is not a next call.
 
 **Sharing what this install learned (`shareOps`).** Each op's upload (`VersionUpload`) is built by
-`publish.ts`'s `plan`: the export's stripping (no example values in the request, no response shapes but the picked fields' types,
+`publish.ts`'s `plan`: the export's stripping (no example values in the request, no response shapes but picked fields' types and list cardinality,
 no `learnedAt`, no `shared`, no `version`), the param examples kept (learning arranges for them to be
 the agent's chosen second example and holdout, never the user's own request), the site context
 (name, domain, baseUrl, display fields, login cookies) and the caller notes (`<site>.md` before

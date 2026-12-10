@@ -455,6 +455,28 @@ test("export: shapes and typed example values stripped, examples kept on request
   ]);
 });
 
+test("export preserves no-content list results without keeping captured shape keys", async () => {
+  const { judge } = await import("../src/classify.js");
+  const { exportSite } = await import("../src/store.js");
+  fresh();
+  const spec = site("x");
+  for (const extract of [undefined, "data.items"]) {
+    const key = extract ?? "";
+    const op = {
+      ...spec.operations[0]!,
+      readOnly: true,
+      response: { format: "json" as const, extract, shape: { [`${key}[].privateName`]: "string" } },
+    };
+    const exported = exportSite("demo", { spec: { ...spec, operations: [op] } }).spec.operations[0]!;
+    assert.deepEqual(exported.response.shape, { [key]: "array" });
+    for (const status of [204, 205]) {
+      const response = { status, headers: {}, body: "" };
+      assert.deepEqual(judge(op, response).data, []);
+      assert.deepEqual(judge(exported, response).data, []);
+    }
+  }
+});
+
 test("export refuses a hand-written step that types a password, which no live session holds", async () => {
   const { exportSite } = await import("../src/store.js");
   fresh();

@@ -21,8 +21,9 @@ import {
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BudgetSpent, HOUR_MS, limited, overBudget, type Pace, type SendBudget } from "./budget.js";
-import { pickedShape } from "./classify.js";
+import { pickedShape, shapeKey } from "./classify.js";
 import { type Leaf, setAt, walk } from "./codec.js";
+import { outputOf } from "./describe.js";
 import { LockBusy } from "./lock.js";
 import {
   besideOrigins,
@@ -828,7 +829,7 @@ export const unconfirmedWrite = (r: WriteRecord) =>
 /**
  * A shareable copy: example values stripped from the stored request (param slots become `{name}`,
  * or null in a typed JSON leaf) and from params (unless `keepExamples`: a human confirmed they
- * are public), response shapes dropped (their keys can be user data), then scanned against this
+ * are public), response shapes stripped of keys that can be user data, then scanned against this
  * machine's live session. `strict` adds what `borderlineCredentials` reports to the warnings. `spec`: the
  * site as the caller already read it.
  */
@@ -875,7 +876,15 @@ export function exportSite(
     // a shape's keys can be user data; the picked fields' are in the pick already, and their types let
     // every caller of the copy tell a picked field that went
     const picked = pickedShape(op.response);
-    if (picked) op.response.shape = picked;
+    const shape = op.response.shape;
+    const learnedList =
+      op.readOnly &&
+      !!shape &&
+      outputOf(op.response).cardinality === "list" &&
+      outputOf({ ...op.response, shape: picked }).cardinality !== "list";
+    // The extract path is already in the spec; do not keep any captured item keys to describe the list.
+    if (learnedList) op.response.shape = { ...picked, [shapeKey(op.response.extract ?? "")]: "array" };
+    else if (picked) op.response.shape = picked;
     else delete op.response.shape;
     const pub = new Set((op.public ?? []).map((h) => h.toLowerCase()));
     for (const h of pub) allowed.add(`$.operations[${i}].request.headers.${h}`);
