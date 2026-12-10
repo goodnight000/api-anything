@@ -84,6 +84,38 @@ test("a HAR becomes one run: exchanges, page and cookies", () => {
   );
 });
 
+test("HAR cookies are scoped to the entry's origin, including structured response cookies", () => {
+  const entry = page("https://har.example.com/api/resource");
+  const capture = parseHar(
+    har([
+      {
+        ...entry,
+        request: { ...entry.request, cookies: [{ name: "wrong-request", value: "1", domain: "other.test" }] },
+        response: {
+          ...entry.response,
+          cookies: [
+            { name: "session", value: "1", domain: ".example.com", httpOnly: true },
+            { name: "wrong-response", value: "1", domain: "other.test" },
+          ],
+          headers: [
+            ...entry.response.headers,
+            { name: "Set-Cookie", value: "wrong-header=1; Domain=other.test" },
+            { name: "Set-Cookie", value: "suffix=1; Domain=com" },
+            { name: "Set-Cookie", value: "path-cookie=1" },
+          ],
+        },
+      },
+    ]),
+  );
+  assert.deepEqual(
+    capture.cookies.map(({ name, domain, path, httpOnly }) => [name, domain, path, httpOnly]),
+    [
+      ["session", ".example.com", "/", true],
+      ["path-cookie", "har.example.com", "/api", false],
+    ],
+  );
+});
+
 test("a HAR without _resourceType infers it, and a form body from postData.params", () => {
   const capture = parseHar(
     har([

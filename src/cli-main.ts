@@ -879,6 +879,7 @@ async function cmdAdd({ v, pos, steps }: Parsed): Promise<number> {
     examples: ex2 ? [ex1, ex2] : [ex1],
     match,
     write: v.write,
+    readsOnly: har !== undefined,
     description: v.description,
     response: {
       ...(v.extract ? { extract: v.extract } : {}),

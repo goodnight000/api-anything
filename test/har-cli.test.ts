@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -88,6 +88,64 @@ test("add --har learns a read from saved traffic, with no browser", async () => 
     op.params.map((p: { name: string; example: string }) => [p.name, p.example]),
     [["q", "alice"]],
   );
+});
+
+test("add --har cannot save a mutating request as a read", async () => {
+  const file = writeHar("write.har", [
+    {
+      _resourceType: "xhr",
+      request: request("DELETE", "https://har.example/api/users?id=alice"),
+      response: answer("application/json", '{"ok":true}'),
+    },
+  ]);
+  const r = await cli(
+    "add",
+    "har-write",
+    "remove",
+    "--har",
+    file,
+    "--trigger",
+    "https://har.example/",
+    "--example",
+    "id=alice",
+    "--pick-request",
+    "1",
+  );
+  assert.equal(r.code, 1);
+  assert.match(JSON.parse(r.stdout).error, /is not a read: a DELETE that is not a GraphQL query may change something/);
+  assert.equal(existsSync(join(HOME, "sites", "har-write.json")), false);
+});
+
+test("add --har save errors and warnings do not quote captured response bodies", async () => {
+  const secret = "body-detail-for-redaction-check";
+  for (const [status, body, kind] of [
+    [503, secret, "error"],
+    [200, JSON.stringify({ errors: [{ message: secret }] }), "error"],
+  ] as const) {
+    const file = writeHar(`privacy-${status}.har`, [
+      {
+        _resourceType: "xhr",
+        request: request("GET", "https://har.example/api/users?id=alice"),
+        response: { ...answer("application/json", body), status },
+      },
+    ]);
+    const r = await cli(
+      "add",
+      `har-privacy-${status}`,
+      "lookup",
+      "--har",
+      file,
+      "--trigger",
+      "https://har.example/",
+      "--example",
+      "id=alice",
+      "--pick-request",
+      "1",
+    );
+    assert.equal(r.code, status === 503 ? 1 : 0, r.stdout + r.stderr);
+    assert.match(r.stdout, new RegExp(`captured response (?:is|this op says) ${kind}`));
+    assert.ok(!(r.stdout + r.stderr).includes(secret));
+  }
 });
 
 test("add --har refuses a file that is not a HAR, naming the file", async () => {
