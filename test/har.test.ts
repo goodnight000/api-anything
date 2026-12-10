@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HarError, parseHar } from "../src/har.js";
+import { cookieHeaderFor } from "../src/session.js";
 
 const at = Date.parse("2026-01-02T03:04:05Z");
 
@@ -114,6 +115,20 @@ test("HAR cookies are scoped to the entry's origin, including structured respons
       ["path-cookie", "har.example.com", "/api", false],
     ],
   );
+});
+
+test("HAR Set-Cookie from HTTPS is not replayed to HTTP even without a Secure attribute", () => {
+  const entry = page("https://har.example/api/resource");
+  const capture = parseHar(
+    har([
+      {
+        ...entry,
+        response: { ...entry.response, headers: [{ name: "Set-Cookie", value: "sid=from-har" }] },
+      },
+    ]),
+  );
+  assert.equal(cookieHeaderFor(capture.cookies, "https://har.example/api/next"), "sid=from-har");
+  assert.equal(cookieHeaderFor(capture.cookies, "http://har.example/api/next"), "");
 });
 
 test("a HAR without _resourceType infers it, and a form body from postData.params", () => {

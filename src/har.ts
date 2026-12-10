@@ -168,8 +168,12 @@ export function parseHar(value: unknown, options: HarOptions = {}): CaptureFile 
     const sent = headers.cookie;
     if (sent) for (const c of headerCookies(sent, url)) putCookie(jar, c);
     if (Array.isArray(response?.cookies)) for (const c of response.cookies) putCookie(jar, cookieOf(c, url));
-    for (const line of (responseHeaders["set-cookie"] ?? "").split("\n"))
-      if (line) putCookie(jar, parseSetCookie(line, address, now));
+    for (const line of (responseHeaders["set-cookie"] ?? "").split("\n")) {
+      if (!line) continue;
+      const cookie = parseSetCookie(line, address, now);
+      if (cookie && url.protocol === "https:") cookie.secure = true;
+      putCookie(jar, cookie);
+    }
 
     const body = postBody(request.postData, headers);
     const answer = bodyOf(content);
