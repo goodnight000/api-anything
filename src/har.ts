@@ -3,7 +3,7 @@
  * from traffic the user already saved. Pure; the CLI reads the file and reports a bad one.
  */
 import type { CaptureFile } from "./heal.js";
-import { cookieDomain, parseSetCookie } from "./session.js";
+import { cookieDomain, defaultCookiePath, parseSetCookie } from "./session.js";
 import type { Exchange, StoredCookie } from "./types.js";
 
 /** A HAR file that cannot be read as one, saying which part is wrong (never a body's contents). */
@@ -75,7 +75,7 @@ function expiresAt(value: unknown): number {
   return Number.isNaN(at) ? -1 : Math.floor(at / 1000);
 }
 
-function cookieOf(raw: unknown, url: URL): StoredCookie | undefined {
+function cookieOf(raw: unknown, url: URL, defaultPath = "/"): StoredCookie | undefined {
   if (!isObject(raw)) return undefined;
   const name = text(raw.name);
   const value = text(raw.value);
@@ -85,11 +85,12 @@ function cookieOf(raw: unknown, url: URL): StoredCookie | undefined {
   const domain = !declared || declared === host ? host : cookieDomain(host, declared);
   if (domain === undefined) return undefined;
   const site = sameSite(raw.sameSite);
+  const path = text(raw.path);
   return {
     name,
     value,
     domain,
-    path: text(raw.path) ?? "/",
+    path: path?.startsWith("/") ? path : defaultPath,
     expires: expiresAt(raw.expires),
     httpOnly: raw.httpOnly === true,
     secure: raw.secure === true || url.protocol === "https:",
@@ -167,7 +168,10 @@ export function parseHar(value: unknown, options: HarOptions = {}): CaptureFile 
     if (Array.isArray(request.cookies)) for (const c of request.cookies) putCookie(jar, cookieOf(c, url));
     const sent = headers.cookie;
     if (sent) for (const c of headerCookies(sent, url)) putCookie(jar, c);
-    if (Array.isArray(response?.cookies)) for (const c of response.cookies) putCookie(jar, cookieOf(c, url));
+    if (Array.isArray(response?.cookies)) {
+      const defaultPath = defaultCookiePath(url.pathname);
+      for (const c of response.cookies) putCookie(jar, cookieOf(c, url, defaultPath));
+    }
     for (const line of (responseHeaders["set-cookie"] ?? "").split("\n")) {
       if (!line) continue;
       const cookie = parseSetCookie(line, address, now);

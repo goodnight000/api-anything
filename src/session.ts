@@ -426,6 +426,11 @@ export function cookieDomain(host: string, attribute: string): string | undefine
   return getDomain(domain, { allowPrivateDomains: true }) ? `.${domain}` : host;
 }
 
+export function defaultCookiePath(pathname: string): string {
+  const dir = pathname.slice(0, pathname.lastIndexOf("/"));
+  return dir.startsWith("/") ? dir : "/";
+}
+
 /** One Set-Cookie line, scoped per RFC 6265 to the URL that set it; undefined if it may not be set there. */
 export function parseSetCookie(line: string, url: string, now = Date.now()): StoredCookie | undefined {
   const [pair = "", ...attrs] = line.split(";");
@@ -433,12 +438,11 @@ export function parseSetCookie(line: string, url: string, now = Date.now()): Sto
   if (eq < 1) return undefined;
   const u = new URL(url);
   const host = u.hostname.toLowerCase();
-  const dir = u.pathname.slice(0, u.pathname.lastIndexOf("/"));
   const c: StoredCookie = {
     name: pair.slice(0, eq).trim(),
     value: pair.slice(eq + 1).trim(),
     domain: host,
-    path: dir.startsWith("/") ? dir : "/",
+    path: defaultCookiePath(u.pathname),
     expires: -1,
     httpOnly: false,
     secure: false,
