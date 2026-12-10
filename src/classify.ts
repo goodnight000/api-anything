@@ -23,6 +23,7 @@ import {
   splitRegex,
   tagsOf,
 } from "./extract.js";
+import { diagnosticText } from "./secrets.js";
 import type { Operation, ResponseSpec } from "./spec.js";
 import { readsAsEventStream, type StreamEvent } from "./stream.js";
 
@@ -176,8 +177,7 @@ const CSRF_FAILED =
 const REQUIRE_LOGIN = /"require_login"\s*:\s*true|login_required/i;
 // A reason is printed and read by a person or an agent's log; the body may repaint a terminal. `data`
 // keeps its bytes: only these human-facing snippets are cleaned.
-const CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
-const snippet = (s: string) => s.replace(CONTROLS, "\uFFFD").replace(/\s+/g, " ").trim().slice(0, 160);
+const snippet = (s: string) => diagnosticText(s).trim().slice(0, 160);
 
 /**
  * The vendor challenging here. `rides`: the marker also sits on ordinary pages, so a sign-in form
