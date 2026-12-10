@@ -2,9 +2,11 @@
 import { randomUUID } from "node:crypto";
 import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { capOutput, pick, pickEntry, splitRegex } from "./extract.js";
+import { capOutput, pick, pickEntry, splitRegex, type Truncation } from "./extract.js";
 import { isSealedText, MAGIC, readSealed, sealing, writeSealed } from "./seal.js";
 import { home, withLock, writePrivate } from "./session.js";
+
+export type { Truncation };
 
 export interface ResultView {
   fields?: string[];
@@ -21,6 +23,8 @@ export interface ResultCursor extends ResultView {
 export interface ResultSlice {
   data: unknown;
   truncated?: string;
+  /** the same cut as counts: what the cap kept, and whether the full answer is kept locally */
+  truncation?: Truncation;
   resultId?: string;
   more?: ResultCursor;
   /** data is a fragment of serialized JSON; concatenate fragments, then JSON.parse. */
@@ -198,6 +202,7 @@ function cursor(id: string, r: ReturnType<typeof slice>, view: ResultView): Resu
   const { next, format, ...out } = r;
   return {
     ...out,
+    ...(out.truncation ? { truncation: { ...out.truncation, resultId: id } } : {}),
     resultId: id,
     ...(next !== undefined
       ? {

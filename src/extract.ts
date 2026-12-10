@@ -652,17 +652,31 @@ function cut(v: unknown, budget: number, total = size(v), sizes?: number[]): unk
   return undefined;
 }
 
+/** How much of an answer the cap kept, as fields a caller can branch on; the sentence is for people. */
+export interface Truncation {
+  /** a list cut at an item boundary: items kept, and how many there were */
+  shownItems?: number;
+  totalItems?: number;
+  shownChars: number;
+  /** the answer's JSON length; absent for a list, whose length is not measured past the cap */
+  totalChars?: number;
+  capChars: number;
+  /** set when the full answer was kept locally and can be read with get_result */
+  resultId?: string;
+}
+
 /**
  * Hard cap on what goes back to the agent: the result is never over maxChars. Arrays are cut at an
  * item boundary, and an item too big on its own is cut rather than dropped, so the output never
  * reads as "no results". Strings are cut as strings; objects stay objects (their biggest members
- * shortened, then trailing members dropped), never cut JSON text. The note says what was cut.
+ * shortened, then trailing members dropped), never cut JSON text. The note says what was cut, and
+ * `truncation` says the same as counts.
  */
 export function capOutput(
   value: unknown,
   maxChars = 20_000,
   hint = "narrow with pick or extract",
-): { data: unknown; truncated?: string } {
+): { data: unknown; truncated?: string; truncation?: Truncation } {
   const sized = Array.isArray(value) ? arraySize(value, maxChars) : undefined;
   const total = sized ? sized.total : size(value);
   if (total <= maxChars) return { data: value };
@@ -673,6 +687,7 @@ export function capOutput(
     return {
       data,
       truncated: `showing ${n} of ${value.length} items${n && !whole ? " (the last one cut to fit)" : ""} (cap ${maxChars} chars); ${hint}`,
+      truncation: { shownItems: n, totalItems: value.length, shownChars: size(data), capChars: maxChars },
     };
   }
   if (value && typeof value === "object" && data && typeof data === "object") {
@@ -684,9 +699,14 @@ export function capOutput(
     return {
       data,
       truncated: `cut to ${size(data)} of ${total} chars (cap ${maxChars}): showing ${kept.length} of ${all.length} keys${shortened ? `, ${shortened} of them shortened` : ""}; ${hint}`,
+      truncation: { shownChars: size(data), totalChars: total, capChars: maxChars },
     };
   }
-  return { data, truncated: `cut to ${size(data)} of ${total} chars (cap ${maxChars}); ${hint}` };
+  return {
+    data,
+    truncated: `cut to ${size(data)} of ${total} chars (cap ${maxChars}); ${hint}`,
+    truncation: { shownChars: size(data), totalChars: total, capChars: maxChars },
+  };
 }
 
 // numeric ids, short upper-case codes (SFO, US), and ids with digits (item-85809106, u_123)

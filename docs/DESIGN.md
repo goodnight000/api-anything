@@ -1729,7 +1729,10 @@ object; `name=path` renames, `name=path~regex` keeps what the regex's group 1 fi
 result is never over it) with a truncation note that says what was cut. Arrays are cut at an item
 boundary, an item too big on its own is cut rather than dropped, strings are cut as strings, and
 objects stay objects: members above a common size cap are shortened, then trailing members are
-dropped. It runs in about linear time on 10k-member objects.
+dropped. It runs in about linear time on 10k-member objects. Alongside the sentence, a cut answer
+carries `truncation` as counts, so a program never parses English: `shownItems` and `totalItems` for
+a list, `shownChars`, `totalChars` where it is measured (absent for a list, whose length is not read
+past the cap), `capChars`, and `resultId` when the full answer is kept locally.
 
 A call-level `view: {fields?: string[], maxChars?: number}` comes after classification and the
 stored extraction/pick recipe, before the cap. It never changes the spec or the site's args.

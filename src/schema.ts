@@ -32,6 +32,7 @@ const every =
 const str: JsonSchema = { type: "string" };
 const bool: JsonSchema = { type: "boolean" };
 const num: JsonSchema = { type: "number" };
+const count: JsonSchema = { type: "integer", minimum: 0 };
 const strings: JsonSchema = { type: "array", items: str };
 const anyObject: JsonSchema = { type: "object" };
 const objects: JsonSchema = { type: "array", items: anyObject };
@@ -101,6 +102,16 @@ const nextCallFields: Record<keyof NextCall | "tool" | "args", JsonSchema> = {
 };
 export const NEXT_CALL_SCHEMA: JsonSchema = object(nextCallFields);
 
+/** The cut a cap made, as counts: what was kept against what there was, and the cap. */
+const TRUNCATION = object({
+  shownItems: count,
+  totalItems: count,
+  shownChars: count,
+  totalChars: count,
+  capChars: count,
+  resultId: str,
+});
+
 /** A cut answer's rest, kept locally: get_result takes it as it is. */
 const MORE = object(
   {
@@ -135,6 +146,7 @@ export const CALL_RESULT_SCHEMA: JsonSchema = object(
     nextPage: { anyOf: [str, num] },
     hasMore: bool,
     truncated: str,
+    truncation: TRUNCATION,
     resultId: str,
     more: MORE,
     healed: bool,

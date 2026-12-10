@@ -61,7 +61,14 @@ import { loadSettings, localOnly, localOnlyOff } from "./identity.js";
 import { LockBusy } from "./lock.js";
 import { derive, LookupFailed, sendDerived } from "./lookup.js";
 import { CleartextRefused, refuseCleartext } from "./proxy.js";
-import { projectView, type ResultCursor, type ResultView, resultView, viewProblem } from "./results.js";
+import {
+  projectView,
+  type ResultCursor,
+  type ResultView,
+  resultView,
+  type Truncation,
+  viewProblem,
+} from "./results.js";
 import { SealError } from "./seal.js";
 import { redact } from "./secrets.js";
 import {
@@ -239,6 +246,8 @@ export interface CallResult {
   /** extracted, picked, capped */
   data?: unknown;
   truncated?: string;
+  /** the same cut as counts, so a program need not read the sentence: shown against total and cap */
+  truncation?: Truncation;
   resultId?: string;
   /** Local continuation of this answer, not the site's nextPage. */
   more?: ResultCursor;
