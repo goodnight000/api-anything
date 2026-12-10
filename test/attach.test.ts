@@ -50,6 +50,8 @@ const HOME = mkdtempSync(join(tmpdir(), "api-anything-attach-"));
 process.env.API_ANYTHING_HOME = HOME;
 // before API_ANYTHING_CDP is set: the browser to start for the "user"
 const BIN = browserChoice()?.bin;
+// the recursive suites start more `node --test` runs, each with its own browser: run them on purpose
+const SLOW = process.env.API_ANYTHING_SLOW_TESTS === "1";
 const fast = { minIntervalMs: 0 };
 after(() => {
   delete process.env.API_ANYTHING_CDP;
@@ -240,7 +242,8 @@ describe("API_ANYTHING_CDP refused before anything connects", () => {
       mkdirSync(lock);
       await refused("a directory in the lock's place", /lock .*could not be opened/);
       rmSync(lock, { recursive: true, force: true });
-      if (process.getuid?.() !== 0) {
+      // a Windows file cannot be made unopenable by its mode, as the next case already notes
+      if (process.platform !== "win32" && process.getuid?.() !== 0) {
         writeFileSync(lock, "");
         chmodSync(lock, 0);
         await refused("a lock file this user may not open", /lock .*could not be opened/);
@@ -639,8 +642,9 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
     return env;
   };
   /** One `node --test` run of existing test files, with this browser attached. */
+  const NESTED_TIMEOUT_MS = 3 * 60_000;
   const suite = (files: string[], pattern?: string) =>
-    new Promise<{ code: number; out: string }>((resolve) =>
+    new Promise<{ code: number; out: string; timedOut: boolean }>((resolve) =>
       execFile(
         process.execPath,
         [
@@ -657,9 +661,14 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
           cwd: ROOT,
           env: childEnv(),
           maxBuffer: 64 * 1024 * 1024,
-          timeout: 15 * 60_000,
+          timeout: NESTED_TIMEOUT_MS,
         },
-        (err, stdout, stderr) => resolve({ code: err ? Number(err.code ?? 1) : 0, out: stdout + stderr }),
+        (err, stdout, stderr) =>
+          resolve({
+            code: err ? Number(err.code ?? 1) : 0,
+            out: stdout + stderr,
+            timedOut: !!err && (err as { killed?: boolean }).killed === true,
+          }),
       ),
     );
   const counts = (out: string) =>
@@ -677,16 +686,18 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
     "write interception|intercept aborts|capture --write|cannot perform a write|still sends no write|known write's match|no page yet when the run ends|opener has closed|only page closes|socket guard";
 
   test("the existing write-guard, WebSocket-guard and dialog tests pass in attached mode", {
-    timeout: 1_800_000,
+    skip: !SLOW && "recursive browser suites: set API_ANYTHING_SLOW_TESTS=1 to run them",
+    timeout: 420_000,
   }, async () => {
     // the files' processes take the browser in turn
     await closeBrowser();
     const whole = await suite(WHOLE);
     const picked = await suite(PICKED, GUARD_TESTS);
-    for (const [name, r] of [
-      ["whole files", whole],
-      ["picked tests", picked],
+    for (const [name, r, files] of [
+      ["whole files", whole, WHOLE],
+      ["picked tests", picked, PICKED],
     ] as const) {
+      assert.equal(r.timedOut, false, `${name} timed out after 3 minutes: ${files.join(", ")}`);
       const n = counts(r.out);
       const failed = r.out.split("\n").filter((l) => /^\s*not ok /.test(l));
       assert.equal(r.code, 0, `${name}: ${failed.join("\n")}\n${r.out.slice(-4000)}`);
@@ -700,9 +711,13 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
     assert.equal(sentUserCookie(), false);
   });
 
-  test("the stream tests' browser cases pass in attached mode", { timeout: 900_000 }, async () => {
+  test("the stream tests' browser cases pass in attached mode", {
+    skip: !SLOW && "recursive browser suites: set API_ANYTHING_SLOW_TESTS=1 to run them",
+    timeout: 240_000,
+  }, async () => {
     await closeBrowser();
     const r = await suite(["test/stream.test.ts"]);
+    assert.equal(r.timedOut, false, "test/stream.test.ts timed out after 3 minutes");
     const n = counts(r.out);
     const failed = r.out.split("\n").filter((l) => /^\s*not ok /.test(l));
     assert.equal(r.code, 0, `${failed.join("\n")}\n${r.out.slice(-4000)}`);

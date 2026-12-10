@@ -41,9 +41,12 @@ jobs:
       - run: npm run check
       # the browser tests drive the runner's installed Google Chrome; login opens a visible window.
       # REQUIRE_BROWSER=1 fails the run when no browser is found, where the browser tests would skip.
+      # API_ANYTHING_SLOW_TESTS=1 also runs the recursive suite-of-suites in attach.test.ts, which a
+      # default local `npm test` leaves out: each nested run starts a browser of its own.
       - run: xvfb-run -a npm test
         env:
           REQUIRE_BROWSER: "1"
+          API_ANYTHING_SLOW_TESTS: "1"
       # install the packed tarball outside the checkout and run its CLI and library
       - run: npm run smoke:pack
 
