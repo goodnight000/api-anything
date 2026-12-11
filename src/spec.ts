@@ -163,7 +163,9 @@ export const ResponseSchema = z.object({
   shape: z.record(z.string(), z.string()).optional(),
   html: HtmlRecipeSchema.optional(),
   /** capture group 1 is where the JSON starts */
-  embedded: z.object({ regex: z.string() }).optional(),
+  embedded: z
+    .object({ regex: z.string().refine(validRegex, "embedded regex must be a valid regular expression") })
+    .optional(),
   /** the path, in each returned item, of the value that identifies it: what `changes` tells items apart by */
   key: z.string().min(1).optional(),
   /**

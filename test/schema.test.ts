@@ -529,3 +529,14 @@ test("the nextCall schema names the page a login opens for a site not learned ye
   });
   assert.equal(r.valid, true, JSON.stringify(r));
 });
+
+test("a response recipe's regex is refused while the spec is parsed, embedded included", () => {
+  // a regex that cannot compile is refused where it is written, as pick's and paging's `~` regexes are:
+  // an embedded regex reaches `new RegExp` in extractEmbedded only when a call answers
+  assert.throws(
+    () => op({ format: "embedded", embedded: { regex: "window.DATA = (" } }),
+    /embedded regex must be a valid regular expression/,
+  );
+  assert.throws(() => op({ format: "json", pick: ["votes=n~("] }), /regex after ~ in pick must be valid/);
+  assert.equal(op({ format: "embedded", embedded: { regex: "window.DATA = (\\{)" } }).response.format, "embedded");
+});
