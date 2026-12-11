@@ -690,6 +690,36 @@ test("drifting callOnly reads/writes never rescan, recapture, adopt or change an
   assert.equal(fixture.calls.length, 2);
 });
 
+test("a call-only read whose 404 may be a missing entity asks to check the args, not to heal", async () => {
+  saveSite(
+    parseSite({
+      ...site,
+      operations: [
+        {
+          name: "product",
+          readOnly: true,
+          request: { method: "GET", url: `${fixture.url}/api/resolve?slug=blue-mug`, headers: {} },
+          slots: [{ param: "slug", at: ["query:slug"] }],
+          params: [{ name: "slug", example: "blue-mug" }],
+          trigger: { url: `${fixture.url}/product/{slug}` },
+          response: { format: "json", extract: "product.name" },
+        },
+      ],
+    }),
+  );
+  const result = await callPlanned(planned("product", { slug: "no-such-product" }), opts);
+  assert.equal(result.class, "drift", JSON.stringify(result));
+  assert.equal(result.nextCall?.action, "heal");
+  // The example args are not these args and call-only sends no example probe (docs/HOST.md), so the 404
+  // may be an entity that does not exist: the step says to check the args rather than assert the site moved.
+  assert.match(result.next ?? "", /check the args/);
+  assert.doesNotMatch(result.next ?? "", /^ask the user to run: api-anything heal/);
+  assert.deepEqual(
+    fixture.calls.map((c) => c.path),
+    ["/api/resolve?slug=no-such-product"],
+  );
+});
+
 test("callOnly write drift after a 2xx keeps the check-site warning and never suggests heal", async () => {
   saveSite({
     ...site,
