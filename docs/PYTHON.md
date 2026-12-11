@@ -228,5 +228,6 @@ uv build                                                               # or: pyt
 
 The tests run against a fake server on localhost and fake `api-anything`/`npx` executables, so they
 need neither Node nor the network. The adapters' tests skip unless their framework is installed.
-CI runs them on Python 3.9 and 3.13 against the built wheel. Releasing is in
+CI runs them on Python 3.9 through 3.15, every released minor `requires-python` allows, against the
+built wheel. Releasing is in
 [DISTRIBUTION.md](DISTRIBUTION.md#pypi).
