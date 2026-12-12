@@ -722,3 +722,49 @@ test("bundled notes: what every ops and list_operations call sends for a site st
     );
   }
 });
+
+test("bundled specs: a per-request id in a header is generated, never one request's captured value", () => {
+  // A UUID or a W3C traceparent in a header is a value the page made for one request. Sent again it
+  // fingerprints every call, and this site walls after enough of them.
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const trace = /^\d{2}-[0-9a-f]{32}-[0-9a-f]{16}-\d{2}$/;
+  for (const file of readdirSync(new URL("../sites/", import.meta.url))) {
+    if (!file.endsWith(".json")) continue;
+    for (const o of raw(file.slice(0, -5)).operations ?? []) {
+      for (const [name, value] of Object.entries(o.request?.headers ?? {})) {
+        const literal = String(value);
+        if (!uuid.test(literal) && !trace.test(literal)) continue;
+        const generated = (o.slots ?? []).some(
+          (s: { gen?: string; at: string[] }) => s.gen && s.at.includes(`header:${name}`),
+        );
+        assert.ok(generated, `${file}:${o.name} replays ${name}: delete it, or add a gen slot at header:${name}`);
+      }
+    }
+  }
+});
+
+test("bundled specs: every slot names a declared param, and every {ref} names one", () => {
+  // A heal rewrites slots and templates together. A param renamed on one side only leaves a request
+  // that still sends the old name, or refuses a required arg for no stated reason.
+  const problems: string[] = [];
+  for (const file of readdirSync(new URL("../sites/", import.meta.url))) {
+    if (!file.endsWith(".json")) continue;
+    const site = parseSite(raw(file.slice(0, -5)));
+    for (const o of site.operations) {
+      const names = new Set(o.params.map((p) => p.name));
+      for (const s of o.slots)
+        if (s.param && !names.has(s.param)) problems.push(`${site.name}/${o.name}: slot names "${s.param}"`);
+      const texts = [
+        o.request.url,
+        JSON.stringify(o.request.headers ?? {}),
+        o.request.body ?? "",
+        o.trigger?.url ?? "",
+        ...o.slots.map((s) => s.template ?? ""),
+      ];
+      for (const text of texts)
+        for (const m of text.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g))
+          if (!names.has(m[1]!)) problems.push(`${site.name}/${o.name}: request names {${m[1]}}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});

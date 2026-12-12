@@ -89,3 +89,12 @@ The meta tags are outside that container and stay readable.
 The public Tweet embed loaded its HTML but did not make a tweet-result request in the capture.
 The separate embedded-timeline endpoint returned HTTP 429, so testing that endpoint stopped.
 This does not establish whether its timeline is generally available. No session values are stored.
+
+## 2026-12-12: the web-app bearer is X's, and X rotates it
+
+The `authorization` header on the four ops is X's public web-app bearer, not an account's: it is
+in the spec on purpose, needs no user credential, and any caller may send it. It is also the first
+thing X rotates. When `getUser` answers `auth` or `error` with no data while `getProfile` and
+`getTweet` still work, suspect that line before the wall: the two page ops read SSR HTML and send
+no bearer, so they say nothing about it. Re-learn one `getUser` call in the browser to take both
+the bearer and the queryId at `sites/x.json:81`.
