@@ -52,5 +52,5 @@ From the MCP tools, `list_sites` lists bundled sites, `list_operations` lists a 
 ## Notes
 
 - No environment variables are required. `API_ANYTHING_HOME` moves the data directory (default `~/.api-anything`). `API_ANYTHING_LOCAL_ONLY=1` sends nothing to the shared catalog. `API_ANYTHING_BROWSER` names the Chromium browser used to learn a site.
-- `--allow-writes` turns on writes. They are off by default, and no write operation is bundled.
+- `--allow-writes` turns on writes. They are off by default. One write operation is bundled, GitHub's `starRepo`, which stars a repository on your own account.
 - Timeouts and troubleshooting: [docs/QUICKSTART.md](docs/QUICKSTART.md#client-timeouts).
