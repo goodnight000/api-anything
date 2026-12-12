@@ -192,7 +192,10 @@ Host calls always set `CallOptions.callOnly`. Direct library callers can also se
 - No registry calls, reports, sharing, verification jobs or other background work.
 - No cookie import from the user's everyday browser. An auth failure asks the user to run
   `api-anything login <site>`. A read's drift asks for `api-anything heal <site> <op>`, unless the
-  read was learned signed in and no login cookie is stored: that is `auth`, as for `call()`.
+  read was learned signed in and no login cookie is stored: that is `auth`, as for `call()`. A read
+  whose `404` may name an entity the site does not have (its args are not the op's own example args,
+  and no example probe is sent here) asks to read the args first, and names `heal` only for a request
+  that moved.
   A write's drift asks for `api-anything add <site> <op> ... --write`, never `heal`.
 - Site spec files remain byte-identical. Calls still update local sessions, pacing, cool-downs,
   remembered tiers, the write ledger and call log.

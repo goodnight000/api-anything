@@ -1235,12 +1235,23 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
     );
   }
 
-  // Everything below sends again or heals, and a call-only call does neither.
+  /** The op's stored example args, with defaults: a call-only 404 is read against them, and the check below sends them. */
+  const examples = exampleArgs(op);
+
+  // Everything below sends again or heals, and a call-only call does neither: it sends no example probe
+  // (docs/HOST.md). A 404 whose args are not the op's own example args may name an entity the site does
+  // not have, so the step says to read the args rather than assert that the request moved.
   if (ctx.opts.callOnly)
     return fail(
       a,
       op.readOnly
-        ? { next: `ask the user to run: api-anything heal ${ctx.site} ${op.name}`, nextCall: { action: "heal" } }
+        ? {
+            next:
+              a.missing && examples && !sameArgs(examples, ctx.args, op)
+                ? `check the args against: api-anything ops ${ctx.site}; these args may name something the site does not have, not a request that moved, and call-only mode tries no example args, so run api-anything heal ${ctx.site} ${op.name} only if the example args stopped working`
+                : `ask the user to run: api-anything heal ${ctx.site} ${op.name}`,
+            nextCall: { action: "heal" },
+          }
         : {},
     );
 
@@ -1265,7 +1276,6 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
 
   // "No such user" and "no results" look exactly like a moved extract path. If the example args
   // still return data through the same template, nothing drifted: the args are the problem.
-  const examples = exampleArgs(op);
   /** the op's own example args got no data either: the args are not the problem */
   let examplesFail = false;
   const lost = a.lost?.join(", ");
