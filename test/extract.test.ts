@@ -490,7 +490,7 @@ test("a page past the element budget is refused before it is parsed; one at the 
 });
 
 test("closing tags, comments and CDATA sections are budgeted too: each ends a text node the tree keeps", () => {
-  // 1 MiB of these opens no element and built 200,000 text nodes; the 32 MiB a body may be, 6.7 million
+  // 1 MiB of these opens no element and built 200,000 text nodes; the 12 MiB a body may be, 2.5 million
   for (const unit of ["x</p>", "x<!--c-->", "x<![CDATA[c]]>"]) {
     assert.throws(() => parsePage(unit.repeat(MAX_PAGE_ELEMENTS + 1)), PageTooLarge, unit);
     assert.equal(parsePage(unit.repeat(1000)).text.replaceAll("<![CDATA[c]]>", "").length, 1000, unit);

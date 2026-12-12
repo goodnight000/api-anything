@@ -1174,7 +1174,7 @@ Known limits in detail:
   reaches in with `[*]` (`--extract '[*].data.items'`). The answer's content type decides: a
   `text/event-stream` answer is always read as a stream (one that ended with no events is `[]`), an
   answer of any other type never is. Each read of a stream stops when it ends,
-  after 3 s with no event (heartbeat comments do not count), after 10 s, or past 32 MiB. A stream cut
+  after 3 s with no event (heartbeat comments do not count), after 10 s, or past 12 MiB. A stream cut
   that way answers with what arrived, `ok` when the recipe found data there, and `truncated` says
   which bound stopped it ("the event stream was still open after 10 s, so it was read no further");
   `inspect` shows a captured one's as `cut`. A cut stream whose recipe found nothing yet is `error`,

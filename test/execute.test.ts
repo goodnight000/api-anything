@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { DEADLINE } from "../src/deadline.js";
 import { type CallResult, call, finish, stepOf } from "../src/execute.js";
 import { type Attempt, PROFILE_HINT } from "../src/heal.js";
-import { buildRequest } from "../src/http.js";
+import { buildRequest, MAX_BODY_BYTES } from "../src/http.js";
 import { importSession } from "../src/login.js";
 import { OMITTED } from "../src/secrets.js";
 import { loadSession, lockWait, saveSession } from "../src/session.js";
@@ -315,7 +315,7 @@ test("an answer past the body cap is final: no retry, no tier climb, no heal, an
   // a climb would end as blocked, "needs tier 2, capped at 1"
   const r = await call("t", "user", { name: "alice" }, opts(huge));
   assert.equal(r.class, "error", JSON.stringify(r));
-  assert.match(r.reason ?? "", /over the 32 MiB cap/);
+  assert.match(r.reason ?? "", new RegExp(`over the ${MAX_BODY_BYTES / 1024 / 1024} MiB cap`));
   assert.equal(r.retry, "no");
   assert.equal(r.nextCall?.action, "report");
   assert.equal(r.server, undefined);

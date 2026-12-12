@@ -28,9 +28,11 @@ import { badAddress, graphqlDocuments, writesGraphql } from "./vet.js";
  * The most of one tier-1 response body read from the network, and the most a zstd body this module
  * decodes may grow to. A shared spec may point at any public host, so the body is cut off while it
  * streams, before parsing and extraction see it. Decoding and parsing what is kept still allocate
- * more than this. 32 MiB is far above any page or JSON answer the bundled operations read.
+ * more than this. 12 MiB is about six times the largest bundled answer measured (google-flights,
+ * 2.07 MiB logged out on 2026-12-12, then amazon 1.37 MiB and wikipedia 0.76 MiB), and leaves that
+ * much room for a page to grow; 32 MiB only bought memory a hostile host could ask for.
  */
-export const MAX_BODY_BYTES = 32 * 1024 * 1024;
+export const MAX_BODY_BYTES = 12 * 1024 * 1024;
 
 /** A response body past `MAX_BODY_BYTES`: the site gives the same answer again, so no retry or tier helps. */
 export class BodyTooLarge extends Error {}
