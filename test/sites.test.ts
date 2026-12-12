@@ -722,3 +722,23 @@ test("bundled notes: what every ops and list_operations call sends for a site st
     );
   }
 });
+
+test("bundled specs: a per-request id in a header is generated, never one request's captured value", () => {
+  // A UUID or a W3C traceparent in a header is a value the page made for one request. Sent again it
+  // fingerprints every call, and this site walls after enough of them.
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const trace = /^\d{2}-[0-9a-f]{32}-[0-9a-f]{16}-\d{2}$/;
+  for (const file of readdirSync(new URL("../sites/", import.meta.url))) {
+    if (!file.endsWith(".json")) continue;
+    for (const o of raw(file.slice(0, -5)).operations ?? []) {
+      for (const [name, value] of Object.entries(o.request?.headers ?? {})) {
+        const literal = String(value);
+        if (!uuid.test(literal) && !trace.test(literal)) continue;
+        const generated = (o.slots ?? []).some(
+          (s: { gen?: string; at: string[] }) => s.gen && s.at.includes(`header:${name}`),
+        );
+        assert.ok(generated, `${file}:${o.name} replays ${name}: delete it, or add a gen slot at header:${name}`);
+      }
+    }
+  }
+});
