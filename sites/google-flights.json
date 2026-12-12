@@ -2,7 +2,7 @@
   "name": "google-flights",
   "displayName": "Google Flights",
   "baseUrl": "https://www.google.com",
-  "description": "Logged-out one-way flight search and a cheapest-date price calendar on Google Flights. Prices in USD, en-US.",
+  "description": "Logged-out one-way flight search and a cheapest-date price calendar on Google Flights. Prices in the requested currency (default USD), en-US.",
   "operations": [
     {
       "name": "search",
@@ -51,7 +51,7 @@
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20on%20{date}%20one%20way&hl=en-US&gl=US&curr=USD"
+        "url": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20on%20{date}%20one%20way&hl=en-US&gl=US&curr={currency}"
       },
       "match": {
         "method": "GET",
@@ -168,7 +168,7 @@
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20on%20{date}%20one%20way&hl=en-US&gl=US&curr=USD"
+        "url": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20on%20{date}%20one%20way&hl=en-US&gl=US&curr={currency}"
       },
       "match": {
         "method": "GET",

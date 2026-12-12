@@ -9,7 +9,8 @@ import { judge } from "../src/classify.js";
 import { asText, getAt } from "../src/codec.js";
 import { call } from "../src/execute.js";
 import { returnedFields, withinRange } from "../src/extract.js";
-import { buildRequest, holdsRef, MAX_BODY_BYTES } from "../src/http.js";
+import { fillTrigger } from "../src/heal.js";
+import { buildRequest, holdsRef, MAX_BODY_BYTES, withDefaults } from "../src/http.js";
 import { personalIn } from "../src/publish.js";
 import { providerKeys, scanSecrets } from "../src/secrets.js";
 import { type Operation, parseSite, type Site } from "../src/spec.js";
@@ -215,6 +216,23 @@ test("google-flights search/top quote prices in the currency param, default USD"
     assert.equal(request("EUR").searchParams.get("curr"), "EUR");
     assert.equal(request("JPY").searchParams.get("curr"), "JPY");
     assert.equal(request().searchParams.get("curr"), "USD");
+  }
+});
+
+test("google-flights search/top open the page their args name, currency included, never a literal placeholder", () => {
+  for (const name of ["search", "top"]) {
+    const o = op("google-flights", name);
+    const trigger = (currency?: string) =>
+      new URL(
+        fillTrigger(
+          o.trigger!,
+          withDefaults(o, { origin: "SFO", destination: "NYC", date: "2026-10-21", ...(currency ? { currency } : {}) }),
+        ).url,
+      );
+    assert.equal(trigger("BHD").searchParams.get("curr"), "BHD");
+    assert.equal(trigger().searchParams.get("curr"), "USD");
+    assert.equal(trigger("BHD").searchParams.get("q"), "Flights from SFO to NYC on 2026-10-21 one way");
+    assert.doesNotMatch(trigger("BHD").href, /\{/);
   }
 });
 
