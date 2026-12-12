@@ -2,7 +2,7 @@
   "name": "google-flights",
   "displayName": "Google Flights",
   "baseUrl": "https://www.google.com",
-  "description": "Logged-out one-way flight search and a cheapest-date price calendar on Google Flights. Prices in USD, en-US.",
+  "description": "Logged-out one-way flight search and a cheapest-date price calendar on Google Flights. Prices in the requested currency (default USD), en-US.",
   "operations": [
     {
       "name": "search",
@@ -41,11 +41,17 @@
             "query:q"
           ],
           "template": "Flights from {origin} to {destination} on {date} one way"
+        },
+        {
+          "param": "currency",
+          "at": [
+            "query:curr"
+          ]
         }
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20on%20{date}%20one%20way&hl=en-US&gl=US&curr=USD"
+        "url": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20on%20{date}%20one%20way&hl=en-US&gl=US&curr={currency}"
       },
       "match": {
         "method": "GET",
@@ -98,12 +104,22 @@
           "example": "2027-04-15",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
           "hint": "a departure date as YYYY-MM-DD, e.g. 2027-04-15"
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": false,
+          "default": "USD",
+          "description": "ISO 4217 currency code the page quotes prices in; default USD",
+          "example": "USD",
+          "pattern": "^[A-Z]{3}$",
+          "hint": "a three-letter ISO 4217 currency code such as USD"
         }
       ],
       "readOnly": true,
       "minTier": 1,
       "learnedLoggedIn": false,
-      "description": "One-way flights: Google's \"other departing flights\" list, sorted by price. Origin and destination take airport codes, metro codes (NYC) or city names. Per item: airline (names; several when carriers mix), price (USD, whole one-way itinerary), from/to (airports), departureTime/arrivalTime local [h,m] (missing entries are 0: [9] = 09:00, [null,56] = 00:56), arrivalDate [y,m,d] (the departure date is the one you asked for), durationMinutes, via (stop airports in order; absent for a nonstop flight)."
+      "description": "One-way flights: Google's \"other departing flights\" list, sorted by price. Origin and destination take airport codes, metro codes (NYC) or city names. Per item: airline (names; several when carriers mix), price (one-way, in currency), from/to (airports), departureTime/arrivalTime local [h,m] (missing entries are 0: [9] = 09:00, [null,56] = 00:56), arrivalDate [y,m,d] (the departure date is the one you asked for), durationMinutes, via (stop airports in order; absent for a nonstop flight)."
     },
     {
       "name": "top",
@@ -142,11 +158,17 @@
             "query:q"
           ],
           "template": "Flights from {origin} to {destination} on {date} one way"
+        },
+        {
+          "param": "currency",
+          "at": [
+            "query:curr"
+          ]
         }
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20on%20{date}%20one%20way&hl=en-US&gl=US&curr=USD"
+        "url": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20on%20{date}%20one%20way&hl=en-US&gl=US&curr={currency}"
       },
       "match": {
         "method": "GET",
@@ -199,6 +221,16 @@
           "example": "2027-04-15",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
           "hint": "a departure date as YYYY-MM-DD, e.g. 2027-04-15"
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": false,
+          "default": "USD",
+          "description": "ISO 4217 currency code the page quotes prices in; default USD",
+          "example": "USD",
+          "pattern": "^[A-Z]{3}$",
+          "hint": "a three-letter ISO 4217 currency code such as USD"
         }
       ],
       "readOnly": true,
