@@ -37,6 +37,10 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
+      # a production advisory should not wait for someone to notice it; the endpoint is not mirrored
+      # everywhere (registry.npmmirror.com answers 404 for it), so name the registry.
+      - run: npm audit --omit=dev --audit-level=high --registry=https://registry.npmjs.org
+        if: matrix.node == 24
       - run: npm run lint
       - run: npm run check
       # the browser tests drive the runner's installed Google Chrome; login opens a visible window.
