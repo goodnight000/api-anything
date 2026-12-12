@@ -1116,8 +1116,8 @@ own MCP server or OpenAPI document shows up in search beside the operations agen
 
 ## Status and known limits
 
-This is an early release for developers and agents. It ships 362 read operations and one write
-operation across 121 sites ([the list](#bundled-sites)). Those operations cover selected features, not the entire sites. LinkedIn messaging and
+This is an early release for developers and agents. It ships 373 read operations and one write
+operation across 122 sites ([the list](#bundled-sites)). Those operations cover selected features, not the entire sites. LinkedIn messaging and
 posting are not bundled. The engine's write handling is tested against a local fixture, not
 against every site's real write endpoints. Treat `write: "accepted"` as taken, not done: give the
 op a `readback`, so a call can say `applied`, or check the site before treating delivery as confirmed.
@@ -1304,8 +1304,8 @@ Known limits in detail:
 
 ## Bundled sites
 
-121 sites, 362 read operations and one write operation ship with the package (`api-anything sites`
-from an empty home, 2026-12-09), and the catalog serves the same ones. They cover selected features, not whole sites.
+122 sites, 373 read operations and one write operation ship with the package (`api-anything sites`
+from an empty home, 2026-12-11), and the catalog serves the same ones. They cover selected features, not whole sites.
 On 2026-10-31, called from an empty home with their examples, 97 of the 99 operations that needed no
 account in the first 55 sites answered with data ([release notes](RELEASE-READINESS.md)). On
 2026-11-26, `npm run verify:live` from an empty home on a cloud VM: 291 of the 323 operations then
