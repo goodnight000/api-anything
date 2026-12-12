@@ -207,6 +207,17 @@ test("google-flights search sends the places as free text in q=, which Google re
   }
 });
 
+test("google-flights search/top quote prices in the currency param, default USD", () => {
+  for (const name of ["search", "top"]) {
+    const args = { origin: "SFO", destination: "NYC", date: "2026-10-21" };
+    const request = (currency?: string) =>
+      new URL(buildRequest(op("google-flights", name), currency ? { ...args, currency } : args, noSession).url);
+    assert.equal(request("EUR").searchParams.get("curr"), "EUR");
+    assert.equal(request("JPY").searchParams.get("curr"), "JPY");
+    assert.equal(request().searchParams.get("curr"), "USD");
+  }
+});
+
 test("google-flights priceCalendar: the page's dates are cut to the caller's start..end", () => {
   const o = op("google-flights", "priceCalendar");
   const req = buildRequest(o, { origin: "BOS", destination: "MIA", start: "2026-11-01", end: "2026-11-30" }, noSession);
