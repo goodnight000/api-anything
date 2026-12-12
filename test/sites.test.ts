@@ -680,7 +680,7 @@ test("GitHub REST preserves slash-separated refs and enforces the normal output 
     Response.json(body, { headers: { "content-length": String(MAX_BODY_BYTES + 1) } }),
   );
   assert.deepEqual([capped.class, capped.tier, capped.retry], ["error", 1, "no"]);
-  assert.match(capped.reason ?? "", /32 MiB/);
+  assert.match(capped.reason ?? "", new RegExp(`${MAX_BODY_BYTES / 1024 / 1024} MiB`));
 });
 
 test("GitHub REST cools through a primary quota reset without cooling the GitHub website operations", async () => {

@@ -342,7 +342,7 @@ test("send: a body past the cap is refused before it is buffered whole", async (
   }) as unknown as typeof fetch;
   await assert.rejects(
     () => send(op(), { text: "a", tweet_id: "5" }, session, { site: "cap", fetchImpl, minIntervalMs: 0 }),
-    (e) => e instanceof BodyTooLarge && /over the 32 MiB cap/.test(e.message),
+    (e) => e instanceof BodyTooLarge && new RegExp(`over the ${MAX_BODY_BYTES / 1024 / 1024} MiB cap`).test(e.message),
   );
 });
 
@@ -379,7 +379,9 @@ test("send: a zstd body that decodes past the cap is refused, not inflated", {
     new Response(bomb, { status: 200, headers: { "content-encoding": "zstd" } })) as unknown as typeof fetch;
   await assert.rejects(
     () => send(op(), { text: "a", tweet_id: "5" }, session, { site: "cap", fetchImpl, minIntervalMs: 0 }),
-    (e) => e instanceof BodyTooLarge && /decode to over the 32 MiB cap/.test(e.message),
+    (e) =>
+      e instanceof BodyTooLarge &&
+      new RegExp(`decode to over the ${MAX_BODY_BYTES / 1024 / 1024} MiB cap`).test(e.message),
   );
   // under the cap, the body is decoded as before
   const small = zlib.zstdCompressSync(Buffer.from('{"ok":true}'));
