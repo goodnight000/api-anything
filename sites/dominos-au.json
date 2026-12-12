@@ -76,13 +76,19 @@
           "name": "lon",
           "type": "string",
           "required": true,
-          "example": "151.205043"
+          "description": "longitude of the point to search around, in decimal degrees",
+          "example": "151.205043",
+          "pattern": "^-?\\d{1,3}(\\.\\d+)?$",
+          "hint": "a longitude in decimal degrees, e.g. 151.205043"
         },
         {
           "name": "lat",
           "type": "string",
           "required": true,
-          "example": "-33.874740"
+          "description": "latitude of the point to search around, in decimal degrees",
+          "example": "-33.874740",
+          "pattern": "^-?\\d{1,3}(\\.\\d+)?$",
+          "hint": "a latitude in decimal degrees, e.g. -33.874740"
         }
       ],
       "readOnly": true,
@@ -110,7 +116,6 @@
           "content-type": "application/json",
           "dpe-application": "DesktopWeb",
           "dpe-application-version": "1.0",
-          "dpe-correlationid": "5f836eac-a546-4769-8225-6ee39ce8ddb1",
           "dpe-country": "AU",
           "dpe-env": "",
           "dpe-language": "en",
@@ -120,15 +125,12 @@
           "origin": "https://order.dominos.com.au",
           "priority": "u=1, i",
           "referer": "https://order.dominos.com.au/",
-          "request-id": "|bce28b0d843c423b82e0a1b2cb5af319.e61b8cca64f84248",
           "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
           "sec-ch-ua-mobile": "?0",
           "sec-ch-ua-platform": "\"Windows\"",
           "sec-fetch-dest": "empty",
           "sec-fetch-mode": "cors",
           "sec-fetch-site": "same-site",
-          "traceparent": "00-a97d6f42b6ad2e8db14c0c7c82549cb0-f8c15093996de3c3-01",
-          "tracestate": "1334198@nr=0-1-2272623-1074702716-f8c15093996de3c3----1792645512997",
           "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
         },
         "body": "{\"operationName\":\"addressSearchQuery\",\"variables\":{\"unitNo\":\"\",\"streetNo\":\"{streetNo}\",\"streetName\":\"{street}\",\"suburb\":\"{suburb}\",\"postCode\":\"{postCode}\"},\"query\":\"query addressSearchQuery($buildingName: String, $floorNo: String, $unitNo: String, $streetNo: String, $streetName: String, $suburb: String, $postCode: String!) {\\n  deliverySearch(\\n    buildingName: $buildingName\\n    floorNo: $floorNo\\n    unitNo: $unitNo\\n    streetNo: $streetNo\\n    streetName: $streetName\\n    suburb: $suburb\\n    postCode: $postCode\\n  ) {\\n    storeNo\\n    media {\\n      displayAddress\\n      __typename\\n    }\\n    rawAddress {\\n      buildingName\\n      unitNo\\n      streetNo\\n      street\\n      suburb\\n      postCode\\n      state\\n      floorNo\\n      __typename\\n    }\\n    __typename\\n  }\\n}\\n\"}"
@@ -172,6 +174,12 @@
           "ref": "session:findDeliveryStore/dpe-sessionid",
           "at": [
             "header:dpe-sessionid"
+          ]
+        },
+        {
+          "gen": "uuid",
+          "at": [
+            "header:dpe-correlationid"
           ]
         }
       ],
@@ -236,25 +244,35 @@
           "name": "streetNo",
           "type": "string",
           "required": true,
-          "example": "4"
+          "description": "street number of the delivery address",
+          "example": "4",
+          "pattern": "^\\d{1,6}[A-Za-z]?$",
+          "hint": "a street number, e.g. 4 or 12A"
         },
         {
           "name": "street",
           "type": "string",
           "required": true,
-          "example": "Lang Street"
+          "description": "street name of the delivery address",
+          "example": "Lang Street",
+          "hint": "a street name as the site writes it, e.g. Lang Street"
         },
         {
           "name": "suburb",
           "type": "string",
           "required": true,
-          "example": "Sydney"
+          "description": "suburb of the delivery address",
+          "example": "Sydney",
+          "hint": "an Australian suburb name, e.g. Sydney"
         },
         {
           "name": "postCode",
           "type": "string",
           "required": true,
-          "example": "2000"
+          "description": "four-digit Australian postcode of the delivery address",
+          "example": "2000",
+          "pattern": "^\\d{4}$",
+          "hint": "a four-digit postcode, e.g. 2000"
         }
       ],
       "readOnly": true,
@@ -284,7 +302,6 @@
           "content-type": "application/json",
           "dpe-application": "DesktopWeb",
           "dpe-application-version": "1.0",
-          "dpe-correlationid": "41ccfab5-601a-4aa4-91a7-7afd85439735",
           "dpe-country": "AU",
           "dpe-env": "",
           "dpe-language": "en",
@@ -294,15 +311,12 @@
           "origin": "https://order.dominos.com.au",
           "priority": "u=1, i",
           "referer": "https://order.dominos.com.au/",
-          "request-id": "|6f58a632f749437ea5b771380d768974.7303b972b9594fbf",
           "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
           "sec-ch-ua-mobile": "?0",
           "sec-ch-ua-platform": "\"Windows\"",
           "sec-fetch-dest": "empty",
           "sec-fetch-mode": "cors",
           "sec-fetch-site": "same-site",
-          "traceparent": "00-e519dda1a738b341383ebd62a33b2084-be4cea6327862c49-01",
-          "tracestate": "1334198@nr=0-1-2272623-1074702716-be4cea6327862c49----1792645731212",
           "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
         },
         "body": "{\"operationName\":\"menu\",\"variables\":{\"storeNo\":null,\"serviceMethod\":\"{serviceMethod}\",\"requestTime\":null},\"query\":\"query menu($storeNo: Int!, $serviceMethod: ServiceMethodEnum!, $serviceMethodSubtype: ServiceMethodSubTypeEnum, $requestTime: DateTime) {\\n  menuTransitional(\\n    storeNo: $storeNo\\n    serviceMethod: $serviceMethod\\n    serviceMethodSubtype: $serviceMethodSubtype\\n    requestTime: $requestTime\\n  ) {\\n    pages {\\n      code\\n      visualisationOverride {\\n        pageNavigationLayout\\n        showInPageNavigation\\n        __typename\\n      }\\n      media {\\n        name\\n        description\\n        colour\\n        logo {\\n          url\\n          altText\\n          __typename\\n        }\\n        banner {\\n          url\\n          altText\\n          __typename\\n        }\\n        __typename\\n      }\\n      mediaV2 {\\n        name {\\n          value\\n          __typename\\n        }\\n        description {\\n          value\\n          __typename\\n        }\\n        logoImage {\\n          uri\\n          altText\\n          __typename\\n        }\\n        bannerImage {\\n          uri\\n          altText\\n          __typename\\n        }\\n        categoryImage {\\n          uri\\n          altText\\n          __typename\\n        }\\n        __typename\\n      }\\n      sections {\\n        code\\n        type\\n        visualisationOverride {\\n          layout\\n          showTitle\\n          showBorder\\n          __typename\\n        }\\n        media {\\n          name\\n          description\\n          logo {\\n            url\\n            altText\\n            __typename\\n          }\\n          banner {\\n            url\\n            altText\\n            __typename\\n          }\\n          __typename\\n        }\\n        items {\\n          ... on VoucherMenuItemOld {\\n            code\\n            type\\n            media {\\n              name\\n              description\\n              applicationImage {\\n                url\\n                altText\\n                __typename\\n              }\\n              __typename\\n            }\\n            __typename\\n          }\\n          ... on ProductMenuItemOld {\\n            ...ProductCondensedMenuItemFields\\n            __typename\\n          }\\n          ... on PortionMenuItemOld {\\n            ...PortionMenuItemFields\\n            __typename\\n          }\\n          ... on VarietyMenuItemOld {\\n            code\\n            type\\n            media {\\n              name\\n              description\\n              largeImage {\\n                url\\n                altText\\n                __typename\\n              }\\n              smallImage {\\n                url\\n                altText\\n                __typename\\n              }\\n              applicationImage {\\n                url\\n                altText\\n                __typename\\n              }\\n              __typename\\n            }\\n            items {\\n              ... on ProductMenuItemOld {\\n                ...ProductCondensedMenuItemFields\\n                __typename\\n              }\\n              ... on PortionMenuItemOld {\\n                ...PortionMenuItemFields\\n                __typename\\n              }\\n              __typename\\n            }\\n            legends {\\n              ...LegendFields\\n              __typename\\n            }\\n            disclaimers\\n            __typename\\n          }\\n          __typename\\n        }\\n        __typename\\n      }\\n      legends {\\n        ...LegendFields\\n        __typename\\n      }\\n      disclaimers\\n      __typename\\n    }\\n    legends {\\n      ...LegendFields\\n      __typename\\n    }\\n    market {\\n      legends {\\n        code\\n        media {\\n          icon {\\n            uri\\n            altText\\n            __typename\\n          }\\n          name {\\n            value\\n            __typename\\n          }\\n          description {\\n            value\\n            __typename\\n          }\\n          __typename\\n        }\\n        __typename\\n      }\\n      dimensions {\\n        sizes {\\n          size\\n          media {\\n            name {\\n              value\\n              __typename\\n            }\\n            description {\\n              value\\n              __typename\\n            }\\n            iconImage {\\n              uri\\n              altText\\n              __typename\\n            }\\n            __typename\\n          }\\n          __typename\\n        }\\n        bases {\\n          base\\n          media {\\n            name {\\n              value\\n              __typename\\n            }\\n            description {\\n              value\\n              __typename\\n            }\\n            iconImage {\\n              uri\\n              altText\\n              __typename\\n            }\\n            __typename\\n          }\\n          __typename\\n        }\\n        __typename\\n      }\\n      ingredients {\\n        code\\n        type\\n        media {\\n          name {\\n            value\\n            __typename\\n          }\\n          description {\\n            value\\n            __typename\\n          }\\n          image {\\n            uri\\n            altText\\n            __typename\\n          }\\n          icon {\\n            uri\\n            altText\\n            __typename\\n          }\\n          __typename\\n        }\\n        allergens {\\n          code\\n          level\\n          __typename\\n        }\\n        tags {\\n          tag\\n          __typename\\n        }\\n        __typename\\n      }\\n      __typename\\n    }\\n    disclaimers\\n    __typename\\n  }\\n}\\n\\nfragment ProductNutritionalFields on ProductNutritionalsOld {\\n  energyKJ\\n  carbohydrate\\n  energyKcal\\n  fat\\n  fatSaturated\\n  fibre\\n  protein\\n  salt\\n  sodium\\n  sugars\\n  weight\\n  __typename\\n}\\n\\nfragment PortionNutritionalFields on PortionNutritionalsOld {\\n  energyKJ\\n  carbohydrate\\n  energyKcal\\n  fat\\n  fatSaturated\\n  fibre\\n  protein\\n  salt\\n  sodium\\n  sugars\\n  weight\\n  __typename\\n}\\n\\nfragment ProductMediaFields on ProductMediaOld {\\n  name\\n  description\\n  largeImage {\\n    url\\n    altText\\n    __typename\\n  }\\n  smallImage {\\n    url\\n    altText\\n    __typename\\n  }\\n  applicationImage {\\n    url\\n    altText\\n    __typename\\n  }\\n  __typename\\n}\\n\\nfragment ProductRuleFields on ProductRuleOld {\\n  min\\n  max\\n  maxPerIngredient\\n  locked\\n  allowAdd\\n  allowRemove\\n  __typename\\n}\\n\\nfragment IngredientMedia on IngredientMediaOld {\\n  name\\n  image\\n  colour\\n  icon\\n  __typename\\n}\\n\\nfragment IngredientFields on IngredientOld {\\n  code\\n  media {\\n    ...IngredientMedia\\n    __typename\\n  }\\n  price\\n  __typename\\n}\\n\\nfragment IngredientSetFields on IngredientSetOld {\\n  rule {\\n    ...ProductRuleFields\\n    __typename\\n  }\\n  ingredients {\\n    ...IngredientFields\\n    __typename\\n  }\\n  __typename\\n}\\n\\nfragment LegendFields on MenuLegendOld {\\n  code\\n  image {\\n    url\\n    altText\\n    __typename\\n  }\\n  text\\n  __typename\\n}\\n\\nfragment ProductCondensedMenuItemFields on ProductMenuItemOld {\\n  code\\n  type\\n  defaultSize\\n  halfNHalfEnabled\\n  media {\\n    ...ProductMediaFields\\n    __typename\\n  }\\n  sizes {\\n    code\\n    price\\n    salePrice\\n    promoPrice\\n    availability\\n    media {\\n      name\\n      __typename\\n    }\\n    swaps {\\n      options {\\n        ...IngredientSetFields\\n        __typename\\n      }\\n      __typename\\n    }\\n    recipe {\\n      options {\\n        ingredient {\\n          ...IngredientFields\\n          __typename\\n        }\\n        quantity\\n        __typename\\n      }\\n      __typename\\n    }\\n    nutritionals {\\n      ...ProductNutritionalFields\\n      __typename\\n    }\\n    allergens {\\n      name\\n      type\\n      __typename\\n    }\\n    upgrades {\\n      ...IngredientFields\\n      __typename\\n    }\\n    __typename\\n  }\\n  legends {\\n    ...LegendFields\\n    __typename\\n  }\\n  disclaimers\\n  features {\\n    inMenuCustomisation\\n    __typename\\n  }\\n  __typename\\n}\\n\\nfragment PortionMenuItemFields on PortionMenuItemOld {\\n  code\\n  type\\n  defaultSize\\n  media {\\n    name\\n    description\\n    largeImage {\\n      url\\n      altText\\n      __typename\\n    }\\n    smallImage {\\n      url\\n      altText\\n      __typename\\n    }\\n    applicationImage {\\n      url\\n      altText\\n      __typename\\n    }\\n    __typename\\n  }\\n  sizes {\\n    code\\n    price\\n    promoPrice\\n    availability\\n    media {\\n      name\\n      __typename\\n    }\\n    swaps {\\n      bases {\\n        rule {\\n          ...ProductRuleFields\\n          __typename\\n        }\\n        ingredients {\\n          ...IngredientFields\\n          nutritionals {\\n            ...ProductNutritionalFields\\n            __typename\\n          }\\n          allergens {\\n            name\\n            type\\n            __typename\\n          }\\n          __typename\\n        }\\n        __typename\\n      }\\n      portionProductCodes\\n      __typename\\n    }\\n    recipe {\\n      base {\\n        ...IngredientFields\\n        __typename\\n      }\\n      portionCount\\n      __typename\\n    }\\n    nutritionals {\\n      ...PortionNutritionalFields\\n      __typename\\n    }\\n    allergens {\\n      name\\n      type\\n      __typename\\n    }\\n    __typename\\n  }\\n  legends {\\n    ...LegendFields\\n    __typename\\n  }\\n  disclaimers\\n  features {\\n    inMenuCustomisation\\n    __typename\\n  }\\n  __typename\\n}\\n\"}"
@@ -333,6 +347,12 @@
           "at": [
             "header:dpe-sessionid"
           ]
+        },
+        {
+          "gen": "uuid",
+          "at": [
+            "header:dpe-correlationid"
+          ]
         }
       ],
       "volatile": [],
@@ -359,12 +379,15 @@
           "name": "storeNo",
           "type": "number",
           "required": true,
-          "example": 98661
+          "description": "store number from findStores",
+          "example": 98661,
+          "hint": "a store number as findStores returns it, e.g. 98661"
         },
         {
           "name": "serviceMethod",
           "type": "string",
           "required": true,
+          "description": "Pickup to collect at the store, Delivery to have it brought",
           "example": "Pickup",
           "enum": [
             "Pickup",
