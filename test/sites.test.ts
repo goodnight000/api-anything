@@ -742,3 +742,29 @@ test("bundled specs: a per-request id in a header is generated, never one reques
     }
   }
 });
+
+test("bundled specs: every slot names a declared param, and every {ref} names one", () => {
+  // A heal rewrites slots and templates together. A param renamed on one side only leaves a request
+  // that still sends the old name, or refuses a required arg for no stated reason.
+  const problems: string[] = [];
+  for (const file of readdirSync(new URL("../sites/", import.meta.url))) {
+    if (!file.endsWith(".json")) continue;
+    const site = parseSite(raw(file.slice(0, -5)));
+    for (const o of site.operations) {
+      const names = new Set(o.params.map((p) => p.name));
+      for (const s of o.slots)
+        if (s.param && !names.has(s.param)) problems.push(`${site.name}/${o.name}: slot names "${s.param}"`);
+      const texts = [
+        o.request.url,
+        JSON.stringify(o.request.headers ?? {}),
+        o.request.body ?? "",
+        o.trigger?.url ?? "",
+        ...o.slots.map((s) => s.template ?? ""),
+      ];
+      for (const text of texts)
+        for (const m of text.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g))
+          if (!names.has(m[1]!)) problems.push(`${site.name}/${o.name}: request names {${m[1]}}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
