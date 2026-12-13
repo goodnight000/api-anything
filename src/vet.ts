@@ -10,6 +10,7 @@ import { fieldSelector, parsePath, pickName, returnedFields } from "./extract.js
 import { linkProblems } from "./links.js";
 import {
   credentialName,
+  isCredential,
   lastToken,
   leafName,
   literalCredentials,
@@ -1028,6 +1029,16 @@ export function vetShared(site: Site, notes?: string): Vetted {
     const pub = new Set((op.public ?? []).map((h) => h.toLowerCase()));
     for (const leaf of literalCredentials(op.request, pub))
       errors.push(at(`request ${leaf.at.join(" > ")} holds a literal credential`));
+    // An example or a default travels in the spec like any leaf of the request: a real credential
+    // parked there is one every caller of the shared op would carry, from an import or a hand-written
+    // spec. A name the op lists as public vouches for it, as it does for a request leaf.
+    for (const p of op.params)
+      for (const [field, value] of [
+        ["example", p.example],
+        ["default", p.default],
+      ] as const)
+        if (typeof value === "string" && !pub.has(p.name.toLowerCase()) && isCredential(p.name, value))
+          errors.push(at(`param ${p.name}'s ${field} holds a literal credential`));
     // a lookup is sent first with the caller's session: a read on the op's own host, credentials by ref only
     for (const s of op.slots) {
       if (!s.from) continue;

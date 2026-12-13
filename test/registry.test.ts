@@ -2997,3 +2997,23 @@ async function unconfirmedCandidate() {
   const live = await call("demo", "search", { q: "cats" }, { minIntervalMs: 0, fetchImpl });
   assert.match(live.reason ?? "", /tier 3 needs a Chromium browser/, JSON.stringify(live));
 }
+test("a param example or default holding a literal credential is refused by the shared rules", () => {
+  const key = "Q7vB2xLm9Za4Nf0rT3pW";
+  const withParam = (over: Record<string, unknown>) =>
+    errors(spec({}, { params: [{ name: "q" }, { name: "api_key", required: false, ...over }] }));
+  const credential = (e: string[]) => e.filter((m) => /holds a literal credential/.test(m));
+
+  assert.deepEqual(credential(withParam({ example: key })), [
+    "search: param api_key's example holds a literal credential",
+  ]);
+  assert.deepEqual(credential(withParam({ default: key })), [
+    "search: param api_key's default holds a literal credential",
+  ]);
+  // a name the op lists as public vouches for it, as it does for a request leaf
+  assert.deepEqual(
+    credential(errors(spec({}, { public: ["api_key"], params: [{ name: "q" }, { name: "api_key", example: key }] }))),
+    [],
+  );
+  // and a plain value under a name that is no credential stays fine
+  assert.deepEqual(credential(withParam({ name: "q2", example: "kittens" })), []);
+});
