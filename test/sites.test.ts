@@ -9,7 +9,8 @@ import { judge } from "../src/classify.js";
 import { asText, getAt } from "../src/codec.js";
 import { call } from "../src/execute.js";
 import { returnedFields, withinRange } from "../src/extract.js";
-import { buildRequest, holdsRef, MAX_BODY_BYTES } from "../src/http.js";
+import { fillTrigger } from "../src/heal.js";
+import { buildRequest, holdsRef, MAX_BODY_BYTES, withDefaults } from "../src/http.js";
 import { personalIn } from "../src/publish.js";
 import { providerKeys, scanSecrets } from "../src/secrets.js";
 import { type Operation, parseSite, type Site } from "../src/spec.js";
@@ -204,6 +205,34 @@ test("google-flights search sends the places as free text in q=, which Google re
     assert.equal(u.pathname, "/travel/flights");
     assert.equal(u.searchParams.get("q"), "Flights from SFO to New York on 2026-10-21 one way");
     assert.equal(u.searchParams.get("curr"), "USD");
+  }
+});
+
+test("google-flights search/top quote prices in the currency param, default USD", () => {
+  for (const name of ["search", "top"]) {
+    const args = { origin: "SFO", destination: "NYC", date: "2026-10-21" };
+    const request = (currency?: string) =>
+      new URL(buildRequest(op("google-flights", name), currency ? { ...args, currency } : args, noSession).url);
+    assert.equal(request("EUR").searchParams.get("curr"), "EUR");
+    assert.equal(request("JPY").searchParams.get("curr"), "JPY");
+    assert.equal(request().searchParams.get("curr"), "USD");
+  }
+});
+
+test("google-flights search/top open the page their args name, currency included, never a literal placeholder", () => {
+  for (const name of ["search", "top"]) {
+    const o = op("google-flights", name);
+    const trigger = (currency?: string) =>
+      new URL(
+        fillTrigger(
+          o.trigger!,
+          withDefaults(o, { origin: "SFO", destination: "NYC", date: "2026-10-21", ...(currency ? { currency } : {}) }),
+        ).url,
+      );
+    assert.equal(trigger("BHD").searchParams.get("curr"), "BHD");
+    assert.equal(trigger().searchParams.get("curr"), "USD");
+    assert.equal(trigger("BHD").searchParams.get("q"), "Flights from SFO to NYC on 2026-10-21 one way");
+    assert.doesNotMatch(trigger("BHD").href, /\{/);
   }
 });
 
@@ -721,4 +750,50 @@ test("bundled notes: what every ops and list_operations call sends for a site st
       `${site}.md sends ${sent.length} characters to every caller: move what only a maintainer needs under "## Maintainer notes"`,
     );
   }
+});
+
+test("bundled specs: a per-request id in a header is generated, never one request's captured value", () => {
+  // A UUID or a W3C traceparent in a header is a value the page made for one request. Sent again it
+  // fingerprints every call, and this site walls after enough of them.
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const trace = /^\d{2}-[0-9a-f]{32}-[0-9a-f]{16}-\d{2}$/;
+  for (const file of readdirSync(new URL("../sites/", import.meta.url))) {
+    if (!file.endsWith(".json")) continue;
+    for (const o of raw(file.slice(0, -5)).operations ?? []) {
+      for (const [name, value] of Object.entries(o.request?.headers ?? {})) {
+        const literal = String(value);
+        if (!uuid.test(literal) && !trace.test(literal)) continue;
+        const generated = (o.slots ?? []).some(
+          (s: { gen?: string; at: string[] }) => s.gen && s.at.includes(`header:${name}`),
+        );
+        assert.ok(generated, `${file}:${o.name} replays ${name}: delete it, or add a gen slot at header:${name}`);
+      }
+    }
+  }
+});
+
+test("bundled specs: every slot names a declared param, and every {ref} names one", () => {
+  // A heal rewrites slots and templates together. A param renamed on one side only leaves a request
+  // that still sends the old name, or refuses a required arg for no stated reason.
+  const problems: string[] = [];
+  for (const file of readdirSync(new URL("../sites/", import.meta.url))) {
+    if (!file.endsWith(".json")) continue;
+    const site = parseSite(raw(file.slice(0, -5)));
+    for (const o of site.operations) {
+      const names = new Set(o.params.map((p) => p.name));
+      for (const s of o.slots)
+        if (s.param && !names.has(s.param)) problems.push(`${site.name}/${o.name}: slot names "${s.param}"`);
+      const texts = [
+        o.request.url,
+        JSON.stringify(o.request.headers ?? {}),
+        o.request.body ?? "",
+        o.trigger?.url ?? "",
+        ...o.slots.map((s) => s.template ?? ""),
+      ];
+      for (const text of texts)
+        for (const m of text.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g))
+          if (!names.has(m[1]!)) problems.push(`${site.name}/${o.name}: request names {${m[1]}}`);
+    }
+  }
+  assert.deepEqual(problems, []);
 });

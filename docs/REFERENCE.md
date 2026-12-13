@@ -1369,7 +1369,7 @@ dates in `[start,end]`; it needs a browser instance Google does not treat as aut
 | `flixbus` | 2 | Public city stop directories and published route guide FAQs. |
 | `github` | 13 | Public GitHub repository search, repository details, files, directories, releases, user profiles, issues and pull request lists, from github.com's own pages. With your own sign-in, `starRepo` stars a repository. |
 | `goodreads` | 6 | Goodreads books, logged out: search, book details, an author's books, and community reviews. Explored and built by an agent with the api-anything skill (bench/explore). |
-| `google-flights` | 3 | Logged-out one-way flight search and a cheapest-date price calendar on Google Flights. Prices in USD, en-US. |
+| `google-flights` | 3 | Logged-out one-way flight search and a cheapest-date price calendar on Google Flights. Prices in the requested currency (default USD), en-US. |
 | `google-maps` | 1 | Public signed-out Google Maps place search with English/US result context. |
 | `google-play` | 5 | Public Android app listing identity and displayed metadata in the response locale. |
 | `greenhouse` | 2 | Public Greenhouse-hosted company job boards and job descriptions. |
