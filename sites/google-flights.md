@@ -24,7 +24,7 @@ way: `verify` passes.
 
 | op | args | returns | tier |
 |---|---|---|---|
-| `search` | `origin`, `destination` (airport code, metro code or city name), `date` (`YYYY-MM-DD`) | Google's "other departing flights" list, one-way, sorted by price (about 5 to 30 items) | 1 (GET of the results page, about 1 to 1.6 s, 3 to 4 MB) |
+| `search` | `origin`, `destination` (airport code, metro code or city name), `date` (`YYYY-MM-DD`), `currency` | Google's "other departing flights" list, one-way, sorted by price (about 5 to 30 items) | 1 (GET of the results page, about 1 to 1.6 s, 3 to 4 MB) |
 | `top` | same | Google's "top departing flights" list (about 3 to 5 items) | 1 |
 | `priceCalendar` | `origin`, `destination` (IATA **airport** codes only), `start`, `end` (`YYYY-MM-DD`) | the cheapest one-way fare for each departure date in `[start,end]` that the page's calendar covers: `{date, price}` | 3 (the page's own `GetCalendarPicker`, in the browser) |
 
@@ -53,7 +53,7 @@ list, `[3][0]` the other list). The JSPB paths are in `google-flights.json`. Eac
 | key | meaning | example |
 |---|---|---|
 | `airline` | airline names (several when the itinerary mixes carriers) | `["Delta"]` |
-| `price` | USD for the whole one-way itinerary | `209` |
+| `price` | one-way itinerary total in `currency` (default USD) | `209` |
 | `from` / `to` | departure / arrival airport | `"SFO"` / `"JFK"` |
 | `departureTime` / `arrivalTime` | local time `[h,m]`; a missing entry is 0: `[9]` = 09:00, `[null,56]` = 00:56 | `[13,50]` |
 | `arrivalDate` | `[y,m,d]`; the departure date is the one you asked for | `[2027,4,16]` |
@@ -101,8 +101,8 @@ list to the caller's dates, inclusive.
   Explore page, which has no results list. The call replays the example args once; they answer, so
   it returns `input`: check the date and places. A malformed date (`Oct 21`) is refused by the
   param's `pattern` before anything is sent.
-- Prices and names follow `hl=en-US&gl=US&curr=USD` in the page URL and the calendar's
-  `x-goog-ext-259736195-jspb` header. The EU consent wall was not tested.
+- `search`/`top` quote in `currency` (ISO 4217, default `USD`); `priceCalendar` stays USD, with
+  `curr=USD` in its page URL and the `x-goog-ext-259736195-jspb` header. EU consent wall untested.
 
 ### Throttling (issue #84)
 
