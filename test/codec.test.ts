@@ -404,3 +404,23 @@ test("walk notes every repeated key in place, in the order it walks them, includ
   // the key order a digest of the leaves sees
   assert.deepEqual(Object.keys(whole!), ["at", "value", "type", "repeated", "container"]);
 });
+
+test("a JSON field nested past any real request is a leaf, and the walk cannot overflow the stack", () => {
+  const deep = "[".repeat(20_000) + "]".repeat(20_000);
+  const r: Request = {
+    method: "POST",
+    url: "https://news.example.com/api/report",
+    headers: {},
+    body: `{"note":${JSON.stringify(deep)}}`,
+  };
+  // before the bound this threw RangeError out of walk() and took the learning run down with it
+  const leaves = walk(r);
+  const note = leaves.find((l) => l.at.join(" ") === "body json:/note");
+  assert.ok(note, "the field holding it is a leaf of the request");
+  assert.equal(note.container, undefined, "and no container: nothing walked that deep is kept");
+
+  // a document within the bound still walks, JSON inside a string included
+  const inside = walk({ ...r, body: `{"note":${JSON.stringify('{"a":{"b":[1,2]}}')}}` });
+  assert.equal(inside.find((l) => l.at.join(" ") === "body json:/note")!.container, true);
+  assert.equal(inside.find((l) => l.at.join(" ") === "body json:/note json:/a/b/1")?.value, "2");
+});
