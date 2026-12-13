@@ -1167,3 +1167,36 @@ function serveTokenAt(dir: string): string {
     if (env !== undefined) process.env.API_ANYTHING_TOKEN = env;
   }
 }
+
+test("serve: a bind that is not loopback keeps the Host check", async () => {
+  const s = await started({ host: "0.0.0.0" });
+  try {
+    // the loopback forms answer whatever the bind: a client on this machine is what they name
+    assert.equal((await http(s, "GET", "/v1/health")).status, 200, "127.0.0.1 answers");
+    assert.equal(
+      (await http(s, "GET", "/v1/health", { headers: { host: `localhost:${s.port}` } })).status,
+      200,
+      "localhost answers",
+    );
+    // and a name that resolves here is refused: the rebinding layer is no longer off for this bind
+    const rebound = await http(s, "GET", "/v1/health", { headers: { host: `evil.example:${s.port}` } });
+    assert.equal(rebound.status, 403, "an unrelated name is refused");
+  } finally {
+    await s.close();
+  }
+});
+
+test("serve: --public-url names the one non-loopback Host a bind accepts", async () => {
+  const s = await started({ host: "0.0.0.0", publicUrl: "https://abc.trycloudflare.com" });
+  try {
+    const via = await http(s, "GET", "/v1/health", { headers: { host: "abc.trycloudflare.com" } });
+    assert.equal(via.status, 200, "--public-url's host is accepted");
+    assert.equal(
+      (await http(s, "GET", "/v1/health", { headers: { host: `evil.example:${s.port}` } })).status,
+      403,
+      "and nothing else is",
+    );
+  } finally {
+    await s.close();
+  }
+});

@@ -612,10 +612,11 @@ export async function serve(o: ServeOptions = {}): Promise<Served> {
   const port = (server.address() as AddressInfo).port;
   const hostPart = host.includes(":") ? `[${host}]` : host;
   base = publicUrl ? publicUrl.origin : `http://${hostPart}:${port}`;
-  if (isLoopback(host)) {
-    allowedHosts = new Set([`${hostPart}:${port}`, `127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
-    if (publicUrl) allowedHosts.add(publicUrl.host);
-  }
+  // Every bind keeps the check, loopback or not. docs/SERVE.md promises a page's other Host is refused
+  // and that --public-url is what names a tunnel's; a set built only for a loopback bind left the check
+  // off for exactly the deployment a rebinding page can reach.
+  allowedHosts = new Set([`${hostPart}:${port}`, `127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
+  if (publicUrl) allowedHosts.add(publicUrl.host);
 
   let closed: Promise<void> | undefined;
   const close = () =>
