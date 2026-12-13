@@ -10,7 +10,7 @@ import { asText, getAt } from "../src/codec.js";
 import { call } from "../src/execute.js";
 import { returnedFields, withinRange } from "../src/extract.js";
 import { fillTrigger } from "../src/heal.js";
-import { buildRequest, holdsRef, MAX_BODY_BYTES, withDefaults } from "../src/http.js";
+import { buildRequest, holdsRef, MAX_BODY_BYTES, sizeLabel, withDefaults } from "../src/http.js";
 import { personalIn } from "../src/publish.js";
 import { providerKeys, scanSecrets } from "../src/secrets.js";
 import { type Operation, parseSite, type Site } from "../src/spec.js";
@@ -709,7 +709,7 @@ test("GitHub REST preserves slash-separated refs and enforces the normal output 
     Response.json(body, { headers: { "content-length": String(MAX_BODY_BYTES + 1) } }),
   );
   assert.deepEqual([capped.class, capped.tier, capped.retry], ["error", 1, "no"]);
-  assert.match(capped.reason ?? "", /32 MiB/);
+  assert.match(capped.reason ?? "", new RegExp(sizeLabel(MAX_BODY_BYTES)));
 });
 
 test("GitHub REST cools through a primary quota reset without cooling the GitHub website operations", async () => {

@@ -8,14 +8,19 @@ import { after, test } from "node:test";
 import * as zlib from "node:zlib";
 import {
   BodyTooLarge,
+  bodyCap,
   buildRequest,
+  capHint,
+  DEFAULT_MAX_BODY_BYTES,
   MAX_BODY_BYTES,
+  MAX_BODY_CAP,
   nextHop,
   privateAddress,
   publicAddress,
   ReadWrites,
   resolver,
   send,
+  sizeLabel,
   ZstdFrames,
   zstdCodec,
 } from "../src/http.js";
@@ -328,6 +333,37 @@ test("send: injectable fetch, returns status/headers/body/url/ms", async () => {
   assert.ok(r.ms >= 0);
 });
 
+test("the cap: 32 MiB unless the host asks, and a typo falls back to it rather than guessing", () => {
+  const quiet = console.error;
+  const said: string[] = [];
+  console.error = (line: string) => void said.push(line);
+  try {
+    assert.equal(bodyCap(undefined), DEFAULT_MAX_BODY_BYTES);
+    assert.equal(bodyCap(""), DEFAULT_MAX_BODY_BYTES);
+    assert.equal(bodyCap("  "), DEFAULT_MAX_BODY_BYTES);
+    assert.equal(bodyCap("8388608"), 8 * 1024 * 1024);
+    for (const bad of ["12 MiB", "0", "-1", "1.5", "99999999999999999999", String(MAX_BODY_CAP + 1), "Infinity"]) {
+      assert.equal(bodyCap(bad), DEFAULT_MAX_BODY_BYTES, bad);
+    }
+    assert.equal(said.length, 7, said.join("\n"));
+    assert.match(said[0]!, /not a byte count between 1 and 256 MiB; using 32 MiB/);
+  } finally {
+    console.error = quiet;
+  }
+  assert.equal(sizeLabel(12 * 1024 * 1024), "12 MiB");
+  assert.equal(sizeLabel(1), "1 bytes");
+  assert.equal(sizeLabel(13 * 1024 * 1024 + 1), `${13 * 1024 * 1024 + 1} bytes`);
+  assert.match(capHint(DEFAULT_MAX_BODY_BYTES), /set API_ANYTHING_MAX_BODY_BYTES to raise it/);
+  assert.match(capHint(8 * 1024 * 1024), /its most is 256 MiB/);
+  assert.doesNotMatch(capHint(8 * 1024 * 1024), /to raise it/);
+});
+
+test("the cap in force: 32 MiB, so a body that once fit is still let through", () => {
+  assert.equal(MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES);
+  assert.equal(DEFAULT_MAX_BODY_BYTES, 32 * 1024 * 1024);
+  assert.equal(MAX_BODY_CAP, 256 * 1024 * 1024);
+});
+
 test("send: a body past the cap is refused before it is buffered whole", async () => {
   const chunk = new Uint8Array(1024 * 1024); // 1 MiB, reused, so this test allocates one MiB
   const fetchImpl = (async () => {
@@ -342,7 +378,7 @@ test("send: a body past the cap is refused before it is buffered whole", async (
   }) as unknown as typeof fetch;
   await assert.rejects(
     () => send(op(), { text: "a", tweet_id: "5" }, session, { site: "cap", fetchImpl, minIntervalMs: 0 }),
-    (e) => e instanceof BodyTooLarge && /over the 32 MiB cap/.test(e.message),
+    (e) => e instanceof BodyTooLarge && new RegExp(`over the ${sizeLabel(MAX_BODY_BYTES)} cap`).test(e.message),
   );
 });
 
@@ -379,7 +415,8 @@ test("send: a zstd body that decodes past the cap is refused, not inflated", {
     new Response(bomb, { status: 200, headers: { "content-encoding": "zstd" } })) as unknown as typeof fetch;
   await assert.rejects(
     () => send(op(), { text: "a", tweet_id: "5" }, session, { site: "cap", fetchImpl, minIntervalMs: 0 }),
-    (e) => e instanceof BodyTooLarge && /decode to over the 32 MiB cap/.test(e.message),
+    (e) =>
+      e instanceof BodyTooLarge && new RegExp(`decode to over the ${sizeLabel(MAX_BODY_BYTES)} cap`).test(e.message),
   );
   // under the cap, the body is decoded as before
   const small = zlib.zstdCompressSync(Buffer.from('{"ok":true}'));

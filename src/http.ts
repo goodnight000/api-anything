@@ -28,14 +28,55 @@ import { badAddress, graphqlDocuments, writesGraphql } from "./vet.js";
  * The most of one tier-1 response body read from the network, and the most a zstd body this module
  * decodes may grow to. A shared spec may point at any public host, so the body is cut off while it
  * streams, before parsing and extraction see it. Decoding and parsing what is kept still allocate
- * more than this. 32 MiB is far above any page or JSON answer the bundled operations read.
+ * more than this.
+ *
+ * 32 MiB stays the default: the bundled reads measure at most 2.07 MiB (google-flights logged out,
+ * 2026-12-12; then amazon 1.37 MiB, wikipedia 0.76 MiB), but a read of a real file can answer with
+ * tens of MB (issue #291), and the binary path is not here yet. A host that would rather bound the
+ * memory one call may hold than accept that headroom sets `API_ANYTHING_MAX_BODY_BYTES`, in bytes.
  */
-export const MAX_BODY_BYTES = 32 * 1024 * 1024;
+export const DEFAULT_MAX_BODY_BYTES = 32 * 1024 * 1024;
+
+/** The largest a cap may ask for: a typo should not let one answer hold a gigabyte. */
+export const MAX_BODY_CAP = 256 * 1024 * 1024;
+
+/**
+ * `raw` as a byte cap: a positive whole number of bytes, no larger than `MAX_BODY_CAP`. Anything else
+ * is refused with a line on stderr and the default, so a typo cannot silently change the bound.
+ */
+export function bodyCap(raw = process.env.API_ANYTHING_MAX_BODY_BYTES): number {
+  if (raw === undefined || raw.trim() === "") return DEFAULT_MAX_BODY_BYTES;
+  const n = Number(raw);
+  if (!Number.isSafeInteger(n) || n <= 0 || n > MAX_BODY_CAP) {
+    console.error(
+      `api-anything: API_ANYTHING_MAX_BODY_BYTES=${JSON.stringify(raw)} is not a byte count between 1 and ${sizeLabel(MAX_BODY_CAP)}; using ${sizeLabel(DEFAULT_MAX_BODY_BYTES)}`,
+    );
+    return DEFAULT_MAX_BODY_BYTES;
+  }
+  return n;
+}
+
+export const MAX_BODY_BYTES = bodyCap();
 
 /** A response body past `MAX_BODY_BYTES`: the site gives the same answer again, so no retry or tier helps. */
 export class BodyTooLarge extends Error {}
 
-const CAP = `${MAX_BODY_BYTES / 1024 / 1024} MiB`;
+/** `n` bytes as a person reads it: whole MiB keep the familiar name, anything else is bytes. */
+export function sizeLabel(n: number): string {
+  const mib = n / 1024 / 1024;
+  return Number.isInteger(mib) ? `${mib} MiB` : `${n} bytes`;
+}
+
+const CAP = sizeLabel(MAX_BODY_BYTES);
+
+/** How a reader raises the bound, as a refusal ends: naming the variable, and the most it may ask for. */
+export function capHint(cap = MAX_BODY_BYTES): string {
+  return cap === DEFAULT_MAX_BODY_BYTES
+    ? " (set API_ANYTHING_MAX_BODY_BYTES to raise it)"
+    : ` (API_ANYTHING_MAX_BODY_BYTES is set; its most is ${sizeLabel(MAX_BODY_CAP)})`;
+}
+
+const CAP_HINT = capHint();
 
 /**
  * An application guardrail for large URLs, which can hit request-line limits before a server can
@@ -1166,7 +1207,7 @@ function unzstd(buf: Uint8Array, encoding: string | null): Uint8Array {
     } catch (e) {
       if ((e as { code?: string }).code === "ERR_BUFFER_TOO_LARGE")
         throw new BodyTooLarge(
-          `the response is ${buf.byteLength} bytes of zstd that decode to over the ${CAP} cap on a response; refused`,
+          `the response is ${buf.byteLength} bytes of zstd that decode to over the ${CAP} cap on a response; refused${CAP_HINT}`,
         );
       throw e;
     }
