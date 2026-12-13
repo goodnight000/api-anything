@@ -833,6 +833,10 @@ async function home(c: Ctx) {
       }),
     );
   }
+  // A search on this page reads the catalog exactly as /v1/search does, and it is just as open: the
+  // same per-subscriber limiter and the same query cap, before anything is read.
+  await limitSearch(c);
+  if (q.length > MAX_SEARCH_QUERY) throw new HttpError(400, `q is longer than ${MAX_SEARCH_QUERY} characters`);
   const sites = await readCatalog(c);
   const byName = new Map(sites.map((s) => [s.name, s]));
   const found = search(sites, q, 20).map((m) => byName.get(m.name)!);
