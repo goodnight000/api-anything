@@ -65,7 +65,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",
-    "node-html-parser": "^9.0.4",
+    "node-html-parser": "9.0.4",
     "playwright-core": "^1.63.0",
     "tldts": "^7.4.16",
     "undici": "^7.30.2",
