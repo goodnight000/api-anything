@@ -1212,3 +1212,18 @@ describe("edge cache", () => {
     }
   });
 });
+
+describe("an answer a browser is told not to sniff", () => {
+  test("the JSON reads and the sitemap say nosniff, as the HTML pages already do", async () => {
+    const { env } = registry();
+    const json = await send(env, "GET", "/v1/search?q=books");
+    assert.equal(json.status, 200, json.text);
+    assert.equal(json.headers.get("x-content-type-options"), "nosniff", "a JSON read");
+    const sitemap = await send(env, "GET", "/sitemap.xml");
+    assert.equal(sitemap.status, 200, sitemap.text);
+    assert.equal(sitemap.headers.get("x-content-type-options"), "nosniff", "the sitemap");
+    // the control: the pages already carried it
+    const page = await send(env, "GET", "/");
+    assert.equal(page.headers.get("x-content-type-options"), "nosniff", "a page");
+  });
+});
