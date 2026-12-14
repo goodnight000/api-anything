@@ -153,6 +153,17 @@ test("each case remembers when its outcome began, and verify says what newly fai
   assert.equal(now.results[1]!.since, now.at, "a changed outcome starts over");
 });
 
+test("a check's credential-looking args are not kept or printed in its record", async () => {
+  const secret = ["ghp", "A7b9C2D5Ef".repeat(4)].join("_");
+  saveSite(site(search({ checks: [{ args: { q: secret }, expect: "result" }] })));
+  const h: Handler = () => json({ hits: [{ title: "kittens everywhere" }] });
+  const v = await verifySite("t", opts(h));
+  assert.doesNotMatch(JSON.stringify(v), new RegExp(secret));
+  const rec = loadRecord("t").search!;
+  assert.doesNotMatch(JSON.stringify(rec), new RegExp(secret));
+  assert.match(JSON.stringify(rec), /\[redacted\]/);
+});
+
 test("a read learned signed in is skipped while no login is on record; one with a login runs", async () => {
   saveSite(site(search({ learnedLoggedIn: true })));
   const h: Handler = () => json({ hits: [{ title: "mine" }] });
