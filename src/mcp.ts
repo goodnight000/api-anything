@@ -473,9 +473,20 @@ const objectOf = (shape: z.ZodRawShape): z.ZodType => {
  * still count both. A list is text only: structuredContent must be an object before the 2026-07-28
  * revision.
  */
+const STRUCTURED_MAX = 100_000;
+/** Bounded structuredContent: a huge answer is carried once as text, and structured as a stub. */
+function boundedStructured(v: Record<string, unknown>): Record<string, unknown> {
+  const text = JSON.stringify(v);
+  if (text.length <= STRUCTURED_MAX) return v;
+  const stub: Record<string, unknown> = { truncated: { shownChars: STRUCTURED_MAX, totalChars: text.length } };
+  for (const k of ["ok", "class", "site", "op", "reason", "next"]) if (k in v) stub[k] = v[k];
+  return stub;
+}
 export const reply = (v: unknown, isError = false): Reply => ({
   content: [{ type: "text" as const, text: JSON.stringify(v) }],
-  ...(v && typeof v === "object" && !Array.isArray(v) ? { structuredContent: v as Record<string, unknown> } : {}),
+  ...(v && typeof v === "object" && !Array.isArray(v)
+    ? { structuredContent: boundedStructured(v as Record<string, unknown>) }
+    : {}),
   isError,
 });
 

@@ -932,6 +932,14 @@ test("MCP answers a call that ends within its deadline directly, with no job", a
   }
 });
 
+test("reply bounds structuredContent instead of copying a huge payload twice", async () => {
+  const { reply } = await import("../src/mcp.js");
+  const big = { ok: true, data: [{ body: "x".repeat(200_000) }] };
+  const r = reply(big);
+  const structured = JSON.stringify(r.structuredContent ?? {}).length;
+  assert.ok(structured < JSON.stringify(big).length, `structuredContent unbounded: ${structured}`);
+});
+
 test("MCP login while a sign-in window for the site is open returns its job and opens no second window", async () => {
   let windows = 0;
   let close: () => void = () => {};
