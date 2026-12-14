@@ -193,6 +193,33 @@ test("shareOps: a read whose clean replay met a bot wall is public too, and goes
   assert.equal(fake.uploads()[0]!.evidence.cleanReplay, "blocked");
 });
 
+test("shareOps: an op changed on disk after planning is not uploaded under the planned proof", async () => {
+  shareOn();
+  saveSite(site());
+  const proved = loadSite("demo")!.site.operations[0]!;
+  // The store changes while the first registry trip of this share (asking the site's
+  // registry name) is out: planned from the earlier read, proved for that version.
+  const realFetch = globalThis.fetch;
+  let changed = false;
+  globalThis.fetch = (async (...args: Parameters<typeof realFetch>) => {
+    if (!changed) {
+      changed = true;
+      const now = loadSite("demo")!.site;
+      now.operations[0]!.description = "changed after planning";
+      saveSite(now);
+    }
+    return realFetch(...args);
+  }) as typeof realFetch;
+  try {
+    const [out] = await shareWith("demo", ["search"], { evidence: { cleanReplay: "ok" }, consent: true, proved });
+    assert.equal(out!.shared, false, JSON.stringify(out));
+    assert.match(out!.reason!, /changed/);
+    assert.equal(uploads().length, 0, "nothing went up under the old proof");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test("shareOps: learn_site's holdout check does not hold back an automatic share; a check the user recorded does", async () => {
   shareOn();
   saveSite(site({ checks: [{ args: { q: "kittens" }, expect: "result", purpose: HOLDOUT_PURPOSE }] }));
