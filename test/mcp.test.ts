@@ -912,6 +912,40 @@ test("MCP answers a call still running at its deadline with a job, and get_job r
   }
 });
 
+test("the same slow read through call_operation and its own tool joins one job", async () => {
+  const slow = slowCall();
+  const s = await connect();
+  try {
+    saveSite(
+      parseSite({
+        name: "x",
+        baseUrl: "https://x.test",
+        operations: [
+          {
+            name: "get",
+            readOnly: true,
+            request: { method: "GET", url: "https://x.test/api?q=", headers: {} },
+            slots: [{ param: "q", at: ["query:q"] }],
+            params: [{ name: "q", example: "a" }],
+            trigger: { url: "https://x.test/" },
+            match: { host: "x.test", path: "/api" },
+            response: { format: "json" },
+          },
+        ],
+      }),
+    );
+    await s.start({ waitMs: 20, sites: ["x"], run: { call: slow.call } });
+    const pending = await s.tool("call_operation", { site: "x", op: "get", args: { q: "a" } });
+    assert.equal(pending.class, "pending");
+    const viaTool = await s.tool("x__get", { q: "a" });
+    assert.equal(viaTool.job, pending.job);
+    slow.release({ ok: true, class: "ok", data: [1], tier: 1, ms: 5 });
+    assert.equal(slow.runs(), 1);
+  } finally {
+    await s.done();
+  }
+});
+
 test("MCP answers a call that ends within its deadline directly, with no job", async () => {
   const s = await connect();
   try {

@@ -679,6 +679,14 @@ export function createToolset({
     return "result" in r ? r.result : pending(r.job);
   };
 
+  /** The one job key for a call, whichever tool door it came through: identical calls join.
+   * A view, watch or extra part is appended only when present, so a plain call_operation and
+   * the op's own tool (which has none of those) produce the same key. */
+  const callKey = (site: string, op: string, args: unknown, suffix = "") =>
+    `call ${JSON.stringify([site, op, args])}${suffix}`;
+  const writeKey = (site: string, op: string, args: unknown, idempotencyKey: string | null, fileKey: unknown[]) =>
+    `write ${JSON.stringify([site, op, args, idempotencyKey, ...fileKey])}`;
+
   // Without naming the sites up front, an agent asked "what does Goodreads rate X?" reaches for web search.
   // The rest is the skill's core in brief, for clients that load no skill (Claude Desktop) and pay for it
   // in every session.
@@ -940,7 +948,7 @@ export function createToolset({
   const callOperation = ({ site, op, args = {}, view, ...rest }: CallInput, extra: CallExtra = {}): Promise<Reply> => {
     const watch = watchOf(rest);
     return asJob(
-      `call ${JSON.stringify([site, op, args, view ?? null, watch, ...extraKey(extra)])}`,
+      callKey(site, op, args, `${view ? ` view ${JSON.stringify(view)}` : ""}${Object.keys(watch).length ? ` watch ${JSON.stringify(watch)}` : ""}${extraKey(extra).length ? ` extra ${JSON.stringify(extraKey(extra)[0])}` : ""}`),
       READ_NOTE,
       async () => {
         const got = await install(site);
@@ -1142,10 +1150,8 @@ export function createToolset({
         (args: Record<string, unknown>) => {
           const as = { tool, args };
           return o.readOnly
-            ? asJob(`call ${JSON.stringify([s.name, o.name, args, null])}`, READ_NOTE, () =>
-                callReply(s.name, o.name, args, as),
-              )
-            : asJob(`write ${JSON.stringify([s.name, o.name, args, null])}`, WRITE_NOTE, () =>
+            ? asJob(callKey(s.name, o.name, args), READ_NOTE, () => callReply(s.name, o.name, args, as))
+            : asJob(writeKey(s.name, o.name, args, null, []), WRITE_NOTE, () =>
                 callReply(s.name, o.name, args, as, {}),
               );
         },
