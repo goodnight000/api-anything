@@ -644,6 +644,29 @@ test("a mutation in a JSON body is a mutation whatever GraphQL media type the re
   assert.match(notARead(op("application/graphql", "", "https://news.example.com/graphql"))!, /no query document/);
 });
 
+test("a request nested past the walk's bound cannot be judged, and a shared spec may not carry one", () => {
+  const deep = "[".repeat(20_000) + "]".repeat(20_000);
+  const site = spec(
+    {},
+    {
+      request: {
+        method: "POST",
+        url: "https://news.example.com/graphql",
+        headers: { "content-type": "application/graphql+json" },
+        body: `{"query":"{ viewer { name } }","v":${deep}}`,
+      },
+    },
+  );
+  // a guard judging it learns nothing of what the body holds: a mutation, or a credential, could sit past the bound
+  assert.match(notARead({ ...site.operations[0]!, slots: [], params: [] })!, /nested past what a walk reads/);
+  // and the shared rules refuse to ship it, since literalCredentials could not scan it whole
+  assert.match(errors(site).join("\n"), /a credential in it cannot be ruled out/);
+  // within the bound it is the read it says it is
+  const read = site.operations[0]!;
+  const shallow = { ...read, request: { ...read.request, body: '{"query":"{ viewer { name } }","v":[1]}' } };
+  assert.equal(notARead({ ...shallow, slots: [], params: [] }), undefined);
+});
+
 test("a mutation is found in a form body that starts like JSON, behind a byte-order mark, and in a multipart part", () => {
   const post = (contentType: string, body: string) =>
     spec(

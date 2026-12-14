@@ -3,7 +3,7 @@
  * credentials into references and to check none is left; the store uses them before a save or an export.
  * `redact` takes live values out of the messages a call returns and keeps.
  */
-import { asText, fillTemplate, getAt, type Leaf, type Step, walk } from "./codec.js";
+import { asText, fillTemplate, getAt, type Leaf, type Step, type WalkNotes, walk } from "./codec.js";
 import type { Session } from "./session.js";
 import type { Operation, Request, Site, Trigger } from "./spec.js";
 import type { CaptureResult, StoredCookie, TriggerStep } from "./types.js";
@@ -39,10 +39,11 @@ export function credentialName(name: string): boolean {
 /**
  * The leaves of a request holding a literal the learner would have made a ref: a hand-written or
  * older spec's credential. `pub`: the lower-cased names the op lists as public. A header is judged
- * whole, JSON or not, as learning judges it: a JSON authorization header is one credential.
+ * whole, JSON or not, as learning judges it: a JSON authorization header is one credential. `notes`
+ * says where the walk stopped: past that, a credential is not ruled out.
  */
-export function literalCredentials(req: Request, pub: Set<string>): Leaf[] {
-  return walk(req).filter(
+export function literalCredentials(req: Request, pub: Set<string>, notes?: WalkNotes): Leaf[] {
+  return walk(req, notes).filter(
     (l) =>
       l.type === "string" &&
       (!l.container || (l.at.length === 1 && headerName(l.at) !== undefined)) &&

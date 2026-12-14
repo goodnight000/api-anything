@@ -729,8 +729,14 @@ const MAX_JSON_DEPTH = 200;
 /** JSON inside a string, inside a string: a field carrying JSON is real, a tower of them is not. */
 const MAX_JSON_LAYERS = 4;
 
+/**
+ * Where a walk stopped at one of its bounds. Nothing past the bound was read, so a caller that must
+ * judge a request whole (a guard, the shared-spec rules) refuses on it rather than trust what it saw.
+ */
+export type WalkNotes = { stopped?: "depth" | "layers" };
+
 /** Walk the leaves of s, the JSON text `holder` holds at `at`, into out. False when s is not JSON. */
-function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf, layer: number): boolean {
+function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf, layer: number, notes?: WalkNotes): boolean {
   const start = skipWs(s, 0);
   if (s[start] !== "{" && s[start] !== "[") return false;
   try {
@@ -747,6 +753,7 @@ function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf, layer:
     if (c === "{" || c === "[") {
       if (depth >= MAX_JSON_DEPTH) {
         tooDeep = true;
+        if (notes) notes.stopped ??= "depth";
         return jsonValueEnd(s, i);
       }
       const seen = new Set<string>();
@@ -767,7 +774,7 @@ function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf, layer:
     if (c === '"') {
       const leaf: Leaf = { at: steps, value: JSON.parse(span) as string, type: "string" };
       out.push(leaf);
-      walkInner(leaf, out, layer + 1);
+      walkInner(leaf, out, layer + 1, notes);
     } else {
       out.push({ at: steps, value: span, type: c === "t" || c === "f" ? "boolean" : c === "n" ? "null" : "number" });
     }
@@ -784,10 +791,14 @@ function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf, layer:
 }
 
 /** A string leaf that holds JSON, directly or base64-encoded, is a container: its leaves follow it in out. */
-function walkInner(leaf: Leaf, out: Leaf[], layer = 0): void {
-  if (layer >= MAX_JSON_LAYERS) return;
+function walkInner(leaf: Leaf, out: Leaf[], layer = 0, notes?: WalkNotes): void {
+  if (layer >= MAX_JSON_LAYERS) {
+    // the string is a leaf, but JSON in it was not looked for: what it may carry is unread
+    if (notes) notes.stopped ??= "layers";
+    return;
+  }
   const s = leaf.value;
-  if (walkJsonString(s, leaf.at, out, leaf, layer)) leaf.container = true;
+  if (walkJsonString(s, leaf.at, out, leaf, layer, notes)) leaf.container = true;
   else if (B64.test(s)) {
     const text = fromB64(s);
     // only a clean round trip counts: a hash or token decodes to bytes that are not JSON text
@@ -795,17 +806,20 @@ function walkInner(leaf: Leaf, out: Leaf[], layer = 0): void {
       /^\s*[[{]/.test(text) &&
       Buffer.from(text, "utf8").toString("base64").replace(/=+$/, "") ===
         s.replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, "");
-    if (clean && walkJsonString(text, [...leaf.at, "b64"], out, leaf, layer + 1)) leaf.container = true;
+    if (clean && walkJsonString(text, [...leaf.at, "b64"], out, leaf, layer + 1, notes)) leaf.container = true;
   }
 }
 
-/** Every decoded leaf of the request with its step path, including JSON inside strings, recursively. */
-export function walk(req: Request): Leaf[] {
+/**
+ * Every decoded leaf of the request with its step path, including JSON inside strings, recursively.
+ * `notes` says where the walk stopped at its bound: a caller judging the request whole must refuse on it.
+ */
+export function walk(req: Request, notes?: WalkNotes): Leaf[] {
   const out: Leaf[] = [];
   const add = (at: Step[], value: string) => {
     const leaf: Leaf = { at, value, type: "string" };
     out.push(leaf);
-    walkInner(leaf, out);
+    walkInner(leaf, out, 0, notes);
   };
   const u = splitUrl(req.url);
   u.segments.forEach((seg, i) => {

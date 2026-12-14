@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fillTemplate, getAt, parseJson, setAt, walk } from "../src/codec.js";
+import { fillTemplate, getAt, parseJson, setAt, type WalkNotes, walk } from "../src/codec.js";
 import { buildRequest } from "../src/http.js";
 import { OperationSchema, type Request } from "../src/spec.js";
 
@@ -423,4 +423,22 @@ test("a JSON field nested past any real request is a leaf, and the walk cannot o
   const inside = walk({ ...r, body: `{"note":${JSON.stringify('{"a":{"b":[1,2]}}')}}` });
   assert.equal(inside.find((l) => l.at.join(" ") === "body json:/note")!.container, true);
   assert.equal(inside.find((l) => l.at.join(" ") === "body json:/note json:/a/b/1")?.value, "2");
+});
+
+test("a walk that stops at its bound says so, so a caller judging the request can refuse", () => {
+  const body = (v: string) => ({ method: "POST", url: "https://news.example.com/api/report", headers: {}, body: v });
+  const deep: WalkNotes = {};
+  walk(body(`{"v":${"[".repeat(20_000)}${"]".repeat(20_000)}}`), deep);
+  assert.equal(deep.stopped, "depth");
+
+  // JSON nested deeper in strings than the walk follows is unread too
+  const layers: WalkNotes = {};
+  let nested = JSON.stringify({ a: 1 });
+  for (let i = 0; i < 5; i++) nested = JSON.stringify({ note: nested });
+  walk(body(nested), layers);
+  assert.equal(layers.stopped, "layers");
+
+  const shallow: WalkNotes = {};
+  walk(body('{"a":{"b":1}}'), shallow);
+  assert.equal(shallow.stopped, undefined);
 });
