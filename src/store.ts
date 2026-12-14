@@ -128,6 +128,22 @@ function resolveIn(name: string, dirs: readonly SpecDir[]): Resolved | undefined
       // someone else's spec, pulled or a heal's copy of one, meets the rules of today, not of its pull
       // pull writes the record with every spec, so one without it is no spec pull wrote
       if (source === "registry" && !site.shared) throw new Error("a pulled spec without its record; pull it again");
+      // Every spec, local included: a literal credential in a request is never only a sharing
+      // problem — the next call sends it. The full shared rules stay for pulled specs.
+      for (const [i, op] of site.operations.entries()) {
+        const pub = new Set((op.public ?? []).map((h) => h.toLowerCase()));
+        for (const leaf of literalCredentials(op.request, pub))
+          throw new Error(
+            `$.operations[${i}].request ${leaf.at.join(" > ")} holds a literal credential (${leafName(leaf.at)}); make it a session: ref, or list ${leafName(leaf.at)} in the op's public names if the site ships it to everyone`,
+          );
+        for (const slot of op.slots) {
+          if (!slot.from) continue;
+          for (const leaf of literalCredentials(slot.from.request, pub))
+            throw new Error(
+              `$.operations[${i}].request ${leaf.at.join(" > ")} holds a literal credential (${leafName(leaf.at)}) in a lookup`,
+            );
+        }
+      }
       let notes: string | undefined;
       if (source === "registry" || site.shared) {
         // stat'ed before it is read: a change after that is seen on the next load
