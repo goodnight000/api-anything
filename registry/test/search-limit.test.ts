@@ -90,3 +90,28 @@ test("at the edge, a search the cache answers is never counted", async () => {
     delete g.caches;
   }
 });
+
+test("the home page's own search takes the same limiter and query cap as /v1/search", async () => {
+  const { env } = registry();
+  const untouched: D1Database = {
+    prepare: () => assert.fail("a refused home search read D1"),
+    batch: async () => assert.fail("a refused home search wrote D1"),
+  };
+  const refused = await send({ ...env, DB: untouched, SEARCH_LIMITER: limiter(false) }, "GET", "/?q=book+ratings", {
+    ip: "198.51.100.9",
+  });
+  assert.equal(refused.status, 429, refused.text);
+  assert.equal(refused.headers.get("retry-after"), "60");
+
+  // the landing page is no search: it answers, and it asks the limiter nothing
+  const landing = limiter(false);
+  const page = await send({ ...env, SEARCH_LIMITER: landing }, "GET", "/", { ip: "198.51.100.9" });
+  assert.equal(page.status, 200, page.text);
+  assert.equal(landing.keys.length, 0);
+
+  // a query longer than the cap is refused before the catalog is read, as on /v1/search
+  const { env: e2 } = registry();
+  const long = await send(e2, "GET", `/?q=${"a".repeat(400)}`, { ip: "198.51.100.9" });
+  assert.equal(long.status, 400, long.text);
+  assert.match(long.body.error, /longer than/);
+});
