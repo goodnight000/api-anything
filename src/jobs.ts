@@ -40,12 +40,30 @@ export class Permits {
 
 /** A finished job's result stays readable this long. */
 const KEEP_MS = 15 * 60_000;
+/** ...and this many are kept: a caller asking for an id nobody named is not a reason to hold them all. */
+const MAX_KEPT = 100;
 
 export class Jobs<T> {
   private readonly byId = new Map<string, Job<T>>();
   private readonly running = new Map<string, Job<T>>();
 
   constructor(readonly waitMs: number) {}
+
+  /**
+   * Drops what no caller can still be asking for: entries finished past `KEEP_MS`, and the oldest
+   * past `MAX_KEPT`. A server whose callers start distinct calls and never read their ids would
+   * otherwise hold every result it ever produced (each one a whole answer) for the life of the process.
+   */
+  private sweep(): void {
+    for (const [k, j] of this.byId)
+      if (j.finished !== undefined && Date.now() - j.finished > KEEP_MS) this.byId.delete(k);
+    // a Map keeps insertion order, so the first key is the oldest job
+    while (this.byId.size > MAX_KEPT) {
+      const oldest = this.byId.keys().next();
+      if (oldest.done) break;
+      this.byId.delete(oldest.value);
+    }
+  }
 
   /**
    * Runs `work` under `key`, or joins the job running under it; the result, or the job once `waitMs`
@@ -60,6 +78,7 @@ export class Jobs<T> {
   ): Promise<{ result: T } | { job: Job<T> } | { busy: true }> {
     let job = this.running.get(key);
     if (!job) {
+      this.sweep();
       const release = admit?.();
       if (admit && !release) return Promise.resolve({ busy: true });
       let id = randomBytes(4).toString("hex");
@@ -80,10 +99,9 @@ export class Jobs<T> {
     return this.wait(job, this.waitMs);
   }
 
-  /** A job a pending answer named, until 15 minutes after it finished. */
+  /** A job a pending answer named, until 15 minutes after it finished (and the newest `MAX_KEPT`). */
   get(id: string): Job<T> | undefined {
-    for (const [k, j] of this.byId)
-      if (j.finished !== undefined && Date.now() - j.finished > KEEP_MS) this.byId.delete(k);
+    this.sweep();
     return this.byId.get(id);
   }
 
