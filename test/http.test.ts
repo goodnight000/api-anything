@@ -827,49 +827,72 @@ test("send: a plain-http hop cannot replace, shadow or delete a Secure cookie", 
 });
 
 test("send: a cross-origin redirect drops cookie-derived and session headers; same-origin keeps them", async () => {
-  let seen: Record<string, unknown> = {};
-  const other = createServer((req, res) => {
-    seen = req.headers;
-    res.setHeader("content-type", "application/json");
-    res.end('{"landed":true}');
-  });
-  await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));
-  const otherUrl = `http://127.0.0.1:${(other.address() as AddressInfo).port}/landing`;
-  let sameHeaders: Record<string, unknown> = {};
-  const site = createServer((req, res) => {
-    if (req.url === "/away") return void res.writeHead(302, { location: otherUrl }).end();
-    if (req.url === "/here") return void res.writeHead(307, { location: "/final" }).end();
-    sameHeaders = req.headers;
-    res.setHeader("content-type", "application/json");
-    res.end("{}");
-  });
-  await new Promise<void>((r) => site.listen(0, "localhost", r));
-  const base = `http://localhost:${(site.address() as AddressInfo).port}`;
+  const seenAt: Record<string, Record<string, unknown>> = {};
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    seenAt[url] = { ...headers };
+    if (url.endsWith("/away"))
+      return new Response(null, { status: 302, headers: { location: "https://other.example/landing" } });
+    if (url.endsWith("/here")) return new Response(null, { status: 307, headers: { location: "/final" } });
+    return new Response(url.endsWith("/landing") ? '{"landed":true}' : "{}", {
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  const resolverLookup = resolver.lookup;
+  resolver.lookup = async () => [{ address: "93.184.215.14" }];
   const me = (path: string) =>
     OperationSchema.parse({
       name: "me",
       readOnly: true,
-      request: { method: "GET", url: `${base}${path}`, headers: { "x-csrf-token": "", "x-keep": "1" } },
+      request: {
+        method: "GET",
+        url: `https://example.com${path}`,
+        headers: { "x-csrf-token": "", "x-keep": "1" },
+      },
       slots: [{ ref: "cookie:ct0", at: ["header:x-csrf-token"] }],
-      trigger: { url: base },
+      trigger: { url: "https://example.com" },
     });
-  const local: Session = { cookies: [cookie("ct0", "SECRET-CSRF-COOKIE-VALUE", "localhost")], values: {} };
+  const local: Session = { cookies: [cookie("ct0", "SECRET-CSRF-COOKIE-VALUE", "example.com")], values: {} };
   try {
-    const r = await send(me("/away"), {}, local, { site: "redir", minIntervalMs: 0 });
+    const r = await send(me("/away"), {}, local, { site: "redir", minIntervalMs: 0, fetchImpl });
     assert.equal(r.body, '{"landed":true}');
-    assert.equal(r.url, otherUrl);
-    assert.equal(seen["x-csrf-token"], undefined);
-    assert.equal(seen.cookie, undefined);
-    assert.equal(seen["x-keep"], "1");
-    await send(me("/here"), {}, local, { site: "redir", minIntervalMs: 0 });
-    assert.equal(sameHeaders["x-csrf-token"], "SECRET-CSRF-COOKIE-VALUE");
-    assert.equal(sameHeaders.cookie, "ct0=SECRET-CSRF-COOKIE-VALUE");
+    assert.equal(r.url, "https://other.example/landing");
+    assert.equal(seenAt["https://other.example/landing"]?.["x-csrf-token"], undefined);
+    assert.equal(seenAt["https://other.example/landing"]?.cookie, undefined);
+    assert.equal(seenAt["https://other.example/landing"]?.["x-keep"], "1");
+    await send(me("/here"), {}, local, { site: "redir", minIntervalMs: 0, fetchImpl });
+    assert.equal(seenAt["https://example.com/final"]?.["x-csrf-token"], "SECRET-CSRF-COOKIE-VALUE");
+    assert.equal(seenAt["https://example.com/final"]?.cookie, "ct0=SECRET-CSRF-COOKIE-VALUE");
   } finally {
-    for (const s of [site, other]) {
-      s.closeAllConnections();
-      s.close();
-    }
+    resolver.lookup = resolverLookup;
   }
+});
+
+test("send: a redirect to a private address on another host is refused for an ordinary op too", async () => {
+  let hits = 0;
+  const me = OperationSchema.parse({
+    name: "me",
+    readOnly: true,
+    request: { method: "GET", url: "https://example.com/away", headers: {} },
+    slots: [],
+    trigger: { url: "https://example.com" },
+  });
+  await assert.rejects(
+    send(me, {}, { cookies: [], values: {} }, {
+      site: "redirpriv",
+      minIntervalMs: 0,
+      fetchImpl: (async (input: string | URL | Request) => {
+        hits++;
+        const url = String(input);
+        if (url.includes("/away"))
+          return new Response(null, { status: 302, headers: { location: "http://127.0.0.1:9/internal" } });
+        return new Response("{}", { headers: { "content-type": "application/json" } });
+      }) as typeof fetch,
+    }),
+    /not following the HTTP 302 redirect/,
+  );
+  assert.equal(hits, 1, "the private hop must not be fetched");
 });
 
 test("a redirect to another origin is refused when its Location repeats a header's value, however it is encoded", () => {
