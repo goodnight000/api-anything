@@ -83,6 +83,17 @@ test("resolution: user copy wins over bundled; save writes a user copy", () => {
   assert.throws(() => loadSite("bad", bundled), /bad\.json: invalid site spec/);
 });
 
+test("a local spec holding a literal credential is refused at load, though it is no registry spec", () => {
+  const { home, bundled } = fresh();
+  const secret = ["sk_live", "localtoken1234567890"].join("_");
+  const dirty = site("dirty");
+  dirty.operations[0]!.request.headers = { "x-api-key": secret };
+  mkdirSync(join(home, "sites"), { recursive: true });
+  writeFileSync(join(home, "sites", "demo.json"), JSON.stringify(dirty));
+  assert.throws(() => loadSite("demo", bundled), /literal credential/);
+  assert.doesNotMatch(String((() => { try { loadSite("demo", bundled); } catch (e) { return (e as Error).message; } })()), new RegExp(secret));
+});
+
 test("a spec that is not JSON is named in the error, never quoted", () => {
   const { home, bundled } = fresh();
   mkdirSync(join(home, "sites"), { recursive: true });
