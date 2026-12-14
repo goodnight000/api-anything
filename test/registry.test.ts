@@ -2997,3 +2997,21 @@ async function unconfirmedCandidate() {
   const live = await call("demo", "search", { q: "cats" }, { minIntervalMs: 0, fetchImpl });
   assert.match(live.reason ?? "", /tier 3 needs a Chromium browser/, JSON.stringify(live));
 }
+test("a shared op carrying a cookie ref may not send it off its own site", () => {
+  const off = {
+    request: { method: "GET", url: "https://api.other.example.net/v1/x", headers: {} },
+    slots: [{ ref: "cookie:sid", at: ["header:x-sid"] }],
+    params: [],
+    match: { host: "api.other.example.net", path: "/v1/x" },
+  };
+  const e = (op: Record<string, unknown>) => errors(spec({}, op));
+  const leaves = (list: string[]) => list.filter((m) => /may not leave the site it belongs to/.test(m));
+
+  assert.deepEqual(leaves(e(off)), [
+    "search: cookie:sid would go to api.other.example.net, off the spec's own site example.com: a cookie may not leave the site it belongs to",
+  ]);
+  // a session ref off-site is the case a maintainer accepted: a warning, never this error
+  assert.deepEqual(leaves(e({ ...off, slots: [{ ref: "session:sid", at: ["header:x-sid"] }] })), []);
+  // and on the op's own site a cookie ref is what a shared op is for
+  assert.deepEqual(leaves(e({ slots: [{ ref: "cookie:sid", at: ["header:x-sid"] }], params: [] })), []);
+});

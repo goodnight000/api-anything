@@ -4,7 +4,7 @@
  * go, the pages a browser holding the user's sessions opens, and whether an op writes.
  */
 import { parse } from "tldts";
-import { walk } from "./codec.js";
+import { templateRefs, walk } from "./codec.js";
 import { siteOf } from "./domain.js";
 import { fieldSelector, parsePath, pickName, returnedFields } from "./extract.js";
 import { linkProblems } from "./links.js";
@@ -989,6 +989,22 @@ export function vetShared(site: Site, notes?: string): Vetted {
       else if (own && siteOf(hostOf(url)!) !== own) offSite.add(hostOf(url)!);
     }
     if (offSite.size) warnings.push(at(`sends to or opens ${[...offSite].join(", ")}, off the spec's own site ${own}`));
+    // A `cookie:` ref is the caller's own cookie, sent wherever the op points, so an op that carries
+    // one may not also address a host off its own site. A `session:` ref stays a warning: a site-wide
+    // key the page itself hands out (goodreads' AppSync key) is a real case a maintainer accepted.
+    const cookieRefs = [
+      ...new Set(
+        [...op.slots, ...op.slots.flatMap((s) => s.from?.slots ?? [])].flatMap((s) =>
+          [s.ref, ...templateRefs(s.template ?? "")].filter((r): r is string => !!r?.startsWith("cookie:")),
+        ),
+      ),
+    ];
+    if (offSite.size && cookieRefs.length)
+      errors.push(
+        at(
+          `${cookieRefs.join(", ")} would go to ${[...offSite].join(", ")}, off the spec's own site ${own}: a cookie may not leave the site it belongs to`,
+        ),
+      );
     const method = op.request.method.toUpperCase();
     if (op.readOnly && !READ_METHODS.has(method)) errors.push(at(`a ${method} request cannot be a read`));
     if (op.readOnly && graphqlDocuments(op.request).some(writesGraphql))
