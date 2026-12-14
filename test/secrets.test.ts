@@ -520,3 +520,14 @@ test("the strict pass reports each shape the scan lets through, at its rule's bo
   ];
   for (const f of found) for (const v of values) assert.ok(!f.includes(v), `${v} in: ${f}`);
 });
+
+test("a JWT under an ordinary name is still a literal credential for a shared spec", () => {
+  // assembled so the secret scan in CI finds no key-shaped literal here either
+  const jwt = ["eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9", "Qmf9tsEl8Yz", "S9lPq2WwXxYyZzAaBbCcDdEeFfGgHh"].join(".");
+  const req = {
+    method: "GET",
+    url: `https://x.test/a?ref=${jwt}`,
+    headers: {},
+  };
+  assert.equal(literalCredentials(req as never, new Set()).length, 1);
+});

@@ -163,11 +163,17 @@ export function highEntropy(v: string, min = 16): boolean {
   return bits(v) >= 3;
 }
 
-/** A literal a spec must not hold: a per-session field or header, or a random value under a credential's name. */
+/** A literal a spec must not hold: a per-session field or header, a random value under a credential's
+ * name, or a value whose very shape is a kind of credential (a whole JWT, a bearer, a provider key)
+ * under any name: a shared spec sending one under `ref` still sends a credential. */
 export function isCredential(name: string, value: string): boolean {
   return (
     ((SESSION_FIELD.test(name) || SESSION_HEADER.test(name)) && value.length >= 8) ||
-    (credentialName(name) && highEntropy(value))
+    (credentialName(name) && highEntropy(value)) ||
+    JWT.test(value) ||
+    BEARER.test(value) ||
+    /\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}/.test(value) ||
+    /\b(?:ghp|github_pat)_[A-Za-z0-9_]{8,}/.test(value)
   );
 }
 
