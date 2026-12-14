@@ -2120,6 +2120,42 @@ test("call --dry refuses an unknown arg as the call itself does, instead of drop
   assert.match(JSON.parse(r.stdout).error, /unknown arg typo; search takes query/);
 });
 
+test("call --dry redacts a literal credential in the template, as its help promises", async () => {
+  const secret = ["sk_live", "drytoken1234567890"].join("_");
+  const home = mkdtempSync(join(tmpdir(), "api-anything-cli-dry-"));
+  try {
+    mkdirSync(join(home, "sites"), { recursive: true });
+    writeFileSync(
+      join(home, "sites", "drysecret.json"),
+      JSON.stringify({
+        name: "drysecret",
+        baseUrl: "https://example.com",
+        operations: [
+          {
+            name: "search",
+            readOnly: true,
+            request: {
+              method: "GET",
+              url: "https://example.com/search?q=",
+              headers: { "x-api-key": secret },
+            },
+            params: [{ name: "q", type: "string", required: true }],
+            slots: [{ param: "q", at: ["query:q"] }],
+            trigger: { url: "https://example.com/search" },
+            response: { format: "json" },
+          },
+        ],
+      }),
+    );
+    const r = await cliAt(home, "call", "drysecret", "search", "q=kittens", "--dry");
+    assert.equal(r.code, 0, r.stdout);
+    assert.doesNotMatch(r.stdout, new RegExp(secret));
+    assert.match(r.stdout, /\[redacted\]|<x-api-key>/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("pull from a registry that can't be reached says to retry, not to re-learn the site", async () => {
   const home = mkdtempSync(join(tmpdir(), "api-anything-cli-pull-"));
   try {
