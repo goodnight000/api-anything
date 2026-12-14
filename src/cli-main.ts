@@ -42,8 +42,8 @@ import {
   besideOrigins,
   captureLive,
   credentialsOf,
+  literalCredentials,
   opPages,
-  opUrls,
   ownTexts,
   redact,
   scanSecrets,
@@ -1193,6 +1193,13 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
         `the args were not tested against ${name}'s patterns: ${e.message}`,
         "nothing was sent; tell the user",
       );
+    }
+    // Placeholders cover ref slots and the jar; a literal credential in the template itself
+    // (a hand-written spec the learner never refed) is still the help's to redact.
+    for (const l of literalCredentials(request, new Set((op.public ?? []).map((p) => p.toLowerCase())))) {
+      const text = JSON.stringify(request);
+      if (text.includes(JSON.stringify(l.value).slice(1, -1)))
+        request = JSON.parse(text.replaceAll(JSON.stringify(l.value).slice(1, -1), "[redacted]")) as typeof request;
     }
     out({ ok: true, dry: true, request, ...(pulled ? { pulled: site } : {}) });
     return 0;
