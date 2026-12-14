@@ -150,6 +150,24 @@ describe("proxy config", () => {
     assert.doesNotThrow(() => refuseCleartext("http://a.com/x", true, cfg("http://p:1", "a.com")));
     assert.doesNotThrow(() => refuseCleartext("http://a.com/x", true, undefined));
   });
+
+  test("plain http through the proxy with a session value in the body is refused, not only a Cookie header", async () => {
+    const prev = process.env.API_ANYTHING_PROXY;
+    process.env.API_ANYTHING_PROXY = "http://127.0.0.1:9";
+    try {
+      await assert.rejects(
+        siteFetch("http://example.com/submit", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ token: "session-value-from-the-op" }),
+        }),
+        /plain http/,
+      );
+    } finally {
+      if (prev === undefined) delete process.env.API_ANYTHING_PROXY;
+      else process.env.API_ANYTHING_PROXY = prev;
+    }
+  });
 });
 
 describe("site traffic through a local proxy", () => {

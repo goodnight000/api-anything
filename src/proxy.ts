@@ -10,6 +10,7 @@
  */
 import { BlockList, isIP } from "node:net";
 import type { LaunchOptions } from "playwright-core";
+import { credentialName, isCredential, SESSION_HEADER } from "./secrets.js";
 
 export interface ProxyConfig {
   url: URL;
@@ -244,6 +245,43 @@ export async function armSitePool(): Promise<void> {
 
 const hasCookie = (headers: RequestInit["headers"]) => !!headers && new Headers(headers as HeadersInit).has("cookie");
 
+/** Whether a request carries a credential-shaped value in its headers, query or body text:
+ * the caller's slot-ref answer can miss a literal token in the body, so the last gate reads the
+ * bytes' shapes (names + values), never copying a value into a message. */
+function carriesCredentialShape(url: string, init?: RequestInit): boolean {
+  if (init?.headers) {
+    for (const [name, value] of new Headers(init.headers as HeadersInit)) {
+      const n = name.toLowerCase();
+      if (n === "cookie" || SESSION_HEADER.test(n) || credentialName(n)) {
+        if (typeof value === "string" && value && isCredential(n, value)) return true;
+        if (n !== "cookie" && value) return true;
+      }
+    }
+  }
+  let text = "";
+  try {
+    text = new URL(url).search;
+  } catch {
+    text = "";
+  }
+  const body = init?.body;
+  if (typeof body === "string") text += ` ${body}`;
+  else if (body instanceof URLSearchParams) text += ` ${body.toString()}`;
+  const pairs: [string, string][] = [];
+  for (const m of text.matchAll(/([A-Za-z0-9_-]+)=([^&\s"']+)/g)) pairs.push([m[1]!, m[2]!]);
+  for (const m of text.matchAll(/"([A-Za-z0-9_-]+)"\s*:\s*"([^"]*)"/g)) pairs.push([m[1]!, m[2]!]);
+  for (const [name, value] of pairs) {
+    let decoded = value;
+    try {
+      decoded = decodeURIComponent(value);
+    } catch {
+      decoded = value;
+    }
+    if (isCredential(name, decoded)) return true;
+  }
+  return false;
+}
+
 /**
  * `fetch` for a site: through the proxy when one is set and the host does not bypass it, over the
  * armed pool when a server armed one, Node's own fetch otherwise. Registry and report traffic call
@@ -263,7 +301,7 @@ export async function siteFetch(input: string | URL | Request, init?: RequestIni
       } as Parameters<Undici["fetch"]>[1],
     )) as unknown as Response;
   }
-  refuseCleartext(url, hasCookie(init?.headers), cfg);
+  refuseCleartext(url, hasCookie(init?.headers) || carriesCredentialShape(url, init), cfg);
   const a = await dispatcherFor(cfg);
   try {
     const res = await a.fetch(url, { ...(init as object), dispatcher: a.dispatcher } as Parameters<Undici["fetch"]>[1]);
