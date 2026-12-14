@@ -226,7 +226,8 @@ function platformStore(): KeyStore | undefined {
 
 let injected: KeyStore | null | undefined;
 /** Keys found, and key stores found missing. A failure is never cached: the next operation asks again. */
-const cache = new Map<string, DataKey | { none: string }>();
+const cache = new Map<string, DataKey>();
+let lastNone: string | undefined;
 let listener: ((why: string) => void) | undefined;
 let warned = false;
 
@@ -421,19 +422,22 @@ function findKey(pass: string | undefined): DataKey | { none: string } {
 function dataKey(sealedWith?: string): DataKey | undefined {
   const pass = process.env.API_ANYTHING_KEY;
   const id = `${home()}\0${pass ?? ""}`;
-  let got = cache.get(id);
-  if (!got) {
-    got = findKey(pass);
-    cache.set(id, got);
-    if ("key" in got) migrate(got);
+  const hit = cache.get(id);
+  if (hit) return hit;
+  const found = findKey(pass);
+  // A missing store is not cached: a keychain that answers later seals again in this process.
+  if (!("key" in found)) lastNone = found.none;
+  else {
+    cache.set(id, found);
+    migrate(found);
+    return found;
   }
-  if ("key" in got) return got;
   const marker = readMarker();
   const keys = marker ? [] : sealedKeys();
   if (!marker && !keys.length) return undefined;
   const source = knownStore(sealedWith ?? marker?.key ?? keys[0]);
   throw new SealError(
-    `this home's credential files are sealed with ${keyFrom(source)}, which is not available here (${got.none}); nothing is written unsealed`,
+    `this home's credential files are sealed with ${keyFrom(source)}, which is not available here (${lastNone ?? "no key"}); nothing is written unsealed`,
     source === "passphrase"
       ? "set API_ANYTHING_KEY to the passphrase they were sealed with"
       : `run api-anything where ${source ? `the ${source} key store` : "the key store they were sealed with"} is available; or, to start over unsealed here, delete ${markerFile()}, ${join(home(), "results.json")} and the files in ${join(home(), "sessions")}, ${join(home(), "captures")} and ${join(home(), "snapshots")}, then log in again`,
@@ -447,8 +451,7 @@ export function sealing(): Sealing {
     migrate(k); // a long-lived process (the MCP server) retries a migration that left files, as status says
     return { sealed: true, key: k.source };
   }
-  const got = cache.get(`${home()}\0${process.env.API_ANYTHING_KEY ?? ""}`);
-  return { sealed: false, why: got && "none" in got ? got.none : "no key", chosen: chosePlaintext() };
+  return { sealed: false, why: lastNone ?? "no key", chosen: chosePlaintext() };
 }
 
 /** Whether a file's text (all of it, or only its start) is sealed. */
