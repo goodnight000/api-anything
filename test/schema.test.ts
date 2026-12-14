@@ -518,6 +518,20 @@ test("MCP and OpenAPI schemas emit no tuple prefixItems and validate learn_site 
   checkSchema(doc, "openapi");
 });
 
+test("a schema for leaving this machine carries no param example or default", async () => {
+  const { inputSchema } = await import("../src/describe.js");
+  const op = {
+    params: [
+      { name: "q", type: "string", required: true, example: "user-private-search" },
+      { name: "page", type: "number", default: 3 },
+    ],
+  } as never;
+  const stripped = JSON.stringify(inputSchema(op, { stripExamples: true }));
+  assert.doesNotMatch(stripped, /user-private-search/);
+  assert.doesNotMatch(stripped, /"default":3/);
+  assert.match(JSON.stringify(inputSchema(op)), /user-private-search/, "the local MCP schema keeps its example");
+});
+
 test("the nextCall schema names the page a login opens for a site not learned yet", () => {
   const nc = (CALL_RESULT_SCHEMA.properties as Record<string, { properties: Record<string, unknown> }>).nextCall;
   assert.deepEqual(nc.properties.url, { type: "string" });

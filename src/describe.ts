@@ -26,7 +26,7 @@ export interface OperationDescription {
 }
 
 /** One param as JSON Schema: what call() accepts, so a client that validates refuses nothing call() would take. */
-function paramSchema(p: Param): JsonSchema {
+function paramSchema(p: Param, o: { stripExamples?: boolean } = {}): JsonSchema {
   if (p.type === "file")
     return {
       type: "object",
@@ -50,17 +50,17 @@ function paramSchema(p: Param): JsonSchema {
     ...(p.pattern !== undefined ? { pattern: `^(?:${p.pattern})$` } : {}),
     ...(p.min !== undefined ? { minimum: p.min } : {}),
     ...(p.max !== undefined ? { maximum: p.max } : {}),
-    ...(p.default !== undefined ? { default: p.default } : {}),
-    ...(p.example !== undefined ? { examples: [p.example] } : {}),
+    ...(p.default !== undefined && !o.stripExamples ? { default: p.default } : {}),
+    ...(p.example !== undefined && !o.stripExamples ? { examples: [p.example] } : {}),
   };
 }
 
 /** An op's args as a JSON Schema object: the description's `params`, MCP's `inputSchema`. */
-export function inputSchema(op: Pick<Operation, "params">): JsonSchema {
+export function inputSchema(op: Pick<Operation, "params">, o: { stripExamples?: boolean } = {}): JsonSchema {
   const required = op.params.filter((p) => p.required && p.default === undefined).map((p) => p.name);
   return {
     type: "object",
-    properties: Object.fromEntries(op.params.map((p) => [p.name, paramSchema(p)])),
+    properties: Object.fromEntries(op.params.map((p) => [p.name, paramSchema(p, o)])),
     ...(required.length ? { required } : {}),
     additionalProperties: false,
   };
