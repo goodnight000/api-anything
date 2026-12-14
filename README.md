@@ -341,6 +341,7 @@ requested on the [catalog homepage](https://api-anything-registry.forth-site.wor
 - [0xNyk/awesome-hermes-agent](https://github.com/0xNyk/awesome-hermes-agent#readme).
 - [Awesome Reverse-Engineered](https://awesome.alexgaoth.com/#q=api-anything) by alexgaoth, under RE Tooling, Traffic Interception.
 - [VoltAgent/awesome-agent-skills](https://github.com/VoltAgent/awesome-agent-skills#readme).
+- [MobinX/awesome-mcp-list](https://github.com/MobinX/awesome-mcp-list#readme), under Browser Control.
 
 Using it somewhere that should be on this list? [Open an issue](https://github.com/goodnight000/api-anything/issues/new/choose) or a pull request.
 
