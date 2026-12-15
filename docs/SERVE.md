@@ -272,10 +272,10 @@ The server holds your signed-in sessions, so it is guarded like a key to them:
   unless the origin is listed with `--cors`. `*` is refused. A listed origin gets CORS headers and
   preflight answers. A preflight is answered 204 without the token (browsers never send one with
   it), and it runs no tool: the request it clears needs the token like any other.
-- **No DNS rebinding.** Bound to loopback, it refuses any `Host` header other than
-  `127.0.0.1:<port>`, `localhost:<port>`, `[::1]:<port>` and the `--public-url` host. A page
-  whose domain is made to resolve to `127.0.0.1` still sends its own domain as `Host`, so it is
-  refused.
+- **No DNS rebinding.** It refuses any `Host` header other than its own bind address on its port,
+  the loopback names (`127.0.0.1`, `localhost`, `[::1]`) and the `--public-url` host. A page whose
+  domain is made to resolve to this server still sends its own domain as `Host`, so it is refused.
+  The first two guards still stand on their own: the token, and no browser origin unless listed.
 - **Writes are off** unless you pass `--allow-writes`. Even then, every rule that applies to
   `call_write_operation` still applies: a read endpoint never sends a write, a write is refused as
   a duplicate within 10 minutes unless `again` is set, and a site an agent pulled has no writes.
