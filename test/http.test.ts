@@ -905,6 +905,26 @@ test("a redirect to another origin is refused when its Location repeats a header
   assert.deepEqual(nextHop(get, held, from, 302, "https://evil.example/landing").headers, {});
 });
 
+test("nextHop drops a static credential header on a cross-origin redirect, even with no ref slot", () => {
+  const get = op({
+    readOnly: true,
+    request: {
+      method: "get",
+      url: "https://x.com/me",
+      headers: { "x-api-key": "static-key-value-1234", "x-keep": "1" },
+    },
+  });
+  const held: Session = { cookies: [], values: {} };
+  const from = {
+    url: "https://x.com/me",
+    method: "GET",
+    headers: { "x-api-key": "static-key-value-1234", "x-keep": "1" },
+  };
+  assert.equal(nextHop(get, held, from, 302, "https://evil.example/landing").headers["x-api-key"], undefined);
+  assert.equal(nextHop(get, held, from, 302, "https://evil.example/landing").headers["x-keep"], "1");
+  assert.equal(nextHop(get, held, from, 302, "/landing").headers["x-api-key"], "static-key-value-1234");
+});
+
 test("privateAddress: this host, private, link-local, CGNAT, unique-local and reserved ranges, IPv4 inside IPv6 too", () => {
   for (const ip of [
     "0.0.0.0",

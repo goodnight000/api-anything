@@ -17,6 +17,7 @@ import {
 import { isHtmlType } from "./extract.js";
 import { matches } from "./match.js";
 import { CleartextRefused, refuseCleartext, siteFetch } from "./proxy.js";
+import { credentialName, SESSION_HEADER } from "./secrets.js";
 import { cookieHeaderFor, cookieValue, insecureSet, parseSetCookie, type Session } from "./session.js";
 import type { Match, Operation, Param, Request } from "./spec.js";
 import { reserveSend } from "./store.js";
@@ -638,6 +639,12 @@ export function nextHop(
   }));
   const secret = new Set(["authorization", "cookie"]);
   for (const h of held) if (h.layer === "header") secret.add(h.s.at[0]!.slice(7).toLowerCase());
+  // A static credential header (no ref slot: a learned public-ish key left literal) is still a
+  // credential to the next origin; dropping by name mirrors what fetch does for Authorization.
+  for (const name of Object.keys(from.headers)) {
+    const n = name.toLowerCase();
+    if (SESSION_HEADER.test(n) || credentialName(n)) secret.add(n);
+  }
   const drop = (name: string) => (toGet && BODY_HEADERS.has(name)) || (cross && secret.has(name));
   const headers = Object.fromEntries(Object.entries(from.headers).filter(([k]) => !drop(k.toLowerCase())));
   const body = toGet ? undefined : from.body;
