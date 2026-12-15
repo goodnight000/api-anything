@@ -264,6 +264,22 @@ export async function shareOps(
         continue;
       }
     }
+    // The upload is the planned op and nothing else: one changed on disk since the plan (learned
+    // or healed by another process while this share was out) goes up under a proof that is not its.
+    {
+      const now = loadSite(p.site)?.site.operations.find((x) => x.name === op.op);
+      if (JSON.stringify(now) !== JSON.stringify(mine)) {
+        out.push({
+          ...base,
+          ...replayed,
+          shared: false,
+          reason:
+            "the op changed after it was planned (learned or healed again): the upload would carry a version no scan here proved, so nothing went up",
+          next: `run api-anything publish ${p.site} ${op.op} --yes again to share the op as it is now`,
+        });
+        continue;
+      }
+    }
     try {
       const r = await registryRequest<UploadResult>("/v1/versions", {
         method: "POST",
