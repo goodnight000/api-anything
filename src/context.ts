@@ -101,7 +101,21 @@ export function toSaved(g: Graph): Saved {
 }
 
 /** The graph a saved file holds; throws on anything `toSaved` would not have written. */
+const NODE_KINDS = new Set(["site", "op", "param", "field", "domain", "topic"]);
+/** A node `toSaved` would not have written: exactly the fields `buildGraph` writes, nothing else trusted. */
+function validNode(n: unknown): boolean {
+  if (!n || typeof n !== "object") return false;
+  const o = n as Record<string, unknown>;
+  return (
+    typeof o.id === "string" &&
+    o.id.length > 0 &&
+    typeof o.kind === "string" &&
+    NODE_KINDS.has(o.kind) &&
+    typeof o.label === "string"
+  );
+}
 export function fromSaved(s: Saved): Graph {
+  if (!Array.isArray(s.nodes) || s.nodes.some((n) => !validNode(n))) throw new Error("a node is malformed");
   const end = (v: unknown) => {
     if (typeof v === "string") return v;
     const id = typeof v === "number" ? s.nodes[v]?.id : undefined;

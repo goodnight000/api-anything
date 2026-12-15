@@ -169,6 +169,11 @@ test("graph.json keeps edges as node positions and reads back the same graph", (
   assert.equal(fromSaved(odd).edges.at(-1)!.from, "op:x/y");
   assert.throws(() => fromSaved({ ...saved, edges: [[0, 99_999, 0, 0, 1]] }), /names no node/);
   assert.throws(() => fromSaved({ ...saved, edges: [[0, 1, 42, 0, 1]] }), /malformed/);
+  // a node toSaved would not have written is refused, not rendered: the cache is rebuilt instead
+  assert.throws(
+    () => fromSaved({ ...saved, nodes: saved.nodes.map((n, i) => (i === 0 ? ({ label: "no id here" } as never) : n)) }),
+    /node is malformed/,
+  );
 });
 
 test("a graph.json of the previous format (version 2, edges as objects) is rebuilt in the compact one", () => {
