@@ -713,7 +713,9 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
           (a, b) =>
             Number(namedOps.has(b.id)) - Number(namedOps.has(a.id)) || b.score - a.score || a.id.localeCompare(b.id),
         );
-      const ops = eligible
+      // If no operation matches, a fully named site can still offer its ranked list.
+      const candidates = eligible.length || !namedSites.has(r.node.id) ? eligible : r.ops;
+      const ops = candidates
         .slice(0, maxOps)
         .map((x) => {
           const view = opView(index, x.id, x.score, whyOf(x.id));
@@ -729,7 +731,7 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
         confidence: r.strong ? "exact" : seeded?.length ? "lexical" : "inferred",
         why: whyOf(r.node.id),
         ...(namedSites.has(r.node.id) || atDomain(r.node.id) ? { named: true as const } : {}),
-        opCount: eligible.length,
+        opCount: candidates.length,
         namedOpCount: namedCount,
         ops,
       });
