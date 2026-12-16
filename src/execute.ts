@@ -542,8 +542,21 @@ export function stepOf(a: Attempt, op?: Operation, site?: string, args?: Record<
   if (a.step) return { ...wait, nextCall: { action: a.step } };
   // refused for its args; a refusal that says the session is gone or names a limit keeps its class's step
   if (a.rejected && a.class === "error") return { ...wait, nextCall: { action: "fix_args" } };
+  if (a.class === "error" && a.status === 408) return { ...wait, nextCall: { action: "retry" }, retry: "after_wait" };
+  if (a.class === "error" && isNonRetryable4xx(a.status))
+    return { ...wait, nextCall: { action: "fix_args" }, retry: "no" };
   return wait;
 }
+
+/** A 4xx client error that repeating unchanged will not fix (unlike 401/403/408/429). */
+const isNonRetryable4xx = (status: number | undefined): boolean =>
+  status !== undefined &&
+  status >= 400 &&
+  status < 500 &&
+  status !== 401 &&
+  status !== 403 &&
+  status !== 408 &&
+  status !== 429;
 
 const DEFAULT_STEP: Record<CallResult["class"], NextCall | undefined> = {
   ok: undefined,
@@ -572,7 +585,11 @@ export function finish(r: Result, op: Operation | undefined, site: string | unde
   }
   // a duplicate is held back because the first one may have run: the same answer
   const ran = out.write === "accepted" || out.write === "may_have_applied" || r.class === "duplicate";
-  let step: NextCall | undefined = ran ? { action: "check_site" } : (r.nextCall ?? DEFAULT_STEP[r.class]);
+  const lastStatus = log.at(-1)?.status;
+  const nonRetryable4xx = r.class === "error" && isNonRetryable4xx(lastStatus);
+  let step: NextCall | undefined = ran
+    ? { action: "check_site" }
+    : (r.nextCall ?? (nonRetryable4xx ? { action: "fix_args" } : DEFAULT_STEP[r.class]));
   if (step?.action === "heal" && op && !op.readOnly) step = { action: "relearn" };
   if (step)
     out.nextCall = {
@@ -583,13 +600,15 @@ export function finish(r: Result, op: Operation | undefined, site: string | unde
   out.retry = ran
     ? "no"
     : (r.retry ??
-      (a === "retry"
-        ? r.class === "rate"
-          ? "after_wait"
-          : "safe"
-        : a === "check_site" || a === "report" || a === undefined
-          ? "no"
-          : "after_fix"));
+      (nonRetryable4xx
+        ? "no"
+        : a === "retry"
+          ? r.class === "rate" || lastStatus === 408
+            ? "after_wait"
+            : "safe"
+          : a === "check_site" || a === "report" || a === undefined
+            ? "no"
+            : "after_fix"));
   return out;
 }
 
@@ -698,6 +717,9 @@ function nextFor(
     case "input":
       return `check the args against: api-anything ops ${site}`;
     default:
+      if (a?.status === 408) return "request timed out (HTTP 408): wait a moment, then retry once";
+      if (isNonRetryable4xx(a?.status))
+        return `do not retry unchanged (HTTP ${a!.status}): check the args against: api-anything ops ${site}`;
       return "retry once; if it fails the same way, stop and report the reason";
   }
 }
