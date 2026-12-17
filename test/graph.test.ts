@@ -77,6 +77,23 @@ test("a named generic op is eligible when its site is named too", () => {
   assert.equal(c.sites[0]?.ops[0]?.named, true);
 });
 
+test("a named site stays in context when another site matches the task words", () => {
+  const g = buildGraph([
+    site("bookstore", "books.example", [op("listItems", "books.example"), op("getHours", "books.example")]),
+    site("market", "market.example", [op("getProduct", "market.example")]),
+    site("bookstore-west", "west.example", [op("getHours", "west.example")]),
+  ]);
+  for (const query of ["bookstore product", "bookstore product search", "bookstore search products"]) {
+    const c = queryContext(g, query, { ops: 1 });
+    const match = c.sites.find((s) => s.site === "bookstore");
+    assert.ok(match?.named, query);
+    assert.ok(!c.sites.some((s) => s.site === "bookstore-west"), query);
+    assert.equal(match.ops.length, 1);
+    assert.equal(match.opCount, 2);
+    assert.equal(match.namedOpCount, 0);
+  }
+});
+
 test("each op keeps its own field casing on a shared normalized field node", () => {
   const only = site("media-catalog", "media.example", [
     op("getFirst", "media.example", { response: { format: "json", shape: { mediaType: "string" } } }),
