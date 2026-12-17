@@ -2180,3 +2180,73 @@ test("a param pattern that backtracks on the args is stopped at the args deadlin
     DEADLINE.args = was;
   }
 });
+
+test("HTTP status-class retry mapping: non-retryable 4xx are retry no with fix_args; 408/429 after_wait; 5xx/transport safe", async () => {
+  const cases: Array<{
+    status: number;
+    expectedClass: CallResult["class"];
+    expectedRetry: CallResult["retry"];
+    expectedAction: NonNullable<CallResult["nextCall"]>["action"];
+  }> = [
+    { status: 400, expectedClass: "error", expectedRetry: "no", expectedAction: "fix_args" },
+    { status: 404, expectedClass: "drift", expectedRetry: "after_fix", expectedAction: "heal" },
+    { status: 405, expectedClass: "error", expectedRetry: "no", expectedAction: "fix_args" },
+    { status: 408, expectedClass: "error", expectedRetry: "after_wait", expectedAction: "retry" },
+    { status: 418, expectedClass: "error", expectedRetry: "no", expectedAction: "fix_args" },
+    { status: 422, expectedClass: "error", expectedRetry: "no", expectedAction: "fix_args" },
+    { status: 429, expectedClass: "rate", expectedRetry: "after_wait", expectedAction: "retry" },
+    { status: 500, expectedClass: "error", expectedRetry: "safe", expectedAction: "retry" },
+    { status: 502, expectedClass: "error", expectedRetry: "safe", expectedAction: "retry" },
+    { status: 503, expectedClass: "error", expectedRetry: "safe", expectedAction: "retry" },
+    { status: 504, expectedClass: "error", expectedRetry: "safe", expectedAction: "retry" },
+  ];
+
+  for (const { status, expectedClass, expectedRetry, expectedAction } of cases) {
+    const r = await call(
+      "t",
+      "user",
+      { name: "alice" },
+      { ...opts(() => json({ message: `status ${status}` }, status)), callOnly: true, ignoreCoolDown: true },
+    );
+    const label = `HTTP ${status}: ${JSON.stringify(r)}`;
+    assert.equal(r.ok, false, label);
+    assert.equal(r.class, expectedClass, label);
+    assert.equal(r.retry, expectedRetry, label);
+    assert.equal(r.nextCall?.action, expectedAction, label);
+    if (expectedRetry === "no") {
+      assert.match(r.next ?? "", /do not retry/i, label);
+    }
+  }
+
+  // Transport failures (no HTTP status) stay retry: "safe" with nextCall.action === "retry".
+  const net = await call(
+    "t",
+    "user",
+    { name: "alice" },
+    {
+      ...opts(() => {
+        throw new Error("socket hang up");
+      }),
+      callOnly: true,
+      ignoreCoolDown: true,
+    },
+  );
+  assert.equal(net.ok, false, JSON.stringify(net));
+  assert.equal(net.class, "error", JSON.stringify(net));
+  assert.equal(net.retry, "safe", JSON.stringify(net));
+  assert.equal(net.nextCall?.action, "retry", JSON.stringify(net));
+
+  // Direct finish() call without stepOf also enforces the status-class retry rule.
+  const read = site.operations[0]!;
+  const direct405 = finish({ ok: false, class: "error" }, read, "t", [
+    { tier: 1, class: "error", reason: "HTTP 405", status: 405 },
+  ]);
+  assert.equal(direct405.retry, "no");
+  assert.equal(direct405.nextCall?.action, "fix_args");
+
+  const direct408 = finish({ ok: false, class: "error" }, read, "t", [
+    { tier: 1, class: "error", reason: "HTTP 408", status: 408 },
+  ]);
+  assert.equal(direct408.retry, "after_wait");
+  assert.equal(direct408.nextCall?.action, "retry");
+});
