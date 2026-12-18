@@ -2250,3 +2250,39 @@ test("HTTP status-class retry mapping: non-retryable 4xx are retry no with fix_a
   assert.equal(direct408.retry, "after_wait");
   assert.equal(direct408.nextCall?.action, "retry");
 });
+
+test("a credential the caller passed as an arg is redacted from the reason that echoes it", async () => {
+  saveSite(
+    parseSite({
+      name: "k",
+      baseUrl: "https://k.test",
+      operations: [
+        {
+          name: "me",
+          readOnly: true,
+          request: { method: "GET", url: "https://k.test/api/me?token=x&name=y", headers: {} },
+          slots: [
+            { param: "token", at: ["query:token"] },
+            { param: "name", at: ["query:name"] },
+          ],
+          trigger: { url: "https://k.test/me" },
+          params: [{ name: "token" }, { name: "name" }],
+        },
+      ],
+    }),
+  );
+  const token = "SUPERSECRET-TOKEN-123";
+  const r = await call(
+    "k",
+    "me",
+    { token, name: "alice-example" },
+    opts((url) => {
+      const q = new URL(url).searchParams;
+      return json({ error: "bad token", got: q.get("token"), name: q.get("name") }, 401);
+    }),
+  );
+  assert.equal(r.class, "auth", JSON.stringify(r));
+  assert.doesNotMatch(JSON.stringify(r), /SUPERSECRET/);
+  assert.match(r.reason ?? "", /\[redacted\]/);
+  assert.match(r.reason ?? "", /alice-example/);
+});
