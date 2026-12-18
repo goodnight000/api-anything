@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { DEADLINE } from "../src/deadline.js";
 import { type CallResult, call, finish, stepOf } from "../src/execute.js";
 import { type Attempt, PROFILE_HINT } from "../src/heal.js";
@@ -1862,6 +1863,20 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     hits = [];
   });
 
+  test("a corrupt or cut gzip response does not mark the operation stale", async () => {
+    const full = gzipSync('{"items":[1]}');
+    for (const body of [Buffer.from("not gzip"), full.subarray(0, 12), full.subarray(0, -1), full]) {
+      answer = (res) => {
+        res.writeHead(200, { "content-type": "application/json", "content-encoding": "gzip" });
+        res.end(body);
+      };
+      const result = await call("local", "get", { q: "a" }, fast);
+      assert.equal(result.class, body === full ? "ok" : "error", JSON.stringify(result));
+      if (body !== full) assert.deepEqual([result.retry, result.nextCall?.action], ["no", "report"]);
+      assert.equal(staleMark("local", "get"), undefined);
+    }
+  });
+
   test("calls from separate processes are paced as one: about the interval apart, never all at once", async () => {
     answer = reply(200, { items: [1] });
     const interval = 1000;
@@ -1880,9 +1895,12 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
         });
         let out = "";
         p.stdout.on("data", (d) => (out += d));
-        p.stderr.on("data", (d) => (out += d));
+        // Node may emit experimental API warnings on stderr. Only stdout
+        // carries the call result, but retain diagnostics on child failure.
+        let diagnostics = "";
+        p.stderr.on("data", (d) => (diagnostics += d));
         p.on("error", reject);
-        p.on("close", () => resolve(out));
+        p.on("close", (code) => (code === 0 ? resolve(out) : reject(new Error(diagnostics))));
       });
     const outs = await Promise.all([child(), child(), child()]);
     assert.deepEqual(outs, ["true", "true", "true"], outs.join("\n"));

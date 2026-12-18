@@ -5,7 +5,7 @@
  * HTTPS_PROXY expects everything to use it, and this routes only what is sent to a site.
  *
  * One config feeds tier 1 and the guest probe (`siteFetch`, undici's own fetch with a ProxyAgent,
- * loaded only when a proxy is set) and the browser (`browserProxy`, Playwright's `proxy` option), so
+ * loaded on the first site request) and the browser (`browserProxy`, Playwright's `proxy` option), so
  * the two never disagree about which host goes through it.
  */
 import { BlockList, isIP } from "node:net";
@@ -223,12 +223,12 @@ async function dispatcherFor(cfg: ProxyConfig) {
   return agent;
 }
 
+let direct: InstanceType<Undici["Agent"]> | undefined;
 let pool: { dispatcher: InstanceType<Undici["Agent"]>; fetch: Undici["fetch"] } | undefined;
 
 /**
- * Give direct traffic the same pool, for a long-lived process only (`serveStdio`, `serve`). Loading
- * undici costs about 240 ms, which a one-shot `call` would pay for a pool it never reuses, so a
- * process that never arms this keeps Node's own `fetch` (one handshake per call). Best effort.
+ * Give long-lived processes (`serveStdio`, `serve`) a longer keep-alive
+ * timeout. One-shot calls use the default keep-alive timeout.
  */
 export async function armSitePool(): Promise<void> {
   if (pool) return;
@@ -239,7 +239,7 @@ export async function armSitePool(): Promise<void> {
       fetch,
     };
   } catch {
-    // no undici here: direct traffic keeps using Node's own fetch
+    // Leave direct traffic on the shorter timeout.
   }
 }
 
@@ -284,32 +284,36 @@ function carriesCredentialShape(url: string, init?: RequestInit): boolean {
 
 /**
  * `fetch` for a site: through the proxy when one is set and the host does not bypass it, over the
- * armed pool when a server armed one, Node's own fetch otherwise. Registry and report traffic call
+ * armed pool or the default dispatcher otherwise. Registry and report traffic call
  * `fetch` and never this.
  */
 export async function siteFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const cfg = proxyConfig();
-  if (!cfg || !proxied(url, cfg)) {
-    if (!pool) return fetch(input, init);
-    const p = pool;
-    return (await p.fetch(
-      input as Parameters<Undici["fetch"]>[0],
-      {
-        ...(init as object),
-        dispatcher: p.dispatcher,
-      } as Parameters<Undici["fetch"]>[1],
-    )) as unknown as Response;
-  }
-  refuseCleartext(url, hasCookie(init?.headers) || carriesCredentialShape(url, init), cfg);
-  const a = await dispatcherFor(cfg);
+  const proxy = cfg && proxied(url, cfg) ? cfg : undefined;
+  if (proxy) refuseCleartext(url, hasCookie(init?.headers) || carriesCredentialShape(url, init), proxy);
+  const { Agent, interceptors } = await import("undici");
+  const route = proxy ? await dispatcherFor(proxy) : pool;
+  if (!route) direct ??= new Agent();
+  const dispatcher = route?.dispatcher ?? direct!;
+  // Fetch uses Z_SYNC_FLUSH at EOF, accepting a cut gzip member as a complete
+  // response. Decode upstream so a partial body never reaches the recipe.
+  const method = init?.method ?? (typeof input === "object" && "method" in input ? input.method : "GET");
+  const strict =
+    method.toUpperCase() === "HEAD"
+      ? dispatcher
+      : dispatcher.compose(interceptors.decompress({ skipErrorResponses: false, skipStatusCodes: [204, 205, 304] }));
   try {
-    const res = await a.fetch(url, { ...(init as object), dispatcher: a.dispatcher } as Parameters<Undici["fetch"]>[1]);
-    return res as unknown as Response;
+    if (!route) return fetch(input, { ...init, dispatcher: strict } as RequestInit);
+    return (await route.fetch(
+      input as Parameters<Undici["fetch"]>[0],
+      { ...(init as object), dispatcher: strict } as Parameters<Undici["fetch"]>[1],
+    )) as unknown as Response;
   } catch (e) {
+    if (!proxy) throw e;
     const err = e as Error & { cause?: { code?: string; message?: string } };
     if (err.name === "TimeoutError" || err.name === "AbortError") throw e;
     const cause = err.cause ? `${err.cause.code ?? ""} ${err.cause.message ?? ""}`.trim() : "";
-    throw new Error(redactProxy(`fetch failed through the proxy ${shownProxy(cfg)}: ${cause || err.message}`, cfg));
+    throw new Error(redactProxy(`fetch failed through the proxy ${shownProxy(proxy)}: ${cause || err.message}`, proxy));
   }
 }

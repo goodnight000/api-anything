@@ -61,6 +61,7 @@ export const MAX_BODY_BYTES = bodyCap();
 
 /** A response body past `MAX_BODY_BYTES`: the site gives the same answer again, so no retry or tier helps. */
 export class BodyTooLarge extends Error {}
+export class BrokenCompression extends TypeError {}
 
 /** `n` bytes as a person reads it: whole MiB keep the familiar name, anything else is bytes. */
 export function sizeLabel(n: number): string {
@@ -849,7 +850,8 @@ function transportFailure(op: Operation, hop: RequestWithFileBody, e: unknown, a
               ? tlsFailure(code)
               : undefined;
   if (!why) throw e;
-  throw new TypeError(
+  const Failure = answered && compression ? BrokenCompression : TypeError;
+  throw new Failure(
     `${op.name}: ${why} (${hop.method} ${new URL(hop.url).host}; after ${Math.round(performance.now() - t0)} ms)`,
   );
 }
