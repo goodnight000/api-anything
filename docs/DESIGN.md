@@ -1759,6 +1759,33 @@ not a way past a bot wall: a wall seen through a proxy still answers `blocked`, 
 
 ## Response extraction and token efficiency
 
+A JSON or embedded-JSON operation can declare `response.failureWhen` for a service that returns
+an application error with a successful HTTP status. For example:
+
+```json
+{
+  "format": "json",
+  "extract": "data",
+  "failureWhen": [
+    { "path": "error", "op": "nonNull" },
+    { "path": "success", "op": "eq", "value": false },
+    { "path": "status", "op": "ne", "value": "ok" }
+  ]
+}
+```
+
+Any matching condition makes the call an `error` before `extract`, `pick`, or paging. Paths use
+`extract`'s dot and bracket syntax for a single value. `nonNull` matches a present value other
+than null, so an `error: null` by itself is a success. `eq` and `ne` compare a present value with a
+JSON scalar using strict equality. A missing path skips the condition. `reason` names the matched
+path, and `next` asks the caller to check the arguments and rule. Calls skip healing and unchanged
+retries. A matching rule alone leaves a write as `may_have_applied`, with a `check_site` step. HTTP
+errors, recognized walls, GraphQL and stream errors, no-content statuses, and a write's HTTP 201
+with a Location retain their existing handling. Healing preserves the rule as part of the response recipe.
+
+Learning can suggest a rule in its warnings when a selected 2xx capture looks like a top-level
+JSON error envelope. Compare the suggestion with a successful capture before adding it to the spec.
+
 `response.extract` (dot/bracket path; `[*]` maps the rest over an array and flattens one level, skipping items without it, undefined when none has it) → optional `pick` (list of paths kept per item, or per
 object; `name=path` renames, `name=path~regex` keeps what the regex's group 1 finds in a string; a picked item left empty, such as a shelf or an ad, is dropped) → optional `range` (items whose `field` date is outside the caller's `[from,to]` params are dropped, inclusive; a site whose own request must cover a wider window than the caller asks for, such as a page's calendar, still answers exactly the requested dates) → a hard output cap (the
 result is never over it) with a truncation note that says what was cut. Arrays are cut at an item
