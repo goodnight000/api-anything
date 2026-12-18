@@ -71,7 +71,7 @@ import {
   viewProblem,
 } from "./results.js";
 import { SealError } from "./seal.js";
-import { redact } from "./secrets.js";
+import { credentialName, redact } from "./secrets.js";
 import {
   boundSession,
   dropUnbound,
@@ -1865,7 +1865,13 @@ async function run(
     }
     // the jar is read again only when there is text to hide its values from (a plain success has none)
     if (f.reason || f.next || f.warning || f.heal) {
-      const sessions = [jar, sessionOrNone(siteName), ...captured(seen)];
+      const passed = Object.entries(given).filter(([k, v]) => typeof v === "string" && credentialName(k));
+      const sessions = [
+        jar,
+        sessionOrNone(siteName),
+        ...captured(seen),
+        { cookies: [], values: Object.fromEntries(passed) as Record<string, string> },
+      ];
       if (f.reason) f.reason = hide(f.reason, sessions, true);
       if (f.next) f.next = hide(f.next, sessions);
       if (f.warning) f.warning = hide(f.warning, sessions);
