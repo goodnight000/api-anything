@@ -160,10 +160,10 @@ export const HELP: Readonly<Record<string, string>> = {
                     first may have gone through): only when the user checked the site
   --idempotency-key <k>  on the first call: a repeat of the write with the same key returns that
                     call's record (added only to a retry, the retry is still a duplicate)
-  --force           send even while the site cools down: after a rate limit (its Retry-After, or
-                    3 minutes) or a block at every tier (10 minutes) calls answer without sending.
-                    A forced call that succeeds ends the wait; one limited or blocked again starts
-                    it over. A login for the site also ends the wait`,
+  --force           send during an operation or site cool-down. A rate limit waits for its
+                    Retry-After (at most 30 minutes), or 3 minutes with no timing. A block at
+                    every tier waits 10 minutes. A successful force clears the waits it bypassed.
+                    A login clears all waits for the site`,
   batch: `api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>]
   Read JSONL {id?, site, op, args?} from a file or stdin (the default), at most 4 MiB.
   Write one JSONL {id, site, op, ...callResult} per line in input order. Missing ids are 1-based

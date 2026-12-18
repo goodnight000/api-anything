@@ -1605,10 +1605,11 @@ function whereToLook(op: Operation, args: Record<string, unknown>, given: Record
   return `. Look on ${shownAddress(fillTrigger(op.trigger, args).url)}${read}`;
 }
 
-/** The answer while the site cools down (`coolAfter`): nothing is sent. `op`: the call's, whose reach decides the step. */
+/** A cool-down answers without sending; the calling op's reach decides the next step. */
 function cooled(c: CoolDown, site: Site, op: Operation, now = Date.now()): Result {
   const name = site.name;
-  const reason = `not sent: ${name} answered ${c.class} at ${new Date(c.at).toISOString()} (${c.reason}), so nothing goes to it until ${new Date(c.until).toISOString()}`;
+  const scope = c.class === "rate" && c.op ? `${name}/${c.op}` : name;
+  const reason = `not sent: ${scope} answered ${c.class} at ${new Date(c.at).toISOString()} (${c.reason}), so nothing goes to it until ${new Date(c.until).toISOString()}`;
   const wait = { ok: false, class: c.class, reason, retryAfterMs: Math.max(0, c.until - now), cooling: true as const };
   if (c.class === "rate") return { ...wait, next: "rate limited: do not retry before retryAfterMs; nothing was sent" };
   if (c.status === 451) return { ...wait, next: REGION, nextCall: { action: "report" }, retry: "no" };
@@ -1616,15 +1617,24 @@ function cooled(c: CoolDown, site: Site, op: Operation, now = Date.now()): Resul
 }
 
 /**
- * Leave a site alone once it said stop: a rate limit (for its Retry-After, capped, or a few minutes),
- * a block at every tier the op climbs to, or a 451. Another call now would only meet it again.
+ * Respect a rate limit or block before sending the next call. A 429 from a named op's own request
+ * holds that op; a shared quota, a trigger page's failure, or a block can affect the whole site.
  */
-function coolAfter(site: string, op: Operation, r: Result, last: Attempt | undefined): void {
+function coolAfter(site: string, op: Operation, r: Result, last: Attempt | undefined, proof: boolean): void {
   if (r.ok || !last || last.class !== r.class) return;
   if (r.class === "rate") {
     const ms = r.retryAfterMs ?? RATE_COOL_MS;
     if (ms > 0)
-      coolDown(site, { class: "rate", reason: r.reason ?? last.reason, rateLimitResetAt: last.rateLimitResetAt }, ms);
+      coolDown(
+        site,
+        {
+          class: "rate",
+          reason: r.reason ?? last.reason,
+          rateLimitResetAt: last.rateLimitResetAt,
+          ...(!proof && !last.unsent && last.operationRateLimit ? { op: op.name } : {}),
+        },
+        ms,
+      );
   } else if (r.class === "blocked" && (last.status === 451 || last.tier === (op.readOnly ? 3 : 2)))
     coolDown(
       site,
@@ -1852,7 +1862,7 @@ async function run(
   const done = async (r: Result): Promise<CallResult> => {
     let f = finish(r, op, siteName, log);
     // A forced call the site answered ends the cool-down: before its readback, which may start another.
-    if (f.ok && opts.ignoreCoolDown && log.length) clearCoolDown(siteName);
+    if (f.ok && opts.ignoreCoolDown && log.length) clearCoolDown(siteName, { op: proof ? undefined : op.name });
     // log: something was sent this call (a ledger hold-back sends nothing, and reads nothing back)
     if (op.readback && log.length && (f.write === "accepted" || f.write === "may_have_applied"))
       f = await readBack(site, theirs, op, args, f, opts);
@@ -1872,8 +1882,8 @@ async function run(
       if (f.heal) f.heal = { ...f.heal, changes: f.heal.changes.map((c) => hide(c, sessions)) };
     }
     if (ledger) settleWrite(ledger, f.write ?? "may_have_applied", f);
-    // a proof's rate limit or block is the site's, as any call's; a spent budget is no answer of the site
-    if (!spent) coolAfter(siteName, op, f, healPageDown ?? log.at(-1));
+    // A spent budget is no answer from the site.
+    if (!spent) coolAfter(siteName, op, f, healPageDown ?? log.at(-1), !!proof);
     const out = { ...f, ms: Date.now() - t0 };
     if (!proof)
       appendCall({
@@ -2018,8 +2028,8 @@ async function run(
     return done(tierBlocked(site, op, tiers, opts.maxTier));
   const unsafeWrite = opts.callOnly && callOnlyWriteRefusal(siteName, op, tier);
   if (unsafeWrite) return done(unsafeWrite);
-  // A site that said stop is not asked again until its wait is over: before the write's ledger, as nothing is sent.
-  held = opts.ignoreCoolDown ? undefined : cooling(siteName);
+  // Check a hold before the write's ledger, since nothing has been sent.
+  held = opts.ignoreCoolDown ? undefined : cooling(siteName, proof ? undefined : op.name);
   if (held) return done(cooled(held, site, op));
   // An early answer, before a write's ledger; each send is held to the budget again as it goes (`reserveSend`).
   const over = sendBudget && !sendBudget.exempt ? budgetCheck(siteName, budget) : undefined;

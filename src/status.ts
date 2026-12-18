@@ -47,6 +47,7 @@ export interface Window {
 
 export interface OpStatus {
   op: string;
+  cooling?: SiteStatus["cooling"];
   stale?: { until: string; reason: string };
   tier?: { remembered?: 1 | 2 | 3; minTier?: number };
   lastHeal?: { at: string; strategy: string };
@@ -306,7 +307,8 @@ function siteStatus(
   const problem = (p: Omit<Problem, "site">) => problems.push({ site: name, ...p });
 
   const status: SiteStatus = { site: name, ops: [] };
-  const cool = local.cools.find((c) => c.site === name);
+  const cool = local.cools.find((c) => c.operation === undefined);
+  const opCools = new Map(local.cools.flatMap((c) => (c.operation === undefined ? [] : [[c.operation, c]])));
   if (cool) {
     status.cooling = { class: cool.class, until: iso(cool.until), reason: cool.reason };
     problem({
@@ -366,6 +368,7 @@ function siteStatus(
   const names = [
     ...new Set([
       ...ops.map((o) => o.name),
+      ...opCools.keys(),
       ...stale.keys(),
       ...tiers.keys(),
       ...heals.keys(),
@@ -378,6 +381,19 @@ function siteStatus(
     const op = byName.get(opName);
     const write = op ? !op.readOnly : false;
     const s: OpStatus = { op: opName };
+    const opCool = opCools.get(opName);
+    if (opCool) {
+      const until = iso(opCool.until);
+      s.cooling = { class: opCool.class, until, reason: opCool.reason };
+      // The site's problem supplies the next step when its hold governs this operation.
+      if (!cool || (cool.class === "rate" && opCool.until > cool.until))
+        problem({
+          op: opName,
+          problem: "cooling",
+          detail: `${opCool.class} at ${iso(opCool.at)}: calls to this operation answer without sending until ${until}`,
+          next: `rate limited: wait until ${until}; only if the user asks, send one sooner with api-anything call ${name} ${opName} --force`,
+        });
+    }
     const mark = stale.get(opName);
     if (mark) {
       s.stale = { until: iso(mark.until), reason: mark.reason };

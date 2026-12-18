@@ -46,6 +46,8 @@ export interface Classified {
   server?: boolean;
   /** rate: how long the server asks the caller to wait */
   retryAfterMs?: number;
+  /** rate: the 429 answered the operation itself, with no confirmed shared quota reset */
+  operationRateLimit?: true;
   /** rate: a confirmed fixed-window quota reset, as a Unix timestamp in milliseconds */
   rateLimitResetAt?: number;
   /** a write's 2xx whose answer says plainly that the service refused it: it did not run */
@@ -313,7 +315,7 @@ function hiddenItems(page: () => HTMLElement, items: string): number {
 }
 
 /** The longest wait a Retry-After is taken at: a huge one would be Infinity, which JSON sends as null. */
-export const MAX_RETRY_AFTER_MS = 24 * 3600_000;
+export const MAX_RETRY_AFTER_MS = 30 * 60_000;
 
 /** " (retry after 120 s)" and its wait in ms, from a Retry-After header in seconds or as an HTTP date. */
 export function retryAfter(headers: Record<string, string>, now = Date.now()): { text: string; ms?: number } {
@@ -888,7 +890,8 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
   const now = Date.now();
   const retry = retryAfter(r.headers, now);
   const quotaExhausted = (r.status === 403 || r.status === 429) && r.headers["x-ratelimit-remaining"]?.trim() === "0";
-  const resetAt = quotaExhausted && retry.ms === undefined ? quotaReset(r.headers, now) : undefined;
+  const quotaAt = quotaExhausted ? quotaReset(r.headers, now) : undefined;
+  const resetAt = retry.ms === undefined ? quotaAt : undefined;
   const waitMs = resetAt === undefined ? retry.ms : resetAt - now;
   const wait = resetAt === undefined ? retry.text : ` (quota resets at ${new Date(resetAt).toISOString()})`;
   const rate = (reason: string): Classified => ({
@@ -896,7 +899,11 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
     ...(waitMs !== undefined ? { retryAfterMs: waitMs } : {}),
     ...(resetAt !== undefined ? { rateLimitResetAt: resetAt } : {}),
   });
-  if (r.status === 429) return rate(`HTTP 429${wait}`);
+  if (r.status === 429)
+    return {
+      ...rate(`HTTP 429${wait}`),
+      ...(!r.redirected && quotaAt === undefined ? { operationRateLimit: true as const } : {}),
+    };
   if (quotaExhausted) return rate(`HTTP 403: rate limit exhausted${wait}`);
   // Unavailable For Legal Reasons: refused to this network or region, the same at every tier
   if (r.status === 451)
@@ -1017,7 +1024,8 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
     const as = `HTTP ${r.status} carrying ${e.said}, judged as HTTP ${e.status}`;
     // A read's bad request names no param here: like missing data, the example args tell bad args from drift.
     if (op.readOnly && e.status === 400) return missing(as);
-    const c = classify(op, { ...r, status: e.status });
+    // A status in the body can classify the answer as rate, but the operation did not answer HTTP 429.
+    const { operationRateLimit: _scoped, ...c } = classify(op, { ...r, status: e.status });
     const own = `HTTP ${e.status}`;
     const reason = c.reason.startsWith(own) ? as + c.reason.slice(own.length) : `${as}: ${c.reason}`;
     // a write refused with a 4xx did not run; a server's failure (5xx) is as ambiguous as that status

@@ -149,7 +149,10 @@ test("auth: 401, 403 with login markers, require_login, HTML login page, login r
 });
 
 test("rate: 429 and rate-limit wording on errors", () => {
-  assert.equal(cls(op(), json(429, {})), "rate");
+  const direct = classify(op(), json(429, {}));
+  assert.deepEqual([direct.class, direct.operationRateLimit], ["rate", true]);
+  const inBand = classify(op(), json(200, { error: { code: 429 } }));
+  assert.deepEqual([inBand.class, inBand.operationRateLimit], ["rate", undefined]);
   assert.equal(cls(op(), json(420, { message: "Rate limit exceeded" })), "rate");
 });
 
@@ -189,8 +192,13 @@ test("rate: a 403 or 429 with an exhausted quota uses a valid epoch reset when R
     assert.deepEqual([c.class, c.rateLimitResetAt], ["rate", reset * 1000]);
     assert.ok(c.retryAfterMs! > 30 * 60_000 && c.retryAfterMs! <= 45 * 60_000);
   }
-  const explicit = classify(op(), json(403, {}, { ...quota, "retry-after": "120" }));
-  assert.deepEqual([explicit.class, explicit.retryAfterMs, explicit.rateLimitResetAt], ["rate", 120_000, undefined]);
+  for (const status of [403, 429]) {
+    const explicit = classify(op(), json(status, {}, { ...quota, "retry-after": "120" }));
+    assert.deepEqual(
+      [explicit.class, explicit.retryAfterMs, explicit.rateLimitResetAt, explicit.operationRateLimit],
+      ["rate", 120_000, undefined, undefined],
+    );
+  }
   for (const value of ["invalid", "120", String(reset + 7200)]) {
     const c = classify(op(), json(403, {}, { ...quota, "x-ratelimit-reset": value }));
     assert.deepEqual([c.class, c.retryAfterMs, c.rateLimitResetAt], ["rate", undefined, undefined]);

@@ -106,7 +106,7 @@ function saveSites(base: string): void {
       ],
     }),
   );
-  // one site per failure: a rate limit cools its whole site down
+  // Each failure case has independent state.
   for (const name of ["auth", "rate", "error", "blocked", "drift", "slow"])
     saveSite(parseSite({ name: `fx-${name}`, baseUrl: base, operations: [read(base, name)] }));
 }
@@ -361,7 +361,7 @@ test("a huge Retry-After is clamped to a finite wait, so JSON keeps it a number"
     headers: { "retry-after": "Fri, 31 Dec 9999 23:59:59 GMT" },
     body: "",
   });
-  assert.equal(date.retryAfterMs, MAX_RETRY_AFTER_MS);
+  assert.equal(date.retryAfterMs, 30 * 60_000);
 });
 
 /**

@@ -423,8 +423,8 @@ describe("timeouts and network errors", () => {
     const s = await call("rl", "s", {}, t1);
     assert.equal(s.class, "rate");
     assert.match(`${s.reason} ${s.next}`, /120/, JSON.stringify(s));
-    // sent, though the first 429 cooled the site down
-    const d = await call("rl", "d", {}, { ...t1, ignoreCoolDown: true });
+    const d = await call("rl", "d", {}, t1);
+    assert.equal(d.cooling, undefined);
     assert.match(`${d.reason} ${d.next}`, /2026-10-21|Oct 2026/, JSON.stringify(d));
   });
 });

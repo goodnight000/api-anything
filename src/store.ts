@@ -21,7 +21,7 @@ import {
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BudgetSpent, HOUR_MS, limited, overBudget, type Pace, type SendBudget } from "./budget.js";
-import { pickedShape, shapeKey } from "./classify.js";
+import { MAX_RETRY_AFTER_MS, pickedShape, shapeKey } from "./classify.js";
 import { type Leaf, setAt, walk } from "./codec.js";
 import { outputOf } from "./describe.js";
 import { LockBusy } from "./lock.js";
@@ -241,7 +241,7 @@ export interface StaleMark {
   tier3?: boolean;
 }
 
-/** A site that said stop: calls to it are answered without sending until `until`. */
+/** A rate limit or block: the affected calls are answered without sending until `until`. */
 export interface CoolDown {
   class: "rate" | "blocked";
   at: number;
@@ -249,7 +249,7 @@ export interface CoolDown {
   reason: string;
   /** the answer's HTTP status (451: refused to this network or region) */
   status?: number;
-  /** the op whose call met it: what can clear the wall depends on what that op's calls carry (wall.ts) */
+  /** A rate limit's scope, or the op that met a site-wide block (whose calls inform the wall step). */
   op?: string;
 }
 
@@ -428,10 +428,14 @@ export function tierList(): { site: string; op: string; tier: 1 | 2 | 3 }[] {
 }
 
 /** Every cool-down that has not run out. */
-export function coolList(now = Date.now()): (CoolDown & { site: string })[] {
+export function coolList(now = Date.now()): (CoolDown & { site: string; operation?: string })[] {
   return Object.entries(loadState().cool)
     .filter(([, c]) => c.until > now)
-    .map(([site, c]) => ({ site, ...c }));
+    .map(([k, c]) => {
+      if (!k.includes("/")) return { ...c, site: k };
+      const { site, op } = unkey(k);
+      return { ...c, site, operation: op };
+    });
 }
 
 /** The tier an op escalated to; undefined forgets it (the op's own minTier applies again). */
@@ -448,7 +452,7 @@ export function rememberedTier(site: string, op: string): 1 | 2 | 3 | undefined 
 
 /** A rate limit's default wait, and the cap for a wait without a confirmed quota reset. */
 export const RATE_COOL_MS = 3 * 60_000;
-export const MAX_COOL_MS = 30 * 60_000;
+export const MAX_COOL_MS = MAX_RETRY_AFTER_MS;
 /** A block on every tier a call could use: each further call would only meet the wall again. */
 export const BLOCKED_COOL_MS = 10 * 60_000;
 
@@ -461,19 +465,31 @@ export function coolDown(
   const { rateLimitResetAt, ...entry } = c;
   const reason = hidden(site, entry.reason);
   updateState((s) => {
-    s.cool[safeName(site)] = { ...entry, reason, at: now, until: rateLimitResetAt ?? now + Math.min(ms, MAX_COOL_MS) };
+    const name = safeName(site);
+    const scope = entry.class === "rate" && entry.op ? key(name, entry.op) : name;
+    s.cool[scope] = { ...entry, reason, at: now, until: rateLimitResetAt ?? now + Math.min(ms, MAX_COOL_MS) };
   });
 }
 
-/** The site's cool-down, if it has not run out. */
-export function cooling(site: string, now = Date.now()): CoolDown | undefined {
-  const c = loadState().cool[safeName(site)];
-  return c && c.until > now ? c : undefined;
+/** An active site-wide block takes precedence; otherwise wait for the last applicable rate limit. */
+export function cooling(site: string, op?: string, now = Date.now()): CoolDown | undefined {
+  const name = safeName(site);
+  const { cool } = loadState();
+  const wide = cool[name];
+  const scoped = op === undefined ? undefined : cool[key(name, op)];
+  if (wide && wide.until > now && (wide.class === "blocked" || !scoped || wide.until >= scoped.until)) return wide;
+  return scoped && scoped.until > now ? scoped : undefined;
 }
 
-/** A login ends a site's cool-down: the user has seen the site, and what it answers may have changed. */
-export function clearCoolDown(site: string): void {
-  if (loadState().cool[safeName(site)]) updateState((s) => void delete s.cool[safeName(site)]);
+/** Login clears all of a site's holds; a successful forced call clears only the holds it bypassed. */
+export function clearCoolDown(site: string, scope?: { op?: string }): void {
+  const name = safeName(site);
+  const operation = scope?.op === undefined ? undefined : key(name, scope.op);
+  const applies = (k: string) => k === name || (scope === undefined ? k.startsWith(`${name}/`) : k === operation);
+  if (!Object.keys(loadState().cool).some(applies)) return;
+  updateState((s) => {
+    for (const k of Object.keys(s.cool).filter(applies)) delete s.cool[k];
+  });
 }
 
 /* ----------------------------------------------------------------- pacing */
