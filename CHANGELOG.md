@@ -3,7 +3,7 @@
 Every release is on [npm](https://www.npmjs.com/package/api-anything). Live verification results
 and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md).
 
-## Unreleased
+## 0.8.0, 2026-12-17
 
 ### Added
 
@@ -24,8 +24,9 @@ and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELE
   debugging allowed at `chrome://inspect/#remote-debugging`), and `API_ANYTHING_CDP_SESSIONS=user` runs
   your own and the bundled operations in that browser's own context, with the sign-ins it holds. An
   operation from the catalog, `learn_site` and an operation an agent learned keep a separate signed-out
-  context. A write that needs its page and a read whose steps act on the page are refused there. Not
-  yet tried against a real Chrome.
+  context. A write that needs its page and a read whose steps act on the page are refused there. Against
+  a real Chrome (159, macOS) the endpoint was found from `DevToolsActivePort`, and a signed-in read
+  after Allow is still untried there.
 - Three more bundled sites from the demand list, learned from a home connection because each refuses a
   cloud address on some page: Target (`getProduct` by TCIN; its search stays behind a CAPTCHA), Amazon
   Canada and Amazon India (`search`, first page). All three answer over plain HTTP.
@@ -36,6 +37,54 @@ and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELE
   with `allowWrites`, writes refused for want of it, and `learn_site` requests refused because they are
   no read. Each is a name and a number with no site or operation, and `/v1/stats` shows the week's totals
   as `writes`. Needs migration `0015`.
+
+### Changed
+
+- A minimum interval between calls now applies to every host, with no exception for loopback or LAN
+  addresses (#281).
+- `API_ANYTHING_MAX_BODY_BYTES` sets the HTTP response body cap, from 1 to 256 MiB. The default stays
+  32 MiB (#296).
+- MCP `structuredContent` is bounded at 100,000 characters. A larger answer stays in the text content,
+  and the structured copy becomes a short stub (#325).
+- A finished job's result no longer stays in memory without limit (#301).
+- `truncation` in a result is given as counts as well as a sentence (#278).
+- Dependabot now opens weekly updates for npm and GitHub Actions, and CI fails on npm audit
+  advisories (#298, #324).
+
+### Fixed
+
+- Context keeps a site whose whole name is in the query even when none of its operations clears the
+  score filter (#342).
+- A read retries on a transient 5xx. A non-retryable 4xx, such as 405 or 418, now returns
+  `retry: "no"` with `fix_args`, and a 408 returns `after_wait` (#283, #343).
+- A call-only 404 on a read asks about the args before it names heal (#286).
+- HTTP 204 and 205 are classified as no content, not drift. Control characters stay out of the
+  `reason` a person reads (#274, #276).
+- Timeout errors report how long the timed step ran, transport failures name which error happened,
+  and an oversized URL is refused before it is sent (#282, #284, #285).
+- JSON result cursors advance correctly through escape-heavy text (#240).
+- HAR imports learn operations read-only, scope response cookies, and keep body text out of save
+  errors (#280).
+- On a cross-origin redirect, static credential headers are dropped, and an off-site cookie ref is an
+  error. Through a proxy, a cleartext request whose body carries a credential-shaped value is refused
+  (#303, #323, #327).
+- A `serve` bind that is not loopback keeps its Host check. Registry JSON reads and the sitemap send
+  `nosniff`, and the registry home page's search uses the same limiter and query cap (#299, #304,
+  #305).
+- Before uploading a proven op, the store is read again, and the upload is refused if the op changed.
+  A saved graph cache whose nodes are malformed is rebuilt. An embedded regex that cannot compile is
+  refused (#288, #321, #326).
+- dominos-au uses a per-call id, with two guards over every spec (#294).
+
+### Sites and docs
+
+- Public GitHub integration uses the official REST APIs, and public Hugging Face Hub listing
+  operations were added (#239, #241).
+- Google Flights `search` and `top` quote prices in the caller's currency (#293).
+- The bundled counts are 122 sites and 373 read operations (#289).
+- The README and package metadata link the website, apianything.sh. The README lists the awesome
+  lists that merged api-anything under Listed in (#237, #292, #306).
+- The Python metadata and docs name every supported Python minor version (#290).
 
 ## 0.7.0, 2026-12-08
 
