@@ -59,6 +59,7 @@ import {
   siteStatusSchema,
 } from "./schema.js";
 import { SealError } from "./seal.js";
+import { safeName } from "./session.js";
 import { KEEP_SNAPSHOT_MS } from "./snapshots.js";
 import { type Operation, type Paging, readbackName } from "./spec.js";
 import { status } from "./status.js";
@@ -704,7 +705,12 @@ export function createToolset({
     args: Record<string, unknown>,
     idempotencyKey?: string,
     fileKey: unknown[] = [],
-  ) => `write ${JSON.stringify([site, op, args, idempotencyKey ?? null, ...fileKey])}`;
+  ) => {
+    const orderedArgs = Object.keys(args)
+      .sort()
+      .map((name) => [name, args[name]]);
+    return `write ${JSON.stringify([safeName(site), op, orderedArgs, idempotencyKey ?? null, ...fileKey])}`;
+  };
 
   // Without naming the sites up front, an agent asked "what does Goodreads rate X?" reaches for web search.
   // The rest is the skill's core in brief, for clients that load no skill (Claude Desktop) and pay for it

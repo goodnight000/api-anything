@@ -983,6 +983,11 @@ test("a write joins across MCP tools without another send; different idempotency
   });
   try {
     saveMixed(base);
+    const { site } = loadSite("mw")!;
+    const vote = site.operations.find((op) => op.name === "vote")!;
+    vote.params.push({ name: "note", type: "string", required: false });
+    vote.slots.push({ param: "note", at: ["query:note"] });
+    saveSite(site);
     await s.start({
       allowWrites: true,
       sites: ["mw"],
@@ -1000,12 +1005,21 @@ test("a write joins across MCP tools without another send; different idempotency
           }),
       },
     });
-    const args = { id: "9" };
+    const args = { id: "9", note: "same" };
     const first = await s.tool("mw__vote", args);
     assert.equal(first.class, "pending");
     const input = { site: "mw", op: "vote", args };
     const joined = await s.tool("call_write_operation", { ...input, again: true });
     assert.equal(joined.job, first.job);
+    const retryJobs: unknown[] = [];
+    for (const variant of [
+      { site: "MW", args },
+      { site: "mw", args: { note: "same", id: "9" } },
+    ]) {
+      const retried = await s.tool("call_write_operation", { ...input, ...variant, again: true });
+      retryJobs.push(retried.job);
+    }
+    assert.deepEqual(retryJobs, [first.job, first.job]);
     assert.equal(sends, 1);
     const keyed = { ...input, args: { id: "10" } };
     const a = await s.tool("call_write_operation", { ...keyed, idempotencyKey: "a" });
