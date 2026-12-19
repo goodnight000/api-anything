@@ -43,6 +43,7 @@ import {
   AddressRefused,
   BadHeader,
   BodyTooLarge,
+  BrokenCompression,
   buildRequest,
   carriesSessionRefs,
   holdsRef,
@@ -1043,15 +1044,19 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
     // nothing was sent: the call ends with the budget's answer (`run`)
     if (thrown instanceof BudgetSpent) throw thrown;
     const e = thrown instanceof LookupFailed && thrown.cause instanceof ProfileInUse ? thrown.cause : thrown;
-    // The site answers with more than tier 1 reads: the same request meets the same answer, and a browser
-    // tier would download it whole. When it was a lookup's answer, the op's own request never left.
-    if (e instanceof BodyTooLarge || (e instanceof LookupFailed && e.cause instanceof BodyTooLarge)) {
+    // A body we cannot read says nothing about the recipe. A lookup failure
+    // also means the operation's own request never left.
+    const bodyError = e instanceof LookupFailed ? e.cause : e;
+    if (bodyError instanceof BodyTooLarge || bodyError instanceof BrokenCompression) {
       const unsent = e instanceof LookupFailed;
-      const why = "the site's answer is larger than api-anything reads; tell the user";
+      const why =
+        bodyError instanceof BrokenCompression
+          ? "the site's compressed answer could not be decoded; tell the user"
+          : "the site's answer is larger than api-anything reads; tell the user";
       return {
         tier,
         class: "error",
-        reason: e.message,
+        reason: e instanceof Error ? e.message : bodyError.message,
         ...(unsent ? { unsent: true } : {}),
         ...(op.readOnly || unsent
           ? { hint: `do not retry: ${why}`, step: "report" as const }

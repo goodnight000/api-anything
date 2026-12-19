@@ -5,11 +5,13 @@
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, beforeEach, test } from "node:test";
+import * as zlib from "node:zlib";
 import { rescan } from "../src/heal.js";
-import { MAX_BODY_BYTES, resolver } from "../src/http.js";
+import { MAX_BODY_BYTES, resolver, zstdCodec } from "../src/http.js";
 import { parseSite } from "../src/spec.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-rescan-"));
@@ -133,7 +135,51 @@ test("the trigger's own origin costs no lookup, on a public name or on this mach
   assert.deepEqual(asked.slice(-1), ["http://127.0.0.1:4010/u/bob"]);
 });
 
+test("a rescan reads zstd from the trigger and its scripts", { skip: !zlib.zstdCompressSync }, async () => {
+  const server = createServer((req, res) => {
+    res.setHeader("content-encoding", "zstd");
+    const text = req.url === "/u/bob" ? '<script src="/app.js"></script>' : TOKEN;
+    const mid = Math.floor(text.length / 2);
+    res.end(Buffer.concat([zlib.zstdCompressSync(text.slice(0, mid)), zlib.zstdCompressSync(text.slice(mid))]));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address === "object");
+    const origin = `http://127.0.0.1:${address.port}`;
+    assert.equal((await rescan("t", userOp(origin), { name: "bob" }))?.diff, HEALED);
+  } finally {
+    server.close();
+  }
+});
+
 const MIB = new Uint8Array(1024 * 1024).fill(0x20);
+
+test("a rejected zstd script spends the rescan's remaining budget", { skip: !zlib.zstdCompressSync }, async () => {
+  const oversized = zlib.zstdCompressSync(Buffer.alloc(MAX_BODY_BYTES, 0x20));
+  const decode = zstdCodec.sync!;
+  let attempts = 0;
+  zstdCodec.sync = (frame, opts) => {
+    attempts++;
+    return decode(frame, opts);
+  };
+  try {
+    const h: Handler = (url) =>
+      url === "https://t.test/u/bob"
+        ? tags("/one.js", "/two.js", "/three.js")
+        : new Response(new Uint8Array(oversized), { headers: { "content-encoding": "zstd" } });
+    assert.equal(await rescan("t", userOp(), { name: "bob" }, fake(h)), undefined);
+    assert.deepEqual(asked.slice(1).sort(), [
+      "https://t.test/one.js",
+      "https://t.test/three.js",
+      "https://t.test/two.js",
+    ]);
+    assert.equal(attempts, 1, "the other scripts must not decompress after the first exhausts the budget");
+  } finally {
+    zstdCodec.sync = decode;
+  }
+});
+
 /** A body of `mib` MiB of spaces, then `tail`, streamed; `pulled` counts what was asked of it. */
 const big = (mib: number, tail: string, pulled: { bytes: number }) => {
   let sent = 0;

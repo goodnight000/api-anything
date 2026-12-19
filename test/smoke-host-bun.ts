@@ -24,6 +24,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { gzipSync } from "node:zlib";
 import { callPlanned, hostSites, hostSite, planCall, closeHost, setBundledDir } from "api-anything/host";
 if (!process.env.COMPILED) {
   assert.match(import.meta.resolve("api-anything/host"), /src\\/host\\.ts$/);
@@ -71,15 +72,25 @@ assert.equal(hostSite("hacker-news").site.signedIn, true);
 assert.deepEqual(readdirSync(profile).sort(), walFiles);
 assert.deepEqual(readFileSync(cookieFile), walBytes);
 // The approval comparison under Bun: a changed preview sends nothing, the approved plan sends once.
+const gzip = gzipSync('{"items":[1]}');
+let cut = true;
+const local = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  fetch: () => new Response(cut ? gzip.subarray(0, -1) : gzip, {
+    headers: { "content-type": "application/json", "content-encoding": "gzip" },
+  }),
+});
+const baseUrl = local.url.origin;
 mkdirSync(join(process.env.API_ANYTHING_HOME, "sites"), { recursive: true });
 writeFileSync(join(process.env.API_ANYTHING_HOME, "sites", "local.json"), JSON.stringify({
   name: "local",
-  baseUrl: "http://127.0.0.1",
+  baseUrl,
   operations: [{
     name: "read",
     readOnly: true,
-    request: { method: "GET", url: "http://127.0.0.1/api/items", headers: {} },
-    trigger: { url: "http://127.0.0.1/items" },
+    request: { method: "GET", url: baseUrl + "/api/items", headers: {} },
+    trigger: { url: baseUrl + "/items" },
   }],
 }));
 const approved = planCall("local", "read", {}, { maxTier: 1 });
@@ -95,6 +106,16 @@ assert.equal(sends, 0);
 const sent = await callPlanned(approved, { fetchImpl });
 assert.ok(sent.ok, JSON.stringify(sent));
 assert.equal(sends, 1);
+try {
+  const broken = await callPlanned(approved);
+  assert.equal(broken.class, "error", JSON.stringify(broken));
+  assert.match(broken.reason, /compression could not be read/);
+  cut = false;
+  const complete = await callPlanned(approved);
+  assert.ok(complete.ok, JSON.stringify(complete));
+} finally {
+  local.stop(true);
+}
 await closeHost();
 console.log(JSON.stringify({ runtime: Bun.version, compiled: !!process.env.COMPILED, sites: sites.length }));
 `,

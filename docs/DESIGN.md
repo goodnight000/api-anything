@@ -1732,10 +1732,10 @@ not a way past a bot wall: a wall seen through a proxy still answers `blocked`, 
   little after the last one to that site does not pay a new TLS handshake. Measured at 20 s gaps, two
   calls to one distant API took 719 and 701 ms over Node's own `fetch`, and 308 and 286 ms over the
   pool; to Wikipedia's REST API, 317 ms and 129 ms. Through a proxy the saving is at least as large,
-  since a call also pays CONNECT and a second handshake. Only a long-lived process arms the pool
-  (`serveStdio` and `serve` do, at startup): importing undici costs about 240 ms, which a one-shot
-  would pay for a pool it never reuses, so a process that does not arm it keeps Node's own `fetch` and
-  its 4 s. The pool pairs undici's `Agent` with undici's `fetch`, per origin: a proxied host still goes
+  since a call also pays CONNECT and a second handshake. Site requests use the packaged Undici for
+  strict gzip decoding and separate Set-Cookie headers. Only a long-lived process arms the 30 s
+  direct pool (`serveStdio` and `serve` do, at startup); other direct calls use Undici's default 4 s
+  keep-alive. A proxied host still goes
   through `ProxyAgent`, which keeps its own idle connection for the same 30 s. A pooled connection
   also pins the address the public-only check approved, for the life of that connection.
 - `API_ANYTHING_NO_PROXY`: comma- or space-separated. `a.com`, `.a.com` and `*.a.com` each cover
@@ -1876,8 +1876,8 @@ it stops once it has ended, sent no event for 3 s (`STREAM_IDLE_MS`: comment lin
 not count; long enough for a generator's slow first event), been read for 10 s (`STREAM_MAX_MS`: a
 call reads one per tier it tries, and three fit in the default 30 s timeout and in the 25 s an MCP
 call waits before handing back a job), or passed the body cap (32 MiB by default), kept rather than
-refused: a stream has no length). At tier 1 a zstd body that Node 22's fetch hands back still
-compressed is decoded as it arrives, so the idle bound reads its lines, a cut keeps what was decoded,
+refused: a stream has no length). At tier 1 site fetch leaves a zstd body compressed so it can be
+checked frame by frame as it arrives. The idle bound reads its lines, a cut keeps what was decoded,
 and that bound counts what it decodes to; a Node with no zstd decoder (before 22.15) fails the
 read with an `error` saying the encoding could not be read, for an answer of any type, never its
 compressed bytes as the body. 32 MiB is the default and the one a read of a file can need (a 30 MB

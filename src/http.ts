@@ -16,7 +16,7 @@ import {
 } from "./codec.js";
 import { isHtmlType } from "./extract.js";
 import { matches } from "./match.js";
-import { CleartextRefused, refuseCleartext, siteFetch } from "./proxy.js";
+import { CleartextRefused, hasRawZstd, refuseCleartext, siteFetch } from "./proxy.js";
 import { credentialName, SESSION_HEADER } from "./secrets.js";
 import { cookieHeaderFor, cookieValue, insecureSet, parseSetCookie, type Session } from "./session.js";
 import type { Match, Operation, Param, Request } from "./spec.js";
@@ -61,6 +61,7 @@ export const MAX_BODY_BYTES = bodyCap();
 
 /** A response body past `MAX_BODY_BYTES`: the site gives the same answer again, so no retry or tier helps. */
 export class BodyTooLarge extends Error {}
+export class BrokenCompression extends TypeError {}
 
 /** `n` bytes as a person reads it: whole MiB keep the familiar name, anything else is bytes. */
 export function sizeLabel(n: number): string {
@@ -831,7 +832,7 @@ export async function send(
         ? await readStream(res, timeoutMs - (performance.now() - t0) - STREAM_MARGIN_MS).catch(failedRead)
         : undefined;
       const raw = streamed?.raw ?? (await readCappedBody(res).catch(failedRead));
-      const text = decodeBody(streamed ? raw : unzstd(raw, res.headers.get("content-encoding")), type);
+      const text = decodeBody(streamed ? raw : unzstd(raw, res.headers.get("content-encoding"), hasRawZstd(res)), type);
       return {
         ...(streamed?.truncated ? { truncated: streamed.truncated } : {}),
         status: res.status,
@@ -902,7 +903,8 @@ function transportFailure(op: Operation, hop: RequestWithFileBody, e: unknown, a
               ? tlsFailure(code)
               : undefined;
   if (!why) throw e;
-  throw new TypeError(
+  const Failure = answered && compression ? BrokenCompression : TypeError;
+  throw new Failure(
     `${op.name}: ${why} (${hop.method} ${new URL(hop.url).host}; after ${Math.round(performance.now() - t0)} ms)`,
   );
 }
@@ -952,7 +954,8 @@ const STREAM_MARGIN_MS = 250;
  */
 async function readStream(res: Response, budgetMs: number): Promise<{ raw: Uint8Array; truncated?: string }> {
   const encoding = res.headers.get("content-encoding");
-  if (!res.body) return { raw: unzstd(new Uint8Array(await res.arrayBuffer()), encoding) };
+  const wireZstd = hasRawZstd(res);
+  if (!res.body) return { raw: unzstd(new Uint8Array(await res.arrayBuffer()), encoding, wireZstd) };
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   const chunks: Uint8Array[] = [];
@@ -971,7 +974,7 @@ async function readStream(res: Response, budgetMs: number): Promise<{ raw: Uint8
       if (head.byteLength < 4) return { bytes: new Uint8Array(0) };
       piece = head;
       head = undefined;
-      if (zstdFrame(piece) || skippableFrame(piece)) {
+      if (wireZstd || zstdFrame(piece) || skippableFrame(piece)) {
         if (!zstdCodec.stream) throw noZstd();
         zstd = zstdFrames(zstdCodec.stream, MAX_BODY_BYTES);
       }
@@ -1009,8 +1012,10 @@ async function readStream(res: Response, budgetMs: number): Promise<{ raw: Uint8
       pending = undefined;
       if (got.done) {
         // fewer than 4 bytes in all are no zstd frame; a body that ends inside one throws (`zstdFrames`)
-        if (head?.byteLength) keep({ bytes: head });
-        else if (zstd && !keep(await zstd.end())) cut = "bytes";
+        if (head?.byteLength) {
+          if (wireZstd) throw brokenZstd(CUT_FRAME);
+          keep({ bytes: head });
+        } else if (zstd && !keep(await zstd.end())) cut = "bytes";
         break;
       }
       if (!keep(await take(got.value))) {
@@ -1040,7 +1045,11 @@ const zstdFrame = (b: Uint8Array) => b[0] === 0x28 && b[1] === 0xb5 && b[2] === 
 /** The standard lets a zstd stream open with skippable frames (magic 0x184D2A50 to 0x184D2A5F, little-endian). */
 const skippableFrame = (b: Uint8Array) => (b[0]! & 0xf0) === 0x50 && b[1] === 0x2a && b[2] === 0x4d && b[3] === 0x18;
 
-const CUT_FRAME = "the answer's zstd encoding could not be read: it ends inside a frame";
+const CUT_FRAME = "the zstd body ends inside a frame";
+const brokenZstd = (detail?: string) =>
+  new BrokenCompression(
+    `the answer's compression could not be read; the request was sent${detail ? `: ${detail}` : ""}`,
+  );
 
 /**
  * Where a zstd body's frames begin and end, read from their headers and block headers (RFC 8878),
@@ -1073,7 +1082,7 @@ export class ZstdFrames {
           this.left = this.buf.readUInt32LE(4);
           this.buf = this.buf.subarray(8);
           this.state = "skip";
-        } else throw new Error("the answer's zstd encoding could not be read: bytes after a frame are no frame");
+        } else throw brokenZstd("the zstd body contains bytes outside a frame");
       } else if (this.state === "fhd") {
         if (!this.buf.byteLength) break;
         const fhd = this.buf[0]!;
@@ -1087,7 +1096,7 @@ export class ZstdFrames {
         if (this.buf.byteLength < 3) break;
         const h = this.buf.readUIntLE(0, 3);
         const type = (h >> 1) & 0x03;
-        if (type === 3) throw new Error("the answer's zstd encoding could not be read: a block of a reserved type");
+        if (type === 3) throw brokenZstd("a zstd block has a reserved type");
         this.last = (h & 1) === 1;
         this.left = type === 1 ? 1 : h >>> 3;
         emit(3);
@@ -1140,7 +1149,7 @@ function framesOf(buf: Uint8Array): Buffer[] {
       at = [];
     }
   }
-  if (!split.done) throw new Error(CUT_FRAME);
+  if (!split.done) throw brokenZstd(CUT_FRAME);
   return frames;
 }
 
@@ -1187,8 +1196,7 @@ function zstdPieces(make: () => Transform, cap: number) {
         d.off("end", done);
         // what a write decoded may still be on its way to "data"
         setImmediate(() => {
-          if (failed && !over)
-            return reject(new Error(`the answer's zstd encoding could not be read: ${failed.message}`));
+          if (failed && !over) return reject(brokenZstd());
           const bytes = Buffer.concat(out);
           out = [];
           resolve({ bytes, over });
@@ -1220,16 +1228,16 @@ function zstdFrames(make: () => Transform, cap: number) {
     const out: Uint8Array[] = [];
     for (const p of split.push(piece)) {
       current ??= zstdPieces(make, cap - size);
-      const parts = [await current.write(p.bytes), ...(p.end ? [await current.end()] : [])];
-      if (p.end) current = undefined;
-      for (const got of parts) {
-        size += got.bytes.byteLength;
-        out.push(got.bytes);
-        if (got.over) {
-          current?.close();
-          return { bytes: Buffer.concat(out), over: true };
-        }
-      }
+      const got = await current.write(p.bytes);
+      size += got.bytes.byteLength;
+      out.push(got.bytes);
+      if (got.over) return { bytes: Buffer.concat(out), over: true };
+      if (!p.end) continue;
+      const last = await current.end();
+      current = undefined;
+      size += last.bytes.byteLength;
+      out.push(last.bytes);
+      if (last.over) return { bytes: Buffer.concat(out), over: true };
     }
     return { bytes: Buffer.concat(out), over: false };
   };
@@ -1238,7 +1246,7 @@ function zstdFrames(make: () => Transform, cap: number) {
     end: async (): Promise<{ bytes: Uint8Array; over: boolean }> => {
       if (!split.done) {
         current?.close();
-        throw new Error(CUT_FRAME);
+        throw brokenZstd(CUT_FRAME);
       }
       return { bytes: new Uint8Array(0), over: false };
     },
@@ -1247,30 +1255,30 @@ function zstdFrames(make: () => Transform, cap: number) {
 }
 
 /**
- * Node 22's fetch hands back a zstd body still compressed (24 and later decode it). Decode it here
- * when that happened; zlib has zstd from 22.15, and before that the call fails saying so. The output is
- * bounded too: a few KB of zstd expand to gigabytes.
+ * Site fetch leaves zstd compressed so we can check each frame. An injected fetch may already
+ * have decoded it. The output is bounded: a few KB of zstd expand to gigabytes.
  */
-function unzstd(buf: Uint8Array, encoding: string | null): Uint8Array {
+export function unzstd(buf: Uint8Array, encoding: string | null, wireZstd: boolean, cap = MAX_BODY_BYTES): Uint8Array {
   if (!/\bzstd\b/i.test(encoding ?? "")) return buf;
-  if (buf.byteLength < 4 || !(zstdFrame(buf) || skippableFrame(buf))) return buf;
+  if (!buf.byteLength || (!wireZstd && !(zstdFrame(buf) || skippableFrame(buf)))) return buf;
   const frames = framesOf(buf);
   if (!frames.length) return new Uint8Array(0);
   if (!zstdCodec.sync) throw noZstd();
   const out: Uint8Array[] = [];
   let size = 0;
-  for (const frame of frames) {
-    try {
-      const d = zstdCodec.sync(frame, { maxOutputLength: MAX_BODY_BYTES - size });
+  try {
+    for (const frame of frames) {
+      const d = zstdCodec.sync(frame, { maxOutputLength: Math.max(1, cap - size) });
       size += d.byteLength;
+      if (size > cap) throw new BodyTooLarge();
       out.push(d);
-    } catch (e) {
-      if ((e as { code?: string }).code === "ERR_BUFFER_TOO_LARGE")
-        throw new BodyTooLarge(
-          `the response is ${buf.byteLength} bytes of zstd that decode to over the ${CAP} cap on a response; refused${CAP_HINT}`,
-        );
-      throw e;
     }
+  } catch (e) {
+    if (e instanceof BodyTooLarge || (e as { code?: string }).code === "ERR_BUFFER_TOO_LARGE")
+      throw new BodyTooLarge(
+        `the response is ${buf.byteLength} bytes of zstd that decode to over the ${sizeLabel(cap)} cap on a response; refused${CAP_HINT}`,
+      );
+    throw brokenZstd();
   }
   return Buffer.concat(out);
 }

@@ -5,11 +5,12 @@
  * HTTPS_PROXY expects everything to use it, and this routes only what is sent to a site.
  *
  * One config feeds tier 1 and the guest probe (`siteFetch`, undici's own fetch with a ProxyAgent,
- * loaded only when a proxy is set) and the browser (`browserProxy`, Playwright's `proxy` option), so
+ * loaded on the first site request) and the browser (`browserProxy`, Playwright's `proxy` option), so
  * the two never disagree about which host goes through it.
  */
 import { BlockList, isIP } from "node:net";
 import type { LaunchOptions } from "playwright-core";
+import type { Dispatcher } from "undici";
 import { credentialName, isCredential, SESSION_HEADER } from "./secrets.js";
 
 export interface ProxyConfig {
@@ -188,6 +189,10 @@ export function refuseCleartext(url: string, carries: boolean, cfg: ProxyConfig 
 
 type Undici = typeof import("undici");
 
+const loadUndici = (): Promise<Undici> =>
+  // Bun's built-in "undici" shim does not have the decompression interceptor.
+  process.versions.bun ? import("undici/index.js" as "undici") : import("undici");
+
 /**
  * How long a site connection may lie idle and still be reused. Node's own `fetch` keeps one for 4 s,
  * so a server answering a call 20 s later pays a new TLS handshake every time (measured to one
@@ -195,11 +200,11 @@ type Undici = typeof import("undici");
  */
 const KEEP_ALIVE_MS = 30_000;
 
-let agent: { href: string; dispatcher: InstanceType<Undici["ProxyAgent"]>; fetch: Undici["fetch"] } | undefined;
+let agent: { href: string; dispatcher: InstanceType<Undici["ProxyAgent"]> } | undefined;
 
 async function dispatcherFor(cfg: ProxyConfig) {
   if (agent?.href === cfg.url.href) return agent;
-  const { ProxyAgent, fetch } = await import("undici");
+  const { ProxyAgent } = await loadUndici();
   // built from our variable alone: undici's own reading of HTTPS_PROXY is never used, and nothing is global
   // proxyTunnel false: a plain-http request goes to the proxy whole, as Chrome sends it (a stock Squid
   // refuses CONNECT to port 80); a session never goes that way (`refuseCleartext`). The token is ours,
@@ -218,28 +223,25 @@ async function dispatcherFor(cfg: ProxyConfig) {
       // each proxied call also pays CONNECT and a second TLS handshake: its idle connection is worth more
       keepAliveTimeout: KEEP_ALIVE_MS,
     }),
-    fetch,
   };
   return agent;
 }
 
-let pool: { dispatcher: InstanceType<Undici["Agent"]>; fetch: Undici["fetch"] } | undefined;
+let direct: InstanceType<Undici["Agent"]> | undefined;
+let pool: InstanceType<Undici["Agent"]> | undefined;
+const nativeFetch = globalThis.fetch;
 
 /**
- * Give direct traffic the same pool, for a long-lived process only (`serveStdio`, `serve`). Loading
- * undici costs about 240 ms, which a one-shot `call` would pay for a pool it never reuses, so a
- * process that never arms this keeps Node's own `fetch` (one handshake per call). Best effort.
+ * Give long-lived processes (`serveStdio`, `serve`) a longer keep-alive
+ * timeout. One-shot calls use the default keep-alive timeout.
  */
 export async function armSitePool(): Promise<void> {
   if (pool) return;
   try {
-    const { Agent, fetch } = await import("undici");
-    pool = {
-      dispatcher: new Agent({ keepAliveTimeout: KEEP_ALIVE_MS }),
-      fetch,
-    };
+    const { Agent } = await loadUndici();
+    pool = new Agent({ keepAliveTimeout: KEEP_ALIVE_MS });
   } catch {
-    // no undici here: direct traffic keeps using Node's own fetch
+    // Leave direct traffic on the shorter timeout.
   }
 }
 
@@ -282,34 +284,142 @@ function carriesCredentialShape(url: string, init?: RequestInit): boolean {
   return false;
 }
 
+type ResponseStart = Parameters<NonNullable<Dispatcher.DispatchHandler["onResponseStart"]>>;
+
+function withHandler(
+  handler: Dispatcher.DispatchHandler,
+  overrides: Dispatcher.DispatchHandler,
+): Dispatcher.DispatchHandler {
+  return new Proxy(handler, {
+    get(target, key) {
+      if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key);
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+function gzipOnly(
+  decompress: Dispatcher.DispatcherComposeInterceptor,
+  keepZstd: (coding: string | undefined) => void,
+): Dispatcher.DispatcherComposeInterceptor {
+  return (dispatch) => (opts, handler) => {
+    let passthrough: ResponseStart[2] | undefined;
+    let receivedData = false;
+    let emptyTrailers: Parameters<NonNullable<Dispatcher.DispatchHandler["onResponseEnd"]>>[1] | undefined;
+    return decompress((next, decoder) =>
+      dispatch(
+        next,
+        withHandler(decoder, {
+          onResponseStart(controller, status, headers, message) {
+            const coding = headers["content-encoding"];
+            const rawZstd = typeof coding === "string" && /^\s*zstd\s*$/i.test(coding);
+            keepZstd(rawZstd ? coding : undefined);
+            if (coding && !/(?:^|,)\s*(?:x-)?gzip\s*(?:,|$)/i.test(String(coding))) {
+              const { "content-encoding": _, ...rest } = headers;
+              // Fetch's zstd decoder can lose later frames. Keep its header hidden until fetch has chosen its decoder.
+              passthrough = rawZstd ? rest : headers;
+              headers = rest;
+            }
+            decoder.onResponseStart?.(controller, status, headers, message);
+          },
+          onResponseData(controller, chunk) {
+            receivedData ||= chunk.byteLength > 0;
+            decoder.onResponseData?.(controller, chunk);
+          },
+          onResponseEnd(controller, trailers) {
+            if (!receivedData) emptyTrailers = trailers;
+            decoder.onResponseEnd?.(controller, trailers);
+          },
+        }),
+      ),
+    )(
+      opts,
+      withHandler(handler, {
+        onResponseStart(controller, status, headers, message) {
+          handler.onResponseStart?.(controller, status, passthrough ?? headers, message);
+        },
+        onResponseError(controller, error) {
+          // A normally completed response with no bytes is empty, not an incomplete gzip member.
+          if (emptyTrailers !== undefined && (error as NodeJS.ErrnoException).code === "Z_BUF_ERROR")
+            handler.onResponseEnd?.(controller, emptyTrailers);
+          else handler.onResponseError?.(controller, error);
+        },
+      }),
+    );
+  };
+}
+
+let strictGzip: Dispatcher.DispatcherComposeInterceptor | undefined;
+const rawZstd = new WeakSet<Response>();
+
+export const hasRawZstd = (response: Response): boolean => rawZstd.has(response);
+
 /**
  * `fetch` for a site: through the proxy when one is set and the host does not bypass it, over the
- * armed pool when a server armed one, Node's own fetch otherwise. Registry and report traffic call
+ * armed pool or the default dispatcher otherwise. Registry and report traffic call
  * `fetch` and never this.
  */
 export async function siteFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const cfg = proxyConfig();
-  if (!cfg || !proxied(url, cfg)) {
-    if (!pool) return fetch(input, init);
-    const p = pool;
-    return (await p.fetch(
-      input as Parameters<Undici["fetch"]>[0],
-      {
-        ...(init as object),
-        dispatcher: p.dispatcher,
-      } as Parameters<Undici["fetch"]>[1],
-    )) as unknown as Response;
+  const proxy = cfg && proxied(url, cfg) ? cfg : undefined;
+  if (proxy) refuseCleartext(url, hasCookie(init?.headers) || carriesCredentialShape(url, init), proxy);
+  // The packaged Undici cannot use a runtime-native Request directly.
+  const options =
+    !proxy && typeof input === "object" && "method" in input
+      ? {
+          method: input.method,
+          headers: [...input.headers],
+          body: input.body,
+          signal: input.signal,
+          cache: input.cache,
+          credentials: input.credentials,
+          integrity: input.integrity,
+          keepalive: input.keepalive,
+          mode: input.mode,
+          redirect: input.redirect,
+          referrer: input.referrer,
+          referrerPolicy: input.referrerPolicy,
+          duplex: "half",
+          ...init,
+        }
+      : init;
+  const undici = await loadUndici();
+  // Keep callers' fetch injection working for tests and library users; normal traffic uses packaged Undici.
+  if (!proxy && globalThis.fetch !== nativeFetch) {
+    return (await globalThis.fetch(url, options)) as Response;
   }
-  refuseCleartext(url, hasCookie(init?.headers) || carriesCredentialShape(url, init), cfg);
-  const a = await dispatcherFor(cfg);
+  const route = proxy ? (await dispatcherFor(proxy)).dispatcher : pool;
+  if (!route) direct ??= new undici.Agent();
+  const dispatcher = route ?? direct!;
+  // Fetch uses Z_SYNC_FLUSH at EOF, accepting a cut gzip member as a complete
+  // response. Decode upstream so a partial body never reaches the recipe.
+  const method = options?.method ?? "GET";
+  let strict: Dispatcher = dispatcher;
+  let zstdCoding: string | undefined;
+  if (method.toUpperCase() !== "HEAD") {
+    strictGzip ??= undici.interceptors.decompress({ skipErrorResponses: false, skipStatusCodes: [204, 205, 304] });
+    strict = dispatcher.compose(
+      gzipOnly(strictGzip, (coding) => {
+        zstdCoding = coding;
+      }),
+    );
+  }
   try {
-    const res = await a.fetch(url, { ...(init as object), dispatcher: a.dispatcher } as Parameters<Undici["fetch"]>[1]);
-    return res as unknown as Response;
+    const response = await undici.fetch(url, { ...options, dispatcher: strict } as Parameters<Undici["fetch"]>[1]);
+    if (zstdCoding !== undefined) {
+      const headers = new undici.Headers(response.headers);
+      headers.set("content-encoding", zstdCoding);
+      Object.defineProperty(response, "headers", { value: headers });
+      rawZstd.add(response as unknown as Response);
+    }
+    return response as unknown as Response;
   } catch (e) {
+    if (!proxy) throw e;
     const err = e as Error & { cause?: { code?: string; message?: string } };
     if (err.name === "TimeoutError" || err.name === "AbortError") throw e;
     const cause = err.cause ? `${err.cause.code ?? ""} ${err.cause.message ?? ""}`.trim() : "";
-    throw new Error(redactProxy(`fetch failed through the proxy ${shownProxy(cfg)}: ${cause || err.message}`, cfg));
+    throw new Error(redactProxy(`fetch failed through the proxy ${shownProxy(proxy)}: ${cause || err.message}`, proxy));
   }
 }

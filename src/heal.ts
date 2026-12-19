@@ -40,7 +40,17 @@ import {
 import { acceptedConfirms, recordedConfirms } from "./confirm.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { capOutput, extract, tagsOf } from "./extract.js";
-import { buildRequest, MAX_BODY_BYTES, MAX_REDIRECTS, ownMatch, publicAddress, REDIRECT, refusal } from "./http.js";
+import {
+  BodyTooLarge,
+  buildRequest,
+  MAX_BODY_BYTES,
+  MAX_REDIRECTS,
+  ownMatch,
+  publicAddress,
+  REDIRECT,
+  refusal,
+  unzstd,
+} from "./http.js";
 import {
   type Args,
   ASSET_EXT,
@@ -63,7 +73,7 @@ export { unplaced };
 
 import type { NextAction } from "./execute.js";
 import { standIn } from "./paging.js";
-import { siteFetch } from "./proxy.js";
+import { hasRawZstd, siteFetch } from "./proxy.js";
 import { readSealed, SealError, writeSealed } from "./seal.js";
 import { besideOrigins, credentialsOf, leafName, opPages, opUrls, scanSecrets, signInFills } from "./secrets.js";
 import {
@@ -1869,7 +1879,17 @@ async function readText(r: Response, budget: { left: number }): Promise<string> 
     }
     chunks.push(value);
   }
-  return new TextDecoder().decode(Buffer.concat(chunks));
+  if (budget.left < 0) throw over;
+  const bytes = Buffer.concat(chunks);
+  try {
+    const text = unzstd(bytes, r.headers.get("content-encoding"), hasRawZstd(r), budget.left + bytes.byteLength);
+    budget.left -= Math.max(0, text.byteLength - bytes.byteLength);
+    return new TextDecoder().decode(text);
+  } catch (e) {
+    // A rejected expansion still consumed the available budget.
+    if (e instanceof BodyTooLarge) budget.left = -1;
+    throw e;
+  }
 }
 
 /**
