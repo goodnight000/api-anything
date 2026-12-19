@@ -891,7 +891,7 @@ test("MCP answers a call still running at its deadline with a job, and get_job r
     await s.start({ waitMs: 20, run: { call: slow.call } });
     const pending = await s.tool("call_operation", { site: "x", op: "get", args: { q: "a" } });
     assert.deepEqual([pending.ok, pending.class, pending.isError, pending.retry], [false, "pending", false, "no"]);
-    assert.match(pending.job, /^[0-9a-f]{8}$/);
+    assert.match(pending.job, /^[0-9a-f]{32}$/);
     assert.deepEqual(pending.nextCall, { action: "get_job", tool: "get_job", args: { job: pending.job } });
     // the same call while it runs joins it: one run
     const joined = await s.tool("call_operation", { site: "x", op: "get", args: { q: "a" } });
