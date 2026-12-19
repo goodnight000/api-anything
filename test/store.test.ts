@@ -90,8 +90,23 @@ test("a local spec holding a literal credential is refused at load, though it is
   dirty.operations[0]!.request.headers = { "x-api-key": secret };
   mkdirSync(join(home, "sites"), { recursive: true });
   writeFileSync(join(home, "sites", "demo.json"), JSON.stringify(dirty));
-  assert.throws(() => loadSite("demo", bundled), /literal credential/);
-  assert.doesNotMatch(String((() => { try { loadSite("demo", bundled); } catch (e) { return (e as Error).message; } })()), new RegExp(secret));
+  assert.throws(
+    () => loadSite("demo", bundled),
+    (e: Error) => /literal credential/.test(e.message) && !e.message.includes(secret),
+  );
+});
+
+test("a local request whose credential scan stops is refused at load", () => {
+  const { home, bundled } = fresh();
+  const deep = site("deep");
+  Object.assign(deep.operations[0]!.request, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "[".repeat(201) + "0" + "]".repeat(201),
+  });
+  mkdirSync(join(home, "sites"), { recursive: true });
+  writeFileSync(join(home, "sites", "deep.json"), JSON.stringify(deep));
+  assert.throws(() => loadSite("deep", bundled), /nested past what a walk reads \(depth\)/);
 });
 
 test("a spec that is not JSON is named in the error, never quoted", () => {

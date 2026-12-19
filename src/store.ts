@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BudgetSpent, HOUR_MS, limited, overBudget, type Pace, type SendBudget } from "./budget.js";
 import { pickedShape, shapeKey } from "./classify.js";
-import { type Leaf, setAt, walk } from "./codec.js";
+import { type Leaf, setAt, type WalkNotes, walk } from "./codec.js";
 import { outputOf } from "./describe.js";
 import { LockBusy } from "./lock.js";
 import {
@@ -128,22 +128,6 @@ function resolveIn(name: string, dirs: readonly SpecDir[]): Resolved | undefined
       // someone else's spec, pulled or a heal's copy of one, meets the rules of today, not of its pull
       // pull writes the record with every spec, so one without it is no spec pull wrote
       if (source === "registry" && !site.shared) throw new Error("a pulled spec without its record; pull it again");
-      // Every spec, local included: a literal credential in a request is never only a sharing
-      // problem — the next call sends it. The full shared rules stay for pulled specs.
-      for (const [i, op] of site.operations.entries()) {
-        const pub = new Set((op.public ?? []).map((h) => h.toLowerCase()));
-        for (const leaf of literalCredentials(op.request, pub))
-          throw new Error(
-            `$.operations[${i}].request ${leaf.at.join(" > ")} holds a literal credential (${leafName(leaf.at)}); make it a session: ref, or list ${leafName(leaf.at)} in the op's public names if the site ships it to everyone`,
-          );
-        for (const slot of op.slots) {
-          if (!slot.from) continue;
-          for (const leaf of literalCredentials(slot.from.request, pub))
-            throw new Error(
-              `$.operations[${i}].request ${leaf.at.join(" > ")} holds a literal credential (${leafName(leaf.at)}) in a lookup`,
-            );
-        }
-      }
       let notes: string | undefined;
       if (source === "registry" || site.shared) {
         // stat'ed before it is read: a change after that is seen on the next load
@@ -151,7 +135,7 @@ function resolveIn(name: string, dirs: readonly SpecDir[]): Resolved | undefined
         notes = notesKey(notesPath);
         const { errors } = vetShared(site, notesAt(notesPath));
         if (errors.length) throw new Error(`a pulled spec that fails the shared rules: ${errors.join("; ")}`);
-      }
+      } else refuseLocalCredentials(site);
       const resolved: Resolved = { site, source, path };
       specCache.set(path, { stat: seen(st), ...(notes !== undefined ? { notes } : {}), resolved });
       return resolved;
@@ -160,6 +144,29 @@ function resolveIn(name: string, dirs: readonly SpecDir[]): Resolved | undefined
     }
   }
   return undefined;
+}
+
+function refuseLocalCredentials(site: Site): void {
+  for (const [i, op] of site.operations.entries()) {
+    const pub = new Set((op.public ?? []).map((h) => h.toLowerCase()));
+    const scan = (request: Operation["request"], path: string) => {
+      const notes: WalkNotes = {};
+      const [leaf] = literalCredentials(request, pub, notes);
+      if (leaf) {
+        const name = leafName(leaf.at);
+        throw new Error(
+          `${path} ${leaf.at.join(" > ")} holds a literal credential (${name}); use a session: ref, or list ${name} in the op's public names if the site ships it to everyone`,
+        );
+      }
+      if (notes.stopped)
+        throw new Error(
+          `${path} is nested past what a walk reads (${notes.stopped}), so a credential in it cannot be ruled out`,
+        );
+    };
+    scan(op.request, `$.operations[${i}].request`);
+    for (const [j, slot] of op.slots.entries())
+      if (slot.from) scan(slot.from.request, `$.operations[${i}].slots[${j}].from.request`);
+  }
 }
 
 /**
