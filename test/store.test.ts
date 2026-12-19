@@ -475,8 +475,10 @@ test("export: shapes and typed example values stripped, examples kept on request
   assert.equal(op.params[0]!.example, undefined);
   assert.deepEqual(r.secrets, [], "the public header is allowed");
   assert.equal(exportSite("demo", { keepExamples: true }).spec.operations[0]!.params[1]!.example, "alpha");
-  saveSite({ ...spec, operations: [{ ...spec.operations[0]!, public: undefined }] });
-  assert.deepEqual(exportSite("demo").secrets, [
+  const privateSpec = { ...spec, operations: [{ ...spec.operations[0]!, public: undefined }] };
+  saveSite(privateSpec);
+  assert.throws(() => loadSite("demo"), /literal credential/);
+  assert.deepEqual(exportSite("demo", { spec: privateSpec }).secrets, [
     "$.operations[0].request.headers.authorization holds the live session value authorization",
   ]);
 });
