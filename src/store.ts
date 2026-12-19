@@ -472,10 +472,10 @@ export function coolDown(
 }
 
 /** An active site-wide block takes precedence; otherwise wait for the last applicable rate limit. */
-export function cooling(site: string, op?: string, now = Date.now()): CoolDown | undefined {
+export function cooling(site: string, op?: string, now = Date.now(), scope?: "op"): CoolDown | undefined {
   const name = safeName(site);
   const { cool } = loadState();
-  const wide = cool[name];
+  const wide = scope === "op" ? undefined : cool[name];
   const scoped = op === undefined ? undefined : cool[key(name, op)];
   if (wide && wide.until > now && (wide.class === "blocked" || !scoped || wide.until >= scoped.until)) return wide;
   return scoped && scoped.until > now ? scoped : undefined;

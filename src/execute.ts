@@ -1522,7 +1522,7 @@ async function readBack(
   };
   const read =
     "op" in rb
-      ? await call(site.name, rb.op, readArgs, { ...o, ignoreCoolDown: false })
+      ? await callOperation(site.name, rb.op, readArgs, o, true)
       : await run(site, { ...proofOp(rb.read), ...(op.version ? { version: op.version } : {}) }, readArgs, o, {
           theirs,
           proof: true,
@@ -1769,6 +1769,16 @@ export async function call(
   args: Record<string, unknown> = {},
   opts: CallOptions = {},
 ): Promise<CallResult> {
+  return callOperation(siteName, opName, args, opts);
+}
+
+async function callOperation(
+  siteName: string,
+  opName: string,
+  args: Record<string, unknown>,
+  opts: CallOptions,
+  namedReadback = false,
+): Promise<CallResult> {
   const t0 = Date.now();
   const problem = viewProblem(opts.view);
   if (problem)
@@ -1802,7 +1812,7 @@ export async function call(
   const found = resolveCall(siteName, opName);
   if ("ok" in found) return { ...finish(found, undefined, undefined, []), ms: Date.now() - t0 };
   opts.onAnswered?.(found.op);
-  return run(found.site, found.op, args, opts, { theirs: found.theirs, source: found.source }, t0);
+  return run(found.site, found.op, args, opts, { theirs: found.theirs, source: found.source, namedReadback }, t0);
 }
 
 /**
@@ -1815,7 +1825,7 @@ async function run(
   op: Operation,
   args: Record<string, unknown>,
   opts: CallOptions,
-  how: { theirs: boolean; source?: Resolved["source"]; proof?: boolean },
+  how: { theirs: boolean; source?: Resolved["source"]; proof?: boolean; namedReadback?: boolean },
   t0 = Date.now(),
 ): Promise<CallResult> {
   if (opts.callOnly) {
@@ -1825,7 +1835,7 @@ async function run(
   const log: Attempt[] = [];
   let healPageDown: Attempt | undefined;
   const siteName = site.name;
-  const { theirs, proof } = how;
+  const { theirs, proof, namedReadback } = how;
   /** the args the caller passed: `args` takes the spec's defaults below, which are its author's text */
   const given = args;
   /** the jar as the call found it: a value it rotated out can still be quoted in a reason */
@@ -1862,7 +1872,8 @@ async function run(
   const done = async (r: Result): Promise<CallResult> => {
     let f = finish(r, op, siteName, log);
     // A forced call the site answered ends the cool-down: before its readback, which may start another.
-    if (f.ok && opts.ignoreCoolDown && log.length) clearCoolDown(siteName, { op: proof ? undefined : op.name });
+    if (f.ok && opts.ignoreCoolDown && log.length)
+      clearCoolDown(siteName, { op: proof || namedReadback ? undefined : op.name });
     // log: something was sent this call (a ledger hold-back sends nothing, and reads nothing back)
     if (op.readback && log.length && (f.write === "accepted" || f.write === "may_have_applied"))
       f = await readBack(site, theirs, op, args, f, opts);
@@ -2029,7 +2040,11 @@ async function run(
   const unsafeWrite = opts.callOnly && callOnlyWriteRefusal(siteName, op, tier);
   if (unsafeWrite) return done(unsafeWrite);
   // Check a hold before the write's ledger, since nothing has been sent.
-  held = opts.ignoreCoolDown ? undefined : cooling(siteName, proof ? undefined : op.name);
+  held = opts.ignoreCoolDown
+    ? namedReadback
+      ? cooling(siteName, op.name, undefined, "op")
+      : undefined
+    : cooling(siteName, proof ? undefined : op.name);
   if (held) return done(cooled(held, site, op));
   // An early answer, before a write's ledger; each send is held to the budget again as it goes (`reserveSend`).
   const over = sendBudget && !sendBudget.exempt ? budgetCheck(siteName, budget) : undefined;

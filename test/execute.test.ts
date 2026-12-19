@@ -1582,16 +1582,49 @@ test("readback: a forced write does not bypass or clear a named read's cooldown"
   coolDown("t", { class: "rate", reason: "HTTP 429", op: "todos" }, 60_000);
   const held = cooling("t", "todos");
   assert.ok(held);
+  coolDown("t", { class: "rate", reason: "HTTP 429" }, 120_000);
   const answer: Handler = (_url, init) =>
-    init?.method === "POST" ? json({ ok: true }) : json({ todos: [{ title: "milk" }] });
+    init?.method === "POST" ? json({}, 502) : json({ todos: [{ title: "milk" }] });
   const r = await call("t", "add", { title: "milk" }, { ...opts(answer), allowWrites: true, ignoreCoolDown: true });
-  assert.equal(r.write, "accepted", JSON.stringify(r));
+  assert.equal(r.write, "may_have_applied", JSON.stringify(r));
   assert.match(r.reason ?? "", /could not read it back with todos \(rate/);
   assert.deepEqual(
     seen.map((x) => x.method),
     ["POST"],
   );
-  assert.deepEqual(cooling("t", "todos"), held);
+  assert.deepEqual(cooling("t", "todos", undefined, "op"), held);
+});
+
+test("readback: a forced write with a lost answer can read through a site hold without clearing other ops", async () => {
+  for (const shape of ["named", "carried"] as const) {
+    rmSync(join(HOME, "state.json"), { force: true });
+    saveSite(
+      shape === "named"
+        ? pagedAndTodos({ param: "after" }, { op: "todos", find: { field: "title", equals: "{title}" } })
+        : carrying(),
+    );
+    const other = shape === "named" ? "reviews" : "todos";
+    coolDown("t", { class: "rate", reason: "HTTP 429", op: other }, 60_000);
+    const held = cooling("t", other);
+    coolDown("t", { class: "rate", reason: "HTTP 429" }, 120_000);
+    seen = [];
+    const answer: Handler = (_url, init) =>
+      init?.method === "POST" ? json({}, 502) : json({ todos: [{ title: "milk" }] });
+    const r = await call(
+      "t",
+      "add",
+      { title: "milk" },
+      { ...opts(answer), allowWrites: true, again: true, ignoreCoolDown: true },
+    );
+    assert.equal(r.write, "applied", JSON.stringify(r));
+    assert.deepEqual(
+      seen.map((x) => x.method),
+      ["POST", "GET"],
+      shape,
+    );
+    assert.equal(cooling("t"), undefined, shape);
+    assert.deepEqual(cooling("t", other), held, shape);
+  }
 });
 
 test("a cookie a redirect set, sent on the next hop and rotated again, is redacted from the reason", async () => {
