@@ -224,6 +224,7 @@ async function dispatcherFor(cfg: ProxyConfig) {
 }
 
 let direct: InstanceType<Undici["Agent"]> | undefined;
+const nativeFetch = globalThis.fetch;
 let pool: { dispatcher: InstanceType<Undici["Agent"]>; fetch: Undici["fetch"] } | undefined;
 
 /**
@@ -304,10 +305,20 @@ export async function siteFetch(input: string | URL | Request, init?: RequestIni
       ? dispatcher
       : dispatcher.compose(interceptors.decompress({ skipErrorResponses: false, skipStatusCodes: [204, 205, 304] }));
   try {
-    // Match undici's dispatcher contract to its own fetch so repeated Set-Cookie
-    // headers survive intact instead of crossing into Node's bundled undici ABI.
-    const doFetch = route?.fetch ?? undiciFetch;
-    return (await doFetch(
+    // Keep custom globalThis.fetch wrappers (e.g. test interceptors) working without
+    // passing npm undici's dispatcher across into Node's bundled undici ABI.
+    if (!route && globalThis.fetch !== nativeFetch) {
+      return await globalThis.fetch(input, init);
+    }
+    // Otherwise match undici's dispatcher contract to its own fetch so repeated
+    // Set-Cookie headers survive intact alongside strict decompression.
+    if (route) {
+      return (await route.fetch(
+        input as Parameters<Undici["fetch"]>[0],
+        { ...(init as object), dispatcher: strict } as Parameters<Undici["fetch"]>[1],
+      )) as unknown as Response;
+    }
+    return (await undiciFetch(
       input as Parameters<Undici["fetch"]>[0],
       { ...(init as object), dispatcher: strict } as Parameters<Undici["fetch"]>[1],
     )) as unknown as Response;
