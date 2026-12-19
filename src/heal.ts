@@ -33,6 +33,7 @@ import {
   type Step,
   setAt,
   templateRefs,
+  type WalkNotes,
   walk,
   withoutMultipartFileData,
 } from "./codec.js";
@@ -334,7 +335,12 @@ function sharedOwn(op: Pick<Operation, "request" | "slots" | "volatile">): (req:
     if (want.some((w, i) => !anySegment.has(i) && decodeLoose(w, false) !== decodeLoose(got[i]!, false))) return false;
     if (mediaType(req) !== mediaType(op.request)) return false;
     if (graphqlDocuments(req).some(writesGraphql)) return false;
-    if (walk(req).some((l) => METHOD_OVERRIDE.test(leafName(l.at)) && !/^(get|head|)$/i.test(l.value.trim())))
+    const notes: WalkNotes = {};
+    const leaves = walk(req, notes);
+    if (
+      notes.stopped ||
+      leaves.some((l) => METHOD_OVERRIDE.test(leafName(l.at)) && !/^(get|head|)$/i.test(l.value.trim()))
+    )
       return false;
     if (!isGraphql({ request: blank(req), params: [] }) && !isGraphql({ request: blank(op.request), params: [] }))
       return true;
