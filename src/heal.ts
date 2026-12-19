@@ -863,6 +863,7 @@ export function judgeExchange(op: Operation, e: Exchange): Attempt | undefined {
       headers: r.headers,
       body: r.body ?? "",
       url: e.request.url,
+      redirected: e.redirected,
       truncated: r.truncated,
     }),
   };
