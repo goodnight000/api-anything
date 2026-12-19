@@ -319,6 +319,10 @@ export async function startFixture(): Promise<Fixture> {
           .end(
             '<!doctype html><title>Welcome</title><form><input name="user"><input type="password" name="pw"></form>',
           );
+      case "/api/soft-failure":
+        return /Chrome\//.test(req.headers["user-agent"] ?? "")
+          ? json(res, { error: "not found" })
+          : json(res, { items: [{ id: 1 }] });
       // signed out everywhere: Chrome is sent to sign in, plain HTTP gets a bare 403
       case "/api/nowhere":
         return /Chrome\//.test(req.headers["user-agent"] ?? "")
