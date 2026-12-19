@@ -2260,11 +2260,12 @@ test("a credential the caller passed as an arg is redacted from the reason that 
         {
           name: "me",
           readOnly: true,
-          request: { method: "GET", url: "https://k.test/api/me?token=x&name=y", headers: {} },
+          request: { method: "GET", url: `https://k.test/api/${QID}/User?token=x&name=y`, headers: {} },
           slots: [
             { param: "token", at: ["query:token"] },
             { param: "name", at: ["query:name"] },
           ],
+          volatile: [{ at: ["path:1"], shape: { charset: "base64url", length: 22 }, anchor: "User" }],
           trigger: { url: "https://k.test/me" },
           params: [{ name: "token" }, { name: "name" }],
         },
@@ -2278,6 +2279,10 @@ test("a credential the caller passed as an arg is redacted from the reason that 
       "me",
       { token, name: "alice-example" },
       opts((url) => {
+        if (url === "https://k.test/me")
+          return new Response(`<script>r={id:"${NEW}",name:"User"}</script>`, {
+            headers: { "content-type": "text/html" },
+          });
         const q = new URL(url).searchParams;
         return json({ error: "bad token", got: q.get("token"), name: q.get("name") }, 401);
       }),
