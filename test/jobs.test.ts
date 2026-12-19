@@ -31,3 +31,10 @@ test("a job inside the cap survives the sweep a later start runs", async () => {
   assert.equal(jobs.get(first.job.id)?.note, "call one");
   assert.equal(jobs.get(second.job.id)?.note, "call two");
 });
+
+test("job ids are unguessable enough for a shared table: at least 128 bits", async () => {
+  const jobs = new Jobs<string>(1);
+  const r = await jobs.start("one", "call one", () => slow("answer one"));
+  assert.ok("job" in r);
+  assert.ok(r.job.id.length >= 32, `id too short to resist guessing across sessions: ${r.job.id.length} hex chars`);
+});

@@ -255,7 +255,7 @@ describe("flags and command names", () => {
     assert.equal(post.operationId, "plain__getUser");
     assert.deepEqual(post.requestBody.content["application/json"].schema.properties.args, {
       type: "object",
-      properties: { name: { type: "string", examples: ["alice"] } },
+      properties: { name: { type: "string" } },
       required: ["name"],
       additionalProperties: false,
     });

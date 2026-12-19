@@ -49,6 +49,7 @@ export async function startFixture(): Promise<Fixture> {
       "access-control-allow-methods": req.headers["access-control-request-method"] ?? "",
     };
     if (req.method === "OPTIONS") return void res.writeHead(204, cors).end();
+    if (req.url === "/redirect-rate") return json(res, { error: "slow down" }, 429, { ...cors, "retry-after": "30" });
     json(res, { landed: true }, 200, cors);
   });
   await new Promise<void>((r) => other.listen(0, "localhost", r));
@@ -82,6 +83,8 @@ export async function startFixture(): Promise<Fixture> {
       }
       case "/away":
         return void res.writeHead(Number(u.searchParams.get("s") ?? 302), { location: `${otherBase}/landing` }).end();
+      case "/redirect-rate":
+        return void res.writeHead(302, { location: `${otherBase}/redirect-rate` }).end();
       // A read the page asks for twice: first signed, which the server sends on to a check that
       // keeps the method (307), and then, once that answered, for the data.
       case "/signed-page":

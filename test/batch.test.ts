@@ -158,27 +158,27 @@ test("writes answer input even if a JS caller supplies allowWrites, and later re
   );
 });
 
-test("a rate limit cools the remaining same-site items, including case variants", async () => {
+test("a 429 holds later calls to that operation across site case variants and lets other items send", async () => {
   seed("other");
   const r = await collect(
     [
-      ...Array.from({ length: 4 }, () => ({ site: "batch", op: "limited" })),
-      user("not sent", "BATCH"),
+      ...Array.from({ length: 3 }, () => ({ site: "batch", op: "limited" })),
+      { site: "BATCH", op: "limited" },
+      user("still works", "BATCH"),
       user("still works", "other"),
     ],
     { concurrency: 4 },
   );
   assert.deepEqual(
     r.map((x) => x.class),
-    ["ok", "ok", "rate", "rate", "rate", "ok"],
+    ["ok", "ok", "rate", "rate", "ok", "ok"],
   );
-  for (const x of r.slice(3, 5)) {
-    assert.equal(x.cooling, true);
-    assert.equal(x.retry, "after_wait");
-    assert.ok(x.retryAfterMs! > 0);
-  }
+  const held = r[3]!;
+  assert.equal(held.cooling, true);
+  assert.equal(held.retry, "after_wait");
+  assert.ok(held.retryAfterMs! > 0);
   assert.equal(fx.calls.filter((x) => x.path === "/api/limited").length, 3);
-  assert.equal(fx.calls.length, 4);
+  assert.equal(fx.calls.length, 5);
 });
 
 test("an existing block cannot be bypassed by batch options", async () => {

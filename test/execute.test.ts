@@ -1645,7 +1645,7 @@ test("readback: a carried read proves the write as a named one does, and leaves 
   assert.ok(!existsSync(join(HOME, "state.json")), "no tier remembered, nothing marked stale");
 });
 
-test("readback: a read the site limits cools it down, carried or named, after a forced write too", async () => {
+test("readback: a named read holds its own op, a carried read holds the site, even after a forced write", async () => {
   const limited: Handler = (_u, i) =>
     i?.method === "POST"
       ? json({ ok: true })
@@ -1670,10 +1670,61 @@ test("readback: a read the site limits cools it down, carried or named, after a 
       const what = `${shape}${force ? ", forced" : ""}`;
       assert.deepEqual([r.ok, r.write, seen.map((x) => x.method)], [true, "accepted", ["POST", "GET"]], what);
       assert.match(r.reason ?? "", /could not read it back with todos \(rate/, what);
-      const c = cooling("t");
+      const c = cooling("t", shape === "named" ? "todos" : undefined);
       assert.equal(c?.class, "rate", what);
+      assert.equal(cooling("t", "add")?.class, shape === "named" ? undefined : "rate", what);
       assert.ok(c!.until - Date.now() <= 30_000, `${what}: the read's Retry-After, not the old wait`);
     }
+});
+
+test("readback: a forced write does not bypass or clear a named read's cooldown", async () => {
+  saveSite(pagedAndTodos({ param: "after" }, { op: "todos", find: { field: "title", equals: "{title}" } }));
+  coolDown("t", { class: "rate", reason: "HTTP 429", op: "todos" }, 60_000);
+  const held = cooling("t", "todos");
+  assert.ok(held);
+  coolDown("t", { class: "rate", reason: "HTTP 429" }, 120_000);
+  const answer: Handler = (_url, init) =>
+    init?.method === "POST" ? json({}, 502) : json({ todos: [{ title: "milk" }] });
+  const r = await call("t", "add", { title: "milk" }, { ...opts(answer), allowWrites: true, ignoreCoolDown: true });
+  assert.equal(r.write, "may_have_applied", JSON.stringify(r));
+  assert.match(r.reason ?? "", /could not read it back with todos \(rate/);
+  assert.deepEqual(
+    seen.map((x) => x.method),
+    ["POST"],
+  );
+  assert.deepEqual(cooling("t", "todos", undefined, "op"), held);
+});
+
+test("readback: a forced write with a lost answer can read through a site hold without clearing other ops", async () => {
+  for (const shape of ["named", "carried"] as const) {
+    rmSync(join(HOME, "state.json"), { force: true });
+    saveSite(
+      shape === "named"
+        ? pagedAndTodos({ param: "after" }, { op: "todos", find: { field: "title", equals: "{title}" } })
+        : carrying(),
+    );
+    const other = shape === "named" ? "reviews" : "todos";
+    coolDown("t", { class: "rate", reason: "HTTP 429", op: other }, 60_000);
+    const held = cooling("t", other);
+    coolDown("t", { class: "rate", reason: "HTTP 429" }, 120_000);
+    seen = [];
+    const answer: Handler = (_url, init) =>
+      init?.method === "POST" ? json({}, 502) : json({ todos: [{ title: "milk" }] });
+    const r = await call(
+      "t",
+      "add",
+      { title: "milk" },
+      { ...opts(answer), allowWrites: true, again: true, ignoreCoolDown: true },
+    );
+    assert.equal(r.write, "applied", JSON.stringify(r));
+    assert.deepEqual(
+      seen.map((x) => x.method),
+      ["POST", "GET"],
+      shape,
+    );
+    assert.equal(cooling("t"), undefined, shape);
+    assert.deepEqual(cooling("t", other), held, shape);
+  }
 });
 
 test("a cookie a redirect set, sent on the next hop and rotated again, is redacted from the reason", async () => {
@@ -2038,14 +2089,14 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     assert.deepEqual([sent.ok, hits.length], [true, 1], sent.reason ?? "the short arg must still send");
   });
 
-  test("a 429's Retry-After is kept: the next calls send nothing until it is over, a write too", async () => {
+  test("a 429 holds the same operation across args, and a sibling write still sends", async () => {
     answer = reply(429, { message: "Too Many Requests" }, { "retry-after": "300" });
     const first = await call("local", "get", { q: "x" }, fast);
     assert.deepEqual([first.class, first.retryAfterMs, hits.length], ["rate", 300_000, 1]);
 
     answer = reply(200, { items: [1] });
     const second = await call("local", "get", { q: "y" }, fast);
-    assert.equal(hits.length, 1, "nothing sent while the site cools down");
+    assert.equal(hits.length, 1, "nothing sent while the read cools down");
     assert.deepEqual(
       [second.ok, second.class, second.retry, second.nextCall?.action],
       [false, "rate", "after_wait", "retry"],
@@ -2053,21 +2104,25 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     assert.ok(second.retryAfterMs! <= 300_000 && second.retryAfterMs! > 290_000, String(second.retryAfterMs));
     assert.match(
       second.reason ?? "",
-      /^not sent: local answered rate at .*HTTP 429 \(the server says retry after 300 s\)/,
+      /^not sent: local\/get answered rate at .*HTTP 429 \(the server says retry after 300 s\)/,
     );
     await new Promise((r) => setTimeout(r, 20));
     const third = await call("local", "get", { q: "z" }, fast);
     assert.ok(third.retryAfterMs! < second.retryAfterMs!, "counts down");
 
-    // a write is not sent either, and its ledger holds nothing that would refuse it later as a duplicate
     const w = await call("local", "post", { text: "hi" }, { ...fast, allowWrites: true });
-    assert.deepEqual([w.class, w.write, hits.length], ["rate", "not_sent", 1]);
+    assert.deepEqual([w.write, hits.length], ["accepted", 2]);
 
-    // the user's override sends
+    // A force applies to this operation's own wait even while a sibling is held.
+    answer = reply(429, {}, { "retry-after": "120" });
+    const post = await call("local", "post", { text: "later" }, { ...fast, allowWrites: true });
+    assert.deepEqual([post.class, hits.length], ["rate", 3]);
+
+    answer = reply(200, { items: [1] });
     const forced = await call("local", "get", { q: "x" }, { ...fast, ignoreCoolDown: true });
-    assert.deepEqual([forced.ok, hits.length], [true, 2]);
-    const sent = await call("local", "post", { text: "hi" }, { ...fast, allowWrites: true, ignoreCoolDown: true });
-    assert.deepEqual([sent.write, hits.length], ["accepted", 3]);
+    assert.deepEqual([forced.ok, hits.length], [true, 4]);
+    const heldWrite = await call("local", "post", { text: "again" }, { ...fast, allowWrites: true });
+    assert.deepEqual([heldWrite.class, heldWrite.write, heldWrite.cooling, hits.length], ["rate", "not_sent", true, 4]);
   });
 
   test("a forced call the site answers ends the cool-down; one it limits again starts it over", async () => {
@@ -2095,8 +2150,9 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     assert.ok(bare.retryAfterMs! > 170_000 && bare.retryAfterMs! <= 180_000, String(bare.retryAfterMs));
 
     rmSync(join(HOME, "state.json"));
-    answer = reply(429, {}, { "retry-after": String(24 * 3600) });
-    await call("local", "get", { q: "x" }, fast);
+    answer = reply(429, {}, { "retry-after": String(45 * 60) });
+    const initial = await call("local", "get", { q: "x" }, fast);
+    assert.equal(initial.retryAfterMs, 30 * 60_000);
     const capped = await call("local", "get", { q: "x" }, fast);
     assert.ok(capped.retryAfterMs! <= 30 * 60_000, String(capped.retryAfterMs));
     assert.equal(hits.length, 2);
@@ -2107,7 +2163,8 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     const r = await call("local", "get", { q: "x" }, fast);
     assert.deepEqual([r.class, r.retry, r.retryAfterMs], ["rate", "after_wait", 120_000]);
     await call("local", "get", { q: "x" }, fast);
-    assert.equal(hits.length, 1);
+    const sibling = await call("local", "post", { text: "hi" }, { ...fast, allowWrites: true });
+    assert.deepEqual([sibling.class, sibling.write, hits.length], ["rate", "not_sent", 1]);
   });
 
   test("a login ends the cool-down", async () => {
