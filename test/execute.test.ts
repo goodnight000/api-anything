@@ -2044,6 +2044,22 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     assert.equal(hits.length, 1);
   });
 
+  test("a bodyless gzip-labeled 429 still honors Retry-After", async () => {
+    for (const framing of ["content-length", "transfer-encoding"]) {
+      answer = (res) => {
+        res.writeHead(429, {
+          "content-encoding": "gzip",
+          "retry-after": "300",
+          [framing]: framing === "content-length" ? "0" : "chunked",
+        });
+        res.end();
+      };
+      const result = await call("local", "get", { q: "a" }, { ...fast, ignoreCoolDown: true });
+      assert.deepEqual([result.class, result.retryAfterMs], ["rate", 300_000], framing);
+    }
+    assert.equal(hits.length, 2);
+  });
+
   test("calls from separate processes are paced as one: about the interval apart, never all at once", async () => {
     answer = reply(200, { items: [1] });
     const interval = 1000;

@@ -285,13 +285,13 @@ function carriesCredentialShape(url: string, init?: RequestInit): boolean {
 
 type ResponseStart = Parameters<NonNullable<Dispatcher.DispatchHandler["onResponseStart"]>>;
 
-function onHeaders(
+function withHandler(
   handler: Dispatcher.DispatchHandler,
-  onResponseStart: (...args: ResponseStart) => void,
+  overrides: Dispatcher.DispatchHandler,
 ): Dispatcher.DispatchHandler {
   return new Proxy(handler, {
     get(target, key) {
-      if (key === "onResponseStart") return onResponseStart;
+      if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key);
       const value = Reflect.get(target, key);
       return typeof value === "function" ? value.bind(target) : value;
     },
@@ -302,24 +302,44 @@ function gzipOnly({ interceptors }: Undici): Dispatcher.DispatcherComposeInterce
   const decompress = interceptors.decompress({ skipErrorResponses: false, skipStatusCodes: [204, 205, 304] });
   return (dispatch) => (opts, handler) => {
     let passthrough: ResponseStart[2] | undefined;
+    let receivedData = false;
+    let emptyTrailers: Parameters<NonNullable<Dispatcher.DispatchHandler["onResponseEnd"]>>[1] | undefined;
     return decompress((next, decoder) =>
       dispatch(
         next,
-        onHeaders(decoder, (controller, status, headers, message) => {
-          const coding = headers["content-encoding"];
-          // Let non-gzip encodings follow their existing path, including Node 22's zstd frame reader.
-          if (coding && !/(?:^|,)\s*(?:x-)?gzip\s*(?:,|$)/i.test(String(coding))) {
-            passthrough = headers;
-            const { "content-encoding": _, ...rest } = headers;
-            headers = rest;
-          }
-          decoder.onResponseStart?.(controller, status, headers, message);
+        withHandler(decoder, {
+          onResponseStart(controller, status, headers, message) {
+            const coding = headers["content-encoding"];
+            // Let non-gzip encodings follow their existing path, including Node 22's zstd frame reader.
+            if (coding && !/(?:^|,)\s*(?:x-)?gzip\s*(?:,|$)/i.test(String(coding))) {
+              passthrough = headers;
+              const { "content-encoding": _, ...rest } = headers;
+              headers = rest;
+            }
+            decoder.onResponseStart?.(controller, status, headers, message);
+          },
+          onResponseData(controller, chunk) {
+            receivedData ||= chunk.byteLength > 0;
+            decoder.onResponseData?.(controller, chunk);
+          },
+          onResponseEnd(controller, trailers) {
+            if (!receivedData) emptyTrailers = trailers;
+            decoder.onResponseEnd?.(controller, trailers);
+          },
         }),
       ),
     )(
       opts,
-      onHeaders(handler, (controller, status, headers, message) => {
-        handler.onResponseStart?.(controller, status, passthrough ?? headers, message);
+      withHandler(handler, {
+        onResponseStart(controller, status, headers, message) {
+          handler.onResponseStart?.(controller, status, passthrough ?? headers, message);
+        },
+        onResponseError(controller, error) {
+          // A normally completed response with no bytes is empty, not an incomplete gzip member.
+          if (emptyTrailers !== undefined && (error as NodeJS.ErrnoException).code === "Z_BUF_ERROR")
+            handler.onResponseEnd?.(controller, emptyTrailers);
+          else handler.onResponseError?.(controller, error);
+        },
       }),
     );
   };
