@@ -41,6 +41,7 @@ import { acceptedConfirms, recordedConfirms } from "./confirm.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { capOutput, extract, tagsOf } from "./extract.js";
 import {
+  BodyTooLarge,
   buildRequest,
   MAX_BODY_BYTES,
   MAX_REDIRECTS,
@@ -1878,10 +1879,17 @@ async function readText(r: Response, budget: { left: number }): Promise<string> 
     }
     chunks.push(value);
   }
+  if (budget.left < 0) throw over;
   const bytes = Buffer.concat(chunks);
-  const text = unzstd(bytes, r.headers.get("content-encoding"), hasRawZstd(r), budget.left + bytes.byteLength);
-  budget.left -= Math.max(0, text.byteLength - bytes.byteLength);
-  return new TextDecoder().decode(text);
+  try {
+    const text = unzstd(bytes, r.headers.get("content-encoding"), hasRawZstd(r), budget.left + bytes.byteLength);
+    budget.left -= Math.max(0, text.byteLength - bytes.byteLength);
+    return new TextDecoder().decode(text);
+  } catch (e) {
+    // A rejected expansion still consumed the available budget.
+    if (e instanceof BodyTooLarge) budget.left = -1;
+    throw e;
+  }
 }
 
 /**

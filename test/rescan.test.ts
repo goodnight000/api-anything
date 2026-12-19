@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { after, afterEach, beforeEach, test } from "node:test";
 import * as zlib from "node:zlib";
 import { rescan } from "../src/heal.js";
-import { MAX_BODY_BYTES, resolver } from "../src/http.js";
+import { MAX_BODY_BYTES, resolver, zstdCodec } from "../src/http.js";
 import { parseSite } from "../src/spec.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-rescan-"));
@@ -154,6 +154,32 @@ test("a rescan reads zstd from the trigger and its scripts", { skip: !zlib.zstdC
 });
 
 const MIB = new Uint8Array(1024 * 1024).fill(0x20);
+
+test("a rejected zstd script spends the rescan's remaining budget", { skip: !zlib.zstdCompressSync }, async () => {
+  const oversized = zlib.zstdCompressSync(Buffer.alloc(MAX_BODY_BYTES, 0x20));
+  const decode = zstdCodec.sync!;
+  let attempts = 0;
+  zstdCodec.sync = (frame, opts) => {
+    attempts++;
+    return decode(frame, opts);
+  };
+  try {
+    const h: Handler = (url) =>
+      url === "https://t.test/u/bob"
+        ? tags("/one.js", "/two.js", "/three.js")
+        : new Response(new Uint8Array(oversized), { headers: { "content-encoding": "zstd" } });
+    assert.equal(await rescan("t", userOp(), { name: "bob" }, fake(h)), undefined);
+    assert.deepEqual(asked.slice(1).sort(), [
+      "https://t.test/one.js",
+      "https://t.test/three.js",
+      "https://t.test/two.js",
+    ]);
+    assert.equal(attempts, 1, "the other scripts must not decompress after the first exhausts the budget");
+  } finally {
+    zstdCodec.sync = decode;
+  }
+});
+
 /** A body of `mib` MiB of spaces, then `tail`, streamed; `pulled` counts what was asked of it. */
 const big = (mib: number, tail: string, pulled: { bytes: number }) => {
   let sent = 0;
