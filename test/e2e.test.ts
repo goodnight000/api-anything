@@ -227,9 +227,9 @@ describe("e2e", { skip: !browserAvailable() && "no Chromium browser installed" }
     assert.match(r.stderr, /^next: rate limited/m);
     assert.equal(hits(), before + 1);
     assert.equal(heals().length, healCount);
-    // the site said stop: the next call sends nothing, and --force does
+    // The operation is held on the next call unless the caller uses --force.
     const held = await cli("call", SITE, "limited");
-    assert.match(JSON.parse(held.stdout).reason, /^not sent: fixture answered rate/);
+    assert.match(JSON.parse(held.stdout).reason, /^not sent: fixture\/limited answered rate/);
     assert.equal(hits(), before + 1);
     await cli("call", SITE, "limited", "--force");
     assert.equal(hits(), before + 2);

@@ -50,9 +50,15 @@ before(async () => {
           name: "user",
           description: "a user by name",
           readOnly: true,
-          request: { method: "GET", url: `${fx.url}/api/spa/user?name=alice` },
-          slots: [{ param: "name", at: ["query:name"] }],
-          params: [{ name: "name", description: "the user's name", example: "alice" }],
+          request: { method: "GET", url: `${fx.url}/api/spa/user?name=alice&limit=3` },
+          slots: [
+            { param: "name", at: ["query:name"] },
+            { param: "limit", at: ["query:limit"] },
+          ],
+          params: [
+            { name: "name", description: "the user's name", example: "alice" },
+            { name: "limit", type: "number", default: 3 },
+          ],
           response: { pick: ["name"] },
           trigger: { url: `${fx.url}/spa/{name}` },
         },
@@ -699,9 +705,12 @@ test("serve: /openapi.json is a well-formed OpenAPI 3.1 document, and its per-op
         if (!/^\/v1\/call\/[^{]/.test(path)) continue;
         const op = item.post;
         const args = op.requestBody.content["application/json"].schema.properties.args;
-        const example = Object.fromEntries(
-          Object.entries<Doc>(args.properties ?? {}).flatMap(([k, p]) => (p.examples ? [[k, p.examples[0]]] : [])),
-        );
+        for (const p of Object.values<Doc>(args.properties ?? {})) {
+          assert.equal(p.examples, undefined);
+          assert.equal(p.default, undefined);
+        }
+        const example = path.endsWith("/user") ? { name: "alice" } : {};
+        assert.ok(fits(mine, args, example), "an exported client can omit the defaulted argument");
         const url = new URL(path, mine.servers[0].url);
         const r = await http(only, "POST", url.pathname, { body: { args: example } });
         assert.equal(r.status, 200, path);

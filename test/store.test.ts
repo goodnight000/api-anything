@@ -515,17 +515,27 @@ test("send slots: each moves the site's next send on by the interval ±30%, kept
   assert.equal(reserveSend("a", 1000, now), now);
 });
 
-test("cool-downs: one per site, until it runs out or a login clears it; the wait is capped", () => {
+test("cool-downs: scope, expiration, block precedence, capped wait and login reset", () => {
   fresh();
   const now = Date.now();
   coolDown("Demo", { class: "rate", reason: "HTTP 429" }, 60_000, now);
-  assert.deepEqual(cooling("demo", now + 1)?.class, "rate");
-  assert.equal(cooling("demo", now + 60_001), undefined);
+  assert.equal(cooling("demo", "get", now + 1)?.class, "rate");
+  assert.equal(cooling("demo", "get", now + 60_001), undefined);
+
+  coolDown("Demo", { class: "rate", reason: "HTTP 429", op: "get" }, 60_000, now);
+  coolDown("demo", { class: "rate", reason: "HTTP 429", op: "post" }, 120_000, now);
+  assert.equal(cooling("demo", "get", now + 60_001), undefined);
+  assert.equal(cooling("demo", "post", now + 60_001)?.until, now + 120_000);
+  assert.equal(cooling("demo", "list", now + 60_001), undefined);
+  coolDown("demo", { class: "blocked", reason: "x", status: 451, op: "list" }, 30_000, now);
+  assert.equal(cooling("demo", "post", now)?.status, 451);
+  assert.equal(cooling("demo", "get", now + 30_001)?.until, now + 60_000);
+
   coolDown("demo", { class: "blocked", reason: "x", status: 451 }, 365 * 24 * 3600_000, now);
-  assert.equal(cooling("demo", now)?.until, now + 30 * 60_000);
-  assert.equal(cooling("demo", now)?.status, 451);
+  assert.equal(cooling("demo", "post", now)?.until, now + 30 * 60_000);
   clearCoolDown("demo");
-  assert.equal(cooling("demo", now), undefined);
+  assert.equal(cooling("demo", "post", now), undefined);
+  assert.equal(cooling("demo", "get", now), undefined);
 });
 
 test("send slots and the write ledger: a lock another process keeps throws LockBusy, reserving and recording nothing", async () => {
