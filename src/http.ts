@@ -184,14 +184,15 @@ export function privateAddress(ip: string): boolean {
  * answer that changes in between (rebinding) is not caught; pin the address in an undici dispatcher if
  * that is ever needed.
  */
-export async function publicAddress(url: string): Promise<string | undefined> {
+export async function publicAddress(url: string, signal?: AbortSignal): Promise<string | undefined> {
   const bad = badAddress(url);
   if (bad) return bad;
   const host = new URL(url).hostname;
   let found: { address: string }[];
   try {
-    found = await resolver.lookup(host);
+    found = await lookupHost(host, signal);
   } catch (e) {
+    signal?.throwIfAborted();
     return `has a host that does not resolve (${host}: ${(e as { code?: string }).code ?? (e as Error).message})`;
   }
   if (!found.length) return `has a host that does not resolve (${host})`;
@@ -209,8 +210,57 @@ export async function refusePrivate(op: Operation, url: string): Promise<void> {
 }
 
 /** Throws `RedirectRefused` when the next hop of a public-only request is not public. */
-export async function refusePrivateHop(hop: Request, status: number): Promise<void> {
-  const bad = await publicAddress(hop.url);
+export async function refusePrivateHop(hop: Request, status: number, signal?: AbortSignal): Promise<void> {
+  const bad = await publicAddress(hop.url, signal);
+  if (bad)
+    throw new RedirectRefused(`not following the HTTP ${status} redirect to ${new URL(hop.url).origin}: it ${bad}`);
+}
+
+/** Why a redirect hop goes to a private address, or undefined when it does not. The hop is the
+ * server's choice, so this is narrower than `publicAddress`: no https or public-host rule, only
+ * "this address is inside the caller's own network", literal or resolved. */
+async function privateHop(url: string, signal: AbortSignal): Promise<string | undefined> {
+  const host = new URL(url).hostname.toLowerCase();
+  if (host === "localhost" || host.endsWith(".localhost")) return "is a loopback host (localhost)";
+  const address = host.replace(/^\[|\]$/g, "");
+  if (isIPv4(address) || isIPv6(address)) return privateAddress(address) ? `is a private address (${host})` : undefined;
+  let found: { address: string }[];
+  try {
+    found = await lookupHost(host, signal);
+  } catch {
+    signal.throwIfAborted();
+    return undefined;
+  }
+  const inside = found.find((a) => privateAddress(a.address));
+  return inside ? `resolves to a private address ${inside.address} (${host})` : undefined;
+}
+
+async function lookupHost(host: string, signal?: AbortSignal): Promise<{ address: string }[]> {
+  if (!signal) return resolver.lookup(host);
+  signal.throwIfAborted();
+  let abort!: () => void;
+  const stopped = new Promise<never>((_, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+  });
+  try {
+    return await Promise.race([resolver.lookup(host), stopped]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}
+
+/** Throws `RedirectRefused` when a redirect hop of any tier-1 call goes to a private address
+ * on another host than the request first went to. Same-host hops (a dev server's own
+ * redirects) stay allowed: the user's spec chose that host already. */
+export async function refusePrivateRedirectHop(
+  hop: Request,
+  status: number,
+  firstUrl: string,
+  signal: AbortSignal,
+): Promise<void> {
+  if (new URL(hop.url).hostname.toLowerCase() === new URL(firstUrl).hostname.toLowerCase()) return;
+  const bad = await privateHop(hop.url, signal);
   if (bad)
     throw new RedirectRefused(`not following the HTTP ${status} redirect to ${new URL(hop.url).origin}: it ${bad}`);
 }
@@ -763,7 +813,10 @@ export async function send(
       if (REDIRECT.has(res.status) && location) {
         await res.body?.cancel();
         hop = nextHop(op, session, hop, res.status, location, hops, TIER1_REDIRECTS);
-        if (opts.publicOnly) await refusePrivateHop(hop, res.status);
+        // A redirect is the server's choice, not the user's spec: a hop into a private
+        // address is refused on every tier-1 call, publicOnly or not.
+        if (opts.publicOnly) await refusePrivateHop(hop, res.status, signal);
+        else await refusePrivateRedirectHop(hop, res.status, req.url, signal);
         // the jar's cookies for the new address, whichever origin it is
         const { cookie: _sent, ...headers } = hop.headers;
         const cookie = cookieHeaderFor(jar, hop.url);

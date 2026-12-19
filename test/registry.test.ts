@@ -2887,10 +2887,10 @@ test("someone else's spec sends only to public addresses: a redirect into the ne
     resolver.lookup = lookup;
   }
 
-  // the user's own spec follows its redirects as before
+  // An own spec may follow a redirect to public HTTP, but not into the local network.
   saveSite({ ...spec(), name: "mine" });
   urls.length = 0;
-  const mine = await call("mine", "search", { q: "cats" }, opts(redirectTo("http://127.0.0.1:8080/api")));
+  const mine = await call("mine", "search", { q: "cats" }, opts(redirectTo("http://93.184.215.14/api")));
   assert.equal(mine.ok, true, JSON.stringify(mine));
   assert.equal(urls.length, 2);
 });
