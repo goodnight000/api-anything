@@ -412,6 +412,14 @@ test("a spec's file name is its name, so saving never overwrites another site's 
   assert.equal(JSON.parse(readFileSync(join(home, "sites", "prod.json"), "utf8")).description, "prod");
 });
 
+test("export refuses a request whose credential scan cannot finish", async () => {
+  const { exportSite } = await import("../src/store.js");
+  fresh();
+  const spec = site("demo");
+  spec.operations[0]!.request.body = `{"value":${"[".repeat(220)}"example"${"]".repeat(220)}}`;
+  assert.throws(() => exportSite("demo", { spec }), /refusing to export: .* exceeds the credential scan's depth limit/);
+});
+
 test("export: shapes and typed example values stripped, examples kept on request, public headers allowed", async () => {
   const { exportSite } = await import("../src/store.js");
   const { saveSession } = await import("../src/session.js");
