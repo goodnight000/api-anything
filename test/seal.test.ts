@@ -79,7 +79,10 @@ beforeEach(() => {
   delete process.env.API_ANYTHING_PLAINTEXT;
 });
 afterEach(() => {
-  process.env = { ...env };
+  // Restore in place: assigning a new object to process.env detaches later PATH changes from
+  // child processes on Node 24.24, so the fake secret-tool and powershell.exe drop off PATH.
+  for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k];
+  Object.assign(process.env, env);
   setKeyStore(undefined);
   onPlaintext(() => {});
 });
