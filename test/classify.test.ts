@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { botWall, classify, consentStep, emptyResults, judge, type Observed, signInForm } from "../src/classify.js";
 import { MAX_PAGE_ELEMENTS } from "../src/extract.js";
-import { type Operation, OperationSchema } from "../src/spec.js";
+import { type Operation, OperationSchema, ResponseSchema } from "../src/spec.js";
 
 const op = (over: Record<string, unknown> = {}): Operation =>
   OperationSchema.parse({
@@ -56,6 +56,43 @@ test("judge classifies raw JSON before projection and shares only its own call's
   );
   assert.equal(judge(operation, json(200, { error: { status: "UNAVAILABLE" } })).class, "error");
   assert.equal(judge(operation, json(200, { data: { other: [] } })).class, "drift");
+});
+
+test("failureWhen checks structured responses without mistaking missing paths for values", () => {
+  const failureWhen = [{ path: "meta.error", op: "nonNull" }];
+  const payload = { meta: { error: "private response detail" }, items: [{ id: 1 }] };
+  const operation = op({ response: { failureWhen, extract: "items" } });
+  const failed = judge(operation, json(200, payload));
+  assert.equal(failed.class, "error");
+  assert.match(failed.reason, /meta\.error/);
+  assert.ok(!failed.reason.includes(payload.meta.error));
+  assert.equal(failed.data, undefined);
+  assert.equal(judge(operation, json(401, payload)).class, "auth");
+  assert.equal(judge(operation, json(429, payload)).class, "rate");
+  assert.equal(judge(operation, json(204, "")).class, "ok");
+  assert.equal(judge(operation, json(200, "not JSON")).class, "drift");
+  assert.deepEqual(judge(op({ response: { extract: "items" } }), json(200, payload)).data, payload.items);
+
+  const graph = op({ response: { extract: "data.user", failureWhen: [{ path: "errors", op: "nonNull" }] } });
+  assert.equal(judge(graph, json(200, { data: { user: null }, errors: [{ message: "rate limit" }] })).class, "rate");
+
+  const embedded = { format: "embedded", embedded: { regex: "window.DATA = (\\{)" }, extract: "items", failureWhen };
+  const page = (data: unknown) => html(200, `<html><script>window.DATA = ${JSON.stringify(data)}</script></html>`);
+  const embeddedRead = op({ response: embedded });
+  assert.equal(judge(embeddedRead, page(payload)).class, "error");
+  assert.deepEqual(judge(embeddedRead, page({ ...payload, meta: { error: null } })).data, payload.items);
+  assert.equal(judge(embeddedRead, html(200, "<html></html>")).class, "drift");
+  assert.equal(judge(op({ readOnly: false, response: embedded }), page(payload)).failureCondition, true);
+
+  for (const invalid of [
+    { format: "html", failureWhen },
+    { format: "embedded", failureWhen },
+    { failureWhen: [{ path: "[0]..error", op: "nonNull" }] },
+    { failureWhen: [{ path: "items[*].error", op: "nonNull" }] },
+    { failureWhen: [{ path: "success", op: "eq" }] },
+    { failureWhen: [{ path: "success", op: "eq", value: {} }] },
+  ])
+    assert.equal(ResponseSchema.safeParse(invalid).success, false);
 });
 
 test("valid XSSI text is data rather than drift", () => {

@@ -50,6 +50,8 @@ export interface Classified {
   operationRateLimit?: true;
   /** rate: a confirmed fixed-window quota reset, as a Unix timestamp in milliseconds */
   rateLimitResetAt?: number;
+  /** the response matched a declared failure condition */
+  failureCondition?: true;
   /** a write's 2xx whose answer says plainly that the service refused it: it did not run */
   rejected?: boolean;
   /**
@@ -978,6 +980,28 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
   if (r.status === 204 || r.status === 205)
     return ok(op.readOnly ? `HTTP ${r.status}: no content` : `HTTP ${r.status}, the write ran with no body`);
 
+  const declaredFailure = (json: unknown): Classified | undefined => {
+    const { failureWhen, format } = op.response;
+    if (!failureWhen) return undefined;
+    const root = format === "embedded" ? read.embedded() : json;
+    for (const condition of failureWhen) {
+      const value = getPath(root, condition.path);
+      if (value === undefined) continue;
+      const matched =
+        condition.op === "nonNull"
+          ? value !== null
+          : condition.op === "eq"
+            ? value === condition.value
+            : value !== condition.value;
+      if (matched)
+        return {
+          ...is("error", `HTTP ${r.status}: response.failureWhen matched at ${JSON.stringify(condition.path)}`),
+          failureCondition: true,
+        };
+    }
+    return undefined;
+  };
+
   let data: unknown;
   try {
     data = readJson();
@@ -991,7 +1015,7 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
         return is("error", `redirected back to the form, which shows "${shown}": the write may or may not have run`);
       if (shown)
         return { ...is("error", `the service refused the write: the form answered "${shown}"`), rejected: true };
-      return ok(`HTTP ${r.status}, ${body.trim() ? "non-JSON body" : "empty body"}`);
+      return declaredFailure(undefined) ?? ok(`HTTP ${r.status}, ${body.trim() ? "non-JSON body" : "empty body"}`);
     }
     if (wantsJson) {
       // before the login markers: a consent page links the sign-in page (Google's ServiceLogin button)
@@ -1049,6 +1073,8 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
           : "GraphQL errors with null data";
       return { ...c, reason: `the service refused the write (${why}): ${c.reason}`, rejected: true };
     }
+    const failed = declaredFailure(data);
+    if (failed) return failed;
     const e = inBand();
     if (e) return e;
     const no = refusal(data);
@@ -1060,6 +1086,8 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
   // Partial data: errors next to a null target (a rate limit, a not-found user) are the answer, not a successful null.
   if (errors && op.response.extract && readTarget(data) == null)
     return graphqlErrors(errors, ` and a null "${op.response.extract}"`);
+  const failed = declaredFailure(data);
+  if (failed) return failed;
 
   if (op.response.format === "html") {
     if (!op.response.html) return ok();

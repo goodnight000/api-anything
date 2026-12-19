@@ -1254,6 +1254,24 @@ describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser in
     assert.equal(r.nextCall?.action, "login");
   });
 
+  test("a declared failure from a remembered tier ends the call without retrying at tier 1", async () => {
+    site(
+      "soft-failure",
+      rd("items", "/api/soft-failure", {
+        response: { extract: "items", failureWhen: [{ path: "error", op: "nonNull" }] },
+      }),
+    );
+    rememberTier("soft-failure", "items", 2);
+    fx.hits.length = 0;
+    const r = await call("soft-failure", "items", {}, { minIntervalMs: 0, timeoutMs: 5000 });
+    assert.equal(r.class, "error", JSON.stringify(r));
+    assert.equal(r.tier, 2);
+    assert.equal(r.retry, "no");
+    assert.match(r.reason ?? "", /response\.failureWhen/);
+    assert.equal(fx.hits.filter((h) => h.url === "/api/soft-failure").length, 1);
+    assert.equal(rememberedTier("soft-failure", "items"), 2);
+  });
+
   test("after falling back from a remembered tier, the ladder does not climb back into it: that tier's answer ends the call", async () => {
     site("nowhere", rd("items", "/api/nowhere"));
     rememberTier("nowhere", "items", 2);

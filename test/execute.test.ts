@@ -89,6 +89,106 @@ beforeEach(() => {
   seen = [];
 });
 
+test("a configured failure in a 200 response ends the call before extraction or healing", async () => {
+  const [user, post] = site.operations;
+  saveSite(
+    parseSite({
+      ...site,
+      operations: [
+        {
+          ...user,
+          params: [{ ...user!.params[0], example: "alice" }],
+          response: {
+            ...user!.response,
+            failureWhen: [
+              { path: "error", op: "nonNull" },
+              { path: "success", op: "eq", value: false },
+              { path: "status", op: "ne", value: "ok" },
+            ],
+          },
+        },
+        {
+          ...post,
+          response: {
+            failureWhen: [
+              { path: "status", op: "ne", value: "ok" },
+              { path: "error", op: "nonNull" },
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  const read = (body: Record<string, unknown>) =>
+    call(
+      "t",
+      "user",
+      { name: "alice" },
+      opts(() => json(body)),
+    );
+  for (const body of [
+    { error: "not found", success: false },
+    { error: "not found" },
+    { success: false },
+    { status: "denied" },
+  ]) {
+    const result = await read({ user: { id: 1 }, ...body });
+    assert.equal(result.ok, false);
+    assert.equal(result.class, "error");
+    assert.match(result.reason ?? "", /response\.failureWhen/);
+    assert.match(result.next ?? "", /check/);
+    assert.equal(result.retry, "no");
+    assert.equal(result.nextCall?.action, "report");
+    assert.equal(result.data, undefined);
+  }
+  assert.deepEqual((await read({ user: { id: 1 }, error: null })).data, { id: 1 });
+  assert.deepEqual((await read({ user: { id: 2 }, status: "ok", success: "false" })).data, { id: 2 });
+  let tries = 0;
+  const afterDrift = await call(
+    "t",
+    "user",
+    { name: "alice" },
+    opts(() => json(tries++ ? { error: "not found" } : {})),
+  );
+  assert.equal(afterDrift.class, "error");
+  assert.equal(afterDrift.retry, "no");
+  assert.equal(tries, 2);
+  for (const [status, kind] of [
+    [200, "drift"],
+    [403, "blocked"],
+  ] as const) {
+    const result = await call(
+      "t",
+      "user",
+      { name: "other" },
+      opts((url) => (url.includes("name=alice") ? json({ error: "example user missing" }) : json({}, status))),
+    );
+    assert.equal(result.class, kind);
+    assert.match(result.reason ?? "", /example args: .*response\.failureWhen/);
+  }
+  assert.equal(heals().length, 0);
+
+  for (const [text, body] of [
+    ["queued", { status: "queued" }],
+    ["plain", { data: { id: "already-created" }, error: "private response detail" }],
+    ["coded", { data: { id: "already-created" }, error: { code: 401, message: "private response detail" } }],
+  ] as const) {
+    const written = await call("t", "post", { text }, { ...opts(() => json(body)), allowWrites: true });
+    assert.equal(written.ok, false);
+    assert.equal(written.class, "error");
+    assert.match(written.reason ?? "", /response\.failureWhen/);
+    assert.doesNotMatch(written.reason ?? "", /private response detail/);
+    assert.equal(written.write, "may_have_applied");
+    assert.equal(written.retry, "no");
+    assert.equal(written.nextCall?.action, "check_site");
+    assert.match(written.next ?? "", /check the site before any retry/);
+    const duplicate = await call("t", "post", { text }, { ...opts(() => json(body)), allowWrites: true });
+    assert.equal(duplicate.class, "duplicate");
+    assert.equal(duplicate.nextCall?.action, "check_site");
+  }
+  assert.equal(seen.filter((send) => send.method === "POST").length, 3);
+});
+
 test("a response range cuts a list to the caller's dates, inclusive, at the tier a call took", async () => {
   saveSite(
     parseSite({

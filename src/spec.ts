@@ -1,5 +1,6 @@
 /** Site spec schema: one JSON file per site, zod-validated. Unknown fields are stripped. */
 import { z } from "zod";
+import { parsePath } from "./extract.js";
 
 /** A step through decoded request layers; see codec.ts. */
 const Step = z
@@ -143,10 +144,23 @@ export const RangeSchema = z.object({
   to: z.string().min(1),
 });
 
-export const ResponseSchema = z.object({
+const FailurePath = z.string().refine((path) => {
+  const steps = parsePath(path);
+  return steps?.every((step) => !("all" in step));
+}, "expected a response path without wildcards");
+const FailureValue = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+const FailureCondition = z.discriminatedUnion("op", [
+  z.strictObject({ path: FailurePath, op: z.literal("nonNull") }),
+  z.strictObject({ path: FailurePath, op: z.literal("eq"), value: FailureValue }),
+  z.strictObject({ path: FailurePath, op: z.literal("ne"), value: FailureValue }),
+]);
+
+const ResponseFields = z.object({
   format: z.enum(["json", "html", "embedded"]).default("json"),
   contentType: z.string().optional(),
   xssiPrefix: z.string().optional(),
+  /** Any matching condition in the whole decoded JSON makes the response a failure. */
+  failureWhen: z.array(FailureCondition).min(1).optional(),
   extract: z.string().optional(),
   /** paths kept per item; `name=path~regex` keeps what the regex's group 1 finds in a string */
   pick: z
@@ -175,6 +189,11 @@ export const ResponseSchema = z.object({
    */
   range: RangeSchema.optional(),
 });
+
+export const ResponseSchema = ResponseFields.refine(
+  (r) => !r.failureWhen || r.format === "json" || (r.format === "embedded" && r.embedded !== undefined),
+  { path: ["failureWhen"], message: "failureWhen requires a json response or an embedded recipe" },
+);
 
 export const ParamSchema = z
   .object({
