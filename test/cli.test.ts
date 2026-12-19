@@ -2168,6 +2168,12 @@ test("call --dry redacts a credential in the filled request or supplied by the c
     const alias = await cliAt(home, "call", "drysecret", "search", `token=${supplied}`, "--dry");
     assert.equal(alias.code, 0, alias.stderr);
     assert.equal(new URL(JSON.parse(alias.stdout).request.url).searchParams.get("q"), "[redacted]");
+    op.params[0].pattern = "[a-z]+";
+    writeFileSync(specFile, JSON.stringify(spec));
+    const rejected = await cliAt(home, "call", "drysecret", "search", `token=${supplied}`, "--dry");
+    assert.equal(rejected.code, 1, rejected.stdout);
+    assert.doesNotMatch(rejected.stdout, new RegExp(supplied));
+    assert.match(JSON.parse(rejected.stdout).error, /got "\[redacted\]"/);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

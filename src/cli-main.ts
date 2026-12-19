@@ -1186,11 +1186,12 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     const unknown = unknownArgs(op, args);
     if (unknown) throw new Fail(unknown, `api-anything ops ${site}`);
     const session = placeholders(loadSession(site));
+    const caller = credentialArgs(args);
     let request: ReturnType<typeof buildRequest>;
     try {
       request = within(() => buildRequest(op, args, session), DEADLINE.args);
     } catch (e) {
-      if (!(e instanceof DeadlineExceeded)) throw e;
+      if (!(e instanceof DeadlineExceeded)) throw new Error(redact((e as Error).message, caller));
       throw new Fail(
         `the args were not tested against ${name}'s patterns: ${e.message}`,
         "nothing was sent; tell the user",
@@ -1198,7 +1199,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     }
     const literals = literalCredentials(request, new Set((op.public ?? []).map((p) => p.toLowerCase())));
     const values = {
-      ...credentialArgs(args).values,
+      ...caller.values,
       ...Object.fromEntries(literals.map((leaf, i) => [String(i), leaf.value])),
     };
     const preview = redact(JSON.stringify(request), { cookies: [], values });
