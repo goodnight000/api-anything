@@ -1191,7 +1191,8 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     try {
       request = within(() => buildRequest(op, args, session), DEADLINE.args);
     } catch (e) {
-      if (!(e instanceof DeadlineExceeded)) throw new Error(redact((e as Error).message, caller));
+      if (!(e instanceof DeadlineExceeded))
+        throw new Error(redact((e as Error).message, caller, { shortNumbers: true }));
       throw new Fail(
         `the args were not tested against ${name}'s patterns: ${e.message}`,
         "nothing was sent; tell the user",
@@ -1202,7 +1203,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
       ...caller.values,
       ...Object.fromEntries(literals.map((leaf, i) => [String(i), leaf.value])),
     };
-    const preview = redact(JSON.stringify(request), { cookies: [], values });
+    const preview = redact(JSON.stringify(request), { cookies: [], values }, { shortNumbers: true });
     let safe: unknown;
     try {
       safe = JSON.parse(preview);

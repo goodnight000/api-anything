@@ -2174,6 +2174,12 @@ test("call --dry redacts a credential in the filled request or supplied by the c
     assert.equal(rejected.code, 1, rejected.stdout);
     assert.doesNotMatch(rejected.stdout, new RegExp(supplied));
     assert.match(JSON.parse(rejected.stdout).error, /got "\[redacted\]"/);
+    op.params = [{ name: "pin", type: "integer", required: true }];
+    op.slots = [{ param: "pin", at: ["query:q"] }];
+    writeFileSync(specFile, JSON.stringify(spec));
+    const pin = await cliAt(home, "call", "drysecret", "search", "--json", '{"pin":9137}', "--dry");
+    assert.equal(pin.code, 0, pin.stdout);
+    assert.equal(new URL(JSON.parse(pin.stdout).request.url).searchParams.get("q"), "[redacted]");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
