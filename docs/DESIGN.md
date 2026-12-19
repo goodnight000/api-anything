@@ -3412,7 +3412,9 @@ independent alternative.
     (`z.toJSONSchema`; a tuple's `prefixItems` is flattened to `items`, the only form many loaders
     read) and the installed specs. It has one concrete `POST /v1/call/<site>/<op>` path per read,
     with `operationId` `<site>__<op>` (`[^A-Za-z0-9_]` as `_`, numbered on a collision), `args`
-    typed with `inputSchema(op)` and the answers described by schema.ts, the MCP output schemas'
+    typed with `inputSchema(op)` without parameter examples or default values, since they may be
+    private. A defaulted argument stays optional and is filled by the server. Answers are
+    described by schema.ts, the MCP output schemas'
     source: `data` is `opDataSchema(op)`, from the recipe alone, which leaves open what the recipe
     does not fix (an item of any type unless an HTML recipe makes objects, a single result of any
     shape), so a validating importer takes a list of strings such as `youtube.suggest`'s. Paths
