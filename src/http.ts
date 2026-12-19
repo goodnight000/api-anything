@@ -815,8 +815,8 @@ export async function send(
         hop = nextHop(op, session, hop, res.status, location, hops, TIER1_REDIRECTS);
         // A redirect is the server's choice, not the user's spec: a hop into a private
         // address is refused on every tier-1 call, publicOnly or not.
-        await refusePrivateRedirectHop(hop, res.status, req.url, signal);
         if (opts.publicOnly) await refusePrivateHop(hop, res.status, signal);
+        else await refusePrivateRedirectHop(hop, res.status, req.url, signal);
         // the jar's cookies for the new address, whichever origin it is
         const { cookie: _sent, ...headers } = hop.headers;
         const cookie = cookieHeaderFor(jar, hop.url);
