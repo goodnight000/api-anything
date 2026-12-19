@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { DEADLINE } from "../src/deadline.js";
-import { type CallResult, call, finish, stepOf } from "../src/execute.js";
+import { type CallResult, call, finish, heal, stepOf } from "../src/execute.js";
 import { type Attempt, PROFILE_HINT } from "../src/heal.js";
 import { buildRequest, MAX_BODY_BYTES, sizeLabel } from "../src/http.js";
 import { importSession } from "../src/login.js";
@@ -2272,17 +2272,19 @@ test("a credential the caller passed as an arg is redacted from the reason that 
     }),
   );
   const token = "SUPERSECRET-TOKEN-123";
-  const r = await call(
-    "k",
-    "me",
-    { token, name: "alice-example" },
-    opts((url) => {
-      const q = new URL(url).searchParams;
-      return json({ error: "bad token", got: q.get("token"), name: q.get("name") }, 401);
-    }),
-  );
-  assert.equal(r.class, "auth", JSON.stringify(r));
-  assert.doesNotMatch(JSON.stringify(r), /SUPERSECRET/);
-  assert.match(r.reason ?? "", /\[redacted\]/);
-  assert.match(r.reason ?? "", /alice-example/);
+  for (const run of [call, heal]) {
+    const r = await run(
+      "k",
+      "me",
+      { token, name: "alice-example" },
+      opts((url) => {
+        const q = new URL(url).searchParams;
+        return json({ error: "bad token", got: q.get("token"), name: q.get("name") }, 401);
+      }),
+    );
+    assert.doesNotMatch(JSON.stringify(r), /SUPERSECRET/);
+    if (run === call) assert.equal(r.class, "auth", JSON.stringify(r));
+    assert.match(r.reason ?? "", /\[redacted\]/);
+    assert.match(r.reason ?? "", /alice-example/);
+  }
 });

@@ -71,7 +71,7 @@ import {
   viewProblem,
 } from "./results.js";
 import { SealError } from "./seal.js";
-import { credentialName, redact } from "./secrets.js";
+import { credentialArgs, redact } from "./secrets.js";
 import {
   boundSession,
   dropUnbound,
@@ -1865,13 +1865,7 @@ async function run(
     }
     // the jar is read again only when there is text to hide its values from (a plain success has none)
     if (f.reason || f.next || f.warning || f.heal) {
-      const passed = Object.entries(given).filter(([k, v]) => typeof v === "string" && credentialName(k));
-      const sessions = [
-        jar,
-        sessionOrNone(siteName),
-        ...captured(seen),
-        { cookies: [], values: Object.fromEntries(passed) as Record<string, string> },
-      ];
+      const sessions = [jar, sessionOrNone(siteName), ...captured(seen), credentialArgs(given)];
       if (f.reason) f.reason = hide(f.reason, sessions, true);
       if (f.next) f.next = hide(f.next, sessions);
       if (f.warning) f.warning = hide(f.warning, sessions);
@@ -2378,9 +2372,10 @@ export async function heal(
   const seen: Pick<Ctx, "seen" | "seenValues"> = { seen: [], seenValues: [] };
   const done = (r: Result, extra: { strategy?: string } = {}): CallResult & { strategy?: string } => {
     const f = finish(r, resolved, resolved ? siteName : undefined, log);
-    const sessions = [resolved ? sessionOrNone(siteName) : undefined, ...captured(seen)];
+    const sessions = [resolved ? sessionOrNone(siteName) : undefined, ...captured(seen), credentialArgs(args)];
     if (f.reason) f.reason = hide(f.reason, sessions, true);
     if (f.next) f.next = hide(f.next, sessions);
+    if (f.warning) f.warning = hide(f.warning, sessions);
     if (f.heal) f.heal = { ...f.heal, changes: f.heal.changes.map((c) => hide(c, sessions)) };
     return {
       ...f,

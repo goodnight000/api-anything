@@ -41,9 +41,11 @@ import { onPlaintext, plaintextWarning, SealError } from "./seal.js";
 import {
   besideOrigins,
   captureLive,
+  credentialArgs,
   credentialsOf,
   literalCredentials,
   opPages,
+  opUrls,
   ownTexts,
   redact,
   scanSecrets,
@@ -1194,14 +1196,19 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
         "nothing was sent; tell the user",
       );
     }
-    // Placeholders cover ref slots and the jar; a literal credential in the template itself
-    // (a hand-written spec the learner never refed) is still the help's to redact.
-    for (const l of literalCredentials(request, new Set((op.public ?? []).map((p) => p.toLowerCase())))) {
-      const text = JSON.stringify(request);
-      if (text.includes(JSON.stringify(l.value).slice(1, -1)))
-        request = JSON.parse(text.replaceAll(JSON.stringify(l.value).slice(1, -1), "[redacted]")) as typeof request;
+    const literals = literalCredentials(request, new Set((op.public ?? []).map((p) => p.toLowerCase())));
+    const values = {
+      ...credentialArgs(args).values,
+      ...Object.fromEntries(literals.map((leaf, i) => [String(i), leaf.value])),
+    };
+    const preview = redact(JSON.stringify(request), { cookies: [], values });
+    let safe: unknown;
+    try {
+      safe = JSON.parse(preview);
+    } catch {
+      throw new Fail("the preview could not be safely redacted", "nothing was sent; tell the user");
     }
-    out({ ok: true, dry: true, request, ...(pulled ? { pulled: site } : {}) });
+    out({ ok: true, dry: true, request: safe, ...(pulled ? { pulled: site } : {}) });
     return 0;
   }
   const maxTier = v["max-tier"] ? (Number(v["max-tier"]) as Tier) : undefined;

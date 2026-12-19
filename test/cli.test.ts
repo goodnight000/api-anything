@@ -2151,6 +2151,17 @@ test("call --dry redacts a literal credential in the template, as its help promi
     assert.equal(r.code, 0, r.stdout);
     assert.doesNotMatch(r.stdout, new RegExp(secret));
     assert.match(r.stdout, /\[redacted\]|<x-api-key>/);
+    const supplied = "some token with spaces";
+    const specFile = join(home, "sites", "drysecret.json");
+    const spec = JSON.parse(readFileSync(specFile, "utf8"));
+    const op = spec.operations[0];
+    op.request.headers = {};
+    op.params = [{ name: "token", type: "string", required: true }];
+    op.slots = [{ param: "token", at: ["query:q"] }];
+    writeFileSync(specFile, JSON.stringify(spec));
+    const alias = await cliAt(home, "call", "drysecret", "search", `token=${supplied}`, "--dry");
+    assert.equal(alias.code, 0, alias.stderr);
+    assert.equal(new URL(JSON.parse(alias.stdout).request.url).searchParams.get("q"), "[redacted]");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

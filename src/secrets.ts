@@ -171,6 +171,16 @@ export function isCredential(name: string, value: string): boolean {
   );
 }
 
+export function credentialArgs(args: Record<string, unknown>): Pick<Session, "cookies" | "values"> {
+  const values: Record<string, string> = Object.fromEntries(
+    Object.entries(args).filter(
+      (entry): entry is [string, string] =>
+        typeof entry[1] === "string" && (credentialName(entry[0]) || isCredential(entry[0], entry[1])),
+    ),
+  );
+  return { cookies: [], values };
+}
+
 /**
  * A token and nothing else, under any name: one unbroken run of 16+ characters of the hex or
  * URL-safe base64 alphabet that is random-looking. Words and numbers joined by - or _ are not one,
