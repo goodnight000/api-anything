@@ -744,15 +744,15 @@ function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf, layer:
   } catch {
     return false;
   }
-  const leaves = out.length;
-  const repeated = holder.repeated?.length ?? 0;
-  let tooDeep = false;
+  if (layer >= MAX_JSON_LAYERS) {
+    if (notes) notes.stopped ??= "layers";
+    return true;
+  }
   // returns the index just past the value at i, so each byte is scanned once however deep it sits
   const visit = (i: number, ptr: string, depth: number): number => {
     const c = s[i];
     if (c === "{" || c === "[") {
       if (depth >= MAX_JSON_DEPTH) {
-        tooDeep = true;
         if (notes) notes.stopped ??= "depth";
         return jsonValueEnd(s, i);
       }
@@ -781,22 +781,11 @@ function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf, layer:
     return end;
   };
   visit(start, "", 0);
-  if (tooDeep) {
-    // too deep to be a request a page sends: it is a leaf, and nothing of the walk is kept
-    out.length = leaves;
-    if (holder.repeated) holder.repeated.length = repeated;
-    return false;
-  }
   return true;
 }
 
 /** A string leaf that holds JSON, directly or base64-encoded, is a container: its leaves follow it in out. */
 function walkInner(leaf: Leaf, out: Leaf[], layer = 0, notes?: WalkNotes): void {
-  if (layer >= MAX_JSON_LAYERS) {
-    // the string is a leaf, but JSON in it was not looked for: what it may carry is unread
-    if (notes) notes.stopped ??= "layers";
-    return;
-  }
   const s = leaf.value;
   if (walkJsonString(s, leaf.at, out, leaf, layer, notes)) leaf.container = true;
   else if (B64.test(s)) {
@@ -806,7 +795,7 @@ function walkInner(leaf: Leaf, out: Leaf[], layer = 0, notes?: WalkNotes): void 
       /^\s*[[{]/.test(text) &&
       Buffer.from(text, "utf8").toString("base64").replace(/=+$/, "") ===
         s.replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, "");
-    if (clean && walkJsonString(text, [...leaf.at, "b64"], out, leaf, layer + 1, notes)) leaf.container = true;
+    if (clean && walkJsonString(text, [...leaf.at, "b64"], out, leaf, layer, notes)) leaf.container = true;
   }
 }
 

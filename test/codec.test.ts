@@ -405,19 +405,20 @@ test("walk notes every repeated key in place, in the order it walks them, includ
   assert.deepEqual(Object.keys(whole!), ["at", "value", "type", "repeated", "container"]);
 });
 
-test("a JSON field nested past any real request is a leaf, and the walk cannot overflow the stack", () => {
+test("a JSON field nested past any real request leaves its readable siblings, without overflowing the stack", () => {
   const deep = "[".repeat(20_000) + "]".repeat(20_000);
   const r: Request = {
     method: "POST",
     url: "https://news.example.com/api/report",
     headers: {},
-    body: `{"note":${JSON.stringify(deep)}}`,
+    body: `{"note":${JSON.stringify(deep)},"token":"example"}`,
   };
   // before the bound this threw RangeError out of walk() and took the learning run down with it
   const leaves = walk(r);
   const note = leaves.find((l) => l.at.join(" ") === "body json:/note");
   assert.ok(note, "the field holding it is a leaf of the request");
-  assert.equal(note.container, undefined, "and no container: nothing walked that deep is kept");
+  assert.equal(note.container, true);
+  assert.equal(leaves.find((l) => l.at.join(" ") === "body json:/token")?.value, "example");
 
   // a document within the bound still walks, JSON inside a string included
   const inside = walk({ ...r, body: `{"note":${JSON.stringify('{"a":{"b":[1,2]}}')}}` });
@@ -441,4 +442,18 @@ test("a walk that stops at its bound says so, so a caller judging the request ca
   const shallow: WalkNotes = {};
   walk(body('{"a":{"b":1}}'), shallow);
   assert.equal(shallow.stopped, undefined);
+});
+
+test("the last JSON layer can hold ordinary strings, whether the container came wrapped in base64 or not", () => {
+  for (const b64 of [false, true]) {
+    const notes: WalkNotes = {};
+    let text = "plain value";
+    for (let i = 0; i < 4; i++) {
+      text = JSON.stringify({ content: text });
+      if (b64) text = Buffer.from(text).toString("base64url");
+    }
+    const leaves = walk({ method: "POST", url: "https://news.example.com/api", headers: {}, body: text }, notes);
+    assert.equal(notes.stopped, undefined);
+    assert.equal(leaves.at(-1)?.value, "plain value");
+  }
 });
