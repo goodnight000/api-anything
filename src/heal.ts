@@ -295,7 +295,9 @@ const VARIABLES = /^(?:json:(?:\/\d+)?\/variables(?:\/|$)|form:variables$)/;
  * ponytail: one path that takes every action by a body field which is not GraphQL (JSON-RPC) is
  * still told by its path alone.
  */
-function sharedOwn(op: Pick<Operation, "request" | "slots" | "volatile">): (req: Request) => boolean {
+function sharedOwn(
+  op: Pick<Operation, "request" | "slots" | "volatile">,
+): (req: Request, redirectSource?: boolean) => boolean {
   let own: URL;
   try {
     own = new URL(op.request.url);
@@ -328,19 +330,17 @@ function sharedOwn(op: Pick<Operation, "request" | "slots" | "volatile">): (req:
     const type = Object.entries(req.headers).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "";
     return type.split(";")[0]!.trim().toLowerCase();
   };
-  return (req) => {
+  return (req, redirectSource = false) => {
     const u = new URL(req.url);
     const got = segments(u);
     if (u.origin !== own.origin || got.length !== want.length) return false;
     if (want.some((w, i) => !anySegment.has(i) && decodeLoose(w, false) !== decodeLoose(got[i]!, false))) return false;
     if (mediaType(req) !== mediaType(op.request)) return false;
-    if (graphqlDocuments(req).some(writesGraphql)) return false;
     const notes: WalkNotes = {};
     const leaves = walk(req, notes);
-    if (
-      notes.stopped ||
-      leaves.some((l) => METHOD_OVERRIDE.test(leafName(l.at)) && !/^(get|head|)$/i.test(l.value.trim()))
-    )
+    if (notes.stopped) return redirectSource;
+    if (graphqlDocuments(req).some(writesGraphql)) return false;
+    if (leaves.some((l) => METHOD_OVERRIDE.test(leafName(l.at)) && !/^(get|head|)$/i.test(l.value.trim())))
       return false;
     if (!isGraphql({ request: blank(req), params: [] }) && !isGraphql({ request: blank(op.request), params: [] }))
       return true;
@@ -370,19 +370,19 @@ export const readGuard = (op: Pick<Operation, "match" | "request" | "slots" | "v
   const m = op.match;
   const method = op.request.method.toUpperCase();
   const theirs = shared ? sharedOwn(op) : () => true;
-  const own = (e: Exchange) =>
+  const own = (e: Exchange, redirectSource = false) =>
     !SAFE_METHODS.has(method) &&
     e.request.method.toUpperCase() === method &&
     Object.keys(m).length > 0 &&
     matches(m, e.request) &&
-    theirs(e.request);
+    theirs(e.request, redirectSource);
   const site = (e: Exchange) => siteOf(new URL(e.request.url).hostname);
   return (e: Exchange, acting: boolean, via?: Exchange): boolean =>
     e.resourceType !== "websocket" &&
     !SAFE_METHODS.has(e.request.method.toUpperCase()) &&
     // Someone else's spec does not get the 307 exemption off its site, from the first request on: Chrome
     // would send the op's body and headers, a session's values among them, wherever the server pointed.
-    ((shared && !!via && own(via) && site(e) !== site(via)) || (acting && !own(e) && !(via && own(via))));
+    ((shared && !!via && site(e) !== site(via) && own(via, true)) || (acting && !own(e) && !(via && own(via))));
 };
 
 const unsafe = (e: Exchange) => e.resourceType !== "websocket" && !SAFE_METHODS.has(e.request.method.toUpperCase());
