@@ -641,7 +641,7 @@ export const diagnosticText = (text: string) => collapseSpace(replaceControls(te
 export function redact(
   text: string,
   session: Pick<Session, "cookies" | "values">,
-  o: { cut?: boolean; named?: boolean; shortNumbers?: boolean } = {},
+  o: { cut?: boolean; named?: boolean; shortNumbers?: boolean; nestedJson?: boolean } = {},
 ): string {
   const forms = new Map<string, string>();
   /** each stored form with its replacement: what a JSON-escaped cut tail is read against */
@@ -656,8 +656,10 @@ export function redact(
       if (ORIGIN.test(f)) continue;
       stored.push([f, as]);
       const pct = encodeURIComponent(f);
-      for (const g of [f, pct, pct.replace(/%20/g, "+"), JSON.stringify(f).slice(1, -1), htmlEscape(f)])
-        if (!forms.has(g)) forms.set(g, as);
+      const json = JSON.stringify(f).slice(1, -1);
+      const encoded = [f, pct, pct.replace(/%20/g, "+"), json, htmlEscape(f)];
+      if (o.nestedJson) encoded.push(JSON.stringify(json).slice(1, -1));
+      for (const g of encoded) if (!forms.has(g)) forms.set(g, as);
       const printable = replaceControls(f);
       if (printable !== f) {
         const diagnostic = collapseSpace(printable);

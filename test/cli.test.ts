@@ -2174,12 +2174,25 @@ test("call --dry redacts a credential in the filled request or supplied by the c
     assert.equal(rejected.code, 1, rejected.stdout);
     assert.doesNotMatch(rejected.stdout, new RegExp(supplied));
     assert.match(JSON.parse(rejected.stdout).error, /got "\[redacted\]"/);
-    op.params = [{ name: "pin", type: "integer", required: true }];
+    op.params = [{ name: "pin", type: "number", required: true }];
     op.slots = [{ param: "pin", at: ["query:q"] }];
     writeFileSync(specFile, JSON.stringify(spec));
     const pin = await cliAt(home, "call", "drysecret", "search", "--json", '{"pin":9137}', "--dry");
     assert.equal(pin.code, 0, pin.stdout);
     assert.equal(new URL(JSON.parse(pin.stdout).request.url).searchParams.get("q"), "[redacted]");
+    op.request = {
+      method: "POST",
+      url: "https://example.com/search",
+      headers: { "content-type": "application/json" },
+      body: '{"q":"","keep":"plain"}',
+    };
+    op.params = [{ name: "password", type: "string", required: true }];
+    op.slots = [{ param: "password", at: ["body", "json:/q"] }];
+    writeFileSync(specFile, JSON.stringify(spec));
+    const password = String.raw`word"with\slashes`;
+    const escaped = await cliAt(home, "call", "drysecret", "search", "--json", JSON.stringify({ password }), "--dry");
+    assert.equal(escaped.code, 0, escaped.stdout);
+    assert.deepEqual(JSON.parse(JSON.parse(escaped.stdout).request.body), { q: "[redacted]", keep: "plain" });
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

@@ -1203,7 +1203,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
       ...caller.values,
       ...Object.fromEntries(literals.map((leaf, i) => [String(i), leaf.value])),
     };
-    const preview = redact(JSON.stringify(request), { cookies: [], values }, { shortNumbers: true });
+    const preview = redact(JSON.stringify(request), { cookies: [], values }, { shortNumbers: true, nestedJson: true });
     let safe: unknown;
     try {
       safe = JSON.parse(preview);
