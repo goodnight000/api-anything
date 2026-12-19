@@ -292,7 +292,7 @@ export async function siteFetch(input: string | URL | Request, init?: RequestIni
   const cfg = proxyConfig();
   const proxy = cfg && proxied(url, cfg) ? cfg : undefined;
   if (proxy) refuseCleartext(url, hasCookie(init?.headers) || carriesCredentialShape(url, init), proxy);
-  const { Agent, interceptors } = await import("undici");
+  const { Agent, fetch: undiciFetch, interceptors } = await import("undici");
   const route = proxy ? await dispatcherFor(proxy) : pool;
   if (!route) direct ??= new Agent();
   const dispatcher = route?.dispatcher ?? direct!;
@@ -304,8 +304,10 @@ export async function siteFetch(input: string | URL | Request, init?: RequestIni
       ? dispatcher
       : dispatcher.compose(interceptors.decompress({ skipErrorResponses: false, skipStatusCodes: [204, 205, 304] }));
   try {
-    if (!route) return fetch(input, { ...init, dispatcher: strict } as RequestInit);
-    return (await route.fetch(
+    // Match undici's dispatcher contract to its own fetch so repeated Set-Cookie
+    // headers survive intact instead of crossing into Node's bundled undici ABI.
+    const doFetch = route?.fetch ?? undiciFetch;
+    return (await doFetch(
       input as Parameters<Undici["fetch"]>[0],
       { ...(init as object), dispatcher: strict } as Parameters<Undici["fetch"]>[1],
     )) as unknown as Response;
