@@ -616,7 +616,7 @@ test("npm distinguishes empty searches, missing releases and manifests without d
   }
 });
 
-test("npm rejects malformed args before sending and observes Retry-After across operations", async () => {
+test("npm rejects malformed args before sending and observes Retry-After on the limited operation", async () => {
   let sent = 0;
   const throttled: typeof fetch = async () => {
     sent++;
@@ -645,9 +645,10 @@ test("npm rejects malformed args before sending and observes Retry-After across 
   assert.equal(limited.class, "rate", JSON.stringify(limited));
   assert.equal(limited.tier, 1);
   assert.equal(limited.retryAfterMs, 60_000);
-  const held = await callBundled("npm", "getPackage", { name: "express" }, throttled);
-  assert.deepEqual([held.class, held.cooling], ["rate", true]);
-  assert.equal(sent, 1);
+  const held = await callBundled("npm", "getDownloads", { name: "express" }, throttled);
+  assert.deepEqual([held.class, held.cooling, sent], ["rate", true, 1]);
+  const sibling = await callBundled("npm", "getPackage", { name: "express" }, throttled);
+  assert.deepEqual([sibling.class, sibling.cooling, sent], ["rate", undefined, 2]);
 });
 
 test("GitHub REST pages are numbered, qualifiers stay in q, and issue search distinguishes pull requests", () => {
