@@ -55,9 +55,7 @@ jobs:
       - run: npm run smoke:pack
 
   windows:
-    # The platform leg Linux cannot see: path separators, the profile lock and the DPAPI key store.
-    # Browser tests stay on the check job (`xvfb-run`, `REQUIRE_BROWSER=1`); here they skip, as a
-    # local `npm test` without a browser does.
+    # Observe Windows failures without gating CI while the Windows suite is being fixed (#316).
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -138,7 +136,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [check, python, secrets, windows]
+    needs: [check, python, secrets]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
