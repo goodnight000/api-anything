@@ -319,6 +319,14 @@ describe("a read's tier-3 guard", () => {
     assert.equal(theirs(at(`/api/v3/Search/${"b".repeat(64)}`), true), true);
   });
 
+  test("someone else's POST read stops when its outgoing body cannot be scanned completely", () => {
+    const search = "https://www.example.com/api/search";
+    const guard = readGuard(post(search, '{"q":"x"}'), true);
+    const body = (depth: number) => `{"q":${"[".repeat(depth)}"lamp"${"]".repeat(depth)}}`;
+    assert.equal(guard(sent("POST", search, body(1), JSON_TYPE), true), false);
+    assert.equal(guard(sent("POST", search, body(220), JSON_TYPE), true), true);
+  });
+
   test("someone else's GraphQL read: the same operation name or document passes, another operation does not", () => {
     const url = "https://api.example.com/graphql";
     const doc = "query Search($q: String!) { search(q: $q) { name } }";
