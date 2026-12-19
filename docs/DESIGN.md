@@ -3264,8 +3264,9 @@ independent alternative.
     `{ok: false, class: "pending", job, reason, next, retry: "no", nextCall: get_job}`, with
     `isError` false (nothing failed), and keeps running. `get_job {job}` waits up to 25 s for it and
     answers its result, or pending again; it never runs the call again, and a finished job's result
-    is kept 15 minutes. A call identical to one still running (the same tool, site, op and args;
-    a write's `idempotencyKey` too, but not `again`) joins it instead of running beside it: a
+    is kept 15 minutes. A call identical to one still running (the same site, op and args, through
+    either the generic or per-op tool; a read's view, watch and tier cap must also match, and a
+    write's `idempotencyKey` and file must match, but not `again`) joins it instead of running beside it: a
     second `login` for a site while its window is open answers that window's job (whatever the
     mode), and a write still on its way is not sent twice. Jobs live in the server's memory and end
     with it. A plain HTTP call answers in milliseconds and meets none of this: a job is only named

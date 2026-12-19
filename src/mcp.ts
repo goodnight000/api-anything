@@ -59,6 +59,7 @@ import {
   siteStatusSchema,
 } from "./schema.js";
 import { SealError } from "./seal.js";
+import { safeName } from "./session.js";
 import { KEEP_SNAPSHOT_MS } from "./snapshots.js";
 import { type Operation, type Paging, readbackName } from "./spec.js";
 import { status } from "./status.js";
@@ -690,6 +691,27 @@ export function createToolset({
     return "result" in r ? r.result : pending(r.job);
   };
 
+  const callKey = (
+    site: string,
+    op: string,
+    args: Record<string, unknown>,
+    view?: ResultView,
+    watch?: Watch,
+    extra?: CallExtra,
+  ) => `call ${JSON.stringify([site, op, args, view ?? null, watch ?? {}, extra ?? {}])}`;
+  const writeKey = (
+    site: string,
+    op: string,
+    args: Record<string, unknown>,
+    idempotencyKey?: string,
+    fileKey: unknown[] = [],
+  ) => {
+    const orderedArgs = Object.keys(args)
+      .sort()
+      .map((name) => [name, args[name]]);
+    return `write ${JSON.stringify([safeName(site), op, orderedArgs, idempotencyKey ?? null, ...fileKey])}`;
+  };
+
   // Without naming the sites up front, an agent asked "what does Goodreads rate X?" reaches for web search.
   // The rest is the skill's core in brief, for clients that load no skill (Claude Desktop) and pay for it
   // in every session.
@@ -945,29 +967,22 @@ export function createToolset({
       }),
   );
 
-  /** A key's extra part: none for MCP's own calls, so theirs stay as they were */
-  const extraKey = (extra: CallExtra) => (Object.keys(extra).length ? [extra] : []);
-
   const callOperation = ({ site, op, args = {}, view, ...rest }: CallInput, extra: CallExtra = {}): Promise<Reply> => {
     const watch = watchOf(rest);
-    return asJob(
-      `call ${JSON.stringify([site, op, args, view ?? null, watch, ...extraKey(extra)])}`,
-      READ_NOTE,
-      async () => {
-        const got = await install(site);
-        if ("error" in got) return installFailed(site, got);
-        return callReply(
-          site,
-          op,
-          args,
-          { tool: "call_operation", args: { site, op, args, ...(view ? { view } : {}), ...watch, ...extra } },
-          undefined,
-          view,
-          watch,
-          extra,
-        );
-      },
-    );
+    return asJob(callKey(site, op, args, view, watch, extra), READ_NOTE, async () => {
+      const got = await install(site);
+      if ("error" in got) return installFailed(site, got);
+      return callReply(
+        site,
+        op,
+        args,
+        { tool: "call_operation", args: { site, op, args, ...(view ? { view } : {}), ...watch, ...extra } },
+        undefined,
+        view,
+        watch,
+        extra,
+      );
+    });
   };
 
   const fileRefusal = (reason: string) =>
@@ -1007,7 +1022,7 @@ export function createToolset({
       // `again` and `extra` are left out of the key: a write still on its way is joined, never sent
       // beside itself, whatever tier cap the second caller asked for. File bytes are left out too,
       // but their digest is in the key so two different files are never joined.
-      return asJob(`write ${JSON.stringify([site, op, args, idempotencyKey ?? null, ...fileKey])}`, WRITE_NOTE, () =>
+      return asJob(writeKey(site, op, args, idempotencyKey, fileKey), WRITE_NOTE, () =>
         callReply(
           site,
           op,
@@ -1153,12 +1168,8 @@ export function createToolset({
         (args: Record<string, unknown>) => {
           const as = { tool, args };
           return o.readOnly
-            ? asJob(`call ${JSON.stringify([s.name, o.name, args, null])}`, READ_NOTE, () =>
-                callReply(s.name, o.name, args, as),
-              )
-            : asJob(`write ${JSON.stringify([s.name, o.name, args, null])}`, WRITE_NOTE, () =>
-                callReply(s.name, o.name, args, as, {}),
-              );
+            ? asJob(callKey(s.name, o.name, args), READ_NOTE, () => callReply(s.name, o.name, args, as))
+            : asJob(writeKey(s.name, o.name, args), WRITE_NOTE, () => callReply(s.name, o.name, args, as, {}));
         },
       );
     }
