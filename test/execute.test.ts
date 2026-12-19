@@ -1577,6 +1577,23 @@ test("readback: a named read holds its own op, a carried read holds the site, ev
     }
 });
 
+test("readback: a forced write does not bypass or clear a named read's cooldown", async () => {
+  saveSite(pagedAndTodos({ param: "after" }, { op: "todos", find: { field: "title", equals: "{title}" } }));
+  coolDown("t", { class: "rate", reason: "HTTP 429", op: "todos" }, 60_000);
+  const held = cooling("t", "todos");
+  assert.ok(held);
+  const answer: Handler = (_url, init) =>
+    init?.method === "POST" ? json({ ok: true }) : json({ todos: [{ title: "milk" }] });
+  const r = await call("t", "add", { title: "milk" }, { ...opts(answer), allowWrites: true, ignoreCoolDown: true });
+  assert.equal(r.write, "accepted", JSON.stringify(r));
+  assert.match(r.reason ?? "", /could not read it back with todos \(rate/);
+  assert.deepEqual(
+    seen.map((x) => x.method),
+    ["POST"],
+  );
+  assert.deepEqual(cooling("t", "todos"), held);
+});
+
 test("a cookie a redirect set, sent on the next hop and rotated again, is redacted from the reason", async () => {
   const middle = "MiddleSecretABC987";
   saveSite(

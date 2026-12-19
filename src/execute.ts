@@ -1522,7 +1522,7 @@ async function readBack(
   };
   const read =
     "op" in rb
-      ? await call(site.name, rb.op, readArgs, o)
+      ? await call(site.name, rb.op, readArgs, { ...o, ignoreCoolDown: false })
       : await run(site, { ...proofOp(rb.read), ...(op.version ? { version: op.version } : {}) }, readArgs, o, {
           theirs,
           proof: true,
