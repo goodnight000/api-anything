@@ -506,6 +506,23 @@ test("send: a zstd event stream is decoded as it arrives, so the idle bound read
   assert.ok(capped.body.length <= MAX_BODY_BYTES);
 });
 
+test("send: the final zstd block can cross the event stream cap", {
+  skip: !zlib.zstdCompressSync,
+  timeout: 5000,
+}, async () => {
+  const event = Buffer.from('data: {"a":1}\n\n');
+  const first = Buffer.alloc(MAX_BODY_BYTES - 1, ":");
+  event.copy(first);
+  const body = Buffer.concat([zlib.zstdCompressSync(first), zlib.zstdCompressSync(Buffer.from("tail"))]);
+  const result = await send(op({ readOnly: true }), { text: "a", tweet_id: "5" }, session, {
+    site: "zst",
+    fetchImpl: async () => new Response(new Uint8Array(body), { headers: streamed }),
+    minIntervalMs: 0,
+  });
+  assert.match(result.truncated ?? "", /passed the cap/);
+  assert.equal(result.body.length, MAX_BODY_BYTES);
+});
+
 /** A zstd skippable frame (magic 0x184D2A5n, little-endian, then its length): the standard lets a stream open with one. */
 const skippable = (n: number, payload = Buffer.from("metadata")) => {
   const head = Buffer.alloc(8);

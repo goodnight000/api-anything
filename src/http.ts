@@ -1228,16 +1228,16 @@ function zstdFrames(make: () => Transform, cap: number) {
     const out: Uint8Array[] = [];
     for (const p of split.push(piece)) {
       current ??= zstdPieces(make, cap - size);
-      const parts = [await current.write(p.bytes), ...(p.end ? [await current.end()] : [])];
-      if (p.end) current = undefined;
-      for (const got of parts) {
-        size += got.bytes.byteLength;
-        out.push(got.bytes);
-        if (got.over) {
-          current?.close();
-          return { bytes: Buffer.concat(out), over: true };
-        }
-      }
+      const got = await current.write(p.bytes);
+      size += got.bytes.byteLength;
+      out.push(got.bytes);
+      if (got.over) return { bytes: Buffer.concat(out), over: true };
+      if (!p.end) continue;
+      const last = await current.end();
+      current = undefined;
+      size += last.bytes.byteLength;
+      out.push(last.bytes);
+      if (last.over) return { bytes: Buffer.concat(out), over: true };
     }
     return { bytes: Buffer.concat(out), over: false };
   };
