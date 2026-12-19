@@ -2120,7 +2120,7 @@ test("call --dry refuses an unknown arg as the call itself does, instead of drop
   assert.match(JSON.parse(r.stdout).error, /unknown arg typo; search takes query/);
 });
 
-test("call --dry redacts a literal credential in the template, as its help promises", async () => {
+test("call --dry redacts a credential in the filled request or supplied by the caller", async () => {
   const secret = ["sk_live", "drytoken1234567890"].join("_");
   const home = mkdtempSync(join(tmpdir(), "api-anything-cli-dry-"));
   try {
@@ -2137,10 +2137,16 @@ test("call --dry redacts a literal credential in the template, as its help promi
             request: {
               method: "GET",
               url: "https://example.com/search?q=",
-              headers: { "x-api-key": secret },
+              headers: { "x-api-key": "" },
             },
-            params: [{ name: "q", type: "string", required: true }],
-            slots: [{ param: "q", at: ["query:q"] }],
+            params: [
+              { name: "q", type: "string", required: true },
+              { name: "api_key", type: "string", default: secret },
+            ],
+            slots: [
+              { param: "q", at: ["query:q"] },
+              { param: "api_key", at: ["header:x-api-key"] },
+            ],
             trigger: { url: "https://example.com/search" },
             response: { format: "json" },
           },
