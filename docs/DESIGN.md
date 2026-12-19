@@ -1876,8 +1876,8 @@ it stops once it has ended, sent no event for 3 s (`STREAM_IDLE_MS`: comment lin
 not count; long enough for a generator's slow first event), been read for 10 s (`STREAM_MAX_MS`: a
 call reads one per tier it tries, and three fit in the default 30 s timeout and in the 25 s an MCP
 call waits before handing back a job), or passed the body cap (32 MiB by default), kept rather than
-refused: a stream has no length). At tier 1 a zstd body that Node 22's fetch hands back still
-compressed is decoded as it arrives, so the idle bound reads its lines, a cut keeps what was decoded,
+refused: a stream has no length). At tier 1 site fetch leaves a zstd body compressed so it can be
+checked frame by frame as it arrives. The idle bound reads its lines, a cut keeps what was decoded,
 and that bound counts what it decodes to; a Node with no zstd decoder (before 22.15) fails the
 read with an `error` saying the encoding could not be read, for an answer of any type, never its
 compressed bytes as the body. 32 MiB is the default and the one a read of a file can need (a 30 MB

@@ -229,6 +229,7 @@ async function dispatcherFor(cfg: ProxyConfig) {
 
 let direct: InstanceType<Undici["Agent"]> | undefined;
 let pool: InstanceType<Undici["Agent"]> | undefined;
+const nativeFetch = globalThis.fetch;
 
 /**
  * Give long-lived processes (`serveStdio`, `serve`) a longer keep-alive
@@ -298,8 +299,10 @@ function withHandler(
   });
 }
 
-function gzipOnly({ interceptors }: Undici): Dispatcher.DispatcherComposeInterceptor {
-  const decompress = interceptors.decompress({ skipErrorResponses: false, skipStatusCodes: [204, 205, 304] });
+function gzipOnly(
+  decompress: Dispatcher.DispatcherComposeInterceptor,
+  keepZstd: (coding: string | undefined) => void,
+): Dispatcher.DispatcherComposeInterceptor {
   return (dispatch) => (opts, handler) => {
     let passthrough: ResponseStart[2] | undefined;
     let receivedData = false;
@@ -310,10 +313,12 @@ function gzipOnly({ interceptors }: Undici): Dispatcher.DispatcherComposeInterce
         withHandler(decoder, {
           onResponseStart(controller, status, headers, message) {
             const coding = headers["content-encoding"];
-            // Let non-gzip encodings follow their existing path, including Node 22's zstd frame reader.
+            const rawZstd = typeof coding === "string" && /^\s*zstd\s*$/i.test(coding);
+            keepZstd(rawZstd ? coding : undefined);
             if (coding && !/(?:^|,)\s*(?:x-)?gzip\s*(?:,|$)/i.test(String(coding))) {
-              passthrough = headers;
               const { "content-encoding": _, ...rest } = headers;
+              // Fetch's zstd decoder can lose later frames. Keep its header hidden until fetch has chosen its decoder.
+              passthrough = rawZstd ? rest : headers;
               headers = rest;
             }
             decoder.onResponseStart?.(controller, status, headers, message);
@@ -346,6 +351,9 @@ function gzipOnly({ interceptors }: Undici): Dispatcher.DispatcherComposeInterce
 }
 
 let strictGzip: Dispatcher.DispatcherComposeInterceptor | undefined;
+const rawZstd = new WeakSet<Response>();
+
+export const hasRawZstd = (response: Response): boolean => rawZstd.has(response);
 
 /**
  * `fetch` for a site: through the proxy when one is set and the host does not bypass it, over the
@@ -378,6 +386,10 @@ export async function siteFetch(input: string | URL | Request, init?: RequestIni
         }
       : init;
   const undici = await loadUndici();
+  // Keep callers' fetch injection working for tests and library users; normal traffic uses packaged Undici.
+  if (!proxy && globalThis.fetch !== nativeFetch) {
+    return (await globalThis.fetch(url, options)) as Response;
+  }
   const route = proxy ? (await dispatcherFor(proxy)).dispatcher : pool;
   if (!route) direct ??= new undici.Agent();
   const dispatcher = route ?? direct!;
@@ -385,14 +397,24 @@ export async function siteFetch(input: string | URL | Request, init?: RequestIni
   // response. Decode upstream so a partial body never reaches the recipe.
   const method = options?.method ?? "GET";
   let strict: Dispatcher = dispatcher;
+  let zstdCoding: string | undefined;
   if (method.toUpperCase() !== "HEAD") {
-    strictGzip ??= gzipOnly(undici);
-    strict = dispatcher.compose(strictGzip);
+    strictGzip ??= undici.interceptors.decompress({ skipErrorResponses: false, skipStatusCodes: [204, 205, 304] });
+    strict = dispatcher.compose(
+      gzipOnly(strictGzip, (coding) => {
+        zstdCoding = coding;
+      }),
+    );
   }
   try {
-    return (await undici.fetch(url, { ...options, dispatcher: strict } as Parameters<
-      Undici["fetch"]
-    >[1])) as unknown as Response;
+    const response = await undici.fetch(url, { ...options, dispatcher: strict } as Parameters<Undici["fetch"]>[1]);
+    if (zstdCoding !== undefined) {
+      const headers = new undici.Headers(response.headers);
+      headers.set("content-encoding", zstdCoding);
+      Object.defineProperty(response, "headers", { value: headers });
+      rawZstd.add(response as unknown as Response);
+    }
+    return response as unknown as Response;
   } catch (e) {
     if (!proxy) throw e;
     const err = e as Error & { cause?: { code?: string; message?: string } };

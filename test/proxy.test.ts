@@ -199,9 +199,12 @@ describe("site traffic through a local proxy", () => {
         res.end(req.url === "/gzip-cut" ? gzip.subarray(0, -1) : gzip);
         return;
       }
-      if (req.url === "/zstd" && zstdCompress) {
+      if (req.url?.startsWith("/zstd") && zstdCompress) {
         res.writeHead(200, { "content-type": "application/json", "content-encoding": "zstd" });
-        res.end(Buffer.concat([zstdCompress('{"ok":'), zstdCompress("true}")]));
+        if (req.url === "/zstd-cut") {
+          const frame = zstdCompress('{"ok":true}', { params: { [zlib.constants.ZSTD_c_checksumFlag]: 1 } });
+          res.end(frame.subarray(0, -1));
+        } else res.end(Buffer.concat([zstdCompress('{"ok":'), zstdCompress("true}")]));
         return;
       }
       res.writeHead(200, { "content-type": "application/json", "set-cookie": "visitor=1; Path=/" });
@@ -331,12 +334,16 @@ describe("site traffic through a local proxy", () => {
       assert.equal((await sendPath("/gzip")).body, '{"ok":true}', route);
       assert.equal((await sendPath("/gzip", "HEAD")).body, "", route);
       if (zstdCompress) {
-        const response = await siteFetch(`${site.url}/zstd`);
-        assert.equal(response.headers.get("content-encoding"), "zstd", route);
-        await response.arrayBuffer();
+        const [full, cut] = await Promise.allSettled([sendPath("/zstd"), sendPath("/zstd-cut")]);
+        assert.deepEqual(
+          [full.status === "fulfilled" ? full.value.body : full.reason.message, cut.status],
+          ['{"ok":true}', "rejected"],
+          route,
+        );
+        if (cut.status === "rejected") assert.match(cut.reason.message, /zstd body ends inside a frame/, route);
       }
     }
-    assert.equal(proxy.seen.length, zstdCompress ? 4 : 3);
+    assert.equal(proxy.seen.length, zstdCompress ? 5 : 3);
   });
 
   test("a proxy that refuses the credentials fails the call without quoting them", async () => {

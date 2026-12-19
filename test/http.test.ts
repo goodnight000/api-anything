@@ -1193,7 +1193,7 @@ test("a transport failure names what ended it without exposing a path, query or 
   }
 });
 
-test("the fetch decoder's Brotli and Zstandard errors report broken compression", async (t) => {
+test("Brotli and Zstandard decoding errors report broken compression", async (t) => {
   const server = createServer((req, res) => {
     res.writeHead(200, { "content-encoding": req.url?.startsWith("/private-br") ? "br" : "zstd" });
     res.end("not compressed bytes");
@@ -1202,7 +1202,7 @@ test("the fetch decoder's Brotli and Zstandard errors report broken compression"
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   try {
     for (const codec of ["br", "zstd"]) {
-      await t.test(codec, { skip: codec === "zstd" && Number(process.versions.node.split(".")[0]) < 24 }, async () => {
+      await t.test(codec, async () => {
         const get = OperationSchema.parse({
           name: "things",
           request: { method: "GET", url: `${origin}/private-${codec}?token=private-query` },
