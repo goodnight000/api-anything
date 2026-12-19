@@ -17,6 +17,7 @@ import { classify, judge, type Observed } from "../../src/classify.js";
 import { call } from "../../src/execute.js";
 import { capOutput } from "../../src/extract.js";
 import { profileDir } from "../../src/heal.js";
+import { resolver } from "../../src/http.js";
 import { importSession } from "../../src/login.js";
 import { cookieHeaderFor, cookieValue, loadSession, saveSession } from "../../src/session.js";
 import { type Operation, OperationSchema, parseSite } from "../../src/spec.js";
@@ -70,6 +71,28 @@ function site(name: string, ...operations: Record<string, unknown>[]) {
   saveSite(parseSite({ name, baseUrl: fx.base, operations }));
 }
 const t1 = { maxTier: 1 as const, minIntervalMs: 0, timeoutMs: 3000 };
+
+async function onPublicRedirect<T>(run: (opts: typeof t1 & { fetchImpl: typeof fetch }) => Promise<T>): Promise<T> {
+  const remote = "http://remote.example.test";
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const res = await fetch(url.replace(remote, fx.other), init);
+    const location = res.headers.get("location");
+    if (location?.startsWith(fx.other)) {
+      const headers = new Headers(res.headers);
+      headers.set("location", location.replace(fx.other, remote));
+      return new Response(res.body, { status: res.status, headers });
+    }
+    return res;
+  };
+  const lookup = resolver.lookup;
+  resolver.lookup = async (host) => (host === "remote.example.test" ? [{ address: "93.184.215.14" }] : lookup(host));
+  try {
+    return await run({ ...t1, fetchImpl });
+  } finally {
+    resolver.lookup = lookup;
+  }
+}
 
 /** A write whose body holds a session value two layers down: base64 of JSON, inside a JSON string. */
 const wrapped = (path: string, over: Record<string, unknown> = {}) => ({
@@ -146,7 +169,7 @@ describe("tier 1 cookies and redirects", () => {
       cookies: [cookie("ct0", "SECRET-CSRF-VALUE-123", "127.0.0.1")],
       values: { authorization: "Bearer SECRET-BEARER" },
     });
-    const r = await call("xo", "me", {}, t1);
+    const r = await onPublicRedirect((opts) => call("xo", "me", {}, opts));
     assert.equal(r.ok, true, JSON.stringify(r));
     const h = fx.otherHits[0]!.headers;
     assert.equal(h.authorization, undefined);
@@ -171,7 +194,7 @@ describe("tier 1 cookies and redirects", () => {
       },
       response: { format: "json" },
     });
-    const q = await call("xoread", "query", {}, t1);
+    const q = await onPublicRedirect((opts) => call("xoread", "query", {}, opts));
     assert.equal(q.ok, true, JSON.stringify(q));
     assert.deepEqual(
       fx.otherHits.map((h) => [h.method, h.body, h.headers.authorization]),
@@ -224,7 +247,7 @@ describe("tier 1 cookies and redirects", () => {
       response: { format: "json" },
     });
     saveSession("xowrap", { cookies: [cookie("ct0", "SECRET-CSRF-VALUE-123", "127.0.0.1")], values: {} });
-    const r = await call("xowrap", "me", {}, t1);
+    const r = await onPublicRedirect((opts) => call("xowrap", "me", {}, opts));
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.match(String(fx.hits[0]!.headers["x-wrap"]), /SECRET-CSRF-VALUE-123/, "the site itself gets it");
     assert.equal(fx.otherHits[0]!.headers["x-wrap"], undefined);
