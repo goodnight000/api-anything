@@ -352,25 +352,45 @@ let strictGzip: Dispatcher.DispatcherComposeInterceptor | undefined;
  * armed pool or the default dispatcher otherwise. Registry and report traffic call
  * `fetch` and never this.
  */
-export async function siteFetch(input: string | URL, init?: RequestInit): Promise<Response> {
-  const url = typeof input === "string" ? input : input.href;
+export async function siteFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const cfg = proxyConfig();
   const proxy = cfg && proxied(url, cfg) ? cfg : undefined;
   if (proxy) refuseCleartext(url, hasCookie(init?.headers) || carriesCredentialShape(url, init), proxy);
+  // The packaged Undici cannot use a runtime-native Request directly.
+  const options =
+    !proxy && typeof input === "object" && "method" in input
+      ? {
+          method: input.method,
+          headers: [...input.headers],
+          body: input.body,
+          signal: input.signal,
+          cache: input.cache,
+          credentials: input.credentials,
+          integrity: input.integrity,
+          keepalive: input.keepalive,
+          mode: input.mode,
+          redirect: input.redirect,
+          referrer: input.referrer,
+          referrerPolicy: input.referrerPolicy,
+          duplex: "half",
+          ...init,
+        }
+      : init;
   const undici = await loadUndici();
   const route = proxy ? (await dispatcherFor(proxy)).dispatcher : pool;
   if (!route) direct ??= new undici.Agent();
   const dispatcher = route ?? direct!;
   // Fetch uses Z_SYNC_FLUSH at EOF, accepting a cut gzip member as a complete
   // response. Decode upstream so a partial body never reaches the recipe.
-  const method = init?.method ?? "GET";
+  const method = options?.method ?? "GET";
   let strict: Dispatcher = dispatcher;
   if (method.toUpperCase() !== "HEAD") {
     strictGzip ??= gzipOnly(undici);
     strict = dispatcher.compose(strictGzip);
   }
   try {
-    return (await undici.fetch(url, { ...(init as object), dispatcher: strict } as Parameters<
+    return (await undici.fetch(url, { ...options, dispatcher: strict } as Parameters<
       Undici["fetch"]
     >[1])) as unknown as Response;
   } catch (e) {
