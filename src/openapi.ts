@@ -312,7 +312,7 @@ export function openApiDocument(tools: Toolset, o: OpenApiOptions): JsonSchema {
           description: cut(description, DESCRIPTION_MAX),
           requestBody: body({
             type: "object",
-            properties: { args: inputSchema(operation), view, maxTier: MAX_TIER, ...watch },
+            properties: { args: inputSchema(operation, { stripExamples: true }), view, maxTier: MAX_TIER, ...watch },
             ...(hasRequired ? { required: ["args"] } : {}),
             additionalProperties: false,
           }),

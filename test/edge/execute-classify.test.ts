@@ -20,7 +20,7 @@ import { profileDir } from "../../src/heal.js";
 import { importSession } from "../../src/login.js";
 import { cookieHeaderFor, cookieValue, loadSession, saveSession } from "../../src/session.js";
 import { type Operation, OperationSchema, parseSite } from "../../src/spec.js";
-import { rememberedTier, rememberTier, saveSite } from "../../src/store.js";
+import { cooling, rememberedTier, rememberTier, saveSite } from "../../src/store.js";
 import type { StoredCookie } from "../../src/types.js";
 import { makeChromiumDb } from "../fixture/cookie-db.js";
 import { type Fixture, startFixture } from "./execute-classify.fixture.js";
@@ -425,8 +425,8 @@ describe("timeouts and network errors", () => {
     const s = await call("rl", "s", {}, t1);
     assert.equal(s.class, "rate");
     assert.match(`${s.reason} ${s.next}`, /120/, JSON.stringify(s));
-    // sent, though the first 429 cooled the site down
-    const d = await call("rl", "d", {}, { ...t1, ignoreCoolDown: true });
+    const d = await call("rl", "d", {}, t1);
+    assert.equal(d.cooling, undefined);
     assert.match(`${d.reason} ${d.next}`, /2026-10-21|Oct 2026/, JSON.stringify(d));
   });
 });
@@ -1220,6 +1220,26 @@ describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser in
       assert.equal(r.tier, 3, JSON.stringify(r));
       assert.deepEqual(r.data, [{ name: "alice" }]);
     }
+  });
+
+  test("a tier-3 trigger redirected across hosts to HTTP 429 cools the whole site", async () => {
+    site(
+      "browserlimit",
+      rd("limited", "/redirect-rate", {
+        minTier: 3,
+        match: { method: "GET", path: "/redirect-rate" },
+        trigger: { url: `${fx.base}/redirect-rate` },
+      }),
+      rd("other", "/landed"),
+    );
+    const r = await call("browserlimit", "limited", {}, { minIntervalMs: 0 });
+    assert.equal(fx.otherHits.filter((h) => h.url === "/redirect-rate").length, 1);
+    assert.deepEqual([r.class, r.tier], ["rate", 3], JSON.stringify(r));
+    assert.match(r.reason ?? "", /HTTP 429/);
+    assert.equal(cooling("browserlimit")?.class, "rate", "a redirected answer is not an operation-only hold");
+    const before = fx.hits.length;
+    assert.equal((await call("browserlimit", "other", {}, t1)).cooling, true);
+    assert.equal(fx.hits.length, before, "the other operation sent nothing");
   });
 
   test("a remembered tier 3 sent to sign in is auth there, and the call tries tier 1 again, which forgets it", async () => {

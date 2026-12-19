@@ -81,8 +81,8 @@ export class Jobs<T> {
       this.sweep();
       const release = admit?.();
       if (admit && !release) return Promise.resolve({ busy: true });
-      let id = randomBytes(4).toString("hex");
-      while (this.byId.has(id)) id = randomBytes(4).toString("hex");
+      let id = randomBytes(16).toString("hex");
+      while (this.byId.has(id)) id = randomBytes(16).toString("hex");
       const settled = work();
       const started: Job<T> = { id, note, started: Date.now(), settled };
       this.running.set(key, started);

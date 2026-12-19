@@ -225,8 +225,8 @@ function platformStore(): KeyStore | undefined {
 }
 
 let injected: KeyStore | null | undefined;
-/** Keys found, and key stores found missing. A failure is never cached: the next operation asks again. */
-const cache = new Map<string, DataKey | { none: string }>();
+/** Keys found. A missing or failing store is asked again on the next operation. */
+const cache = new Map<string, DataKey>();
 let listener: ((why: string) => void) | undefined;
 let warned = false;
 
@@ -414,26 +414,27 @@ function findKey(pass: string | undefined): DataKey | { none: string } {
 }
 
 /**
- * The data key for this process, made in the OS store on first need. Undefined only when there is no
+ * The data key for this process, made in the OS store on first need. Returns a reason only when there is no
  * key store here and this home has never sealed a file: the one case that writes plaintext.
  * `sealedWith`: the key a file being opened names, for the message.
  */
-function dataKey(sealedWith?: string): DataKey | undefined {
+function dataKey(sealedWith?: string): DataKey | { none: string } {
   const pass = process.env.API_ANYTHING_KEY;
   const id = `${home()}\0${pass ?? ""}`;
-  let got = cache.get(id);
-  if (!got) {
-    got = findKey(pass);
-    cache.set(id, got);
-    if ("key" in got) migrate(got);
+  const hit = cache.get(id);
+  if (hit) return hit;
+  const found = findKey(pass);
+  if ("key" in found) {
+    cache.set(id, found);
+    migrate(found);
+    return found;
   }
-  if ("key" in got) return got;
   const marker = readMarker();
   const keys = marker ? [] : sealedKeys();
-  if (!marker && !keys.length) return undefined;
+  if (!marker && !keys.length) return found;
   const source = knownStore(sealedWith ?? marker?.key ?? keys[0]);
   throw new SealError(
-    `this home's credential files are sealed with ${keyFrom(source)}, which is not available here (${got.none}); nothing is written unsealed`,
+    `this home's credential files are sealed with ${keyFrom(source)}, which is not available here (${found.none}); nothing is written unsealed`,
     source === "passphrase"
       ? "set API_ANYTHING_KEY to the passphrase they were sealed with"
       : `run api-anything where ${source ? `the ${source} key store` : "the key store they were sealed with"} is available; or, to start over unsealed here, delete ${markerFile()}, ${join(home(), "results.json")} and the files in ${join(home(), "sessions")}, ${join(home(), "captures")} and ${join(home(), "snapshots")}, then log in again`,
@@ -443,12 +444,11 @@ function dataKey(sealedWith?: string): DataKey | undefined {
 /** Whether credential files are sealed here, and if not, why. Makes the key on first need, as a save would. */
 export function sealing(): Sealing {
   const k = dataKey();
-  if (k) {
+  if ("key" in k) {
     migrate(k); // a long-lived process (the MCP server) retries a migration that left files, as status says
     return { sealed: true, key: k.source };
   }
-  const got = cache.get(`${home()}\0${process.env.API_ANYTHING_KEY ?? ""}`);
-  return { sealed: false, why: got && "none" in got ? got.none : "no key", chosen: chosePlaintext() };
+  return { sealed: false, why: k.none, chosen: chosePlaintext() };
 }
 
 /** Whether a file's text (all of it, or only its start) is sealed. */
@@ -502,7 +502,7 @@ function open(text: string, file: string, label: string, next: string): string {
     throw broken("its iv, tag, data or key id is malformed");
   const k = dataKey(env.key);
   const store = knownStore(env.key);
-  if (!k)
+  if (!("key" in k))
     throw new SealError(
       `${file} is sealed with ${keyFrom(store)}, which is not available here`,
       store === "passphrase" ? "set API_ANYTHING_KEY to the passphrase it was sealed with" : next,
@@ -566,15 +566,14 @@ export function readSealed<T>(file: string, fallback: T, label: string, next: st
 /** Write `text` sealed when there is a key, else as 0600 plaintext (and say so once); throws `SealError` when a key failed. */
 export function writeSealed(file: string, text: string, label: string): void {
   const k = dataKey();
-  if (k) {
+  if ("key" in k) {
     markSealed(k);
     writePrivate(file, sealWith(k, text, label));
     return;
   }
   if (!chosePlaintext() && !warned) {
     warned = true;
-    const s = sealing();
-    if (!s.sealed) listener?.(s.why);
+    listener?.(k.none);
   }
   writePrivate(file, text);
 }

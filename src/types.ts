@@ -26,6 +26,8 @@ export interface Exchange {
   };
   /** true when the request was intercepted and aborted before leaving the browser (write learning) */
   aborted?: boolean;
+  /** true when this request is a redirect hop rather than the start of a browser request */
+  redirected?: boolean;
 }
 
 /** A Playwright-shaped cookie, stored in the per-site jar. */
