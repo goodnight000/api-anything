@@ -11,6 +11,7 @@ import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { type CallOptions, type CallResult, call } from "./execute.js";
 import { buildRequest } from "./http.js";
 import type { Evidence } from "./registry-api.js";
+import { isCredential, REDACTED, redact } from "./secrets.js";
 import { cookieValue, home, loadSession, loggedIn, readJson, type Session, safeName, writePrivate } from "./session.js";
 import { type Check, type Operation, OperationSchema, type Site } from "./spec.js";
 import { loadSite, loadWrites, unconfirmedWrite, updateSite } from "./store.js";
@@ -253,19 +254,24 @@ async function runCases(name: string, op: Operation, opts: CallOptions): Promise
       !op.response.html.empty
         ? `; if the page says there are no results in an element of its own, add ${op.name} again with the same --html recipe plus "empty": "<css of that element>"`
         : "";
-    results.push({
-      op: op.name,
-      case: label,
-      expect,
-      ...j,
-      ...(check ? { args: check.args, ...(check.purpose ? { purpose: check.purpose } : {}) } : {}),
-      ...(r.tier ? { tier: r.tier } : {}),
-      ...(r.healed ? { healed: true } : {}),
-      ...(j.outcome !== "pass"
-        ? { reason: `${r.reason ?? `answered ${j.got}, expected ${expect}`}${unnamed}`, next: r.next }
-        : {}),
-      ms: r.ms,
-    });
+    results.push(
+      scrubResult(
+        {
+          op: op.name,
+          case: label,
+          expect,
+          ...j,
+          ...(check ? { args: check.args, ...(check.purpose ? { purpose: check.purpose } : {}) } : {}),
+          ...(r.tier ? { tier: r.tier } : {}),
+          ...(r.healed ? { healed: true } : {}),
+          ...(j.outcome !== "pass"
+            ? { reason: `${r.reason ?? `answered ${j.got}, expected ${expect}`}${unnamed}`, next: r.next }
+            : {}),
+          ms: r.ms,
+        },
+        args,
+      ),
+    );
     if (op.paging && label === "example") results.push(await nextPageCase(op, args, r, send));
   }
   return { results, plan: opHash(op), from, proven: !!op.unproven && answersDiffer(op, op.unproven.params, answers) };
@@ -498,6 +504,24 @@ export async function verifySite(name: string, opts: CallOptions = {}): Promise<
   return { results, proven, newlyFailing, recovered, failingSince };
 }
 
+const scrubArgs = <T>(args: Record<string, T>): Record<string, T | string> =>
+  Object.fromEntries(
+    Object.entries(args).map(([k, v]) => [k, typeof v === "string" && isCredential(k, v) ? REDACTED : v]),
+  );
+
+function scrubResult(r: CaseResult, args: Record<string, unknown> = r.args ?? {}): CaseResult {
+  const values: Record<string, string> = Object.fromEntries(
+    Object.entries(args).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string" && isCredential(entry[0], entry[1]),
+    ),
+  );
+  return {
+    ...r,
+    ...(r.args ? { args: scrubArgs(r.args) } : {}),
+    ...(r.reason ? { reason: redact(r.reason, { cookies: [], values }) } : {}),
+  };
+}
+
 /**
  * Keeps cases that ran outside verify as the op's record, as verify would: learn_site's holdout call is
  * its check's case, so what it learned publishes without a verify of its own, with what it proved.
@@ -508,8 +532,19 @@ export function recordCases(site: string, op: Operation, results: CaseResult[], 
   record[op.name] = {
     hash: opHash(op),
     at,
-    results: dated(record[op.name], results, at),
-    ...(evidence ? { evidence } : {}),
+    results: dated(
+      record[op.name],
+      results.map((r) => scrubResult(r)),
+      at,
+    ),
+    ...(evidence
+      ? {
+          evidence: {
+            ...evidence,
+            ...(evidence.holdout ? { holdout: { ...evidence.holdout, args: scrubArgs(evidence.holdout.args) } } : {}),
+          },
+        }
+      : {}),
   };
   writePrivate(recordFile(site), JSON.stringify(record, null, 1));
 }

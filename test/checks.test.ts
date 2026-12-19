@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
-import { loadRecord, type Preflight, verifySite } from "../src/checks.js";
+import { loadRecord, type Preflight, proofOf, recordCases, verifySite } from "../src/checks.js";
 import { call } from "../src/execute.js";
 import { saveSession } from "../src/session.js";
 import { parseSite } from "../src/spec.js";
@@ -151,6 +151,56 @@ test("each case remembers when its outcome began, and verify says what newly fai
   const now = loadRecord("t").search!;
   assert.equal(now.results[1]!.outcome, "pass");
   assert.equal(now.results[1]!.since, now.at, "a changed outcome starts over");
+});
+
+test("a check's credential-looking args are not kept or printed in its record", async () => {
+  const secret = ["ghp", "A7b9C2D5Ef".repeat(4)].join("_");
+  saveSite(site(search({ checks: [{ args: { q: secret }, expect: "result" }] })));
+  const h: Handler = () => json({ hits: [{ title: "kittens everywhere" }] });
+  const v = await verifySite("t", opts(h));
+  assert.doesNotMatch(JSON.stringify(v), new RegExp(secret));
+  const rec = loadRecord("t").search!;
+  assert.doesNotMatch(JSON.stringify(rec), new RegExp(secret));
+  assert.match(JSON.stringify(rec), /\[redacted\]/);
+});
+
+test("verify redacts a rejected credential arg from printed and saved reasons", async () => {
+  const secret = ["ghp", "A7b9C2D5Ef".repeat(4)].join("_");
+  saveSite(
+    site(
+      search({
+        params: [{ name: "q", example: "kittens", pattern: "[a-z]+" }],
+        checks: [{ args: { q: secret }, expect: "result" }],
+      }),
+    ),
+  );
+  const printed = await verifySite(
+    "t",
+    opts(() => json({ hits: ["kittens"] })),
+  );
+  const saved = loadRecord("t").search!;
+  for (const results of [printed.results, saved.results]) {
+    const check = results.find((r) => "case" in r && r.case === "check 1");
+    assert.ok(check && "outcome" in check);
+    assert.equal(check.outcome, "fail");
+    assert.match(check.reason ?? "", /got "\[redacted\]"/);
+    assert.doesNotMatch(JSON.stringify(check), new RegExp(secret));
+  }
+});
+
+test("stored holdout evidence redacts the same credential args as its case", () => {
+  const secret = ["ghp", "A7b9C2D5Ef".repeat(4)].join("_");
+  const op = site(search()).operations[0]!;
+  const args = { q: secret, page: 2 };
+  recordCases("t", op, [{ op: op.name, case: "check 1", expect: "result", outcome: "pass", got: "result", args }], {
+    cleanReplay: "ok",
+    holdout: { args, ok: true, tier: 1 },
+  });
+  const expected = { q: "[redacted]", page: 2 };
+  const saved = loadRecord("t").search!;
+  assert.deepEqual(saved.results[0]!.args, expected);
+  assert.deepEqual(proofOf("t", op), { cleanReplay: "ok", holdout: { args: expected, ok: true, tier: 1 } });
+  assert.doesNotMatch(JSON.stringify(saved), new RegExp(secret));
 });
 
 test("a read learned signed in is skipped while no login is on record; one with a login runs", async () => {
