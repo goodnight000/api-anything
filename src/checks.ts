@@ -504,7 +504,7 @@ export async function verifySite(name: string, opts: CallOptions = {}): Promise<
   return { results, proven, newlyFailing, recovered, failingSince };
 }
 
-const scrubArgs = (args: Check["args"]): Check["args"] =>
+const scrubArgs = <T>(args: Record<string, T>): Record<string, T | string> =>
   Object.fromEntries(
     Object.entries(args).map(([k, v]) => [k, typeof v === "string" && isCredential(k, v) ? REDACTED : v]),
   );
@@ -537,7 +537,14 @@ export function recordCases(site: string, op: Operation, results: CaseResult[], 
       results.map((r) => scrubResult(r)),
       at,
     ),
-    ...(evidence ? { evidence } : {}),
+    ...(evidence
+      ? {
+          evidence: {
+            ...evidence,
+            ...(evidence.holdout ? { holdout: { ...evidence.holdout, args: scrubArgs(evidence.holdout.args) } } : {}),
+          },
+        }
+      : {}),
   };
   writePrivate(recordFile(site), JSON.stringify(record, null, 1));
 }
