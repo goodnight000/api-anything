@@ -164,6 +164,30 @@ test("a check's credential-looking args are not kept or printed in its record", 
   assert.match(JSON.stringify(rec), /\[redacted\]/);
 });
 
+test("verify redacts a rejected credential arg from printed and saved reasons", async () => {
+  const secret = ["ghp", "A7b9C2D5Ef".repeat(4)].join("_");
+  saveSite(
+    site(
+      search({
+        params: [{ name: "q", example: "kittens", pattern: "[a-z]+" }],
+        checks: [{ args: { q: secret }, expect: "result" }],
+      }),
+    ),
+  );
+  const printed = await verifySite(
+    "t",
+    opts(() => json({ hits: ["kittens"] })),
+  );
+  const saved = loadRecord("t").search!;
+  for (const results of [printed.results, saved.results]) {
+    const check = results.find((r) => "case" in r && r.case === "check 1");
+    assert.ok(check && "outcome" in check);
+    assert.equal(check.outcome, "fail");
+    assert.match(check.reason ?? "", /got "\[redacted\]"/);
+    assert.doesNotMatch(JSON.stringify(check), new RegExp(secret));
+  }
+});
+
 test("a read learned signed in is skipped while no login is on record; one with a login runs", async () => {
   saveSite(site(search({ learnedLoggedIn: true })));
   const h: Handler = () => json({ hits: [{ title: "mine" }] });
