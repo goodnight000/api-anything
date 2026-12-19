@@ -10,6 +10,7 @@
  */
 import { BlockList, isIP } from "node:net";
 import type { LaunchOptions } from "playwright-core";
+import type { Dispatcher } from "undici";
 import { credentialName, isCredential, SESSION_HEADER } from "./secrets.js";
 
 export interface ProxyConfig {
@@ -282,6 +283,50 @@ function carriesCredentialShape(url: string, init?: RequestInit): boolean {
   return false;
 }
 
+type ResponseStart = Parameters<NonNullable<Dispatcher.DispatchHandler["onResponseStart"]>>;
+
+function onHeaders(
+  handler: Dispatcher.DispatchHandler,
+  onResponseStart: (...args: ResponseStart) => void,
+): Dispatcher.DispatchHandler {
+  return new Proxy(handler, {
+    get(target, key) {
+      if (key === "onResponseStart") return onResponseStart;
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+function gzipOnly({ interceptors }: Undici): Dispatcher.DispatcherComposeInterceptor {
+  const decompress = interceptors.decompress({ skipErrorResponses: false, skipStatusCodes: [204, 205, 304] });
+  return (dispatch) => (opts, handler) => {
+    let passthrough: ResponseStart[2] | undefined;
+    return decompress((next, decoder) =>
+      dispatch(
+        next,
+        onHeaders(decoder, (controller, status, headers, message) => {
+          const coding = headers["content-encoding"];
+          // Let non-gzip encodings follow their existing path, including Node 22's zstd frame reader.
+          if (coding && !/(?:^|,)\s*(?:x-)?gzip\s*(?:,|$)/i.test(String(coding))) {
+            passthrough = headers;
+            const { "content-encoding": _, ...rest } = headers;
+            headers = rest;
+          }
+          decoder.onResponseStart?.(controller, status, headers, message);
+        }),
+      ),
+    )(
+      opts,
+      onHeaders(handler, (controller, status, headers, message) => {
+        handler.onResponseStart?.(controller, status, passthrough ?? headers, message);
+      }),
+    );
+  };
+}
+
+let strictGzip: Dispatcher.DispatcherComposeInterceptor | undefined;
+
 /**
  * `fetch` for a site: through the proxy when one is set and the host does not bypass it, over the
  * armed pool or the default dispatcher otherwise. Registry and report traffic call
@@ -292,21 +337,22 @@ export async function siteFetch(input: string | URL | Request, init?: RequestIni
   const cfg = proxyConfig();
   const proxy = cfg && proxied(url, cfg) ? cfg : undefined;
   if (proxy) refuseCleartext(url, hasCookie(init?.headers) || carriesCredentialShape(url, init), proxy);
-  const { Agent, interceptors } = await import("undici");
+  const undici = await import("undici");
   const route = proxy ? await dispatcherFor(proxy) : pool;
-  if (!route) direct ??= new Agent();
+  if (!route) direct ??= new undici.Agent();
   const dispatcher = route?.dispatcher ?? direct!;
   // Fetch uses Z_SYNC_FLUSH at EOF, accepting a cut gzip member as a complete
   // response. Decode upstream so a partial body never reaches the recipe.
   const method = init?.method ?? (typeof input === "object" && "method" in input ? input.method : "GET");
-  const strict =
-    method.toUpperCase() === "HEAD"
-      ? dispatcher
-      : dispatcher.compose(interceptors.decompress({ skipErrorResponses: false, skipStatusCodes: [204, 205, 304] }));
+  let strict: Dispatcher = dispatcher;
+  if (method.toUpperCase() !== "HEAD") {
+    strictGzip ??= gzipOnly(undici);
+    strict = dispatcher.compose(strictGzip);
+  }
   try {
     if (!route) return fetch(input, { ...init, dispatcher: strict } as RequestInit);
     return (await route.fetch(
-      input as Parameters<Undici["fetch"]>[0],
+      (proxy ? url : input) as Parameters<Undici["fetch"]>[0],
       { ...(init as object), dispatcher: strict } as Parameters<Undici["fetch"]>[1],
     )) as unknown as Response;
   } catch (e) {

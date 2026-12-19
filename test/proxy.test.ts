@@ -5,11 +5,13 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test } from "node:test";
+import * as zlib from "node:zlib";
 import { browserAvailable, closeBrowser, openBrowser } from "../src/browser.js";
 import { call } from "../src/execute.js";
-import { RedirectRefused, send } from "../src/http.js";
+import { BrokenCompression, RedirectRefused, send } from "../src/http.js";
 import { guestCookieNames } from "../src/login.js";
 import {
+  armSitePool,
   browserProxy,
   bypassList,
   CleartextRefused,
@@ -174,6 +176,7 @@ describe("site traffic through a local proxy", () => {
   let proxy: FixtureProxy;
   let site: { url: string; hits: IncomingMessage[]; close(): Promise<void> };
   const saved = { ...process.env };
+  const zstdCompress = (zlib as Partial<typeof zlib>).zstdCompressSync;
 
   before(async () => {
     proxy = await startProxy({ user: "u", pass: "hunter22" });
@@ -183,6 +186,17 @@ describe("site traffic through a local proxy", () => {
       if (req.url === "/redirect") {
         res.writeHead(302, { location: "/landed", "set-cookie": "sid=1; Path=/" });
         res.end();
+        return;
+      }
+      if (req.url?.startsWith("/gzip")) {
+        const gzip = zlib.gzipSync('{"ok":true}');
+        res.writeHead(200, { "content-type": "application/json", "content-encoding": "gzip" });
+        res.end(req.url === "/gzip-cut" ? gzip.subarray(0, -1) : gzip);
+        return;
+      }
+      if (req.url === "/zstd" && zstdCompress) {
+        res.writeHead(200, { "content-type": "application/json", "content-encoding": "zstd" });
+        res.end(Buffer.concat([zstdCompress('{"ok":'), zstdCompress("true}")]));
         return;
       }
       res.writeHead(200, { "content-type": "application/json", "set-cookie": "visitor=1; Path=/" });
@@ -285,6 +299,27 @@ describe("site traffic through a local proxy", () => {
   test("no proxy set: nothing changes", async () => {
     assert.equal((await siteFetch(`${site.url}/x`)).status, 200);
     assert.deepEqual(proxy.seen, []);
+  });
+
+  test("direct, pooled and proxied responses reject a missing gzip trailer and leave other encodings alone", async () => {
+    const sendPath = (path: string, method = "GET") =>
+      send({ ...op(), slots: [], params: [], request: { method, url: `${site.url}${path}`, headers: {} } }, {}, none, {
+        site: "px",
+        minIntervalMs: 0,
+      });
+    for (const route of ["direct", "pooled", "proxy"]) {
+      if (route === "pooled") await armSitePool();
+      if (route === "proxy") use();
+      await assert.rejects(sendPath("/gzip-cut"), BrokenCompression, route);
+      assert.equal((await sendPath("/gzip")).body, '{"ok":true}', route);
+      assert.equal((await sendPath("/gzip", "HEAD")).body, "", route);
+      if (zstdCompress) {
+        const response = await siteFetch(`${site.url}/zstd`);
+        assert.equal(response.headers.get("content-encoding"), "zstd", route);
+        await response.arrayBuffer();
+      }
+    }
+    assert.equal(proxy.seen.length, zstdCompress ? 4 : 3);
   });
 
   test("a proxy that refuses the credentials fails the call without quoting them", async () => {

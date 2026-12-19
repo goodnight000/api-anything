@@ -2028,6 +2028,22 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     }
   });
 
+  test("a write answered with a cut gzip body may have applied and is not sent again", async () => {
+    answer = (res) => {
+      res.writeHead(200, { "content-type": "application/json", "content-encoding": "gzip" });
+      res.end(gzipSync('{"ok":true}').subarray(0, -1));
+    };
+    const opts = { ...fast, allowWrites: true };
+    const result = await call("local", "post", { text: "x" }, opts);
+    assert.deepEqual(
+      [result.class, result.write, result.retry, result.nextCall?.action],
+      ["error", "may_have_applied", "no", "check_site"],
+    );
+    const duplicate = await call("local", "post", { text: "x" }, opts);
+    assert.equal(duplicate.class, "duplicate");
+    assert.equal(hits.length, 1);
+  });
+
   test("calls from separate processes are paced as one: about the interval apart, never all at once", async () => {
     answer = reply(200, { items: [1] });
     const interval = 1000;
