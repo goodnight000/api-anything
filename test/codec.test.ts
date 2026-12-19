@@ -443,3 +443,17 @@ test("a walk that stops at its bound says so, so a caller judging the request ca
   walk(body('{"a":{"b":1}}'), shallow);
   assert.equal(shallow.stopped, undefined);
 });
+
+test("the last JSON layer can hold ordinary strings, whether the container came wrapped in base64 or not", () => {
+  for (const b64 of [false, true]) {
+    const notes: WalkNotes = {};
+    let text = "plain value";
+    for (let i = 0; i < 4; i++) {
+      text = JSON.stringify({ content: text });
+      if (b64) text = Buffer.from(text).toString("base64url");
+    }
+    const leaves = walk({ method: "POST", url: "https://news.example.com/api", headers: {}, body: text }, notes);
+    assert.equal(notes.stopped, undefined);
+    assert.equal(leaves.at(-1)?.value, "plain value");
+  }
+});
