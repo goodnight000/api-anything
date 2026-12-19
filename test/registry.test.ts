@@ -2931,10 +2931,10 @@ test("someone else's spec sends only to public addresses: a redirect into the ne
     resolver.lookup = lookup;
   }
 
-  // the user's own spec follows its redirects as before
+  // An own spec may follow a redirect to public HTTP, but not into the local network.
   saveSite({ ...spec(), name: "mine" });
   urls.length = 0;
-  const mine = await call("mine", "search", { q: "cats" }, opts(redirectTo("http://127.0.0.1:8080/api")));
+  const mine = await call("mine", "search", { q: "cats" }, opts(redirectTo("http://93.184.215.14/api")));
   assert.equal(mine.ok, true, JSON.stringify(mine));
   assert.equal(urls.length, 2);
 });
@@ -3058,4 +3058,25 @@ test("a shared op carrying a cookie ref may not send it off its own site", () =>
   assert.deepEqual(leaves(e({ ...off, slots: [{ ref: "session:sid", at: ["header:x-sid"] }] })), []);
   // and on the op's own site a cookie ref is what a shared op is for
   assert.deepEqual(leaves(e({ slots: [{ ref: "cookie:sid", at: ["header:x-sid"] }], params: [] })), []);
+});
+
+test("a param example or default holding a literal credential is refused by the shared rules", () => {
+  const key = ["Q7vB2", "xLm9Z", "a4Nf0", "rT3pW"].join("");
+  const withParam = (over: Record<string, unknown>) =>
+    errors(spec({}, { params: [{ name: "q" }, { name: "api_key", required: false, ...over }] }));
+  const credential = (e: string[]) => e.filter((m) => /holds a literal credential/.test(m));
+
+  assert.deepEqual(credential(withParam({ example: key })), [
+    "search: param api_key's example holds a literal credential",
+  ]);
+  assert.deepEqual(credential(withParam({ default: key })), [
+    "search: param api_key's default holds a literal credential",
+  ]);
+  // a name the op lists as public vouches for it, as it does for a request leaf
+  assert.deepEqual(
+    credential(errors(spec({}, { public: ["api_key"], params: [{ name: "q" }, { name: "api_key", example: key }] }))),
+    [],
+  );
+  // and a plain value under a name that is no credential stays fine
+  assert.deepEqual(credential(withParam({ name: "q2", example: "kittens" })), []);
 });

@@ -2129,6 +2129,84 @@ test("call --dry refuses an unknown arg as the call itself does, instead of drop
   assert.match(JSON.parse(r.stdout).error, /unknown arg typo; search takes query/);
 });
 
+test("call --dry redacts a credential in the filled request or supplied by the caller", async () => {
+  const secret = ["sk_live", "drytoken1234567890"].join("_");
+  const home = mkdtempSync(join(tmpdir(), "api-anything-cli-dry-"));
+  try {
+    mkdirSync(join(home, "sites"), { recursive: true });
+    writeFileSync(
+      join(home, "sites", "drysecret.json"),
+      JSON.stringify({
+        name: "drysecret",
+        baseUrl: "https://example.com",
+        operations: [
+          {
+            name: "search",
+            readOnly: true,
+            request: {
+              method: "GET",
+              url: "https://example.com/search?q=",
+              headers: { "x-api-key": "" },
+            },
+            params: [
+              { name: "q", type: "string", required: true },
+              { name: "api_key", type: "string", default: secret },
+            ],
+            slots: [
+              { param: "q", at: ["query:q"] },
+              { param: "api_key", at: ["header:x-api-key"] },
+            ],
+            trigger: { url: "https://example.com/search" },
+            response: { format: "json" },
+          },
+        ],
+      }),
+    );
+    const r = await cliAt(home, "call", "drysecret", "search", "q=kittens", "--dry");
+    assert.equal(r.code, 0, r.stdout);
+    assert.doesNotMatch(r.stdout, new RegExp(secret));
+    assert.match(r.stdout, /\[redacted\]|<x-api-key>/);
+    const supplied = "some token with spaces";
+    const specFile = join(home, "sites", "drysecret.json");
+    const spec = JSON.parse(readFileSync(specFile, "utf8"));
+    const op = spec.operations[0];
+    op.request.headers = {};
+    op.params = [{ name: "token", type: "string", required: true }];
+    op.slots = [{ param: "token", at: ["query:q"] }];
+    writeFileSync(specFile, JSON.stringify(spec));
+    const alias = await cliAt(home, "call", "drysecret", "search", `token=${supplied}`, "--dry");
+    assert.equal(alias.code, 0, alias.stderr);
+    assert.equal(new URL(JSON.parse(alias.stdout).request.url).searchParams.get("q"), "[redacted]");
+    op.params[0].pattern = "[a-z]+";
+    writeFileSync(specFile, JSON.stringify(spec));
+    const rejected = await cliAt(home, "call", "drysecret", "search", `token=${supplied}`, "--dry");
+    assert.equal(rejected.code, 1, rejected.stdout);
+    assert.doesNotMatch(rejected.stdout, new RegExp(supplied));
+    assert.match(JSON.parse(rejected.stdout).error, /got "\[redacted\]"/);
+    op.params = [{ name: "pin", type: "number", required: true }];
+    op.slots = [{ param: "pin", at: ["query:q"] }];
+    writeFileSync(specFile, JSON.stringify(spec));
+    const pin = await cliAt(home, "call", "drysecret", "search", "--json", '{"pin":9137}', "--dry");
+    assert.equal(pin.code, 0, pin.stdout);
+    assert.equal(new URL(JSON.parse(pin.stdout).request.url).searchParams.get("q"), "[redacted]");
+    op.request = {
+      method: "POST",
+      url: "https://example.com/search",
+      headers: { "content-type": "application/json" },
+      body: '{"q":"","keep":"plain"}',
+    };
+    op.params = [{ name: "password", type: "string", required: true }];
+    op.slots = [{ param: "password", at: ["body", "json:/q"] }];
+    writeFileSync(specFile, JSON.stringify(spec));
+    const password = String.raw`word"with\slashes`;
+    const escaped = await cliAt(home, "call", "drysecret", "search", "--json", JSON.stringify({ password }), "--dry");
+    assert.equal(escaped.code, 0, escaped.stdout);
+    assert.deepEqual(JSON.parse(JSON.parse(escaped.stdout).request.body), { q: "[redacted]", keep: "plain" });
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("pull from a registry that can't be reached says to retry, not to re-learn the site", async () => {
   const home = mkdtempSync(join(tmpdir(), "api-anything-cli-pull-"));
   try {

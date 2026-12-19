@@ -452,11 +452,11 @@ test("a heal-back's clean replay of an op an agent learned, or of a pulled site'
     assert.deepEqual(seen, ["https://www.example.com/api/search?q=puppies"], `${what}: the redirect was not followed`);
     assert.equal(uploads().length, 0, what);
   }
-  // an op the user learned at the terminal is theirs to send where it goes
+  // A locally learned op also refuses a cross-host redirect into the local network.
   seen.length = 0;
   saveSite(site());
   const own = await healBack("demo", "search", "c".repeat(64), { fetchImpl, minIntervalMs: 0 });
-  assert.deepEqual([own?.shared, seen.at(-1)], [true, "http://127.0.0.1:9/api"]);
+  assert.deepEqual([own?.shared, seen.at(-1)], [undefined, "https://www.example.com/api/search?q=puppies"]);
 });
 
 test("shareOps refuses an op that keeps one part of a structured cookie, consent or not", async () => {
@@ -1476,11 +1476,11 @@ test("cleanCall with publicOnly refuses a redirect into the network, and a host 
   );
   assert.match(meta.reason, /non-public address 169\.254\.169\.254/);
   assert.equal(seen.length, 0);
-  // learn_site's own clean replay of the user's own op is not limited
+  // A clean replay of an own op may follow a cross-host redirect to public HTTP.
   const own = await cleanCall(
     op,
     { q: "x" },
-    { site: "demo", fetchImpl: to("http://127.0.0.1:9/api"), minIntervalMs: 0 },
+    { site: "demo", fetchImpl: to("http://93.184.215.14/api"), minIntervalMs: 0 },
   );
   assert.equal(own.class, "ok");
 });
