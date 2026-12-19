@@ -547,7 +547,7 @@ test("an account carried only by a cookie ref from another host of the site stil
       {
         name: "me",
         readOnly: true,
-        request: { method: "GET", url: "https://api.example.com/me", headers: { authorization: "Bearer x" } },
+        request: { method: "GET", url: "https://api.example.com/me", headers: { authorization: "" } },
         slots: [{ ref: "cookie:jwt", at: ["header:authorization"], template: "Bearer {cookie:jwt}" }],
         params: [],
         trigger: { url: "https://www.example.com/me" },

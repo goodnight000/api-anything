@@ -312,8 +312,8 @@ describe("a credential under any name stays out of the spec", () => {
         headers: { "x-auth-token": TOKEN },
       },
     };
-    saveSite(parseSite({ name: "leaky", baseUrl: "https://api.site.test", operations: [leaky] }));
-    const r = exportSite("leaky");
+    const spec = parseSite({ name: "leaky", baseUrl: "https://api.site.test", operations: [leaky] });
+    const r = exportSite("leaky", { spec });
     assert.equal(r.secrets.length, 2, r.secrets.join("\n"));
     assert.ok(r.secrets.some((s) => s.includes("api_key")) && r.secrets.some((s) => s.includes("x-auth-token")));
     saveSite(
