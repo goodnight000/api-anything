@@ -189,6 +189,10 @@ export function refuseCleartext(url: string, carries: boolean, cfg: ProxyConfig 
 
 type Undici = typeof import("undici");
 
+const loadUndici = (): Promise<Undici> =>
+  // Bun's built-in "undici" shim does not have the decompression interceptor.
+  process.versions.bun ? import("undici/index.js" as "undici") : import("undici");
+
 /**
  * How long a site connection may lie idle and still be reused. Node's own `fetch` keeps one for 4 s,
  * so a server answering a call 20 s later pays a new TLS handshake every time (measured to one
@@ -200,7 +204,7 @@ let agent: { href: string; dispatcher: InstanceType<Undici["ProxyAgent"]> } | un
 
 async function dispatcherFor(cfg: ProxyConfig) {
   if (agent?.href === cfg.url.href) return agent;
-  const { ProxyAgent } = await import("undici");
+  const { ProxyAgent } = await loadUndici();
   // built from our variable alone: undici's own reading of HTTPS_PROXY is never used, and nothing is global
   // proxyTunnel false: a plain-http request goes to the proxy whole, as Chrome sends it (a stock Squid
   // refuses CONNECT to port 80); a session never goes that way (`refuseCleartext`). The token is ours,
@@ -233,7 +237,7 @@ let pool: InstanceType<Undici["Agent"]> | undefined;
 export async function armSitePool(): Promise<void> {
   if (pool) return;
   try {
-    const { Agent } = await import("undici");
+    const { Agent } = await loadUndici();
     pool = new Agent({ keepAliveTimeout: KEEP_ALIVE_MS });
   } catch {
     // Leave direct traffic on the shorter timeout.
@@ -333,7 +337,7 @@ export async function siteFetch(input: string | URL, init?: RequestInit): Promis
   const cfg = proxyConfig();
   const proxy = cfg && proxied(url, cfg) ? cfg : undefined;
   if (proxy) refuseCleartext(url, hasCookie(init?.headers) || carriesCredentialShape(url, init), proxy);
-  const undici = await import("undici");
+  const undici = await loadUndici();
   const route = proxy ? (await dispatcherFor(proxy)).dispatcher : pool;
   if (!route) direct ??= new undici.Agent();
   const dispatcher = route ?? direct!;
