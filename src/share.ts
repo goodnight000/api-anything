@@ -464,7 +464,7 @@ export async function healBack(
   if (!mine || !op || op.version || !op.readOnly || op.learnedLoggedIn || op.public?.length) return undefined;
   if (o.args) {
     // what the heal learned, as the upload would carry it; the param examples are the version's own
-    const sent = exportSite(site).spec.operations.find((x) => x.name === opName)!;
+    const sent = exportSite(site, { spec: { ...mine, operations: [op] } }).spec.operations[0]!;
     const kept = spelled({ request: sent.request, slots: sent.slots, volatile: sent.volatile }, o.args);
     if (kept.length)
       return {

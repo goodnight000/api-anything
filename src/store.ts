@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BudgetSpent, HOUR_MS, limited, overBudget, type Pace, type SendBudget } from "./budget.js";
 import { MAX_RETRY_AFTER_MS, pickedShape, shapeKey } from "./classify.js";
-import { type Leaf, setAt, walk } from "./codec.js";
+import { type Leaf, setAt, type WalkNotes, walk } from "./codec.js";
 import { outputOf } from "./describe.js";
 import { LockBusy } from "./lock.js";
 import {
@@ -903,9 +903,16 @@ export function exportSite(
     else if (picked) op.response.shape = picked;
     else delete op.response.shape;
     const pub = new Set((op.public ?? []).map((h) => h.toLowerCase()));
+    const scanRequest = (request: Operation["request"], where: string) => {
+      const notes: WalkNotes = {};
+      const leaves = literalCredentials(request, pub, notes);
+      if (notes.stopped)
+        throw new Error(`refusing to export: ${where} exceeds the credential scan's ${notes.stopped} limit`);
+      return leaves;
+    };
     for (const h of pub) allowed.add(`$.operations[${i}].request.headers.${h}`);
     const where = (leaf: Leaf) => `$.operations[${i}].request ${leaf.at.join(" > ")}`;
-    for (const leaf of literalCredentials(op.request, pub)) {
+    for (const leaf of scanRequest(op.request, `${op.name}'s request`)) {
       const root = leaf.at[0]!;
       const n = leafName(leaf.at);
       named.push([
@@ -915,7 +922,7 @@ export function exportSite(
     }
     op.slots.forEach((slot, j) => {
       if (!slot.from) return;
-      for (const leaf of literalCredentials(slot.from.request, pub))
+      for (const leaf of scanRequest(slot.from.request, `${op.name}'s lookup request`))
         named.push([
           `$.operations[${i}].slots[${j}].from.request`,
           `$.operations[${i}].slots[${j}].from.request ${leaf.at.join(" > ")} holds a literal credential (${leafName(leaf.at)})`,

@@ -1115,6 +1115,26 @@ test("a heal that keeps a value of the call that healed it is not shared back", 
   assert.doesNotMatch(JSON.stringify(u!.operation.request), /jane/);
 });
 
+test("a heal-back with caller args scans only the healed read", async () => {
+  shareOn();
+  const spec = site();
+  const read = spec.operations[0]!;
+  spec.operations.push({
+    ...read,
+    name: "unrelated",
+    request: { ...read.request, body: "[".repeat(220) + "0" + "]".repeat(220) },
+  });
+  saveSite(spec);
+  const fetchImpl = (async () => json({ hits: [{ title: "x" }] })) as typeof fetch;
+  const result = await healBack("demo", read.name, "e".repeat(64), {
+    args: { q: "private search terms" },
+    fetchImpl,
+    minIntervalMs: 0,
+  });
+  assert.equal(result?.shared, true, JSON.stringify(result));
+  assert.equal(uploads().length, 1);
+});
+
 test("a call answered by the site's cookie-consent page reports nothing about the version", async () => {
   shareOn();
   const spec = site();

@@ -644,6 +644,29 @@ test("a mutation in a JSON body is a mutation whatever GraphQL media type the re
   assert.match(notARead(op("application/graphql", "", "https://news.example.com/graphql"))!, /no query document/);
 });
 
+test("a request nested past the walk's bound cannot be judged, and a shared spec may not carry one", () => {
+  const deep = "[".repeat(20_000) + "]".repeat(20_000);
+  const site = spec(
+    {},
+    {
+      request: {
+        method: "POST",
+        url: "https://news.example.com/graphql",
+        headers: { "content-type": "application/graphql+json" },
+        body: `{"query":"{ viewer { name } }","v":${deep}}`,
+      },
+    },
+  );
+  // a guard judging it learns nothing of what the body holds: a mutation, or a credential, could sit past the bound
+  assert.match(notARead({ ...site.operations[0]!, slots: [], params: [] })!, /nested past what a walk reads/);
+  // and the shared rules refuse to ship it, since literalCredentials could not scan it whole
+  assert.match(errors(site).join("\n"), /a credential in it cannot be ruled out/);
+  // within the bound it is the read it says it is
+  const read = site.operations[0]!;
+  const shallow = { ...read, request: { ...read.request, body: '{"query":"{ viewer { name } }","v":[1]}' } };
+  assert.equal(notARead({ ...shallow, slots: [], params: [] }), undefined);
+});
+
 test("a mutation is found in a form body that starts like JSON, behind a byte-order mark, and in a multipart part", () => {
   const post = (contentType: string, body: string) =>
     spec(
@@ -1005,6 +1028,24 @@ test("publish refuses a live value wherever it sits in the outgoing bytes, a key
   const pad = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`x-pad-${i}`, "p".repeat(6000)]));
   saveSite(spec({}, { request: { ...spec().operations[0]!.request, headers: pad } }));
   assert.match(plan("demo").errors.join("\n"), /the upload of search is \d+ bytes; at most 262144/);
+});
+
+test("publish scans only the operations being uploaded, not an unselected operation's deep request", () => {
+  const demo = spec();
+  const clean = demo.operations[0]!;
+  const deep = {
+    ...clean,
+    name: "deep",
+    request: { ...clean.request, body: `{"value":${"[".repeat(220)}"example"${"]".repeat(220)}}` },
+  };
+  saveSite({ ...demo, operations: [clean, deep] });
+  const p = plan("demo", { ops: [clean.name] });
+  assert.deepEqual(p.errors, []);
+  assert.deepEqual(
+    p.ops.map((op) => op.op),
+    [clean.name],
+  );
+  assert.throws(() => plan("demo", { ops: [deep.name] }), /deep's request exceeds the credential scan's depth limit/);
 });
 
 test("publish previews what may be the publisher's own, and strips their history", () => {
@@ -3014,4 +3055,25 @@ test("a shared op carrying a cookie ref may not send it off its own site", () =>
   assert.deepEqual(leaves(e({ ...off, slots: [{ ref: "session:sid", at: ["header:x-sid"] }] })), []);
   // and on the op's own site a cookie ref is what a shared op is for
   assert.deepEqual(leaves(e({ slots: [{ ref: "cookie:sid", at: ["header:x-sid"] }], params: [] })), []);
+});
+
+test("a param example or default holding a literal credential is refused by the shared rules", () => {
+  const key = ["Q7vB2", "xLm9Z", "a4Nf0", "rT3pW"].join("");
+  const withParam = (over: Record<string, unknown>) =>
+    errors(spec({}, { params: [{ name: "q" }, { name: "api_key", required: false, ...over }] }));
+  const credential = (e: string[]) => e.filter((m) => /holds a literal credential/.test(m));
+
+  assert.deepEqual(credential(withParam({ example: key })), [
+    "search: param api_key's example holds a literal credential",
+  ]);
+  assert.deepEqual(credential(withParam({ default: key })), [
+    "search: param api_key's default holds a literal credential",
+  ]);
+  // a name the op lists as public vouches for it, as it does for a request leaf
+  assert.deepEqual(
+    credential(errors(spec({}, { public: ["api_key"], params: [{ name: "q" }, { name: "api_key", example: key }] }))),
+    [],
+  );
+  // and a plain value under a name that is no credential stays fine
+  assert.deepEqual(credential(withParam({ name: "q2", example: "kittens" })), []);
 });

@@ -721,8 +721,22 @@ export function fillSlotTemplate(template: string, vars: Record<string, unknown>
   );
 }
 
+/**
+ * Deeper than any request a real page sends, and a bound the walk needs: `visit` recurses once per
+ * level, so a document nested past this would overflow the stack instead of answering.
+ */
+const MAX_JSON_DEPTH = 200;
+/** JSON inside a string, inside a string: a field carrying JSON is real, a tower of them is not. */
+const MAX_JSON_LAYERS = 4;
+
+/**
+ * Where a walk stopped at one of its bounds. Nothing past the bound was read, so a caller that must
+ * judge a request whole (a guard, the shared-spec rules) refuses on it rather than trust what it saw.
+ */
+export type WalkNotes = { stopped?: "depth" | "layers" };
+
 /** Walk the leaves of s, the JSON text `holder` holds at `at`, into out. False when s is not JSON. */
-function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf): boolean {
+function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf, layer: number, notes?: WalkNotes): boolean {
   const start = skipWs(s, 0);
   if (s[start] !== "{" && s[start] !== "[") return false;
   try {
@@ -730,10 +744,18 @@ function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf): boole
   } catch {
     return false;
   }
+  if (layer >= MAX_JSON_LAYERS) {
+    if (notes) notes.stopped ??= "layers";
+    return true;
+  }
   // returns the index just past the value at i, so each byte is scanned once however deep it sits
-  const visit = (i: number, ptr: string): number => {
+  const visit = (i: number, ptr: string, depth: number): number => {
     const c = s[i];
     if (c === "{" || c === "[") {
+      if (depth >= MAX_JSON_DEPTH) {
+        if (notes) notes.stopped ??= "depth";
+        return jsonValueEnd(s, i);
+      }
       const seen = new Set<string>();
       return eachChild(s, i, (key, child) => {
         const p = `${ptr}/${escapeToken(key)}`;
@@ -743,7 +765,7 @@ function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf): boole
           holder.repeated.push([...at, `json:${p}`]);
         }
         seen.add(key);
-        return visit(child, p);
+        return visit(child, p, depth + 1);
       });
     }
     const end = jsonValueEnd(s, i);
@@ -752,20 +774,20 @@ function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf): boole
     if (c === '"') {
       const leaf: Leaf = { at: steps, value: JSON.parse(span) as string, type: "string" };
       out.push(leaf);
-      walkInner(leaf, out);
+      walkInner(leaf, out, layer + 1, notes);
     } else {
       out.push({ at: steps, value: span, type: c === "t" || c === "f" ? "boolean" : c === "n" ? "null" : "number" });
     }
     return end;
   };
-  visit(start, "");
+  visit(start, "", 0);
   return true;
 }
 
 /** A string leaf that holds JSON, directly or base64-encoded, is a container: its leaves follow it in out. */
-function walkInner(leaf: Leaf, out: Leaf[]): void {
+function walkInner(leaf: Leaf, out: Leaf[], layer = 0, notes?: WalkNotes): void {
   const s = leaf.value;
-  if (walkJsonString(s, leaf.at, out, leaf)) leaf.container = true;
+  if (walkJsonString(s, leaf.at, out, leaf, layer, notes)) leaf.container = true;
   else if (B64.test(s)) {
     const text = fromB64(s);
     // only a clean round trip counts: a hash or token decodes to bytes that are not JSON text
@@ -773,17 +795,20 @@ function walkInner(leaf: Leaf, out: Leaf[]): void {
       /^\s*[[{]/.test(text) &&
       Buffer.from(text, "utf8").toString("base64").replace(/=+$/, "") ===
         s.replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, "");
-    if (clean && walkJsonString(text, [...leaf.at, "b64"], out, leaf)) leaf.container = true;
+    if (clean && walkJsonString(text, [...leaf.at, "b64"], out, leaf, layer, notes)) leaf.container = true;
   }
 }
 
-/** Every decoded leaf of the request with its step path, including JSON inside strings, recursively. */
-export function walk(req: Request): Leaf[] {
+/**
+ * Every decoded leaf of the request with its step path, including JSON inside strings, recursively.
+ * `notes` says where the walk stopped at its bound: a caller judging the request whole must refuse on it.
+ */
+export function walk(req: Request, notes?: WalkNotes): Leaf[] {
   const out: Leaf[] = [];
   const add = (at: Step[], value: string) => {
     const leaf: Leaf = { at, value, type: "string" };
     out.push(leaf);
-    walkInner(leaf, out);
+    walkInner(leaf, out, 0, notes);
   };
   const u = splitUrl(req.url);
   u.segments.forEach((seg, i) => {

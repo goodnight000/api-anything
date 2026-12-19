@@ -4,12 +4,13 @@
  * go, the pages a browser holding the user's sessions opens, and whether an op writes.
  */
 import { parse } from "tldts";
-import { templateRefs, walk } from "./codec.js";
+import { templateRefs, type WalkNotes, walk } from "./codec.js";
 import { siteOf } from "./domain.js";
 import { fieldSelector, parsePath, pickName, returnedFields } from "./extract.js";
 import { linkProblems } from "./links.js";
 import {
   credentialName,
+  isCredential,
   lastToken,
   leafName,
   literalCredentials,
@@ -700,8 +701,8 @@ const overrides = (st: string) =>
   METHOD_OVERRIDE.test(st.startsWith("json:") ? st.slice(st.lastIndexOf("/") + 1) : st.slice(st.indexOf(":") + 1));
 
 /** The method a read's literal override field names, when it is one that changes something (`_method=DELETE`). */
-const overridden = (req: Request) =>
-  walk(req).find((l) => METHOD_OVERRIDE.test(leafName(l.at)) && !/^(get|head|)$/i.test(l.value.trim()))?.value;
+const overridden = (req: Request, notes?: WalkNotes) =>
+  walk(req, notes).find((l) => METHOD_OVERRIDE.test(leafName(l.at)) && !/^(get|head|)$/i.test(l.value.trim()))?.value;
 
 /** A GraphQL request with an operation that carries no document: a JSON item, form or raw body without one. */
 function documentless(req: Request): boolean {
@@ -747,7 +748,11 @@ export function notARead(op: Pick<Operation, "request" | "slots" | "params">): s
   if (param.some((st) => WHOLE_BODY.test(st))) return "a param is its whole body";
   if (graphql && param.some((st) => DOCUMENT_AT.test(st))) return "a param fills its GraphQL document";
   if (param.some(overrides)) return "a param fills its method override";
-  const override = overridden(op.request);
+  const notes: WalkNotes = {};
+  const override = overridden(op.request, notes);
+  // past the bound nothing was read: a method override, or a mutation, could sit there unseen
+  if (notes.stopped)
+    return `its request is nested past what a walk reads (${notes.stopped}), so whether it changes something cannot be told`;
   if (override) return `it overrides its method to ${override}`;
   return undefined;
 }
@@ -1042,8 +1047,26 @@ export function vetShared(site: Site, notes?: string): Vetted {
     }
     if (op.learnedLoggedIn) warnings.push(at("learned while signed in: calls use the caller's own login"));
     const pub = new Set((op.public ?? []).map((h) => h.toLowerCase()));
-    for (const leaf of literalCredentials(op.request, pub))
+    const notes: WalkNotes = {};
+    for (const leaf of literalCredentials(op.request, pub, notes))
       errors.push(at(`request ${leaf.at.join(" > ")} holds a literal credential`));
+    // nothing past the bound was read, so the scan cannot vouch for the request: it may not be shared
+    if (notes.stopped)
+      errors.push(
+        at(
+          `its request is nested past what a walk reads (${notes.stopped}), so a credential in it cannot be ruled out`,
+        ),
+      );
+    // An example or a default travels in the spec like any leaf of the request: a real credential
+    // parked there is one every caller of the shared op would carry, from an import or a hand-written
+    // spec. A name the op lists as public vouches for it, as it does for a request leaf.
+    for (const p of op.params)
+      for (const [field, value] of [
+        ["example", p.example],
+        ["default", p.default],
+      ] as const)
+        if (typeof value === "string" && !pub.has(p.name.toLowerCase()) && isCredential(p.name, value))
+          errors.push(at(`param ${p.name}'s ${field} holds a literal credential`));
     // a lookup is sent first with the caller's session: a read on the op's own host, credentials by ref only
     for (const s of op.slots) {
       if (!s.from) continue;
@@ -1061,10 +1084,17 @@ export function vetShared(site: Site, notes?: string): Vetted {
       const field = lastToken(s.at);
       if (SESSION_FIELD.test(field) || credentialName(field))
         errors.push(at(`${where} fills ${field}, a field named like a session value or credential`));
-      const override = overridden(s.from.request);
+      const lookup: WalkNotes = {};
+      const override = overridden(s.from.request, lookup);
       if (override) errors.push(at(`${where} overrides its method to ${override}`));
-      for (const leaf of literalCredentials(s.from.request, pub))
+      for (const leaf of literalCredentials(s.from.request, pub, lookup))
         errors.push(at(`${where} ${leaf.at.join(" > ")} holds a literal credential`));
+      if (lookup.stopped)
+        errors.push(
+          at(
+            `${where} is nested past what a walk reads (${lookup.stopped}), so a credential in it cannot be ruled out`,
+          ),
+        );
     }
     for (const fill of signInFills(op.trigger.steps)) errors.push(at(`trigger ${fill}`));
     for (const name of pub)
