@@ -744,15 +744,11 @@ function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf, layer:
   } catch {
     return false;
   }
-  const leaves = out.length;
-  const repeated = holder.repeated?.length ?? 0;
-  let tooDeep = false;
   // returns the index just past the value at i, so each byte is scanned once however deep it sits
   const visit = (i: number, ptr: string, depth: number): number => {
     const c = s[i];
     if (c === "{" || c === "[") {
       if (depth >= MAX_JSON_DEPTH) {
-        tooDeep = true;
         if (notes) notes.stopped ??= "depth";
         return jsonValueEnd(s, i);
       }
@@ -781,12 +777,6 @@ function walkJsonString(s: string, at: Step[], out: Leaf[], holder: Leaf, layer:
     return end;
   };
   visit(start, "", 0);
-  if (tooDeep) {
-    // too deep to be a request a page sends: it is a leaf, and nothing of the walk is kept
-    out.length = leaves;
-    if (holder.repeated) holder.repeated.length = repeated;
-    return false;
-  }
   return true;
 }
 

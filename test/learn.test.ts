@@ -33,6 +33,36 @@ const X_COOKIES = [
 ];
 const BEARER = "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7";
 
+test("learning refuses a capture with unread request content and never includes its credential in the error", () => {
+  const secret = ["ghp", "A7b9C2D5Ef".repeat(4)].join("_");
+  const url = "https://example.test/search";
+  const deep = "[".repeat(220) + "0" + "]".repeat(220);
+  assert.throws(
+    () =>
+      learnOperation({
+        exchanges: [
+          {
+            id: 1,
+            resourceType: "xhr",
+            request: {
+              method: "POST",
+              url,
+              headers: { "content-type": "application/json" },
+              body: `{"token":"${secret}","deep":${deep}}`,
+            },
+            response: { status: 200, headers: {}, body: "[]", contentType: "application/json" },
+          },
+        ],
+        id: 1,
+        examples: [{}],
+        name: "search",
+        trigger: { url },
+        readOnly: true,
+      }),
+    (e: Error) => e.message.includes("credential scan's depth limit") && !e.message.includes(secret),
+  );
+});
+
 function xExchanges(handle: string, txn: string, id0 = 1): Exchange[] {
   const variables = JSON.stringify({ screen_name: handle, withSafetyMode: true });
   const features = JSON.stringify({ hidden_profile_subscriptions_enabled: true });

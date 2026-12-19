@@ -16,6 +16,7 @@ import {
   type Step,
   setAt,
   templateRefs,
+  type WalkNotes,
   walk,
   withoutMultipartFileData,
 } from "./codec.js";
@@ -2233,7 +2234,10 @@ function learn(
   // 1. pick the request (6: its headers are kept, minus the ones a replay must not send)
   const { exchange, pages } = pickRequest(input, args1, warnings);
   const captured = templateOf(exchange);
-  const leaves = walk(captured);
+  const notes: WalkNotes = {};
+  const leaves = walk(captured, notes);
+  if (notes.stopped)
+    throw new Error(`the captured request exceeds the credential scan's ${notes.stopped} limit; not learned`);
 
   // 3, derived values: before the params, since a param only the lookup carries has no place here
   const derived = derive
