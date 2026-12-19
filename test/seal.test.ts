@@ -93,7 +93,7 @@ test("a session round-trips sealed: no value on disk, one key lookup per process
   assert.ok(!raw.includes(SECRET) && !raw.includes("Bearer"));
   assert.ok(raw.startsWith(MAGIC) && isSealedText(raw));
   assert.equal(envelope(sessionFile("site")).sealed, SEALED);
-  assert.equal((statSync(sessionFile("site")).mode & 0o777).toString(8), "600");
+  if (process.platform !== "win32") assert.equal((statSync(sessionFile("site")).mode & 0o777).toString(8), "600");
   const s = loadSession("site");
   assert.equal(s.cookies[0]!.value, SECRET);
   assert.equal(s.values.authorization, "Bearer abcdef");
@@ -300,7 +300,9 @@ test("a capture past its 24 h is deleted even when it cannot be decrypted; a fre
   assert.equal(existsSync(file("cbad")), true, "a fresh one is left for the user to see");
 });
 
-test("the Keychain store reads with find-generic-password, adds through stdin without -U, and keeps a key added first", () => {
+test("the Keychain store reads with find-generic-password, adds through stdin without -U, and keeps a key added first", {
+  skip: process.platform === "win32" ? "the fake security binary is a shell script" : false,
+}, () => {
   const dir = mkdtempSync(join(tmpdir(), "aa-security-"));
   const bin = join(dir, "security");
   const kept = join(dir, "kept");

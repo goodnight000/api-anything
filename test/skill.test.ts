@@ -34,15 +34,23 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SKILL_DIR = join(ROOT, "skills", "api-anything");
 const PKG = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string };
 
-const saved = { HOME: process.env.HOME, AA: process.env.API_ANYTHING_HOME };
+const saved = {
+  HOME: process.env.HOME,
+  USERPROFILE: process.env.USERPROFILE,
+  AA: process.env.API_ANYTHING_HOME,
+};
 let home: string;
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "aa-skill-"));
   process.env.HOME = home;
+  process.env.USERPROFILE = home;
   process.env.API_ANYTHING_HOME = join(home, ".api-anything");
 });
 afterEach(() => {
-  process.env.HOME = saved.HOME;
+  if (saved.HOME === undefined) delete process.env.HOME;
+  else process.env.HOME = saved.HOME;
+  if (saved.USERPROFILE === undefined) delete process.env.USERPROFILE;
+  else process.env.USERPROFILE = saved.USERPROFILE;
   if (saved.AA === undefined) delete process.env.API_ANYTHING_HOME;
   else process.env.API_ANYTHING_HOME = saved.AA;
   rmSync(home, { recursive: true, force: true });
@@ -51,6 +59,18 @@ afterEach(() => {
 const write = (file: string, text: string) => {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
+};
+const trySymlink = (target: string, linkPath: string, t: { skip: (msg?: string) => void }): boolean => {
+  try {
+    symlinkSync(target, linkPath);
+    return true;
+  } catch (err) {
+    if (process.platform === "win32" && (err as NodeJS.ErrnoException).code === "EPERM") {
+      t.skip("symlinks require elevated privileges on Windows");
+      return false;
+    }
+    throw err;
+  }
 };
 const read = (file: string) => readFileSync(file, "utf8");
 const markdown = () =>
@@ -118,7 +138,7 @@ test("refresh: a copy an older version installed and nobody edited is replaced, 
   assert.deepEqual(refreshSkills(), [], "a second run has nothing to do");
 });
 
-test("refresh keeps a copy the user edited, one from a newer version, and a link", () => {
+test("refresh keeps a copy the user edited, one from a newer version, and a link", (t) => {
   const edited = skillDirs.claude();
   copyFrom(edited, "0.0.1", { "SKILL.md": "mine now" }, { "SKILL.md": "as installed" });
   const newer = skillDirs.agents();
@@ -126,7 +146,7 @@ test("refresh keeps a copy the user edited, one from a newer version, and a link
   const linked = join(home, "elsewhere", "api-anything");
   write(join(home, "checkout", "SKILL.md"), "a checkout");
   mkdirSync(dirname(linked), { recursive: true });
-  symlinkSync(join(home, "checkout"), linked);
+  if (!trySymlink(join(home, "checkout"), linked, t)) return;
   recordSkillDirs([edited, newer, linked]);
   assert.deepEqual(
     refreshSkills().map((r) => [r.skillDir, r.skill, r.skillNote]),
@@ -141,13 +161,13 @@ test("refresh keeps a copy the user edited, one from a newer version, and a link
   assert.equal(read(join(home, "checkout", "SKILL.md")), "a checkout");
 });
 
-test("refresh keeps a copy the user added a link to, and setup backs the link up before replacing it", () => {
+test("refresh keeps a copy the user added a link to, and setup backs the link up before replacing it", (t) => {
   const dir = skillDirs.claude();
   copyFrom(dir, "0.0.1", { "SKILL.md": "old" });
   write(join(home, "notes.md"), "the user's own notes");
-  symlinkSync(join(home, "notes.md"), join(dir, "custom.md"));
+  if (!trySymlink(join(home, "notes.md"), join(dir, "custom.md"), t)) return;
   mkdirSync(join(dir, "references"), { recursive: true });
-  symlinkSync(join(home, "elsewhere"), join(dir, "references", "more"));
+  if (!trySymlink(join(home, "elsewhere"), join(dir, "references", "more"), t)) return;
   recordSkillDirs([dir]);
   assert.deepEqual(
     refreshSkills().map((r) => [r.skill, r.skillNote]),
