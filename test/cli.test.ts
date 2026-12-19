@@ -1398,9 +1398,18 @@ describe("add from a saved capture", () => {
     test("a param under a credential's name stays a param: the stored example says so", async () => {
       const KEY = "PublicObjectAbc12345";
       seed("ckeyed", { url: `${fx.url}/page`, exchanges: [lookup(`/api/keyed?api_key=${KEY}`)] });
-      const learned = await add("keyed", "ckeyed", "--example", `key=${KEY}`, "--extract", "data");
+      const learned = await add(
+        "keyed",
+        "ckeyed",
+        "--example",
+        `key=${KEY}`,
+        "--public",
+        "api_key",
+        "--extract",
+        "data",
+      );
       assert.equal(learned.code, 0, learned.stdout);
-      // learned with no example that value would be called a credential; the stored example says it is the param
+      // The public declaration lets the spec load; the stored example still identifies the param.
       const repaired = await add("keyed", "ckeyed", "--extract", "data", "--pick", "name");
       assert.equal(repaired.code, 0, repaired.stdout);
       assert.equal(repaired.out.replaced, true);
