@@ -305,8 +305,13 @@ export function plan(
   const wanted = o.ops?.length ? o.ops : r.site.operations.map((op) => op.name);
   for (const n of wanted)
     if (!r.site.operations.some((op) => op.name === n)) throw new Error(`no operation "${n}" on ${name}`);
+  const selected = r.site.operations.filter((op) => wanted.includes(op.name));
+  const readbacks = new Set(selected.flatMap((op) => (op.readback && "op" in op.readback ? [op.readback.op] : [])));
+  const exported = r.site.operations.filter(
+    (op) => wanted.includes(op.name) || (op.readOnly && readbacks.has(op.name)),
+  );
   // the learner arranges the param examples to be ones the user chose to share (learnsite.ts)
-  const ex = exportSite(name, { keepExamples: true, spec: r.site });
+  const ex = exportSite(name, { keepExamples: true, spec: { ...r.site, operations: exported } });
   // The user's own notes go only with their yes; without it, only notes that came from the registry
   const notes = o.consent ? siteNotes(name) : siteNotes(name, { from: "registry" });
   const session = loadSession(name);
@@ -314,7 +319,7 @@ export function plan(
     ...r.site.operations.flatMap((op) => opPages(op, [o.evidence?.holdout?.args, proofOf(name, op)?.holdout?.args])),
     ...(session.pages ?? []),
   ];
-  const live = credentialsOf(besideOrigins(session, [ex.spec.baseUrl, ...ex.spec.operations.flatMap(opUrls)], pages));
+  const live = credentialsOf(besideOrigins(session, [r.site.baseUrl, ...r.site.operations.flatMap(opUrls)], pages));
   const as = o.as ?? registryName(r.site);
   const context: SiteContext = {
     name: as,
@@ -327,7 +332,7 @@ export function plan(
     ...(notes ? { notes } : {}),
   };
   const warnings = new Set(ex.warnings);
-  const checked = gate({ ...r.site, operations: r.site.operations.filter((op) => wanted.includes(op.name)) });
+  const checked = gate({ ...r.site, operations: selected });
   const ops = wanted.map((n): OpPlan => {
     const i = ex.spec.operations.findIndex((op) => op.name === n);
     const operation = embedReadback(ex.spec, ex.spec.operations[i]!);
