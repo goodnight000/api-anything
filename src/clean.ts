@@ -17,6 +17,8 @@ export interface CleanResult {
   data?: unknown;
   status?: number;
   retryAfterMs?: number;
+  operationRateLimit?: true;
+  rateLimitResetAt?: number;
   /** the site's budget refused the send: nothing went */
   budget?: true;
   /** with `error`: the answer was the site's cookie-consent step (classify.ts), which says nothing of the op */
@@ -64,6 +66,8 @@ export async function cleanCall(
       ...(j.data !== undefined ? { data: j.data } : {}),
       status: r.status,
       ...(j.retryAfterMs !== undefined ? { retryAfterMs: j.retryAfterMs } : {}),
+      ...(j.operationRateLimit ? { operationRateLimit: true } : {}),
+      ...(j.rateLimitResetAt !== undefined ? { rateLimitResetAt: j.rateLimitResetAt } : {}),
       ...(j.wall ? { wall: j.wall } : {}),
       ms: r.ms,
     };

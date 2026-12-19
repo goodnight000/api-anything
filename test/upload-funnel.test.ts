@@ -255,7 +255,7 @@ test("a site cooling down, over its budget, or answering rate gets no replay now
   assert.match(spent!.reason!, /clean replay was not sent: .*budget is 1 requests an hour/);
   assert.equal(asked.length, 1);
 
-  // the site says stop: no upload, and the site cools down as after any call
+  // the operation answers 429: no upload, and that operation cools down
   saveSite(site({}, { name: "busy" }));
   const busy = web(() => json({ error: "slow down" }, 429, { "retry-after": "120" }));
   const [rate] = await shareOps("busy", ["search"], {
@@ -266,7 +266,22 @@ test("a site cooling down, over its budget, or answering rate gets no replay now
   });
   assert.equal(rate!.shared, false);
   assert.match(rate!.reason!, /clean replay answered rate/);
-  assert.ok(cooling("busy"), "the site cools down");
+  assert.ok(cooling("busy", "search"), "the operation cools down");
+  assert.equal(cooling("busy"), undefined);
+
+  saveSite(site({}, { name: "quota" }));
+  const reset = Math.floor(Date.now() / 1000) + 45 * 60;
+  const quota = web(() =>
+    json({ error: "quota exhausted" }, 429, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset) }),
+  );
+  const [limited] = await shareOps("quota", ["search"], {
+    evidence: {},
+    consent: true,
+    fetchImpl: quota.fetchImpl,
+    minIntervalMs: 0,
+  });
+  assert.equal(limited!.shared, false);
+  assert.equal(cooling("quota")?.until, reset * 1000);
   assert.equal(uploads().length, 1, "only the paced site's first replay went up");
 });
 

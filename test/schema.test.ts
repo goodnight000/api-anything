@@ -106,7 +106,7 @@ function saveSites(base: string): void {
       ],
     }),
   );
-  // one site per failure: a rate limit cools its whole site down
+  // Each failure case has independent state.
   for (const name of ["auth", "rate", "error", "blocked", "drift", "slow"])
     saveSite(parseSite({ name: `fx-${name}`, baseUrl: base, operations: [read(base, name)] }));
 }
@@ -361,7 +361,7 @@ test("a huge Retry-After is clamped to a finite wait, so JSON keeps it a number"
     headers: { "retry-after": "Fri, 31 Dec 9999 23:59:59 GMT" },
     body: "",
   });
-  assert.equal(date.retryAfterMs, MAX_RETRY_AFTER_MS);
+  assert.equal(date.retryAfterMs, 30 * 60_000);
 });
 
 /**
@@ -516,6 +516,20 @@ test("MCP and OpenAPI schemas emit no tuple prefixItems and validate learn_site 
     sites: [],
   });
   checkSchema(doc, "openapi");
+});
+
+test("a schema for leaving this machine carries no param example or default", async () => {
+  const { inputSchema } = await import("../src/describe.js");
+  const op = {
+    params: [
+      { name: "q", type: "string", required: true, example: "user-private-search" },
+      { name: "page", type: "number", default: 3 },
+    ],
+  } as never;
+  const stripped = JSON.stringify(inputSchema(op, { stripExamples: true }));
+  assert.doesNotMatch(stripped, /user-private-search/);
+  assert.doesNotMatch(stripped, /"default":3/);
+  assert.match(JSON.stringify(inputSchema(op)), /user-private-search/, "the local MCP schema keeps its example");
 });
 
 test("the nextCall schema names the page a login opens for a site not learned yet", () => {

@@ -357,11 +357,12 @@ async function replayClean(
   if (why) return { cleanReplay: "skipped", cleanReason: why };
   const again = `run api-anything publish ${site} ${op.name} --yes again`;
   const notSent = "its clean replay was not sent";
-  const held = cooling(site);
+  const held = cooling(site, op.name);
   if (held) {
     const until = new Date(held.until).toISOString();
+    const scope = held.class === "rate" && held.op ? `${site}/${held.op}` : site;
     return {
-      notNow: `${notSent}: ${site} is cooling down after ${held.class} until ${until}`,
+      notNow: `${notSent}: ${scope} is cooling down after ${held.class} until ${until}`,
       next: `${again} after ${until}`,
     };
   }
@@ -386,7 +387,17 @@ async function replayClean(
   });
   if (r.class === "rate") {
     const ms = r.retryAfterMs ?? RATE_COOL_MS;
-    if (!r.budget && ms > 0) coolDown(site, { class: "rate", reason: r.reason }, ms);
+    if (!r.budget && ms > 0)
+      coolDown(
+        site,
+        {
+          class: "rate",
+          reason: r.reason,
+          rateLimitResetAt: r.rateLimitResetAt,
+          ...(r.operationRateLimit ? { op: op.name } : {}),
+        },
+        ms,
+      );
     return {
       notNow: r.budget ? `${notSent}: ${r.reason}` : `its clean replay answered rate: ${r.reason}`,
       next: `${again} in ${Math.ceil(ms / 1000)} s`,

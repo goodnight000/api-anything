@@ -141,7 +141,10 @@ test("the call log drops entries past 30 days and keeps under its cap, without a
 test("status assembles each op's health from a seeded home, and gives each problem its next step", () => {
   saveDemo("https://demo.example.com");
   const now = Date.now();
-  coolDown("demo", { class: "rate", reason: "HTTP 429" }, 60_000);
+  coolDown("demo", { class: "rate", reason: "HTTP 429" }, 60_000, now);
+  coolDown("demo", { class: "rate", reason: "HTTP 429", op: "get" }, 120_000, now);
+  coolDown("demo", { class: "rate", reason: "HTTP 429", op: "feed" }, 180_000, now);
+  coolDown("demo", { class: "rate", reason: "HTTP 429", op: "short" }, 30_000, now);
   markStale("demo", "get", "drifted again within 10 min of a heal (HTTP 404)");
   rememberTier("demo", "feed", 3);
   appendHeal({ site: "demo", op: "get", strategy: "rescan", diff: "query:v 1 -> 2" }, now - 2 * DAY);
@@ -177,6 +180,22 @@ test("status assembles each op's health from a seeded home, and gives each probl
 
   assert.equal(site.cooling?.class, "rate");
   assert.match(problem("cooling")!.next, /wait until .*--force/);
+  assert.equal(op("get").cooling?.until, new Date(now + 120_000).toISOString());
+  assert.equal(op("feed").cooling?.until, new Date(now + 180_000).toISOString());
+  assert.match(problem("cooling", "get")!.next, /api-anything call demo get --force/);
+  assert.equal(op("list").cooling, undefined);
+  assert.equal(op("short").cooling?.until, new Date(now + 30_000).toISOString());
+  assert.equal(problem("cooling", "short"), undefined, "the site's longer rate wait applies");
+
+  coolDown("demo", { class: "blocked", reason: "region", status: 451 }, 60_000, now);
+  const blocked = status("demo", now);
+  const coolingProblems = blocked.problems.filter((p) => p.problem === "cooling");
+  assert.deepEqual(
+    coolingProblems.map((p) => p.op),
+    [undefined],
+    "the site block supplies the only next step",
+  );
+  assert.match(coolingProblems[0]!.next, /HTTP 451/);
 
   assert.match(op("get").stale!.reason, /drifted again/);
   assert.match(problem("stale", "get")!.next, /^api-anything heal demo get/);

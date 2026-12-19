@@ -1596,6 +1596,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     id: 0,
     resourceType: req.resourceType(),
     request: { method: req.method(), url: req.url(), headers: req.headers(), body: requestBody(req) },
+    ...(req.redirectedFrom() ? { redirected: true } : {}),
   });
   const record = (req: Request): Exchange => {
     let ex = byReq.get(req);
