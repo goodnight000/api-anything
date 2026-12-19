@@ -2928,8 +2928,8 @@ behind the Keychain; storing them less protected than the browser did would undo
   address whose socket refuses the connection or is gone), any error with `API_ANYTHING_KEY` set, and
   a missing store in a home that has sealed. A home has sealed once `sealed.json` exists (written before the first sealed file) or any
   session or capture file is sealed; there, not even `API_ANYTHING_PLAINTEXT=1` writes plaintext.
-  Failures are never cached, so the next operation asks the store again; a key, and a store found
-  missing, are cached for the process.
+  Only a found key is cached for the process. A store that was missing or failed is asked again
+  on the next operation.
 - **No key** (a headless container, Linux with no session bus, never sealed): saving is not refused,
   since that would break the container and CI use INTEGRATIONS.md supports. Files stay 0600 plaintext
   and that is said once: the CLI prints one warning on stderr per process when it writes one, `status`

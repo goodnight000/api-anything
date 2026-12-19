@@ -103,11 +103,11 @@ test("a session round-trips sealed: no value on disk, one key lookup per process
 });
 
 test("a key store that answers later seals again in the same process; a missing one is asked again", () => {
-  let available = false;
+  let lookups = 0;
   const flaky: KeyStore = {
     name: "flaky",
     get() {
-      if (!available) throw new KeyUnavailable("not yet");
+      if (++lookups === 1) throw new KeyUnavailable("not yet");
       return Buffer.alloc(32, 7);
     },
     put() {},
@@ -115,9 +115,12 @@ test("a key store that answers later seals again in the same process; a missing 
   setKeyStore(flaky);
   saveSession("site", { cookies: jar(), values: {} });
   assert.ok(!isSealedText(readFileSync(sessionFile("site"), "utf8")), "plaintext while the store is unavailable");
-  available = true;
+  assert.equal(lookups, 1, "the plaintext warning uses the same lookup as the write");
   saveSession("site", { cookies: jar(), values: {} });
-  assert.ok(isSealedText(readFileSync(sessionFile("site"), "utf8")), "sealed once the store answers, no restart needed");
+  assert.ok(
+    isSealedText(readFileSync(sessionFile("site"), "utf8")),
+    "sealed once the store answers, no restart needed",
+  );
 });
 
 test("a tampered or swapped file is refused, never read as an empty session", () => {
@@ -421,7 +424,11 @@ test("Secret Service with no collection to keep a key in is no store: plaintext 
     const asked = readFileSync(log, "utf8");
     assert.equal(sealing().sealed, false);
     saveSession("site", { cookies: jar(), values: {} });
-    assert.notEqual(readFileSync(log, "utf8"), asked, "a missing store is asked again: it may answer later in this process");
+    assert.notEqual(
+      readFileSync(log, "utf8"),
+      asked,
+      "a missing store is asked again: it may answer later in this process",
+    );
     assert.equal(loadSession("site").cookies[0]!.value, SECRET);
   } finally {
     process.env.PATH = path;
