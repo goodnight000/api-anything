@@ -540,6 +540,7 @@ export function stepOf(a: Attempt, op?: Operation, site?: string, args?: Record<
   // refused to this network or region: no tier, login or wait changes that
   if (a.class === "blocked" && a.status === 451) return { nextCall: { action: "report" }, retry: "no" };
   if (a.step) return { ...wait, nextCall: { action: a.step } };
+  if (a.failureCondition) return { nextCall: { action: "report" }, retry: "no" };
   // refused for its args; a refusal that says the session is gone or names a limit keeps its class's step
   if (a.rejected && a.class === "error") return { ...wait, nextCall: { action: "fix_args" } };
   if (a.class === "error" && a.status === 408) return { ...wait, nextCall: { action: "retry" }, retry: "after_wait" };
@@ -698,6 +699,7 @@ function nextFor(
   if (walled) return walled.next;
   if (a?.unfinished) return unfinishedNext(site, op, a.unfinished, a.wall);
   if (a?.hint) return a.hint;
+  if (a?.failureCondition) return "check the call's args and the matched response.failureWhen rule before retrying";
   if (a?.rejected && c === "error")
     return `the site refused the write, so it did not run: read reason, check the args against: api-anything ops ${site}; do not send it again unchanged`;
   switch (c) {
@@ -1321,6 +1323,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
           },
         );
       }
+      if (b.failureCondition) return fail(a, { reason: `${a.reason}; example args: ${b.reason}` });
       // throttled, challenged or a server failure while checking: stop, don't spend a heal (a browser run) against it
       if (learnedNothing(b)) return fail(b);
       examplesFail = true;
@@ -1375,6 +1378,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
     if (op.readOnly && a.tier < 3 && ctx.maxTier >= 3 && stale?.tier3 !== false && browserAvailable()) {
       const b = await attempt(ctx, op, 3);
       if (b.class === "ok") return success(b, { reason: guard });
+      if (b.failureCondition) return fail(b);
       // the site's own request doesn't answer either: stop paying a browser run per call (a challenge,
       // a limit or a sign-in page says nothing about that)
       if (!b.hint && !learnedNothing(b))
@@ -1404,6 +1408,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
   }
   // Throttled, challenged, logged out, or no browser: nothing was learned about the op, so it is not stale.
   if (h.outcome === "failed" && h.transient) {
+    if (h.attempt?.failureCondition) return fail(h.attempt);
     // the replay that would have saved a candidate got no answer, but the site's own request did: that is the tier-3 read
     if (h.fallback?.class === "ok" && ctx.maxTier >= 3)
       return success(h.fallback, { reason: `heal stopped (${h.reason}); answered by the site's own request` });
@@ -2212,6 +2217,7 @@ async function run(
       }
       const fail = (x = a, reason = a.note ? `${a.reason}; ${a.note}` : a.reason): Promise<CallResult> =>
         failed(x, tier, reason);
+      if (a.failureCondition) return fail();
       // Approval covers this transport and session, not a retry in another profile or with refreshed cookies.
       if (write && (opts.callOnly || !notRun(a))) return fail();
       // A rate limit or a 451 is the site's answer to this client and network, and `input` the args':
@@ -2253,8 +2259,9 @@ async function run(
           const reason = [...notes, `${why}; plain HTTP answered without the browser's identity headers`];
           return done(success(b, { reason: reason.join("; ") }));
         }
-        // a 429 is the site's answer to this client too: a browser would only add load
-        if (b.class === "rate") return fail(b, `${why}; without the browser's identity headers: ${b.reason}`);
+        // The site's answer applies at this tier too: a browser would only add load.
+        if (b.class === "rate" || b.failureCondition)
+          return fail(b, `${why}; without the browser's identity headers: ${b.reason}`);
       }
       // A bare 403 is a wall or a refusal of this one entity (a private profile): if the example args
       // answer through the same tier, the args are the problem, and a browser run would not help.
@@ -2266,6 +2273,7 @@ async function run(
         // a 429 is the site's answer to this client: a browser would only add load, and the wait is recorded
         if (b?.class === "rate")
           return fail(b, `tier ${tier} said blocked (${a.reason}); the example args: ${b.reason}`);
+        if (b?.failureCondition) return fail(a, `${a.reason}; example args: ${b.reason}`);
         if (b?.class === "ok") {
           return done({
             ok: false,
@@ -2343,6 +2351,7 @@ async function run(
           const why = `tier 1 said auth with no login on record for this site (${a.reason}); a real page got the answer`;
           return done(success(b, { reason: why }));
         }
+        if (b.failureCondition) return failed(b, b.tier, b.reason);
       }
       // A credential marked public (a web app's shared bearer) answers auth when the site rotated it,
       // which no login fixes: re-learn it from the page, as for drift.

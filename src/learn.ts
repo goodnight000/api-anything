@@ -1697,13 +1697,51 @@ export function suggestExtract(root: unknown, values: string[]): string | undefi
   return bestArray?.path ?? holder?.path ?? anyArray?.path;
 }
 
-function learnResponse(e: Exchange, values: string[], warnings: string[]): ResponseSpec {
+/** Suggest only from a top-level envelope, without copying any captured values into the rule. */
+function suggestFailure(data: unknown): NonNullable<ResponseSpec["failureWhen"]>[number] | undefined {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return undefined;
+  const envelope = data as Record<string, unknown>;
+  const status = envelope.status;
+  if (
+    envelope.success === true ||
+    envelope.ok === true ||
+    (typeof status === "string" && /^(ok|success|succeeded|successful)$/i.test(status.trim()))
+  )
+    return undefined;
+  if (envelope.success === false) return { path: "success", op: "eq", value: false };
+  if (envelope.ok === false) return { path: "ok", op: "eq", value: false };
+  if (Object.entries(envelope).some(([k, v]) => v != null && !/^(error|status|message|code|requestId)$/.test(k)))
+    return undefined;
+  if (status === "error" || status === "failed" || status === "failure")
+    return { path: "status", op: "eq", value: status };
+  const error = envelope.error;
+  const message = error && typeof error === "object" && "message" in error ? error.message : error;
+  if (
+    typeof message === "string" &&
+    message.trim() &&
+    !/^(none|null|false|ok|0|no errors?(?: found| reported)?)[.!]?$/i.test(message.trim())
+  )
+    return { path: "error", op: "nonNull" };
+  return undefined;
+}
+
+function learnResponse(e: Exchange, values: string[], warnings: string[], e2?: Exchange): ResponseSpec {
   const r = e.response;
   if (!r) return { format: "json" };
   const body = r.body ?? "";
   const xssiPrefix = xssiOf(body);
   const data = tryParse(body, r.contentType);
   if (data !== null && typeof data === "object") {
+    const other = e2?.response;
+    const suggested =
+      (r.status >= 200 && r.status < 300 ? suggestFailure(data) : undefined) ??
+      (other && other.status >= 200 && other.status < 300
+        ? suggestFailure(tryParse(other.body, other.contentType))
+        : undefined);
+    if (suggested)
+      warnings.push(
+        `captured a 2xx response that looks like an error envelope: compare a successful capture before setting response.failureWhen to ${JSON.stringify([suggested])}`,
+      );
     const extract = suggestExtract(data, values);
     return {
       format: "json",
@@ -2312,6 +2350,7 @@ function learn(
     exchange,
     Object.values(args1).map((v) => String(v).toLowerCase()),
     warnings,
+    exchange2,
   );
 
   const params: Param[] = [
