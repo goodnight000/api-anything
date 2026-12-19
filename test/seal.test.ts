@@ -79,7 +79,8 @@ beforeEach(() => {
   delete process.env.API_ANYTHING_PLAINTEXT;
 });
 afterEach(() => {
-  process.env = { ...env };
+  for (const name of Object.keys(process.env)) if (!(name in env)) delete process.env[name];
+  Object.assign(process.env, env);
   setKeyStore(undefined);
   onPlaintext(() => {});
 });
