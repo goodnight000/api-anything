@@ -176,6 +176,18 @@ export function isCredential(name: string, value: string): boolean {
   );
 }
 
+export function credentialArgs(args: Record<string, unknown>): Pick<Session, "cookies" | "values"> {
+  const values: Record<string, string> = Object.fromEntries(
+    Object.entries(args).flatMap(([name, value]) =>
+      (typeof value === "string" && (credentialName(name) || isCredential(name, value))) ||
+      (typeof value === "number" && (credentialName(name) || /^pin$/i.test(name)))
+        ? [[name, String(value)]]
+        : [],
+    ),
+  );
+  return { cookies: [], values };
+}
+
 /**
  * A token and nothing else, under any name: one unbroken run of 16+ characters of the hex or
  * URL-safe base64 alphabet that is random-looking. Words and numbers joined by - or _ are not one,
@@ -565,8 +577,8 @@ export function besideOrigins<S extends Pick<Session, "cookies" | "values">>(
 }
 
 /** A live value as it is stored, unquoted and URL-decoded: the forms the scan and redaction look for, 6+ chars. */
-const storedForms = (v: string) =>
-  [...new Set([v, v.replace(/^"|"$/g, ""), pctDecode(v, false)])].filter((f) => f.length >= 6);
+const storedForms = (v: string, min = 6) =>
+  [...new Set([v, v.replace(/^"|"$/g, ""), pctDecode(v, false)])].filter((f) => f.length >= min);
 
 export const REDACTED = "[redacted]";
 // A cut can leave this much of a value at the end of a text; less says nothing about it.
@@ -634,7 +646,7 @@ export const diagnosticText = (text: string) => collapseSpace(replaceControls(te
 export function redact(
   text: string,
   session: Pick<Session, "cookies" | "values">,
-  o: { cut?: boolean; named?: boolean } = {},
+  o: { cut?: boolean; named?: boolean; shortNumbers?: boolean; nestedJson?: boolean } = {},
 ): string {
   const forms = new Map<string, string>();
   /** each stored form with its replacement: what a JSON-escaped cut tail is read against */
@@ -645,12 +657,14 @@ export function redact(
   ];
   for (const [v, ref] of live) {
     const as = o.named ? `[${ref}]` : REDACTED;
-    for (const f of storedForms(v)) {
+    for (const f of storedForms(v, o.shortNumbers && /^\d+$/.test(v) ? 1 : 6)) {
       if (ORIGIN.test(f)) continue;
       stored.push([f, as]);
       const pct = encodeURIComponent(f);
-      for (const g of [f, pct, pct.replace(/%20/g, "+"), JSON.stringify(f).slice(1, -1), htmlEscape(f)])
-        if (!forms.has(g)) forms.set(g, as);
+      const json = JSON.stringify(f).slice(1, -1);
+      const encoded = [f, pct, pct.replace(/%20/g, "+"), json, htmlEscape(f)];
+      if (o.nestedJson) encoded.push(JSON.stringify(json).slice(1, -1));
+      for (const g of encoded) if (!forms.has(g)) forms.set(g, as);
       const printable = replaceControls(f);
       if (printable !== f) {
         const diagnostic = collapseSpace(printable);

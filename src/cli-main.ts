@@ -41,7 +41,9 @@ import { onPlaintext, plaintextWarning, SealError } from "./seal.js";
 import {
   besideOrigins,
   captureLive,
+  credentialArgs,
   credentialsOf,
+  literalCredentials,
   opPages,
   opUrls,
   ownTexts,
@@ -1184,17 +1186,31 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     const unknown = unknownArgs(op, args);
     if (unknown) throw new Fail(unknown, `api-anything ops ${site}`);
     const session = placeholders(loadSession(site));
+    const caller = credentialArgs(args);
     let request: ReturnType<typeof buildRequest>;
     try {
       request = within(() => buildRequest(op, args, session), DEADLINE.args);
     } catch (e) {
-      if (!(e instanceof DeadlineExceeded)) throw e;
+      if (!(e instanceof DeadlineExceeded))
+        throw new Error(redact((e as Error).message, caller, { shortNumbers: true }));
       throw new Fail(
         `the args were not tested against ${name}'s patterns: ${e.message}`,
         "nothing was sent; tell the user",
       );
     }
-    out({ ok: true, dry: true, request, ...(pulled ? { pulled: site } : {}) });
+    const literals = literalCredentials(request, new Set((op.public ?? []).map((p) => p.toLowerCase())));
+    const values = {
+      ...caller.values,
+      ...Object.fromEntries(literals.map((leaf, i) => [String(i), leaf.value])),
+    };
+    const preview = redact(JSON.stringify(request), { cookies: [], values }, { shortNumbers: true, nestedJson: true });
+    let safe: unknown;
+    try {
+      safe = JSON.parse(preview);
+    } catch {
+      throw new Fail("the preview could not be safely redacted", "nothing was sent; tell the user");
+    }
+    out({ ok: true, dry: true, request: safe, ...(pulled ? { pulled: site } : {}) });
     return 0;
   }
   const maxTier = v["max-tier"] ? (Number(v["max-tier"]) as Tier) : undefined;
