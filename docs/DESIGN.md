@@ -1042,6 +1042,11 @@ Each tier reads an event-stream answer to its end or to the bounds of Streamed a
 extraction), never longer, so a stream that never ends cannot hold a call or an MCP server: the
 answer is what arrived, with `truncated` saying which bound stopped it.
 
+At tier 1, a redirect to a hostname other than the request's original hostname is refused if the
+target is local or private, by address or by local DNS lookup. This also applies to ordinary local
+specs; same-host redirects still work. This check does not pin DNS for the connection or check the
+proxy's own DNS, and does not apply to browser tiers. Public-only calls keep their separate checks.
+
 One redirect policy, for tiers 1 and 2 (`nextHop`). A write follows no redirect that would send it
 again (see writes above), so a write behind a 307/308 fails where it worked before. A request is taken
 through as many redirects as its tier took before redirects were followed by hand: 5 at tier 1, 20

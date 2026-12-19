@@ -869,31 +869,36 @@ test("send: a cross-origin redirect drops cookie-derived and session headers; sa
   }
 });
 
-test("send: a redirect to a private address on another host is refused for an ordinary op too", async () => {
-  let hits = 0;
-  const me = OperationSchema.parse({
-    name: "me",
-    readOnly: true,
-    request: { method: "GET", url: "https://example.com/away", headers: {} },
-    slots: [],
-    trigger: { url: "https://example.com" },
+for (const location of ["http://127.0.0.1:9/internal", "http://[::1]:9/internal"])
+  test(`send: a redirect to a private address on another host is refused for an ordinary op too (${location})`, async () => {
+    let hits = 0;
+    const me = OperationSchema.parse({
+      name: "me",
+      readOnly: true,
+      request: { method: "GET", url: "https://example.com/away", headers: {} },
+      slots: [],
+      trigger: { url: "https://example.com" },
+    });
+    await assert.rejects(
+      send(
+        me,
+        {},
+        { cookies: [], values: {} },
+        {
+          site: "redirpriv",
+          minIntervalMs: 0,
+          fetchImpl: (async (input: string | URL | Request) => {
+            hits++;
+            const url = String(input);
+            if (url.includes("/away")) return new Response(null, { status: 302, headers: { location } });
+            return new Response("{}", { headers: { "content-type": "application/json" } });
+          }) as typeof fetch,
+        },
+      ),
+      /not following the HTTP 302 redirect/,
+    );
+    assert.equal(hits, 1, "the private hop must not be fetched");
   });
-  await assert.rejects(
-    send(me, {}, { cookies: [], values: {} }, {
-      site: "redirpriv",
-      minIntervalMs: 0,
-      fetchImpl: (async (input: string | URL | Request) => {
-        hits++;
-        const url = String(input);
-        if (url.includes("/away"))
-          return new Response(null, { status: 302, headers: { location: "http://127.0.0.1:9/internal" } });
-        return new Response("{}", { headers: { "content-type": "application/json" } });
-      }) as typeof fetch,
-    }),
-    /not following the HTTP 302 redirect/,
-  );
-  assert.equal(hits, 1, "the private hop must not be fetched");
-});
 
 test("a redirect to another origin is refused when its Location repeats a header's value, however it is encoded", () => {
   const get = op({

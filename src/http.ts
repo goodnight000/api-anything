@@ -221,8 +221,8 @@ export async function refusePrivateHop(hop: Request, status: number): Promise<vo
 async function privateHop(url: string): Promise<string | undefined> {
   const host = new URL(url).hostname.toLowerCase();
   if (host === "localhost" || host.endsWith(".localhost")) return "is a loopback host (localhost)";
-  if ((isIPv4(host) || isIPv6(host)) && privateAddress(host))
-    return `is a private address (${host})`;
+  const address = host.replace(/^\[|\]$/g, "");
+  if (isIPv4(address) || isIPv6(address)) return privateAddress(address) ? `is a private address (${host})` : undefined;
   let found: { address: string }[];
   try {
     found = await resolver.lookup(host);
