@@ -480,6 +480,7 @@ describe("heal without a browser (maxTier 1)", () => {
   const voteOp = (base: string, trigger: string) => ({
     name: "vote",
     readOnly: false,
+    public: ["auth"],
     request: { method: "GET", url: `${base}/vote?id=1&auth=${OLD}`, headers: {} },
     slots: [{ param: "id", at: ["query:id"] }],
     volatile: [{ at: ["query:auth"], shape: { charset: "base64url" as const, length: 22 }, anchor: "auth" }],

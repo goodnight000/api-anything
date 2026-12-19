@@ -297,7 +297,7 @@ describe("call", () => {
         method: "POST",
         url: "https://c.test/api/post",
         headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: "q=alice&fb_dtsg=PLACEHOLDER",
+        body: "q=alice&fb_dtsg=",
       },
       slots: [
         { param: "q", at: ["form:q"] },

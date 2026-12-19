@@ -102,7 +102,7 @@ const wrapped = (path: string, over: Record<string, unknown> = {}) => ({
     method: "POST",
     url: `${fx.base}${path}`,
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ state: Buffer.from('{"token":"PLACEHOLDER-TOKEN"}').toString("base64") }),
+    body: JSON.stringify({ state: Buffer.from('{"token":""}').toString("base64") }),
   },
   slots: [{ ref: "session:token", at: ["body", "json:/state", "b64", "json:/token"] }],
   trigger: { url: `${fx.base}/` },
@@ -155,6 +155,7 @@ describe("tier 1 cookies and redirects", () => {
       {
         name: "post307",
         readOnly: false,
+        public: ["authorization"],
         request: {
           method: "POST",
           url: `${fx.base}/away?s=307`,
@@ -186,6 +187,7 @@ describe("tier 1 cookies and redirects", () => {
     // the same request as a read (a query sent as a POST) is taken on, without its authorization
     site("xoread", {
       ...rd("query", "/away?s=307"),
+      public: ["authorization"],
       request: {
         ...wrapped("").request,
         url: `${fx.base}/away?s=307`,

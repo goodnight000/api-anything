@@ -1122,9 +1122,10 @@ test("a heal-back with caller args scans only the healed read", async () => {
   spec.operations.push({
     ...read,
     name: "unrelated",
-    request: { ...read.request, body: "[".repeat(220) + "0" + "]".repeat(220) },
+    slots: [{ param: "q", at: ["query:q"], template: `${"[".repeat(220)}"{q}"${"]".repeat(220)}` }],
   });
   saveSite(spec);
+  assert.throws(() => exportSite("demo"), /unrelated's request exceeds the credential scan's depth limit/);
   const fetchImpl = (async () => json({ hits: [{ title: "x" }] })) as typeof fetch;
   const result = await healBack("demo", read.name, "e".repeat(64), {
     args: { q: "private search terms" },

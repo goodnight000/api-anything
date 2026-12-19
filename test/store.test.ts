@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, uti
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { learnOperation } from "../src/learn.js";
 import { LockBusy } from "../src/lock.js";
 import { OMITTED } from "../src/secrets.js";
 import { lockWait, saveSession } from "../src/session.js";
@@ -81,6 +82,64 @@ test("resolution: user copy wins over bundled; save writes a user copy", () => {
   mkdirSync(join(home, "sites"), { recursive: true });
   writeFileSync(join(home, "sites", "bad.json"), JSON.stringify({ name: "bad" }));
   assert.throws(() => loadSite("bad", bundled), /bad\.json: invalid site spec/);
+});
+
+test("a local spec holding a literal credential is refused at load, though it is no registry spec", () => {
+  const { home, bundled } = fresh();
+  const secret = ["sk_live", "localtoken1234567890"].join("_");
+  const dirty = site("dirty");
+  dirty.operations[0]!.request.headers = { "x-api-key": secret };
+  mkdirSync(join(home, "sites"), { recursive: true });
+  writeFileSync(join(home, "sites", "demo.json"), JSON.stringify(dirty));
+  assert.throws(
+    () => loadSite("demo", bundled),
+    (e: Error) => /literal credential/.test(e.message) && !e.message.includes(secret),
+  );
+});
+
+test("a local request whose credential scan stops is refused at load", () => {
+  const { home, bundled } = fresh();
+  const deep = site("deep");
+  Object.assign(deep.operations[0]!.request, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "[".repeat(201) + "0" + "]".repeat(201),
+  });
+  mkdirSync(join(home, "sites"), { recursive: true });
+  writeFileSync(join(home, "sites", "deep.json"), JSON.stringify(deep));
+  assert.throws(() => loadSite("deep", bundled), /nested past what a walk reads \(depth\)/);
+});
+
+test("a learned cache key structured around a search arg is not a literal credential", () => {
+  const { bundled } = fresh();
+  const url = "https://demo.test/search";
+  const q = "lamps";
+  const { operation } = learnOperation({
+    cookies: [],
+    exchanges: [
+      {
+        id: 1,
+        resourceType: "xhr",
+        request: { method: "GET", url: `${url}?cache_key=query:${q}:page:1:sort:relevance`, headers: {} },
+        response: { status: 200, headers: {}, body: "[]", contentType: "application/json" },
+      },
+    ],
+    id: 1,
+    examples: [{ q }],
+    name: "get",
+    trigger: { url },
+    readOnly: true,
+  });
+  const demo = { ...site("learned"), operations: [operation] };
+  saveSite(demo);
+  assert.equal(loadSite("demo", bundled)?.site.operations[0]?.slots[0]?.template, "query:{q}:page:1:sort:relevance");
+
+  const secret = ["ghp", "A7b9C2D5Ef".repeat(4)].join("_");
+  const template = operation.slots[0]!;
+  template.template = `query:{q}:page:1:${secret}`;
+  operation.request.url = `${url}?cache_key=query:${q}:page:1:${secret}`;
+  saveSite(demo);
+  assert.throws(() => loadSite("demo", bundled), /literal credential/);
 });
 
 test("a spec that is not JSON is named in the error, never quoted", () => {
@@ -457,8 +516,10 @@ test("export: shapes and typed example values stripped, examples kept on request
   assert.equal(op.params[0]!.example, undefined);
   assert.deepEqual(r.secrets, [], "the public header is allowed");
   assert.equal(exportSite("demo", { keepExamples: true }).spec.operations[0]!.params[1]!.example, "alpha");
-  saveSite({ ...spec, operations: [{ ...spec.operations[0]!, public: undefined }] });
-  assert.deepEqual(exportSite("demo").secrets, [
+  const privateSpec = { ...spec, operations: [{ ...spec.operations[0]!, public: undefined }] };
+  saveSite(privateSpec);
+  assert.throws(() => loadSite("demo"), /literal credential/);
+  assert.deepEqual(exportSite("demo", { spec: privateSpec }).secrets, [
     "$.operations[0].request.headers.authorization holds the live session value authorization",
   ]);
 });

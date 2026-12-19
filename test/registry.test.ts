@@ -1038,14 +1038,17 @@ test("publish scans only the operations being uploaded, not an unselected operat
     name: "deep",
     request: { ...clean.request, body: `{"value":${"[".repeat(220)}"example"${"]".repeat(220)}}` },
   };
-  saveSite({ ...demo, operations: [clean, deep] });
-  const p = plan("demo", { ops: [clean.name] });
+  const mixed = { ...demo, operations: [clean, deep] };
+  const p = plan("demo", { ops: [clean.name], spec: mixed });
   assert.deepEqual(p.errors, []);
   assert.deepEqual(
     p.ops.map((op) => op.op),
     [clean.name],
   );
-  assert.throws(() => plan("demo", { ops: [deep.name] }), /deep's request exceeds the credential scan's depth limit/);
+  assert.throws(
+    () => plan("demo", { ops: [deep.name], spec: mixed }),
+    /deep's request exceeds the credential scan's depth limit/,
+  );
 });
 
 test("publish previews what may be the publisher's own, and strips their history", () => {
