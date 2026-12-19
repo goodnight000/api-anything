@@ -1258,7 +1258,7 @@ function zstdFrames(make: () => Transform, cap: number) {
  * Site fetch leaves zstd compressed so we can check each frame. An injected fetch may already
  * have decoded it. The output is bounded: a few KB of zstd expand to gigabytes.
  */
-function unzstd(buf: Uint8Array, encoding: string | null, wireZstd: boolean): Uint8Array {
+export function unzstd(buf: Uint8Array, encoding: string | null, wireZstd: boolean, cap = MAX_BODY_BYTES): Uint8Array {
   if (!/\bzstd\b/i.test(encoding ?? "")) return buf;
   if (!buf.byteLength || (!wireZstd && !(zstdFrame(buf) || skippableFrame(buf)))) return buf;
   const frames = framesOf(buf);
@@ -1266,18 +1266,19 @@ function unzstd(buf: Uint8Array, encoding: string | null, wireZstd: boolean): Ui
   if (!zstdCodec.sync) throw noZstd();
   const out: Uint8Array[] = [];
   let size = 0;
-  for (const frame of frames) {
-    try {
-      const d = zstdCodec.sync(frame, { maxOutputLength: MAX_BODY_BYTES - size });
+  try {
+    for (const frame of frames) {
+      const d = zstdCodec.sync(frame, { maxOutputLength: Math.max(1, cap - size) });
       size += d.byteLength;
+      if (size > cap) throw new BodyTooLarge();
       out.push(d);
-    } catch (e) {
-      if ((e as { code?: string }).code === "ERR_BUFFER_TOO_LARGE")
-        throw new BodyTooLarge(
-          `the response is ${buf.byteLength} bytes of zstd that decode to over the ${CAP} cap on a response; refused${CAP_HINT}`,
-        );
-      throw brokenZstd();
     }
+  } catch (e) {
+    if (e instanceof BodyTooLarge || (e as { code?: string }).code === "ERR_BUFFER_TOO_LARGE")
+      throw new BodyTooLarge(
+        `the response is ${buf.byteLength} bytes of zstd that decode to over the ${sizeLabel(cap)} cap on a response; refused${CAP_HINT}`,
+      );
+    throw brokenZstd();
   }
   return Buffer.concat(out);
 }

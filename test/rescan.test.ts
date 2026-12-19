@@ -5,9 +5,11 @@
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, beforeEach, test } from "node:test";
+import * as zlib from "node:zlib";
 import { rescan } from "../src/heal.js";
 import { MAX_BODY_BYTES, resolver } from "../src/http.js";
 import { parseSite } from "../src/spec.js";
@@ -131,6 +133,24 @@ test("the trigger's own origin costs no lookup, on a public name or on this mach
     url === "http://127.0.0.1:4010/u/bob" ? tags("http://127.0.0.1:4011/main.js") : new Response(TOKEN);
   assert.equal(await rescan("t", userOp("http://127.0.0.1:4010"), { name: "bob" }, fake(other)), undefined);
   assert.deepEqual(asked.slice(-1), ["http://127.0.0.1:4010/u/bob"]);
+});
+
+test("a rescan reads zstd from the trigger and its scripts", { skip: !zlib.zstdCompressSync }, async () => {
+  const server = createServer((req, res) => {
+    res.setHeader("content-encoding", "zstd");
+    const text = req.url === "/u/bob" ? '<script src="/app.js"></script>' : TOKEN;
+    const mid = Math.floor(text.length / 2);
+    res.end(Buffer.concat([zlib.zstdCompressSync(text.slice(0, mid)), zlib.zstdCompressSync(text.slice(mid))]));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address === "object");
+    const origin = `http://127.0.0.1:${address.port}`;
+    assert.equal((await rescan("t", userOp(origin), { name: "bob" }))?.diff, HEALED);
+  } finally {
+    server.close();
+  }
 });
 
 const MIB = new Uint8Array(1024 * 1024).fill(0x20);
