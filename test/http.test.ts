@@ -900,6 +900,52 @@ for (const location of ["http://127.0.0.1:9/internal", "http://[::1]:9/internal"
     assert.equal(hits, 1, "the private hop must not be fetched");
   });
 
+test("send: a pending redirect lookup consumes the send's timeout without fetching the hop", async () => {
+  const me = op({
+    readOnly: true,
+    request: { method: "GET", url: "https://example.com/start", headers: {} },
+    params: [],
+    slots: [],
+  });
+  const lookup = resolver.lookup;
+  const lookedUp: string[] = [];
+  let release!: (answers: { address: string }[]) => void;
+  const pending = new Promise<{ address: string }[]>((resolve) => (release = resolve));
+  const fallback = setTimeout(() => release([{ address: "93.184.215.14" }]), 1_000);
+  const sent: string[] = [];
+  resolver.lookup = (host) => {
+    lookedUp.push(host);
+    return pending;
+  };
+  try {
+    await assert.rejects(
+      send(
+        me,
+        {},
+        { cookies: [], values: {} },
+        {
+          site: "redirect-dns-timeout",
+          minIntervalMs: 0,
+          timeoutMs: 50,
+          fetchImpl: (async (input: string | URL | Request) => {
+            sent.push(String(input));
+            if (sent.length === 1)
+              return new Response(null, { status: 302, headers: { location: "https://other.example/landing" } });
+            return new Response("{}");
+          }) as typeof fetch,
+        },
+      ),
+      /no response within 50 ms/,
+    );
+    assert.deepEqual(lookedUp, ["other.example"]);
+    assert.deepEqual(sent, ["https://example.com/start"]);
+  } finally {
+    clearTimeout(fallback);
+    release([]);
+    resolver.lookup = lookup;
+  }
+});
+
 test("a redirect to another origin is refused when its Location repeats a header's value, however it is encoded", () => {
   const get = op({
     readOnly: true,
