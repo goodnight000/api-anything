@@ -11,8 +11,8 @@ import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { type CallOptions, type CallResult, call } from "./execute.js";
 import { buildRequest } from "./http.js";
 import type { Evidence } from "./registry-api.js";
+import { isCredential } from "./secrets.js";
 import { cookieValue, home, loadSession, loggedIn, readJson, type Session, safeName, writePrivate } from "./session.js";
-import { isCredential, opaqueToken } from "./secrets.js";
 import { type Check, type Operation, OperationSchema, type Site } from "./spec.js";
 import { loadSite, loadWrites, unconfirmedWrite, updateSite } from "./store.js";
 
@@ -259,14 +259,7 @@ async function runCases(name: string, op: Operation, opts: CallOptions): Promise
       case: label,
       expect,
       ...j,
-      ...(check
-        ? {
-            // A check's args are kept in the record and printed by verify/status: a credential-looking
-            // value is the user's own secret there, not a fact to republish. Names stay; values go.
-            args: scrubArgs(check.args),
-            ...(check.purpose ? { purpose: check.purpose } : {}),
-          }
-        : {}),
+      ...(check ? { args: scrubArgs(check.args), ...(check.purpose ? { purpose: check.purpose } : {}) } : {}),
       ...(r.tier ? { tier: r.tier } : {}),
       ...(r.healed ? { healed: true } : {}),
       ...(j.outcome !== "pass"
@@ -506,21 +499,10 @@ export async function verifySite(name: string, opts: CallOptions = {}): Promise<
   return { results, proven, newlyFailing, recovered, failingSince };
 }
 
-/** A result's args with credential-looking values replaced, for keeping and printing. */
-function shapeLooksSecret(v: string): boolean {
-  return (
-    /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/.test(v) ||
-    /^Bearer\s+\S{20,}/i.test(v) ||
-    /\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}/.test(v) ||
-    /\b(?:ghp|github_pat)_[A-Za-z0-9_]{8,}/.test(v) ||
-    /\bAKIA[A-Z0-9]{16}\b/.test(v) ||
-    opaqueToken(v)
+const scrubArgs = (args: Check["args"]): Check["args"] =>
+  Object.fromEntries(
+    Object.entries(args).map(([k, v]) => [k, typeof v === "string" && isCredential(k, v) ? "[redacted]" : v]),
   );
-}
-const scrubValue = (k: string, v: unknown): unknown =>
-  typeof v === "string" && (isCredential(k, v) || shapeLooksSecret(v)) ? "[redacted]" : v;
-const scrubArgs = (args: Check["args"] | undefined): Check["args"] | undefined =>
-  args ? Object.fromEntries(Object.entries(args).map(([k, v]) => [k, scrubValue(k, v)])) : args;
 const scrubResults = (results: CaseResult[]): CaseResult[] =>
   results.map((r) => (r.args ? { ...r, args: scrubArgs(r.args) } : r));
 
