@@ -160,6 +160,8 @@ export interface Attempt {
   unsaved?: string;
   /** nothing reached the site (the browser profile was busy, the tier-2 origin page did not load) */
   unsent?: boolean;
+  /** the response matched a declared failure condition; see Classified.failureCondition */
+  failureCondition?: true;
   /** the site answered that it did not apply the write (a clear refusal in a 2xx body) */
   rejected?: boolean;
   /** rate: the wait the server asked for; see Classified.retryAfterMs */
@@ -2047,9 +2049,9 @@ export type HealResult =
 // A check answered with these, or with the server's own failure, says nothing about the candidate:
 // stop, and don't spend a browser run on it.
 const STOP: ReadonlySet<Class> = new Set(["rate", "blocked", "auth"]);
-// A page the site wants finished first (a consent step) says nothing about the request either.
-export const learnedNothing = (a: Pick<Attempt, "class" | "server" | "unfinished">) =>
-  STOP.has(a.class) || !!a.server || !!a.unfinished;
+// A consent step or a declared application failure also gives no evidence that the template moved.
+export const learnedNothing = (a: Pick<Attempt, "class" | "server" | "unfinished" | "failureCondition">) =>
+  STOP.has(a.class) || !!a.server || !!a.unfinished || !!a.failureCondition;
 
 function saveHealed(
   site: string,
@@ -2298,7 +2300,7 @@ export async function healOperation(
   if (seen && learnedNothing(seen))
     return {
       outcome: "failed",
-      attempt: seen,
+      attempt: seen.failureCondition && learnArgs !== callArgs ? last : seen,
       transient: true,
       reason: `the site's own request says ${seen.class}: ${seen.reason}`,
     };
@@ -2413,6 +2415,7 @@ export async function healOperation(
       pick: op.response.pick,
       html: op.response.html,
       embedded: op.response.embedded,
+      ...(op.response.failureWhen ? { failureWhen: op.response.failureWhen } : {}),
       ...(op.response.range ? { range: op.response.range } : {}),
     },
   };

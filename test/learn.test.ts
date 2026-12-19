@@ -308,6 +308,62 @@ test("X-like GraphQL GET: params, cookie/session refs, volatile anchor, match, h
   assert.match(req.headers.cookie!, /auth_token=a1b2c3d4e5f60718293a/);
 });
 
+test("learn suggests failureWhen for a 2xx error envelope without persisting the rule or its values", () => {
+  const exchange = (response: NonNullable<Exchange["response"]>): Exchange => ({
+    id: 1,
+    resourceType: "fetch",
+    request: { method: "GET", url: "https://shop.test/api/items", headers: {} },
+    response,
+  });
+  const json = (payload: unknown, status = 200) =>
+    exchange({ status, headers: {}, contentType: "application/json", body: JSON.stringify(payload) });
+  const learn = (first: Exchange, second?: Exchange) =>
+    learnOperation({
+      name: "items",
+      readOnly: true,
+      trigger: { url: "https://shop.test/items" },
+      match: { path: "/api/items" },
+      examples: second ? [{}, {}] : [{}],
+      cookies: [],
+      exchanges: [first],
+      ...(second ? { exchanges2: [second] } : {}),
+    });
+  for (const [payload, condition] of [
+    [
+      { error: "private capture detail", success: false },
+      { path: "success", op: "eq", value: false },
+    ],
+    [
+      { error: { message: "private capture detail" }, data: null },
+      { path: "error", op: "nonNull" },
+    ],
+    [{ status: "failed" }, { path: "status", op: "eq", value: "failed" }],
+  ]) {
+    const { operation, warnings } = learn(json(payload));
+    const suggestion = warnings.find((w) => w.includes("response.failureWhen"));
+    assert.ok(suggestion);
+    assert.ok(suggestion.endsWith(JSON.stringify([condition])));
+    assert.ok(!suggestion.includes("private capture detail"));
+    assert.equal(operation.response.failureWhen, undefined);
+  }
+  for (const payload of [
+    { error: null },
+    { error: "none" },
+    { error: "No errors found" },
+    { status: "ok", error: "previously unavailable" },
+    { error: "last error", data: [1] },
+    { success: true, error: "last error" },
+    { data: { success: false } },
+    { status: "queued" },
+  ])
+    assert.ok(!learn(json(payload)).warnings.some((w) => w.includes("response.failureWhen")));
+  assert.ok(!learn(json({ error: "not found" }, 404)).warnings.some((w) => w.includes("response.failureWhen")));
+  const html = exchange({ status: 200, headers: {}, contentType: "text/html", body: "<p>Ready</p>" });
+  const softFailure = json({ error: "not found" });
+  assert.ok(learn(json({ items: [1] }), softFailure).warnings.some((w) => w.includes("response.failureWhen")));
+  assert.ok(!learn(html, softFailure).warnings.some((w) => w.includes("response.failureWhen")));
+});
+
 test("learned signed in only on a login cookie no signed-out visitor is given", () => {
   const cookie = (name: string, value: string) => ({
     name,
