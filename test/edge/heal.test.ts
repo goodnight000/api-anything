@@ -12,7 +12,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { browserAvailable, closeBrowser } from "../../src/browser.js";
 import { call, heal } from "../../src/execute.js";
 import { addOperation, rescan } from "../../src/heal.js";
@@ -147,7 +147,7 @@ describe("heal without a browser (maxTier 1)", () => {
 
   test("a stale mark written by another process is honoured by this one", async () => {
     saveSite(userSite("xproc"));
-    const script = `import { markStale } from ${JSON.stringify(join(ROOT, "src", "store.ts"))}; markStale("xproc", "user", "set by another process");`;
+    const script = `import { markStale } from ${JSON.stringify(pathToFileURL(join(ROOT, "src", "store.ts")).href)}; markStale("xproc", "user", "set by another process");`;
     execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
       cwd: ROOT,
       env: { ...process.env, API_ANYTHING_HOME: HOME },
@@ -756,8 +756,10 @@ describe("heal without a browser (maxTier 1)", () => {
       assert.ok(!log.includes(s), "heal log holds a credential");
       assert.ok(!spec.includes(s), "healed spec holds a credential");
     }
-    assert.equal(statSync(join(HOME, "heals.jsonl")).mode & 0o777, 0o600);
-    assert.equal(statSync(join(HOME, "sites", "sec.json")).mode & 0o777, 0o600);
+    if (process.platform !== "win32") {
+      assert.equal(statSync(join(HOME, "heals.jsonl")).mode & 0o777, 0o600);
+      assert.equal(statSync(join(HOME, "sites", "sec.json")).mode & 0o777, 0o600);
+    }
     assert.deepEqual(
       readdirSync(join(HOME, "sites")).filter((f) => f.endsWith(".tmp")),
       [],
@@ -1222,7 +1224,7 @@ describe("heal with the browser (recapture)", { skip: !browserAvailable() && "no
       response: { extract: "results" },
     });
     version = 2;
-    const script = `import { call } from ${JSON.stringify(join(ROOT, "src", "execute.ts"))}; import { closeBrowser } from ${JSON.stringify(join(ROOT, "src", "browser.ts"))};
+    const script = `import { call } from ${JSON.stringify(pathToFileURL(join(ROOT, "src", "execute.ts")).href)}; import { closeBrowser } from ${JSON.stringify(pathToFileURL(join(ROOT, "src", "browser.ts")).href)};
 const r = await call("xp", "search", { q: "cats" }, { minIntervalMs: 0 }); await closeBrowser(); console.log(JSON.stringify(r));`;
     const out = await new Promise<string>((resolve, reject) =>
       execFile(

@@ -70,7 +70,7 @@ test("resolution: user copy wins over bundled; save writes a user copy", () => {
 
   const path = saveSite(site("healed"));
   assert.equal(path, join(home, "sites", "demo.json"));
-  assert.equal(statSync(path).mode & 0o777, 0o600);
+  if (process.platform !== "win32") assert.equal(statSync(path).mode & 0o777, 0o600);
   const u = loadSite("demo", bundled)!;
   assert.equal(u.source, "user");
   assert.equal(u.site.description, "healed");
@@ -298,8 +298,10 @@ test("write ledger: an unsettled write holds back its repeat, under a local key 
 
   const text = readFileSync(join(home, "writes.json"), "utf8");
   assert.ok(!text.includes("nice post") && !text.includes("other"), text);
-  assert.equal(statSync(join(home, "writes.json")).mode & 0o777, 0o600);
-  assert.equal(statSync(join(home, "write.key")).mode & 0o777, 0o600);
+  if (process.platform !== "win32") {
+    assert.equal(statSync(join(home, "writes.json")).mode & 0o777, 0o600);
+    assert.equal(statSync(join(home, "write.key")).mode & 0o777, 0o600);
+  }
   // another machine's key gives another digest: the digest cannot be checked against guessed args elsewhere
   const digest = (JSON.parse(text) as { digest: string }[])[0]!.digest;
   writeFileSync(join(home, "write.key"), "00".repeat(32));
