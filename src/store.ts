@@ -22,16 +22,18 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BudgetSpent, HOUR_MS, limited, overBudget, type Pace, type SendBudget } from "./budget.js";
 import { pickedShape, shapeKey } from "./classify.js";
-import { type Leaf, setAt, type WalkNotes, walk } from "./codec.js";
+import { fillSlotTemplate, type Leaf, setAt, type WalkNotes, walk } from "./codec.js";
 import { outputOf } from "./describe.js";
 import { LockBusy } from "./lock.js";
 import {
+  besideHoles,
   besideOrigins,
   borderlineCredentials,
   credentialsOf,
   ipIn,
   leafName,
   literalCredentials,
+  opaqueToken,
   opPages,
   opUrls,
   redact,
@@ -149,9 +151,22 @@ function resolveIn(name: string, dirs: readonly SpecDir[]): Resolved | undefined
 function refuseLocalCredentials(site: Site): void {
   for (const [i, op] of site.operations.entries()) {
     const pub = new Set((op.public ?? []).map((h) => h.toLowerCase()));
-    const scan = (request: Operation["request"], path: string) => {
+    const scan = (request: Operation["request"], path: string, params = false) => {
       const notes: WalkNotes = {};
-      const [leaf] = literalCredentials(request, pub, notes);
+      const leaf = literalCredentials(request, pub, notes).find((l) => {
+        if (!params) return true;
+        const name = leafName(l.at);
+        if (!/^cache[-_]?key$/i.test(name)) return true;
+        const slot = op.slots.find((s) => s.param && s.template && JSON.stringify(s.at) === JSON.stringify(l.at));
+        const example = op.params.find((p) => p.name === slot?.param)?.example;
+        if (!slot?.template || !slot.param || typeof example !== "string") return true;
+        if (fillSlotTemplate(slot.template, { [slot.param]: example }, slot.escape) !== l.value) return true;
+        return [example, ...besideHoles(slot.template)].some(
+          (piece) =>
+            piece.split(/[^A-Za-z0-9_-]+/).some(opaqueToken) ||
+            scanSecrets(piece, { cookies: [], values: {} }).warnings.length > 0,
+        );
+      });
       if (leaf) {
         const name = leafName(leaf.at);
         throw new Error(
@@ -163,7 +178,7 @@ function refuseLocalCredentials(site: Site): void {
           `${path} is nested past what a walk reads (${notes.stopped}), so a credential in it cannot be ruled out`,
         );
     };
-    scan(op.request, `$.operations[${i}].request`);
+    scan(op.request, `$.operations[${i}].request`, true);
     for (const [j, slot] of op.slots.entries())
       if (slot.from) scan(slot.from.request, `$.operations[${i}].slots[${j}].from.request`);
   }

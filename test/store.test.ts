@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, uti
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { learnOperation } from "../src/learn.js";
 import { LockBusy } from "../src/lock.js";
 import { OMITTED } from "../src/secrets.js";
 import { lockWait, saveSession } from "../src/session.js";
@@ -107,6 +108,38 @@ test("a local request whose credential scan stops is refused at load", () => {
   mkdirSync(join(home, "sites"), { recursive: true });
   writeFileSync(join(home, "sites", "deep.json"), JSON.stringify(deep));
   assert.throws(() => loadSite("deep", bundled), /nested past what a walk reads \(depth\)/);
+});
+
+test("a learned cache key structured around a search arg is not a literal credential", () => {
+  const { bundled } = fresh();
+  const url = "https://demo.test/search";
+  const q = "lamps";
+  const { operation } = learnOperation({
+    cookies: [],
+    exchanges: [
+      {
+        id: 1,
+        resourceType: "xhr",
+        request: { method: "GET", url: `${url}?cache_key=query:${q}:page:1:sort:relevance`, headers: {} },
+        response: { status: 200, headers: {}, body: "[]", contentType: "application/json" },
+      },
+    ],
+    id: 1,
+    examples: [{ q }],
+    name: "get",
+    trigger: { url },
+    readOnly: true,
+  });
+  const demo = { ...site("learned"), operations: [operation] };
+  saveSite(demo);
+  assert.equal(loadSite("demo", bundled)?.site.operations[0]?.slots[0]?.template, "query:{q}:page:1:sort:relevance");
+
+  const secret = ["ghp", "A7b9C2D5Ef".repeat(4)].join("_");
+  const template = operation.slots[0]!;
+  template.template = `query:{q}:page:1:${secret}`;
+  operation.request.url = `${url}?cache_key=query:${q}:page:1:${secret}`;
+  saveSite(demo);
+  assert.throws(() => loadSite("demo", bundled), /literal credential/);
 });
 
 test("a spec that is not JSON is named in the error, never quoted", () => {
