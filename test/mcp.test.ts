@@ -151,6 +151,24 @@ test("the generic write tool negotiates and binds a single top-level inline file
       await s.done();
     }
   }
+
+  const s = await connect({}, true);
+  const slow = slowCall();
+  try {
+    fixture(base);
+    await s.start({ allowWrites: true, waitMs: 20, run: { call: slow.call } });
+    const send = (f: typeof file) => s.tool("call_write_operation", { ...input, file: f });
+    const first = await send(file);
+    assert.equal(first.class, "pending");
+    assert.equal((await send(file)).job, first.job);
+    const different = await send({ ...file, data: "AQI=" });
+    assert.equal(different.class, "pending");
+    assert.notEqual(different.job, first.job);
+    assert.equal(slow.runs(), 2);
+  } finally {
+    slow.release({ ok: true, class: "ok", tier: 1, ms: 5 });
+    await s.done();
+  }
 });
 
 /** A site with one read and one write against `base`; `readback`: the write is read back with the read. */
@@ -875,13 +893,16 @@ test("MCP advertises typed boolean enums through list_operations and a per-op to
 
 /** A call() that answers when `release` is called, counting how often it ran. */
 function slowCall() {
+  const pending: ((r: CallResult) => void)[] = [];
   let runs = 0;
-  let release: (r: CallResult) => void = () => {};
-  const call = (() => {
+  const call: NonNullable<ServerOptions["run"]>["call"] = () => {
     runs++;
-    return new Promise<CallResult>((r) => (release = r));
-  }) as unknown as NonNullable<ServerOptions["run"]>["call"];
-  return { call, runs: () => runs, release: (r: CallResult) => release(r) };
+    return new Promise<CallResult>((resolve) => pending.push(resolve));
+  };
+  const release = (r: CallResult) => {
+    for (const resolve of pending.splice(0)) resolve(r);
+  };
+  return { call, runs: () => runs, release };
 }
 
 test("MCP answers a call still running at its deadline with a job, and get_job reads it without running it again", async () => {
@@ -939,9 +960,64 @@ test("the same slow read through call_operation and its own tool joins one job",
     assert.equal(pending.class, "pending");
     const viaTool = await s.tool("x__get", { q: "a" });
     assert.equal(viaTool.job, pending.job);
-    slow.release({ ok: true, class: "ok", data: [1], tier: 1, ms: 5 });
     assert.equal(slow.runs(), 1);
+    for (const extras of [{ view: { fields: ["title"] } }, { watch: "other" }, { maxTier: 1 }]) {
+      const distinct = await s.tool("call_operation", { site: "x", op: "get", args: { q: "a" }, ...extras });
+      assert.equal(distinct.class, "pending");
+      assert.notEqual(distinct.job, pending.job);
+    }
+    assert.equal(slow.runs(), 4);
+    slow.release({ ok: true, class: "ok", data: [1], tier: 1, ms: 5 });
   } finally {
+    await s.done();
+  }
+});
+
+test("a write joins across MCP tools without another send; different idempotency keys stay separate", async () => {
+  const s = await connect();
+  const base = "https://example.test";
+  let sends = 0;
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    saveMixed(base);
+    await s.start({
+      allowWrites: true,
+      sites: ["mw"],
+      waitMs: 20,
+      run: {
+        call: (site, op, args, opts) =>
+          call(site, op, args, {
+            ...opts,
+            minIntervalMs: 0,
+            fetchImpl: async () => {
+              sends++;
+              await gate;
+              return new Response('{"ok":true}', { headers: { "content-type": "application/json" } });
+            },
+          }),
+      },
+    });
+    const args = { id: "9" };
+    const first = await s.tool("mw__vote", args);
+    assert.equal(first.class, "pending");
+    const input = { site: "mw", op: "vote", args };
+    const joined = await s.tool("call_write_operation", { ...input, again: true });
+    assert.equal(joined.job, first.job);
+    assert.equal(sends, 1);
+    const keyed = { ...input, args: { id: "10" } };
+    const a = await s.tool("call_write_operation", { ...keyed, idempotencyKey: "a" });
+    const b = await s.tool("call_write_operation", { ...keyed, idempotencyKey: "b" });
+    assert.equal(a.class, "pending");
+    assert.equal(b.class, "pending");
+    assert.notEqual(a.job, b.job);
+    release();
+    for (const job of [first.job, a.job, b.job]) assert.equal((await s.tool("get_job", { job })).ok, true);
+    assert.equal(sends, 3);
+  } finally {
+    release();
     await s.done();
   }
 });
