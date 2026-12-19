@@ -1030,6 +1030,24 @@ test("publish refuses a live value wherever it sits in the outgoing bytes, a key
   assert.match(plan("demo").errors.join("\n"), /the upload of search is \d+ bytes; at most 262144/);
 });
 
+test("publish scans only the operations being uploaded, not an unselected operation's deep request", () => {
+  const demo = spec();
+  const clean = demo.operations[0]!;
+  const deep = {
+    ...clean,
+    name: "deep",
+    request: { ...clean.request, body: `{"value":${"[".repeat(220)}"example"${"]".repeat(220)}}` },
+  };
+  saveSite({ ...demo, operations: [clean, deep] });
+  const p = plan("demo", { ops: [clean.name] });
+  assert.deepEqual(p.errors, []);
+  assert.deepEqual(
+    p.ops.map((op) => op.op),
+    [clean.name],
+  );
+  assert.throws(() => plan("demo", { ops: [deep.name] }), /deep's request exceeds the credential scan's depth limit/);
+});
+
 test("publish previews what may be the publisher's own, and strips their history", () => {
   saveSite(
     spec(
