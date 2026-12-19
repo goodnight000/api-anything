@@ -70,6 +70,7 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run smoke:pack
+        if: ${{ !cancelled() }}
 
   python:
     # The Python client in python/: build it, install the wheel in a fresh venv and run the unit tests
