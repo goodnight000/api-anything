@@ -54,11 +54,17 @@ export function packProblems(files: string[]): string[] {
 const run = (cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = process.env) =>
   execFileSync(cmd, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 
+const npm = (args: string[], cwd: string) =>
+  process.env.npm_execpath ? run(process.execPath, [process.env.npm_execpath, ...args], cwd) : run("npm", args, cwd);
+
+const cliCommand = (cli: string, args: string[]): [string, string[]] =>
+  process.platform === "win32" ? [process.execPath, [cli, ...args]] : [cli, args];
+
 /** The installed `serve` starts, answers its health check and its OpenAPI document, and stops on SIGTERM. */
 async function smokeServe(cli: string, cwd: string, env: NodeJS.ProcessEnv): Promise<void> {
   const own = { ...env };
   delete own.API_ANYTHING_TOKEN; // the token file is what this checks
-  const child = spawn(cli, ["serve", "--port", "0", "--no-learn"], {
+  const child = spawn(...cliCommand(cli, ["serve", "--port", "0", "--no-learn"]), {
     cwd,
     env: own,
     stdio: ["ignore", "pipe", "inherit"],
@@ -76,7 +82,9 @@ async function smokeServe(cli: string, cwd: string, env: NodeJS.ProcessEnv): Pro
     assert.equal(doc.openapi, "3.1.0", "serve's OpenAPI document");
     const exited = once(child, "exit");
     child.kill("SIGTERM");
-    assert.equal((await exited)[0], 0, "serve stops on SIGTERM");
+    const [code, signal] = await exited;
+    if (process.platform === "win32") assert.equal(signal, "SIGTERM", "serve was terminated");
+    else assert.equal(code, 0, "serve stops on SIGTERM");
   } finally {
     child.kill("SIGKILL");
   }
@@ -86,10 +94,8 @@ async function smoke(): Promise<void> {
   const tmp = mkdtempSync(join(tmpdir(), "aa-pack-"));
   try {
     // built first: a lifecycle script's output would land in the JSON pack prints
-    run("npm", ["run", "build"], ROOT);
-    const [packed] = JSON.parse(
-      run("npm", ["pack", "--json", "--ignore-scripts", "--pack-destination", tmp], ROOT),
-    ) as {
+    npm(["run", "build"], ROOT);
+    const [packed] = JSON.parse(npm(["pack", "--json", "--ignore-scripts", "--pack-destination", tmp], ROOT)) as {
       filename: string;
       files: { path: string }[];
     }[];
@@ -97,22 +103,26 @@ async function smoke(): Promise<void> {
     const app = join(tmp, "app");
     mkdirSync(app);
     writeFileSync(join(app, "package.json"), JSON.stringify({ name: "aa-pack-smoke", private: true, type: "module" }));
-    run(
-      "npm",
+    npm(
       ["install", "--prefer-offline", "--no-audit", "--no-fund", "--ignore-scripts", join(tmp, packed!.filename)],
       app,
     );
 
     // a fresh home: the bundled specs and nothing of this machine's
     const env = { ...process.env, API_ANYTHING_HOME: join(tmp, "home") };
-    const cli = join(app, "node_modules", ".bin", "api-anything");
-    const sites = JSON.parse(run(cli, ["sites"], app, env)) as { name: string; source: string }[];
+    const cli =
+      process.platform === "win32"
+        ? join(app, "node_modules", "api-anything", "dist", "cli.js")
+        : join(app, "node_modules", ".bin", "api-anything");
+    const sites = JSON.parse(run(...cliCommand(cli, ["sites"]), app, env)) as { name: string; source: string }[];
     assert.deepEqual(sites.map((s) => s.name).sort(), bundledSites().sort(), "sites lists every bundled spec");
     assert.ok(
       sites.every((s) => s.source === "bundled"),
       "every site comes from the package",
     );
-    const ops = JSON.parse(run(cli, ["ops", "hacker-news"], app, env)) as { operations: { name: string }[] };
+    const ops = JSON.parse(run(...cliCommand(cli, ["ops", "hacker-news"]), app, env)) as {
+      operations: { name: string }[];
+    };
     assert.ok(ops.operations.length > 0, "ops reads a bundled spec");
     const lib = run(
       process.execPath,

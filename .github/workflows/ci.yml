@@ -54,6 +54,24 @@ jobs:
       # install the packed tarball outside the checkout and run its CLI and library
       - run: npm run smoke:pack
 
+  windows:
+    # Observe Windows failures without gating CI while the Windows suite is being fixed (#316).
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run check
+      - run: npm test
+      - run: npm run smoke:pack
+        if: ${{ !cancelled() }}
+
   python:
     # The Python client in python/: build it, install the wheel in a fresh venv and run the unit tests
     # against it (a fake server on localhost; no Node, no network). Every released minor that
