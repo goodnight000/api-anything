@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   borderlineCredentials,
   captureLive,
+  isCredential,
   literalCredentials,
   liveIn,
   OMITTED,
@@ -444,7 +445,7 @@ test("the strict pass reports each shape the scan lets through, at its rule's bo
       beside("token8", "x-csrf-token", "{q}.Wk3r"),
       beside("key15", "x-api-key", "{q} Hy6tR2mV9cX4bN1"),
       beside("key16", "x-api-key", "{q} Hy6tR2mV9cX4bN1z"),
-      beside("keyDots", "x-api-key", "{q} eyJhbGci.eyJzdWIi.Sg4kPq"),
+      beside("keyDots", "x-api-key", "{q} dzKnbHdj.fzKaeXJj.Sg4kPq"),
       beside("keyRandom", "x-api-key", "{q}.Hy6tR2mV9cX4bN1"),
       beside("plainParam", "x-search", "kittens {q}"),
       // a lookup's request is read too
@@ -513,7 +514,7 @@ test("the strict pass reports each shape the scan lets through, at its rule's bo
     "Qx7zP",
     "Wk3",
     "Hy6tR2mV9cX4bN1",
-    "eyJhbGci",
+    "dzKnbHdj",
     "Sg4kPq",
     "Zq4p",
     "Pw3x",
@@ -530,4 +531,11 @@ test("a JWT under an ordinary name is still a literal credential for a shared sp
     headers: {},
   };
   assert.equal(literalCredentials(req as never, new Set()).length, 1);
+});
+
+test("literal credential detection uses the provider key rules, not a prefix alone", () => {
+  const key = ["ghp", "A7b9C2D5Ef".repeat(4)].join("_");
+  assert.equal(isCredential("ref", key), true);
+  assert.equal(isCredential("ref", "ghp_releaseNotes"), false);
+  assert.equal(isCredential("ref", ["sk_live", "productGuide"].join("_")), false);
 });

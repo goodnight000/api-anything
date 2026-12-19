@@ -172,8 +172,7 @@ export function isCredential(name: string, value: string): boolean {
     (credentialName(name) && highEntropy(value)) ||
     JWT.test(value) ||
     BEARER.test(value) ||
-    /\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}/.test(value) ||
-    /\b(?:ghp|github_pat)_[A-Za-z0-9_]{8,}/.test(value)
+    providerKeys(value).some((key) => !key.public)
   );
 }
 
