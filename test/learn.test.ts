@@ -54,6 +54,7 @@ test("learning refuses a capture with unread request content and never includes 
           },
         ],
         id: 1,
+        cookies: [],
         examples: [{}],
         name: "search",
         trigger: { url },
