@@ -188,6 +188,11 @@ describe("site traffic through a local proxy", () => {
         res.end();
         return;
       }
+      if (req.url === "/cookies") {
+        res.setHeader("set-cookie", ["first=1; Path=/", "second=2; Expires=Wed, 21 Oct 2030 07:28:00 GMT"]);
+        res.end("ok");
+        return;
+      }
       if (req.url?.startsWith("/gzip")) {
         const gzip = zlib.gzipSync('{"ok":true}');
         res.writeHead(200, { "content-type": "application/json", "content-encoding": "gzip" });
@@ -299,6 +304,15 @@ describe("site traffic through a local proxy", () => {
   test("no proxy set: nothing changes", async () => {
     assert.equal((await siteFetch(`${site.url}/x`)).status, 200);
     assert.deepEqual(proxy.seen, []);
+  });
+
+  test("a direct unpooled response preserves separately set cookies", async () => {
+    const res = await siteFetch(`${site.url}/cookies`);
+    assert.equal(await res.text(), "ok");
+    assert.deepEqual(res.headers.getSetCookie(), [
+      "first=1; Path=/",
+      "second=2; Expires=Wed, 21 Oct 2030 07:28:00 GMT",
+    ]);
   });
 
   test("direct, pooled and proxied responses reject a missing gzip trailer and leave other encodings alone", async () => {

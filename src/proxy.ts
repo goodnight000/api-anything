@@ -196,11 +196,11 @@ type Undici = typeof import("undici");
  */
 const KEEP_ALIVE_MS = 30_000;
 
-let agent: { href: string; dispatcher: InstanceType<Undici["ProxyAgent"]>; fetch: Undici["fetch"] } | undefined;
+let agent: { href: string; dispatcher: InstanceType<Undici["ProxyAgent"]> } | undefined;
 
 async function dispatcherFor(cfg: ProxyConfig) {
   if (agent?.href === cfg.url.href) return agent;
-  const { ProxyAgent, fetch } = await import("undici");
+  const { ProxyAgent } = await import("undici");
   // built from our variable alone: undici's own reading of HTTPS_PROXY is never used, and nothing is global
   // proxyTunnel false: a plain-http request goes to the proxy whole, as Chrome sends it (a stock Squid
   // refuses CONNECT to port 80); a session never goes that way (`refuseCleartext`). The token is ours,
@@ -219,13 +219,12 @@ async function dispatcherFor(cfg: ProxyConfig) {
       // each proxied call also pays CONNECT and a second TLS handshake: its idle connection is worth more
       keepAliveTimeout: KEEP_ALIVE_MS,
     }),
-    fetch,
   };
   return agent;
 }
 
 let direct: InstanceType<Undici["Agent"]> | undefined;
-let pool: { dispatcher: InstanceType<Undici["Agent"]>; fetch: Undici["fetch"] } | undefined;
+let pool: InstanceType<Undici["Agent"]> | undefined;
 
 /**
  * Give long-lived processes (`serveStdio`, `serve`) a longer keep-alive
@@ -234,11 +233,8 @@ let pool: { dispatcher: InstanceType<Undici["Agent"]>; fetch: Undici["fetch"] } 
 export async function armSitePool(): Promise<void> {
   if (pool) return;
   try {
-    const { Agent, fetch } = await import("undici");
-    pool = {
-      dispatcher: new Agent({ keepAliveTimeout: KEEP_ALIVE_MS }),
-      fetch,
-    };
+    const { Agent } = await import("undici");
+    pool = new Agent({ keepAliveTimeout: KEEP_ALIVE_MS });
   } catch {
     // Leave direct traffic on the shorter timeout.
   }
@@ -332,29 +328,27 @@ let strictGzip: Dispatcher.DispatcherComposeInterceptor | undefined;
  * armed pool or the default dispatcher otherwise. Registry and report traffic call
  * `fetch` and never this.
  */
-export async function siteFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+export async function siteFetch(input: string | URL, init?: RequestInit): Promise<Response> {
+  const url = typeof input === "string" ? input : input.href;
   const cfg = proxyConfig();
   const proxy = cfg && proxied(url, cfg) ? cfg : undefined;
   if (proxy) refuseCleartext(url, hasCookie(init?.headers) || carriesCredentialShape(url, init), proxy);
   const undici = await import("undici");
-  const route = proxy ? await dispatcherFor(proxy) : pool;
+  const route = proxy ? (await dispatcherFor(proxy)).dispatcher : pool;
   if (!route) direct ??= new undici.Agent();
-  const dispatcher = route?.dispatcher ?? direct!;
+  const dispatcher = route ?? direct!;
   // Fetch uses Z_SYNC_FLUSH at EOF, accepting a cut gzip member as a complete
   // response. Decode upstream so a partial body never reaches the recipe.
-  const method = init?.method ?? (typeof input === "object" && "method" in input ? input.method : "GET");
+  const method = init?.method ?? "GET";
   let strict: Dispatcher = dispatcher;
   if (method.toUpperCase() !== "HEAD") {
     strictGzip ??= gzipOnly(undici);
     strict = dispatcher.compose(strictGzip);
   }
   try {
-    if (!route) return fetch(input, { ...init, dispatcher: strict } as RequestInit);
-    return (await route.fetch(
-      (proxy ? url : input) as Parameters<Undici["fetch"]>[0],
-      { ...(init as object), dispatcher: strict } as Parameters<Undici["fetch"]>[1],
-    )) as unknown as Response;
+    return (await undici.fetch(url, { ...(init as object), dispatcher: strict } as Parameters<
+      Undici["fetch"]
+    >[1])) as unknown as Response;
   } catch (e) {
     if (!proxy) throw e;
     const err = e as Error & { cause?: { code?: string; message?: string } };
