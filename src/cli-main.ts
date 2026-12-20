@@ -208,6 +208,7 @@ const OPTIONS = {
   "max-chars": { type: "string" },
   "max-age": { type: "string" },
   "min-interval": { type: "string" },
+  timeout: { type: "string" },
   changes: { type: "boolean" },
   "changes-only": { type: "boolean" },
   watch: { type: "string" },
@@ -984,6 +985,7 @@ async function cmdBatch({ v, pos }: Parsed): Promise<number> {
     concurrency,
     maxTier: v["max-tier"] ? (Number(v["max-tier"]) as Tier) : undefined,
     minIntervalMs: minInterval(v, "batch"),
+    timeoutMs: callTimeout(v, "batch"),
     ...watchOptions(v, "batch"),
   })) {
     if (!out(r)) await new Promise<void>((resolve) => process.stdout.once("drain", resolve));
@@ -1022,6 +1024,26 @@ function minInterval(v: Parsed["v"], command: string): number | undefined {
   if (ms === undefined || ms > MAX_PACE_INTERVAL_MS)
     throw new Fail(
       `--min-interval must be 0 or a duration such as 50ms, 2s or 1m, at most 1h, got "${text}"`,
+      `api-anything ${command} --help`,
+    );
+  return ms;
+}
+
+// 10 min: a call hung longer than that is better retried; the library default stays 30 s
+const MAX_CALL_TIMEOUT_MS = 10 * 60_000;
+
+/** --timeout <duration>, else API_ANYTHING_TIMEOUT_MS: how long a call waits for an answer; 1s to 10m. */
+function callTimeout(v: Parsed["v"], command: string): number | undefined {
+  const flag = v.timeout;
+  const env = process.env.API_ANYTHING_TIMEOUT_MS;
+  const text = flag ?? env;
+  if (text === undefined || text === "") return undefined;
+  const ms = flag === undefined ? (/^\d+$/.test(text.trim()) ? Number(text) : undefined) : parseDuration(text);
+  if (ms === undefined || ms < 1000 || ms > MAX_CALL_TIMEOUT_MS)
+    throw new Fail(
+      flag === undefined
+        ? `API_ANYTHING_TIMEOUT_MS must be milliseconds from 1000 to 600000, got "${text}"`
+        : `--timeout must be a duration from 1s to 10m such as 20s or 2m, got "${text}"`,
       `api-anything ${command} --help`,
     );
   return ms;
@@ -1155,6 +1177,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
   if (v["max-tier"] !== undefined && !/^[123]$/.test(v["max-tier"]))
     throw new Fail(`--max-tier must be 1, 2 or 3, got "${v["max-tier"]}"`, "pass --max-tier 1, 2 or 3");
   const every = minInterval(v, "call");
+  const timeoutMs = callTimeout(v, "call");
   const view = await callView(v);
   const watch = watchOptions(v, "call");
   let base: Record<string, unknown> = {};
@@ -1221,6 +1244,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     idempotencyKey: v["idempotency-key"],
     maxTier,
     minIntervalMs: every,
+    timeoutMs,
     ignoreCoolDown: v.force,
     view,
     ...(Object.keys(files).length ? { files } : {}),
@@ -2130,7 +2154,18 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
   },
   batch: {
     run: cmdBatch,
-    flags: ["input", "concurrency", "limit", "max-tier", "max-age", "min-interval", "changes", "changes-only", "watch"],
+    flags: [
+      "input",
+      "concurrency",
+      "limit",
+      "max-tier",
+      "max-age",
+      "min-interval",
+      "timeout",
+      "changes",
+      "changes-only",
+      "watch",
+    ],
   },
   call: {
     run: cmdCall,
@@ -2148,6 +2183,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "max-chars",
       "max-age",
       "min-interval",
+      "timeout",
       "changes",
       "changes-only",
       "watch",
