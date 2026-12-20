@@ -490,7 +490,7 @@ test("missing data is drift flagged missing, so the caller can check the example
     true,
     "a read's 404 on a templated API path is checked against the examples",
   );
-  assert.equal(classify(op({ readOnly: false }), json(404, "")).missing, undefined, "a write's 404 is plain drift");
+  assert.equal(classify(op({ readOnly: false }), json(404, "")).class, "input", "a write's 404 is input: re-learning cannot fix it");
   // Next.js /_next/data/<buildId>/u/<name>.json: 404 after a deploy is not "no such user"
   const next = op({
     slots: [{ param: "screen_name", at: ["path:4"], template: "{screen_name}.json" }],

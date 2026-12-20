@@ -952,9 +952,10 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
     // in the path too (Next.js /_next/data/<buildId>/...), it may be a deploy: let the caller check.
     // A read's 404 is ambiguous either way (/api/user?name=nosuch): the example args tell.
     if (!op.slots.some((s) => s.param && s.at[0]!.startsWith("path:"))) {
+      // A write's 404 means the target resource does not exist: re-learning cannot fix it.
       return op.readOnly
         ? missing(`HTTP ${r.status} on a templated API path`)
-        : is("drift", `HTTP ${r.status} on a templated API path`);
+        : is("input", `HTTP ${r.status}: not found`);
     }
     return op.volatile.some((v) => v.at[0]!.startsWith("path:"))
       ? missing(`HTTP ${r.status}`)
