@@ -2017,7 +2017,7 @@ async function cmdServe({ v }: Parsed): Promise<number> {
   } catch (e) {
     throw new Fail((e as Error).message, "api-anything serve --help");
   }
-  const base = `http://${host.includes(":") ? `[${host}]` : host}:${port || DEFAULT_PORT}`;
+  const base = `http://${host.includes(":") ? `[${host}]` : host}:${port}`;
   if (v["print-config"]) {
     process.stdout.write(`${serveExamples(v["public-url"] ?? base)}\n`);
     return 0;
