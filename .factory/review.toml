@@ -10,9 +10,9 @@ internal = ["docs/**", "bench/**", "examples/**", "sites/**", "marketing/**", "s
 growth = "max(200, 50%)"
 
 [run]
-# One test file on Instabox (the suite opens Chrome; never on the Mac). Used from a later version.
-# test = "instabox ssh ci-runner -- <command> {sha} {files}"
+# One test file on the maintainer's Linux machine (the suite opens Chrome; never on the Mac). Used from a later version.
+# test = "ssh <linux-host> -- <command> {sha} {files}"
 
 [gate]
 require_ledger = false
-runner = "${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNS_ON || 'instabox-medium') || 'ubuntu-24.04' }}"
+runner = "${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNS_ON || 'pc-api-anything') || 'ubuntu-24.04' }}"
