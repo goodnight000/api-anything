@@ -151,7 +151,7 @@ export const HELP: Readonly<Record<string, string>> = {
                     answer never moves a baseline
   --min-interval <d>  the least gap between this site's sends: 0 (none), 50ms, 2s, at most 1h. The
                     default is 1s apart with jitter; a spec's pace still sets a floor under it
-  --timeout <d>    how long to wait for an answer: 1s to 10m (default 30s); API_ANYTHING_TIMEOUT_MS sets the
+  --timeout <d>     how long to wait for an answer: 1s to 10m (default 30s); API_ANYTHING_TIMEOUT_MS sets the
                     default in milliseconds and the flag wins
   A site's budget (its spec's pace; API_ANYTHING_PACE="interval=2s,perHour=60,<site>:perHour=30"
   overrides it) answers rate with retryAfterMs and budget, sending nothing, once it is spent.
@@ -166,7 +166,7 @@ export const HELP: Readonly<Record<string, string>> = {
                     Retry-After (at most 30 minutes), or 3 minutes with no timing. A block at
                     every tier waits 10 minutes. A successful force clears the waits it bypassed.
                     A login clears all waits for the site`,
-  batch: `api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>]
+  batch: `api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>]
   Read JSONL {id?, site, op, args?} from a file or stdin (the default), at most 4 MiB.
   Write one JSONL {id, site, op, ...callResult} per line in input order. Missing ids are 1-based
   line numbers. A malformed line answers input without echoing its contents. Empty input is empty.
@@ -174,6 +174,7 @@ export const HELP: Readonly<Record<string, string>> = {
   --limit lowers the 200-line cap; oversized input is rejected before any calls. Sites must already
   be installed (pull one first). Writes answer input: "writes are not batched". --max-age, --changes,
   --changes-only and --watch apply to every item, as for call, and --min-interval as it does there.
+  --timeout sets the wait for each item's answer, as for call, and overrides API_ANYTHING_TIMEOUT_MS.
   Exit 0 if every item is ok, otherwise 1. Failures do not stop later items.`,
   result: `api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n] [--format json]
   Reads a kept answer locally, with no site request or spec change. offset is an item index.
