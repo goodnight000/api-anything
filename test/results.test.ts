@@ -260,8 +260,10 @@ test("private retained answers expire without extending their TTL, and the oldes
   const value = Array.from({ length: 20 }, (_, id) => ({ id, body: "private answer ".repeat(30) }));
   const first = resultView(value, { maxChars: 256 }, t);
   assert.ok(first.resultId);
-  assert.equal(statSync(HOME).mode & 0o777, 0o700);
-  assert.equal(statSync(join(HOME, "results.json")).mode & 0o777, 0o600);
+  if (process.platform !== "win32") {
+    assert.equal(statSync(HOME).mode & 0o777, 0o700);
+    assert.equal(statSync(join(HOME, "results.json")).mode & 0o777, 0o600);
+  }
   assert.equal(getResult(first.resultId, {}, t + RESULT_TTL_MS - 1).ok, true);
   assert.equal(getResult(first.resultId, {}, t + RESULT_TTL_MS).ok, false);
   assert.equal(readFileSync(join(HOME, "results.json"), "utf8"), "[]");
@@ -303,7 +305,7 @@ test("a home that seals keeps cut answers sealed: an older plaintext store is se
     assert.ok(first.resultId);
     const raw = readFileSync(store, "utf8");
     assert.ok(isSealedText(raw) && !raw.includes(SECRET));
-    assert.equal(statSync(store).mode & 0o777, 0o600);
+    if (process.platform !== "win32") assert.equal(statSync(store).mode & 0o777, 0o600);
     const back = getResult(first.resultId, { maxChars: 256 }, t);
     assert.equal(back.ok, true);
     // an expired record is dropped by a sealed rewrite too
@@ -340,7 +342,7 @@ test("a home that seals keeps cut answers sealed: an older plaintext store is se
       const r = resultView(value, { maxChars: 256 }, t);
       assert.ok(r.resultId);
       assert.equal(JSON.parse(readFileSync(join(plain, "results.json"), "utf8")).length, 1);
-      assert.equal(statSync(join(plain, "results.json")).mode & 0o777, 0o600);
+      if (process.platform !== "win32") assert.equal(statSync(join(plain, "results.json")).mode & 0o777, 0o600);
       assert.deepEqual(told, []);
     } finally {
       rmSync(plain, { recursive: true, force: true });
@@ -415,7 +417,7 @@ test("a call that keeps nothing never asks the key store about a fresh sealed st
     writeFileSync(store, JSON.stringify([plain]), { mode: 0o600 });
     assert.deepEqual(resultView([1], {}, t), { data: [1] });
     assert.ok(isSealedText(readFileSync(store, "utf8")), "the plaintext store is sealed");
-    assert.equal(statSync(store).mode & 0o777, 0o600);
+    if (process.platform !== "win32") assert.equal(statSync(store).mode & 0o777, 0o600);
     assert.equal(getResult(plain.id, {}, t).ok, true);
   } finally {
     process.env.API_ANYTHING_HOME = HOME;
