@@ -1170,8 +1170,8 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
       reason,
       ambiguous: true,
       ...(tier < 3 || e instanceof PageUnreachable ? { server: true } : {}),
-      // tier 2 fetches from the site's origin page: when that did not load, the request never left
-      ...(tier === 2 && e instanceof PageUnreachable ? { unsent: true } : {}),
+      // a browser page that never loads means the trigger never ran: nothing was sent, at any tier
+      ...(e instanceof PageUnreachable ? { unsent: true } : {}),
     };
   }
 }
