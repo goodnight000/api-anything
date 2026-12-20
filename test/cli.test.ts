@@ -212,7 +212,21 @@ describe("flags and command names", () => {
     const wins = await slow({ API_ANYTHING_TIMEOUT_MS: "1000" }, "--timeout", "10s");
     assert.equal(wins.code, 0, wins.stdout);
 
-    for (const bad of ["5", "500ms", "11m"]) {
+    const input = join(home, "batch.jsonl");
+    writeFileSync(input, JSON.stringify({ site: "slow", op: "slowList" }));
+    const batch = await runCli(home, { API_ANYTHING_TIMEOUT_MS: "10000" }, [
+      "batch",
+      "--input",
+      input,
+      "--max-tier",
+      "1",
+      "--timeout",
+      "1.5s",
+    ]);
+    assert.equal(batch.code, 1, batch.stdout);
+    assert.match(batch.stdout, /no response within 1500 ms/);
+
+    for (const bad of ["", "5", "500ms", "11m"]) {
       const r = await cli("call", "plain", "getUser", "name=carol", "--timeout", bad);
       assert.equal(r.code, 1);
       assert.match(JSON.parse(r.stdout).error, /^--timeout must be a duration from 1s to 10m/);

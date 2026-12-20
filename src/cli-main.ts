@@ -967,6 +967,7 @@ async function cmdBatch({ v, pos }: Parsed): Promise<number> {
     throw new Fail("batch limits: --limit 1..200, --concurrency 1..4", "api-anything batch --help");
   if (v["max-tier"] !== undefined && !/^[123]$/.test(v["max-tier"]))
     throw new Fail("--max-tier must be 1, 2 or 3", "api-anything batch --help");
+  const timeoutMs = callTimeout(v, "batch");
   const text = await readInput(v.input);
   const lines = text === "" ? [] : text.split(/\r?\n/);
   if (lines.at(-1) === "") lines.pop();
@@ -985,7 +986,7 @@ async function cmdBatch({ v, pos }: Parsed): Promise<number> {
     concurrency,
     maxTier: v["max-tier"] ? (Number(v["max-tier"]) as Tier) : undefined,
     minIntervalMs: minInterval(v, "batch"),
-    timeoutMs: callTimeout(v, "batch"),
+    timeoutMs,
     ...watchOptions(v, "batch"),
   })) {
     if (!out(r)) await new Promise<void>((resolve) => process.stdout.once("drain", resolve));
@@ -1029,7 +1030,6 @@ function minInterval(v: Parsed["v"], command: string): number | undefined {
   return ms;
 }
 
-// 10 min: a call hung longer than that is better retried; the library default stays 30 s
 const MAX_CALL_TIMEOUT_MS = 10 * 60_000;
 
 /** --timeout <duration>, else API_ANYTHING_TIMEOUT_MS: how long a call waits for an answer; 1s to 10m. */
@@ -1037,7 +1037,7 @@ function callTimeout(v: Parsed["v"], command: string): number | undefined {
   const flag = v.timeout;
   const env = process.env.API_ANYTHING_TIMEOUT_MS;
   const text = flag ?? env;
-  if (text === undefined || text === "") return undefined;
+  if (text === undefined || (flag === undefined && text === "")) return undefined;
   const ms = flag === undefined ? (/^\d+$/.test(text.trim()) ? Number(text) : undefined) : parseDuration(text);
   if (ms === undefined || ms < 1000 || ms > MAX_CALL_TIMEOUT_MS)
     throw new Fail(
