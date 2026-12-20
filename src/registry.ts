@@ -108,11 +108,16 @@ export async function registryRequest<T>(
     if (size > cap) throw new RegistryError(`${url} is over ${cap} bytes`, res.status);
     chunks.push(chunk);
   }
+  const bodyText = Buffer.concat(chunks).toString("utf8");
   let body: unknown;
   try {
-    body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    body = JSON.parse(bodyText);
   } catch {
-    throw new RegistryError(`${url} answered ${res.status}, not JSON`, res.status);
+    const snippet = bodyText.slice(0, 200).replace(/\s+/g, " ");
+    throw new RegistryError(
+      `${url} answered ${res.status}, not JSON${snippet ? `: ${snippet}` : ""}`,
+      res.status,
+    );
   }
   if (!res.ok) {
     const e = body as { error?: unknown; reasons?: unknown };
