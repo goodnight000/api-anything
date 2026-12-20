@@ -127,7 +127,7 @@ export const HELP: Readonly<Record<string, string>> = {
   so nothing shows the server reads those params (publish refuses the op until it does).
   An op whose captured response is a bot challenge, a sign-in page, a rate limit or a server failure
   is not saved.`,
-  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry]
+  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry]
   Calls an operation: {ok, class, data, tier, healed?, heal?, ms, next?}; a failure also says retry
   (safe, after_wait, after_fix, no), retryAfterMs and nextCall, and a write says write (not_sent,
   not_applied, accepted, may_have_applied, applied: its readback found it). A paged read says
@@ -151,6 +151,8 @@ export const HELP: Readonly<Record<string, string>> = {
                     answer never moves a baseline
   --min-interval <d>  the least gap between this site's sends: 0 (none), 50ms, 2s, at most 1h. The
                     default is 1s apart with jitter; a spec's pace still sets a floor under it
+  --timeout <d>    how long to wait for an answer: 1s to 10m (default 30s); API_ANYTHING_TIMEOUT_MS sets the
+                    default in milliseconds and the flag wins
   A site's budget (its spec's pace; API_ANYTHING_PACE="interval=2s,perHour=60,<site>:perHour=30"
   overrides it) answers rate with retryAfterMs and budget, sending nothing, once it is spent.
   --file name=@path  a write's file param: reads the file only when --files-dir (or
