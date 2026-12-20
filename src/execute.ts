@@ -2292,6 +2292,8 @@ async function run(
         // The site's answer applies at this tier too: a browser would only add load.
         if (b.class === "rate" || b.failureCondition)
           return fail(b, `${why}; without the browser's identity headers: ${b.reason}`);
+        // anything else from the plain attempt is the answer that actually ran
+        return b;
       }
       // A bare 403 is a wall or a refusal of this one entity (a private profile): if the example args
       // answer through the same tier, the args are the problem, and a browser run would not help.
