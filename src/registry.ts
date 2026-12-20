@@ -30,7 +30,7 @@ import {
 } from "./search.js";
 import { dropUnbound, home, loadSession, readJson, safeName, siteOf, writePrivate } from "./session.js";
 import { type Operation, parseSite, type Site } from "./spec.js";
-import { listResolved, loadSite, registryDir, updateSite } from "./store.js";
+import { listResolved, loadSite, registryDir, type Resolved, updateSite } from "./store.js";
 import { badAddress, cleanDomain, interfaceAddress, LIMITS, MAX_INTERFACE_URL, vetShared } from "./vet.js";
 
 export { summarize };
@@ -299,7 +299,14 @@ export async function servedNow(
 ): Promise<Operation | undefined> {
   if (!op.version || !op.readOnly) return undefined;
   name = safeName(name);
-  const r = loadSite(name);
+  // a corrupt or unreadable local spec must not crash this drift-heal fast path: degrade to undefined
+  // and let call() send the stored template first, the documented healing rule.
+  let r: Resolved | undefined;
+  try {
+    r = loadSite(name);
+  } catch {
+    return undefined;
+  }
   // Only a spec that is someone else's already takes someone else's version: its `shared` record is what
   // holds the replacement to the shared rules, in this call and after. An op the user learned and shared
   // has a version and no record, so it heals by itself and shares the heal back.
