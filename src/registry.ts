@@ -356,8 +356,13 @@ export async function upgradeBundled(name: string, o: { signal?: AbortSignal } =
   if (!loadSettings().share || localOnly() || loadSite(name)?.source !== "bundled") return false;
   const tried = readJsonOr<Record<string, number>>(upgradesFile(), {});
   if (Date.now() - (tried[name] ?? 0) < RETRY_UPGRADE_MS) return false;
+  try {
+    await pull(name, { by: "upgrade", signal: o.signal });
+  } catch (e) {
+    // a transient failure is not recorded: the next call retries sooner than a week out
+    throw e;
+  }
   writePrivate(upgradesFile(), JSON.stringify({ ...tried, [name]: Date.now() }));
-  await pull(name, { by: "upgrade", signal: o.signal });
   return true;
 }
 
