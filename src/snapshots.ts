@@ -6,7 +6,7 @@
  * session, and one unused for 30 days is removed.
  */
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { readdirSync, rmSync, statSync, utimesSync } from "node:fs";
+import { readdirSync, statSync, utimesSync } from "node:fs";
 import { basename, join } from "node:path";
 import { canonical } from "./changes.js";
 import { asText } from "./codec.js";
@@ -183,7 +183,9 @@ export function saveSnapshot(key: string, s: Snapshot, now = Date.now()): Saved 
     const file = fileOf(key);
     const bytes = Buffer.byteLength(text);
     if (bytes > SNAPSHOT_BYTES) {
-      rmSync(file, { force: true });
+      // Do not erase the previous valid answer under this key: the key is content-addressed by
+      // site/op/args/session, so a stale entry is still a valid answer for the same call. Keeping
+      // it is strictly better for hit rate than forcing a re-fetch.
       return { kept: false, reason: `the answer is ${bytes} bytes, over the ${SNAPSHOT_BYTES} kept` };
     }
     put(file, text);

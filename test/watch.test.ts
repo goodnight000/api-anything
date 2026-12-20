@@ -29,6 +29,7 @@ import {
   clock,
   KEEP_SNAPSHOT_MS,
   loadSnapshot,
+  SNAPSHOT_BYTES,
   opPrint,
   prune,
   saveSnapshot,
@@ -840,4 +841,19 @@ test("a baseline whose lock another process keeps is compared with, and never wr
     lockWait.ms = 30_000;
   }
   assert.deepEqual(loadSnapshot("busy")?.data, [1]);
+});
+
+test("an oversized replacement does not erase the previously kept snapshot", () => {
+  const small = { at: clock.now(), op: "o", data: [1] };
+  const oversized = {
+    at: clock.now(),
+    op: "o",
+    data: { padding: "x".repeat(SNAPSHOT_BYTES) },
+  };
+  saveSnapshot("keep-me", small);
+  assert.deepEqual(loadSnapshot("keep-me")?.data, [1]);
+  const saved = saveSnapshot("keep-me", oversized);
+  assert.equal(saved.kept, false);
+  // the previous valid answer is still there: nothing was erased under this key
+  assert.deepEqual(loadSnapshot("keep-me")?.data, [1]);
 });
