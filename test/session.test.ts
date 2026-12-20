@@ -244,8 +244,10 @@ test("session store: API_ANYTHING_HOME override, 0700 dirs, 0600 files, merge by
     ["two"],
   );
   const file = join(home(), "sessions", "x.json");
-  assert.equal(statSync(file).mode & 0o777, 0o600);
-  assert.equal(statSync(join(home(), "sessions")).mode & 0o777, 0o700);
+  if (process.platform !== "win32") {
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assert.equal(statSync(join(home(), "sessions")).mode & 0o777, 0o700);
+  }
   assert.throws(() => loadSession("../etc"), /invalid site name/);
   assert.throws(() => safeName("a/b"));
 });
@@ -383,7 +385,7 @@ test("withLock: another live process's lock blocks it, it throws LockBusy withou
   );
   // a lock file only, 0600, and no journal beside it
   assert.deepEqual(readdirSync(dirname(file)), [basename(lockPath(file))]);
-  assert.equal(statSync(lockPath(file)).mode & 0o777, 0o600);
+  if (process.platform !== "win32") assert.equal(statSync(lockPath(file)).mode & 0o777, 0o600);
 });
 
 test("withLock: a waiter gets the lock the moment its holder is killed", async () => {
