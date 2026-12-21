@@ -171,7 +171,14 @@ export function buildGraph(sites: Site[], fingerprint = ""): Graph {
     });
     topic(id, site.name, `${site.name} ${site.displayName ?? ""} ${site.description ?? ""}`, 8);
 
-    const domains = new Set<string>([siteOf(new URL(site.baseUrl).hostname)]);
+    const domains = new Set<string>();
+    let baseHost: string | undefined;
+    try {
+      baseHost = new URL(site.baseUrl).hostname;
+    } catch {
+      /* a malformed baseUrl names no domain; skip it rather than crash graph building */
+    }
+    if (baseHost) domains.add(siteOf(baseHost));
     for (const alias of site.aliases ?? []) domains.add(siteOf(alias));
     for (const op of site.operations) for (const host of hostsOf(op)) domains.add(siteOf(host));
     for (const d of [...domains].sort()) {
