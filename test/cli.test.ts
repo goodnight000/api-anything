@@ -175,6 +175,66 @@ describe("flags and command names", () => {
     assert.match(JSON.parse(tooLong.stdout).error, /^--min-interval must be 0 or a duration/);
   });
 
+  // a call to /api/slow/data (3 s) could not be bounded from the CLI: timeoutMs was a library option only
+  test("--timeout and API_ANYTHING_TIMEOUT_MS bound a hung call; the flag wins and bad values are refused", async (t) => {
+    // a site of its own, so the shared plain site keeps the one operation later tests count
+    const home = mkdtempSync(join(tmpdir(), "api-anything-timeout-"));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    mkdirSync(join(home, "sites"));
+    writeFileSync(
+      join(home, "sites", "slow.json"),
+      JSON.stringify({
+        name: "slow",
+        baseUrl: fx.url,
+        operations: [
+          {
+            name: "slowList",
+            readOnly: true,
+            trigger: { url: `${fx.url}/` },
+            match: { method: "GET", path: "/api/slow/data" },
+            request: { method: "GET", url: `${fx.url}/api/slow/data?ms=3000`, headers: {} },
+            slots: [],
+            params: [],
+          },
+        ],
+      }),
+    );
+    const slow = (env: Record<string, string>, ...args: string[]) =>
+      runCli(home, env, ["call", "slow", "slowList", "--max-tier", "1", ...args]);
+
+    const flag = await slow({}, "--timeout", "1s");
+    assert.equal(flag.code, 1, flag.stdout);
+    assert.match(flag.stdout, /no response within 1000 ms/);
+
+    const env = await slow({ API_ANYTHING_TIMEOUT_MS: "1000" });
+    assert.match(env.stdout, /no response within 1000 ms/);
+
+    const wins = await slow({ API_ANYTHING_TIMEOUT_MS: "1000" }, "--timeout", "10s");
+    assert.equal(wins.code, 0, wins.stdout);
+
+    const input = join(home, "batch.jsonl");
+    writeFileSync(input, JSON.stringify({ site: "slow", op: "slowList" }));
+    const batch = await runCli(home, { API_ANYTHING_TIMEOUT_MS: "10000" }, [
+      "batch",
+      "--input",
+      input,
+      "--max-tier",
+      "1",
+      "--timeout",
+      "1.5s",
+    ]);
+    assert.equal(batch.code, 1, batch.stdout);
+    assert.match(batch.stdout, /no response within 1500 ms/);
+
+    for (const bad of ["", "5", "500ms", "11m"]) {
+      const r = await cli("call", "plain", "getUser", "name=carol", "--timeout", bad);
+      assert.equal(r.code, 1);
+      assert.match(JSON.parse(r.stdout).error, /^--timeout must be a duration from 1s to 10m/);
+    }
+    const badEnv = await cliWithEnv({ API_ANYTHING_TIMEOUT_MS: "soon" }, "call", "plain", "getUser", "name=carol");
+    assert.match(JSON.parse(badEnv.stdout).error, /^API_ANYTHING_TIMEOUT_MS must be milliseconds/);
+  });
+
   test("ops <site> <op> --schema prints a portable contract without calling the site", async () => {
     const r = await cli("ops", "plain", "getUser", "--schema");
     assert.equal(r.code, 0, r.stderr);
