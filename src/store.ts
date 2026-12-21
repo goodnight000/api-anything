@@ -399,8 +399,10 @@ export function appendHeal(entry: HealEntry, now = Date.now()): void {
   ensureDir(home());
   const file = healsFile();
   const line = { at: new Date(now).toISOString(), ...(hiddenAll(entry.site, entry) as HealEntry) };
-  appendFileSync(file, `${JSON.stringify(line)}\n`, { mode: 0o600 });
-  chmodSync(file, 0o600);
+  withLock(file, () => {
+    appendFileSync(file, `${JSON.stringify(line)}\n`, { mode: 0o600 });
+    chmodSync(file, 0o600);
+  });
   if (entry.strategy !== "revert")
     updateState((s) => {
       s.healedAt[key(entry.site, entry.op)] = now;
