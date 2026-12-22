@@ -2144,6 +2144,31 @@ async function cmdCodexHost(): Promise<number> {
   }
 }
 
+async function cmdClaude({ pos }: Parsed): Promise<number> {
+  const action = pos[0];
+  const { installClaudeHost, removeClaudeHost } = await import("./claude-host.js");
+  if (action === "install") {
+    out(installClaudeHost({ entry: entry || process.argv[1] }));
+    return 0;
+  }
+  if (action === "remove") {
+    out(removeClaudeHost());
+    return 0;
+  }
+  throw new Fail("missing action", "api-anything claude install|remove");
+}
+
+/** The frame-proxy Chrome starts for the Claude in Chrome extension; stdout is the protocol pipe. */
+async function cmdClaudeHost(): Promise<number> {
+  try {
+    const { runClaudeHost } = await import("./claude-host.js");
+    return await runClaudeHost();
+  } catch (e) {
+    process.stderr.write(`api-anything claude-host: ${(e as Error)?.message ?? e}\n`);
+    return 1;
+  }
+}
+
 type Flag = keyof typeof OPTIONS;
 /** Each command and the flags it takes: run() refuses any other, so none is silently ignored. */
 const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; flags: Flag[] }> = {
@@ -2287,6 +2312,8 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
   },
   codex: { run: cmdCodex, flags: [] },
   "codex-host": { run: cmdCodexHost, flags: [] },
+  claude: { run: cmdClaude, flags: [] },
+  "claude-host": { run: cmdClaudeHost, flags: [] },
 };
 async function run(argv: string[]): Promise<number> {
   const { values: v, positionals } = parseArgs({ args: argv, allowPositionals: true, options: OPTIONS });
@@ -2312,7 +2339,7 @@ async function run(argv: string[]): Promise<number> {
     throw new Fail(`${cmd} does not take --${extra.join(", --")}`, `api-anything ${cmd} --help lists its flags`);
   command = cmd;
   // setup installs the skill itself, and says so in its summary
-  if (cmd !== "setup" && cmd !== "codex-host")
+  if (cmd !== "setup" && cmd !== "codex-host" && cmd !== "claude-host")
     for (const r of refreshSkills())
       if (r.skill === "updated")
         process.stderr.write(

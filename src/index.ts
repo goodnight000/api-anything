@@ -4,6 +4,21 @@ export { type BatchItem, type BatchOptions, type BatchResult, callReads } from "
 export { browserAvailable, browserChoice, closeBrowser } from "./browser.js";
 export { classify } from "./classify.js";
 export {
+  type ClaudeContentBlock,
+  ClaudeDriver,
+  type ClaudeDriverOptions,
+  type ClaudeDriverRpc,
+  type ClaudeElementRect,
+  type ClaudeImage,
+  type ClaudeScreenshot,
+  type ClaudeTab,
+  type ClaudeTabContext,
+  type ClaudeToolResult,
+  type ClaudeWaitOptions,
+  parseClaudeToolResult,
+} from "./claude-driver.js";
+export { claudeRpc, installClaudeHost, removeClaudeHost } from "./claude-host.js";
+export {
   CodexDriver,
   type CodexDriverOptions,
   type CodexDriverRpc,

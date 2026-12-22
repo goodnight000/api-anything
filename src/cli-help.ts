@@ -402,6 +402,21 @@ export const HELP: Readonly<Record<string, string>> = {
   Internal: the native-messaging host Chrome starts for the ChatGPT extension. It reads framed
   JSON-RPC from stdin, writes framed answers to stdout, and serves a loopback endpoint for
   API_ANYTHING_CODEX calls. Started by the generated launcher, not by hand.`,
+  claude: `api-anything claude install | remove
+  Registers (or removes) api-anything as the local native-messaging host for the Claude in Chrome
+  extension (fcoeoabgfenejglbffodgkkbkcdhcgfn, host com.anthropic.claude_code_browser_extension).
+  With it installed, Chrome open and the extension reconnected (open https://clau.de/chrome/reconnect),
+  ClaudeDriver and claudeRpc can drive the extension's full tool surface: tabs, navigation, page
+  reading, JavaScript evaluation, screenshots, mouse/keyboard, forms, console/network reads and
+  batches. The launcher, manifest, home directory and Chrome profile location are resolved at
+  runtime (Windows: a generated claude-host.cmd and HKCU registry value; macOS/Linux: Chrome's
+  NativeMessagingHosts directory); API_ANYTHING_HOME and API_ANYTHING_CLAUDE_MANIFEST_DIR override
+  where api-anything keeps its files and the manifest.
+  Output: host, extensionId, manifestPath, launcherPath, next (install) or ok, removed (remove).`,
+  "claude-host": `api-anything claude-host
+  Internal: the native-messaging host Chrome starts for the Claude in Chrome extension. It reads
+  framed JSON from stdin, writes framed answers to stdout, and serves a loopback RPC endpoint for
+  claudeRpc/ClaudeDriver. Started by the generated launcher, not by hand.`,
 };
 
 /** The command list `api-anything` and `--help` print. */
@@ -430,5 +445,6 @@ export const usage = (version: string) =>
   api-anything mcp [--allow-writes] [--sites a,b] [--print-config]
   api-anything serve [--host 127.0.0.1] [--port 8787] [--allow-writes] [--cors <origin>]
   api-anything codex install | remove
+  api-anything claude install | remove
 
 api-anything <command> --help for details. Data lives in ~/.api-anything (API_ANYTHING_HOME overrides).`;

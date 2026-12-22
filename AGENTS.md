@@ -7,7 +7,7 @@ holds the evidence behind it, including the api-anything bugs that must not come
 
 | file | job |
 | `src/attach.ts` | `API_ANYTHING_CDP`: the loopback DevTools endpoint of a browser the user runs, given or (`chrome`) read from Chrome's `DevToolsActivePort`, checked before anything connects; `API_ANYTHING_CDP_SESSIONS`: whose sessions the user's own specs use there, and what is refused in the user's context; `API_ANYTHING_BROWSE` / `API_ANYTHING_CODEX` bridge selection and refusals; `AttachError`; the machine-wide lock's path |
-| `src/browse.ts`, `src/codex.ts`, `src/codex-host.ts`, `src/codex-driver.ts` | extension bridges: tier-2 `pageFetch` through OpenCode Browse's CLI, and through the ChatGPT extension (`com.openai.codexextension`) native-messaging host plus its loopback RPC, with `codex install`/`remove`; `CodexDriver` gives full interactive RPC/CDP, real mouse/keyboard and the visible cursor overlay (state-based waits, 500 ms idle hide) |
+| `src/browse.ts`, `src/codex.ts`, `src/codex-host.ts`, `src/codex-driver.ts`, `src/claude-host.ts`, `src/claude-driver.ts` | extension bridges: tier-2 `pageFetch` through OpenCode Browse's CLI, through the ChatGPT extension (`com.openai.codexextension`) native-messaging host plus its loopback RPC (`codex install`/`remove`), and through Claude in Chrome (`com.anthropic.claude_code_browser_extension`, `claude install`/`remove`); `CodexDriver` gives full interactive RPC/CDP, real mouse/keyboard and the visible cursor overlay (state-based waits, 500 ms idle hide), and `ClaudeDriver` exposes the Claude extension's full tool surface |
 | `src/types.ts` | contract between the browser layer and the core; add optional fields only |
 | `src/spec.ts` | zod schema of a site spec |
 | `src/codec.ts` | read and write values through decoded request layers; untouched bytes stay identical |
@@ -70,6 +70,7 @@ holds the evidence behind it, including the api-anything bugs that must not come
   run with other people's sessions.
 - Tests use `node:test` and never touch the network beyond localhost.
 - ChatGPT extension control: use `CodexDriver` (`src/codex-driver.ts`) or raw `codexRpc`; never use fixed sleeps before checking state — `waitFor`/`waitForSelector` check immediately and return when ready (timeouts are safety caps). Focus the tab before `moveMouse`, show the cursor only while working, and hide it ~500 ms after the last action by ending the turn (`finalizeTabs` + `turnEnded`); there is no standalone hide RPC. Full RPC/CDP surface: `docs/research/browser-extensions.md` ("Implemented bridge: `API_ANYTHING_CODEX`").
+- Claude in Chrome control: use `ClaudeDriver` (`src/claude-driver.ts`) or raw `claudeRpc`; never use fixed sleeps before checking state — `waitFor`/`waitForSelector` check immediately and return as soon as the page state is ready (timeouts are safety caps). The extension's `javascript_tool` is synchronous (do not return promises); its `find` tool calls Anthropic's API and fails with a dummy bridge key, so prefer `readPage`, `pageText`, `evaluate`, and CSS selectors. Full tool surface: `docs/research/browser-extensions.md` ("Implemented bridge: Claude in Chrome").
 
 ## Commands
 

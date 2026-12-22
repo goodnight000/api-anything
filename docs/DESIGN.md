@@ -1828,6 +1828,34 @@ Messages name `API_ANYTHING_CODEX` and "ChatGPT extension bridge" (`bridgeEnv`, 
   with the visible cursor and real key events: state-based waits returned as soon as the element was
   visible, and the cursor hid ~0.55 s after the last action with 0 session tabs left.
 
+### Claude in Chrome extension bridge (`claude-host.ts`, `claude-driver.ts`)
+
+`api-anything claude install|remove` registers the native-messaging host
+`com.anthropic.claude_code_browser_extension` for the Claude in Chrome extension
+(`fcoeoabgfenejglbffodgkkbkcdhcgfn`). The host (`claude-host`, or `runClaudeHost`) bridges
+4-byte little-endian length-prefixed JSON frames between Chrome and a token-authenticated loopback
+`POST /rpc` endpoint recorded in `<home>/claude-host.json`: `ping` is answered with
+`pong`/`status_response`/`mcp_connected`, and `claudeRpc(tool, args, timeoutMs)` sends
+`tool_request { method: "execute_tool", params: { tool, args, tool_use_id,
+supports_tool_result_error_code: true } }` and resolves the matching `tool_response` (or throws the
+extension error). After install, Chrome reconnects when the user opens
+`https://clau.de/chrome/reconnect`.
+
+`ClaudeDriver` (exported from `src/index.ts`) exposes the extension's tool surface: `request`/
+`call` for raw tools; `tabs`, `open`, `useTab`, `close`; `navigate`; `evaluate` (synchronous
+expressions wrapped in a JSON envelope because `javascript_tool` does not await Promises);
+state-based `waitFor`/`waitForSelector` (immediate check, 25 ms polling floor, `timeoutMs` safety
+cap); `screenshot`/`screenshotResult`; `moveMouse`, `click`, `clickSelector`, `clickRef`,
+`scrollTo`, `typeText`, `press`, `typeInto`, `scroll`, `drag`, `zoom`, `fill`; `readPage`,
+`find`, `pageText`, `readConsole`, `readNetwork`, `resize` and `batch`. `navigate` waits for
+`document.readyState === "complete"` plus a new-document marker/URL; `typeInto` clears via DOM
+selection, waits for focus, then types. Mouse actions use the extension's `computer` tool (its own
+cursor drawing hides when the call finishes). The extension's `find` tool calls Anthropic's model
+API and fails with a dummy local key, so scripts without a valid key use `readPage`/`evaluate`.
+Site permission and category gates live in the extension profile, not in api-anything. Tests in
+`test/claude.test.ts` cover host paths/launchers/install/remove, loopback RPC auth/errors, framed
+`claude-host` stdio, and a stubbed `ClaudeDriver` (state-based waits, tools, parsing).
+
 ## Outbound proxy (`proxy.ts`)
 
 New in 0.5.0. 0.4.0 and earlier ignore `API_ANYTHING_PROXY` and

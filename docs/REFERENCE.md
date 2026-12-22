@@ -560,6 +560,20 @@ on its own, or restart Chrome after `install`.
   tab; `CodexDriver` gives unguarded full control (no write guards). A site that challenges real
   Chrome may still block it; clear the wall in that Chrome.
 
+#### The Claude in Chrome extension: `ClaudeDriver`
+
+`api-anything claude install` registers `api-anything claude-host` as
+`com.anthropic.claude_code_browser_extension` for extension `fcoeoabgfenejglbffodgkkbkcdhcgfn`;
+after install open <https://clau.de/chrome/reconnect> in Chrome. `claudeRpc(tool, args, timeoutMs)`
+is the raw loopback client, and `ClaudeDriver` (`src/claude-driver.ts`, exported from the library)
+wraps the extension's tool surface: tabs, `navigate`, `readPage`, `pageText`, `evaluate` (sync
+expressions only), `screenshot`, `moveMouse`, `click`, `clickSelector`, `press`, `typeText`,
+`typeInto`, `scroll`, `drag`, `fill`, `readConsole`, `readNetwork`, `resize` and `batch`.
+Waits are state-based (`waitFor`/`waitForSelector` check immediately; timeouts are safety caps).
+The extension's `find` tool calls Anthropic's model API and fails without a valid key; prefer
+`readPage`/`evaluate`. Full protocol notes and live verification are in
+`docs/research/browser-extensions.md` ("Implemented bridge: Claude in Chrome").
+
 ### Health: `api-anything status [site]`
 
 An op can keep working and still be in trouble: an escalation to tier 3 is remembered for good, so

@@ -10,7 +10,7 @@ extensions instead of a Playwright profile?
 | Extension | Installed | Source | Transport | Usable by a third-party local app? |
 |---|---|---|---|---|
 | [ChatGPT](https://chromewebstore.google.com/detail/hehggadaopoacecdllhhajmbjkdcmajg) (`hehggadaopoacecdllhhajmbjkdcmajg`, `Control your browser with ChatGPT`) | 1.26.1217.11231 | Closed (OpenAI) | `nativeMessaging` to host `com.openai.codexextension` (ChatGPT desktop / Codex), side panel | Yes, through its private native-messaging protocol: full RPC/CDP driver (`CodexDriver`); the public `API_ANYTHING_CODEX` bridge stays tier-2 reads only |
-| [Claude in Chrome](https://chromewebstore.google.com/detail/fcoeoabgfenejglbffodgkkbkcdhcgfn) (`fcoeoabgfenejglbffodgkkbkcdhcgfn`) | 1.0.121 | Closed (Anthropic) | `nativeMessaging` to `com.anthropic.claudecode` / `com.anthropic.claude_browser_extension`; driven by Claude Code (`claude --chrome`) | No |
+| [Claude in Chrome](https://chromewebstore.google.com/detail/fcoeoabgfenejglbffodgkkbkcdhcgfn) (`fcoeoabgfenejglbffodgkkbkcdhcgfn`) | 1.0.121 | Closed (Anthropic) | `nativeMessaging` to `com.anthropic.claude_code_browser_extension`; driven by Claude Code (`claude --chrome`) | Yes, through its native-messaging `execute_tool` protocol: `ClaudeDriver` exposes tabs, navigation, reading, JavaScript, screenshots, mouse/keyboard, forms, console/network and batches |
 | [OpenCode Browse](https://chromewebstore.google.com/detail/mfnicocicmmlkpjnaffgihfjhdgjkdjg) (`mfnicocicmmlkpjnaffgihfjhdgjkdjg`) | connected: 0.5.1, protocol v3 | [anomalyco/browse](https://github.com/anomalyco/browse), MIT; [product page](https://opencode.ai/product/browse) | Extension keeps a WebSocket to the loopback relay (`/extension`); per-tab `chrome.debugger`; CLI `browse` 0.5.1 with MCP stdio server (`browse mcp`) and CLI tools | Yes, over its CLI/MCP tools; **not** as a CDP endpoint |
 
 Local state at last check: Chrome 159.0.8154.58; relay pid 14408 on `127.0.0.1:19988`, browser id
@@ -90,8 +90,10 @@ Neither `com.openai.*` nor `com.anthropic.*` is registered under Chrome's
   [anthropics/claude-code](https://github.com/anthropics/claude-code) (native host setup) and
   community wrappers such as `stolot0mt0m/claude-chromium-native-messaging` (register the host for
   other Chromium browsers) and `chxsong/Claude-in-Arc`.
-- Not usable by api-anything; the clean composition is to let Claude Code use its own browser
-  tools in the same session where api-anything is an MCP server.
+- Usable by api-anything through the same native-messaging frame protocol (see "Implemented bridge:
+  Claude in Chrome" below). The extension's API-key mode still gates sites: category checks are
+  bypassed only when no real Anthropic key is configured (or a valid key is present), and per-domain
+  permission prompts are satisfied by persisted `permissionStorage` grants in the extension profile.
 
 ### OpenCode Browse
 
@@ -198,9 +200,68 @@ await driver.whenIdle(); // 500 ms after last op: finalizeTabs + turnEnded hides
   private protocol can change; the overlay is only visible on an active/focused tab; navigation
   detaches the debugger; no standalone hide RPC; cloud/SIWC methods are stubs on local Chrome.
 
-Not done: Claude in Chrome has no usable public control surface (see above); no direct
-JSON-RPC/MCP client to Browse was added; no write, capture, trigger or login-window support exists in
-either tier-2 bridge.
+## Implemented bridge: Claude in Chrome (2026-12-22)
+
+`src/claude-host.ts` registers `api-anything claude-host` as the native-messaging host
+`com.anthropic.claude_code_browser_extension` for extension `fcoeoabgfenejglbffodgkkbkcdhcgfn`
+(`api-anything claude install|remove`; Windows writes a generated `claude-host.cmd` plus the HKCU
+registry value; macOS/Linux write Chrome's `NativeMessagingHosts` manifest). Chrome launches the
+host through the launcher; the host translates 4-byte little-endian length-prefixed JSON frames
+(`type:"ping"` -> `pong`/`status_response`/`mcp_connected`; `type:"tool_request"` with
+`method:"execute_tool"` and `params:{tool,args,tool_use_id,supports_tool_result_error_code:true}`;
+matching `tool_response`) to a loopback `POST /rpc` endpoint authenticated with a per-run token in
+`<home>/claude-host.json`. After install, open <https://clau.de/chrome/reconnect> once in Chrome.
+
+`claudeRpc(tool, args, timeoutMs)` is the raw loopback client. `src/claude-driver.ts`
+(`ClaudeDriver`, exported from `src/index.ts`) wraps the extension's tool surface:
+
+```ts
+import { ClaudeDriver } from "api-anything";
+
+const driver = new ClaudeDriver();
+await driver.open("https://example.com/"); // create tab in the MCP group + state-based load wait
+await driver.evaluate("document.title");
+await driver.waitForSelector('a[href*="iana.org"]'); // immediate check, returns when visible
+await driver.clickSelector('a[href*="iana.org"]');
+await driver.waitFor('location.href.includes("iana.org") && document.readyState === "complete"');
+const text = await driver.pageText();
+const tree = await driver.readPage({ filter: "interactive" });
+const shot = await driver.screenshot(); // base64 JPEG
+await driver.typeInto("#search", "mango");
+await driver.close(); // close active tab in the MCP group
+```
+
+- **Full tool surface:** `request(tool, args)` / `call(tool, args)` reach every extension tool
+  (`tabs_context_mcp`, `tabs_create_mcp`, `tabs_close_mcp`, `navigate`, `read_page`,
+  `get_page_text`, `find`, `read_console_messages`, `read_network_requests`, `resize_window`,
+  `browser_batch`, `form_input`, `computer`, `javascript_tool`). Helpers cover `tabs`,
+  `open`, `useTab`, `close`, `evaluate`, `waitFor`, `waitForSelector`, `navigate`,
+  `screenshot`/`screenshotResult`, `moveMouse`, `click`, `clickSelector`, `clickRef`,
+  `scrollTo`, `typeText`, `press`, `typeInto`, `scroll`, `drag`, `zoom`, `fill`,
+  `readPage`, `find`, `pageText`, `readConsole`, `readNetwork`, `resize` and `batch`.
+- **State-based waits:** `waitFor`/`waitForSelector` check immediately and return the first truthy
+  value or visible element; 25 ms retry spacing is only a polling floor and `timeoutMs` a safety cap.
+  `navigate` waits for `document.readyState === "complete"` and a new document/URL marker; `typeInto`
+  clears via a DOM selection and waits for focus. No fixed sleep precedes a check.
+- **Synchronous evaluation:** `javascript_tool` does not await promises (a Promise serializes to
+  `{}`), so `evaluate` wraps synchronous expressions in a JSON envelope. Query async state with
+  `waitFor` polling instead of returning a Promise.
+- **Cursor:** `computer` actions use the extension's own cursor drawing and hide it when the tool
+  call finishes; there is no separate external overlay process.
+- **Live verification (2026-12-22):** installed the host via `api-anything claude install`, stopped
+  the temporary development host, opened `https://clau.de/chrome/reconnect` in existing Chrome
+  Profile 2, and drove the extension through `ClaudeDriver`: opened `https://example.com/`, read
+  title/text/accessibility tree, took a screenshot, clicked the IANA link with a real mouse event and
+  waited for the new URL, read console/network, typed into an injected field (clearing the old value
+  correctly), clicked a button, scrolled, ran a `browser_batch` with JavaScript + screenshot, resized
+  the window, and closed the tab. `find` failed with `401 invalid x-api-key` because the extension
+  had a dummy local key; use `readPage`/`evaluate` when no Anthropic key is configured.
+- **Limits:** no raw CDP endpoint (tool-level control only), no write interception/capture guards, the
+  extension's private frame protocol may change with updates, and site permissions/category gates live
+  in the extension profile (wildcard `permissionStorage` grants were required in this profile).
+
+Not done: no direct JSON-RPC/MCP client to Browse was added; no write, capture, trigger or
+login-window support exists in either tier-2 bridge.
 
 ## Compatibility with api-anything
 
@@ -242,9 +303,10 @@ What works today, with no code changes:
    or `API_ANYTHING_CODEX=1` after `api-anything codex install` (ChatGPT extension installed)
    covers tier-2 reads of the user's own specs in that Chrome (read-only; no capture, writes,
    login window or healing). For interactive browser work in that same Chrome, scripts can use the
-   full ChatGPT-extension driver (`CodexDriver` in `src/codex-driver.ts`). Otherwise use the
-   browser's own extension/agent for page work and handoff; do not drive the Claude extension from
-   api-anything.
+   full ChatGPT-extension driver (`CodexDriver` in `src/codex-driver.ts`). With Claude in Chrome
+   configured instead, `api-anything claude install` plus `ClaudeDriver` (`src/claude-driver.ts`)
+   gives the same interactive browser control through the extension's tool surface. Otherwise use the
+   browser's own extension/agent for page work and handoff.
 3. A broader extension backend (tier 3, capture, write guards) would need a provider interface
    inside api-anything (the maintainer asked for a focused feature request in #156) and a relay
    with raw capture and request interception; the current Browse relay has neither, so the bridge
