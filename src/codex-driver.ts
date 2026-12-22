@@ -469,16 +469,14 @@ export class CodexDriver {
     });
   }
 
-  /** Move the cursor to (x, y) and scroll with a real wheel gesture (`yDistance < 0` scrolls up). */
+  /**
+   * Move the cursor to (x, y) and scroll with a real wheel event (`yDistance < 0` scrolls up).
+   * The compositor applies wheel events asynchronously; wait for `scrollY` with `waitFor` if needed.
+   */
   async scroll(x: number, y: number, yDistance: number): Promise<void> {
     await this.activity(async () => {
       await this.moveMouse(x, y);
-      await this.cdp("Input.synthesizeScrollGesture", {
-        x,
-        y,
-        yDistance,
-        gestureSourceType: "mouse",
-      });
+      await this.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: yDistance });
     });
   }
 

@@ -342,7 +342,7 @@ export async function fetchViaCodex(o: CodexFetchOptions, rpc: CodexRpc = defaul
       await evaluate(`(window[${REQ}] = { b64: "" })`, timeoutMsLeft);
       for (let off = 0; off < b64.length; off += BODY_CHUNK) {
         const piece = b64.slice(off, off + BODY_CHUNK);
-        await evaluate(`(window[${REQ}].b64 += ${JSON.stringify(piece)})`, timeoutMsLeft);
+        await evaluate(`void (window[${REQ}].b64 += ${JSON.stringify(piece)})`, timeoutMsLeft);
       }
     };
 

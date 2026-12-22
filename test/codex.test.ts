@@ -396,6 +396,10 @@ test("fetchViaCodex sends request bodies in base64 chunks under the native-messa
     .map(evalExpr)
     .filter((expr) => expr.includes(".b64 +="));
   assert.equal(appends.length, 3);
+  assert.ok(
+    appends.every((expr) => expr.startsWith("void (window[")),
+    "each append discards the growing base64 string instead of sending it back",
+  );
   const sizes = appends.map((expr) => {
     const m = /\.b64 \+= ("(?:[^"\\]|\\.)*")\)$/.exec(expr);
     assert.ok(m, expr.slice(0, 80));
@@ -1014,6 +1018,25 @@ test("codex driver waits by state, exposes raw RPC and hides the cursor after id
   const moves = calls.filter((c) => c.method === "executeCdp" && c.params.method === "Input.dispatchMouseEvent");
   assert.equal(moves.length, 1);
   assert.equal((moves[0].params.commandParams as { type: string }).type, "mouseMoved");
+
+  await driver.scroll(12, 34, 500);
+  await driver.scroll(12, 34, -120);
+  const wheels = calls
+    .filter(
+      (c) =>
+        c.method === "executeCdp" && (c.params.commandParams as { type?: string } | undefined)?.type === "mouseWheel",
+    )
+    .map((c) => c.params.commandParams);
+  assert.deepEqual(wheels, [
+    { type: "mouseWheel", x: 12, y: 34, deltaX: 0, deltaY: 500 },
+    { type: "mouseWheel", x: 12, y: 34, deltaX: 0, deltaY: -120 },
+  ]);
+  assert.equal(
+    calls.some(
+      (c) => (c.params.commandParams as { gestureSourceType?: string } | undefined)?.gestureSourceType === "mouse",
+    ),
+    false,
+  );
 
   await driver.whenIdle();
   assert.equal(driver.isHidden, true);

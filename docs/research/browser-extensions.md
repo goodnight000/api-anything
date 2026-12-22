@@ -195,7 +195,10 @@ await driver.whenIdle(); // 500 ms after last op: finalizeTabs + turnEnded hides
   navigation, clicked it with the visible cursor, typed real `p`, `c`, `Enter`, returned as soon as
   a visible product link appeared (page `readyState` still `interactive`), then hid the cursor ~0.55 s
   after the last operation (500 ms idle + cleanup RPCs) and left 0 session tabs. Earlier live runs
-  measured `moveMouse` arrival ~190 ms and `moveMouseErrors: 0`.
+  measured `moveMouse` arrival ~190 ms and `moveMouseErrors: 0`. A later localhost fixture run verified
+  `scroll`: wheel dispatch returned before the compositor applied it, and `waitFor` saw `scrollY`
+  move 0→300 (+300) and 300→180 (−120); `typeInto`, `clickSelector`, screenshot and navigation
+  also passed. Wait for `scrollY` before checking scroll-dependent state.
 - **Limits:** full driver control is unguarded (no write interception, capture guards or dialogs); the
   private protocol can change; the overlay is only visible on an active/focused tab; navigation
   detaches the debugger; no standalone hide RPC; cloud/SIWC methods are stubs on local Chrome.
