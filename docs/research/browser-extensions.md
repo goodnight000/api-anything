@@ -9,9 +9,9 @@ extensions instead of a Playwright profile?
 
 | Extension | Installed | Source | Transport | Usable by a third-party local app? |
 |---|---|---|---|---|
-| ChatGPT (`hehggadaopoacecdllhhajmbjkdcmajg`, `Control your browser with ChatGPT`) | 1.26.1217.11231 | Closed (OpenAI) | `nativeMessaging` to host `com.openai.codexextension` (ChatGPT desktop / Codex), side panel | No |
-| Claude in Chrome (`fcoeoabgfenejglbffodgkkbkcdhcgfn`) | 1.0.121 | Closed (Anthropic) | `nativeMessaging` to `com.anthropic.claudecode` / `com.anthropic.claude_browser_extension`; driven by Claude Code (`claude --chrome`) | No |
-| OpenCode Browse (`mfnicocicmmlkpjnaffgihfjhdgjkdjg`) | connected: 0.5.1, protocol v3 | [anomalyco/browse](https://github.com/anomalyco/browse), MIT | Extension keeps a WebSocket to the loopback relay (`/extension`); per-tab `chrome.debugger`; CLI `browse` 0.5.1 with MCP stdio server (`browse mcp`) and CLI tools | Yes, over its CLI/MCP tools; **not** as a CDP endpoint |
+| [ChatGPT](https://chromewebstore.google.com/detail/hehggadaopoacecdllhhajmbjkdcmajg) (`hehggadaopoacecdllhhajmbjkdcmajg`, `Control your browser with ChatGPT`) | 1.26.1217.11231 | Closed (OpenAI) | `nativeMessaging` to host `com.openai.codexextension` (ChatGPT desktop / Codex), side panel | No |
+| [Claude in Chrome](https://chromewebstore.google.com/detail/fcoeoabgfenejglbffodgkkbkcdhcgfn) (`fcoeoabgfenejglbffodgkkbkcdhcgfn`) | 1.0.121 | Closed (Anthropic) | `nativeMessaging` to `com.anthropic.claudecode` / `com.anthropic.claude_browser_extension`; driven by Claude Code (`claude --chrome`) | No |
+| [OpenCode Browse](https://chromewebstore.google.com/detail/mfnicocicmmlkpjnaffgihfjhdgjkdjg) (`mfnicocicmmlkpjnaffgihfjhdgjkdjg`) | connected: 0.5.1, protocol v3 | [anomalyco/browse](https://github.com/anomalyco/browse), MIT; [product page](https://opencode.ai/product/browse) | Extension keeps a WebSocket to the loopback relay (`/extension`); per-tab `chrome.debugger`; CLI `browse` 0.5.1 with MCP stdio server (`browse mcp`) and CLI tools | Yes, over its CLI/MCP tools; **not** as a CDP endpoint |
 
 Local state at last check: Chrome 159.0.8154.58; relay pid 14408 on `127.0.0.1:19988`, browser id
 `chrome-this-computer-3` (`cdp-extension`); relay token at `~/.local/share/browse/relay-token`.
@@ -101,7 +101,7 @@ login-window support exists in the bridge.
 api-anything's browser tiers (`src/browser.ts`) own a Playwright persistent context, or attach to a
 running Chromium over CDP. Tier 2 and tier 3, write guards, redirect policy, dialogs, streaming and
 "nothing was sent" reasoning rely on per-page CDP `Fetch` interception and route guards (DESIGN.md
-"Attached browser"; maintainer explained the coupling in issue #156 and invited a focused feature
+"Attached browser"; maintainer explained the coupling in [issue #156](https://github.com/goodnight000/api-anything/issues/156) and invited a focused feature
 request for a narrow provider interface). A tool-level browser bridge cannot preserve those
 guarantees as-is:
 
@@ -143,9 +143,16 @@ What works today, with no code changes:
 
 ## Repositories checked
 
-- <https://github.com/anomalyco/browse> (OpenCode Browse: official source, MIT)
+Extension listings:
+- [ChatGPT — Chrome Web Store](https://chromewebstore.google.com/detail/hehggadaopoacecdllhhajmbjkdcmajg) (`hehggadaopoacecdllhhajmbjkdcmajg`)
+- [Claude — Chrome Web Store](https://chromewebstore.google.com/detail/fcoeoabgfenejglbffodgkkbkcdhcgfn) (`fcoeoabgfenejglbffodgkkbkcdhcgfn`)
+- [OpenCode Browse — Chrome Web Store](https://chromewebstore.google.com/detail/mfnicocicmmlkpjnaffgihfjhdgjkdjg) (`mfnicocicmmlkpjnaffgihfjhdgjkdjg`)
+
+Sources and reports:
+- <https://github.com/anomalyco/browse> (OpenCode Browse: official source, MIT; product page <https://opencode.ai/product/browse>)
 - <https://github.com/justwe-bot/dsh-browser> (ChatGPT extension <-> Codex native messaging write-up)
 - <https://github.com/Nitrene123/codex-chatgpt-extension-installer> (loads the ChatGPT extension for Codex)
 - <https://github.com/anthropics/claude-code/issues> (Claude in Chrome native host issues #55524, #31971)
 - <https://github.com/stolot0mt0m/claude-chromium-native-messaging> (Claude extension native host for other Chromium browsers)
 - <https://github.com/chxsong/Claude-in-Arc> (patching toolkit for Claude's extension)
+- <https://github.com/goodnight000/api-anything/issues/156> (maintainer's explanation of why the browser layer is CDP-coupled and request for a focused provider-interface feature request)
