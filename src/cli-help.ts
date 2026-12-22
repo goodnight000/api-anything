@@ -387,6 +387,21 @@ export const HELP: Readonly<Record<string, string>> = {
               Numbered pages without a cursor: put the page in --args, --args2 and --args3, and --paging page
   Output: data, signature, chosen and alternatives (request and recipe), proof, shared; or data and reused.
   paging, nextPage and hasMore: a list learned with its paging, and how to ask for the page after data.`,
+  codex: `api-anything codex install | remove
+  Registers (or removes) api-anything as the local native-messaging host for the ChatGPT Chrome
+  extension (com.openai.codexextension). With it installed and Chrome open, API_ANYTHING_CODEX=1
+  sends tier-2 page fetches of your own read operations through that signed-in Chrome; it is the same
+  narrow, read-only bridge as API_ANYTHING_BROWSE, with no capture, writes, trigger runs, login
+  window or healing, and it cannot be combined with API_ANYTHING_BROWSE or API_ANYTHING_CDP.
+  The launcher, manifest, home directory and Chrome profile location are resolved here at runtime
+  (Windows: a generated codex-host.cmd and HKCU registry value; macOS/Linux: Chrome's
+  NativeMessagingHosts directory); API_ANYTHING_HOME and API_ANYTHING_CODEX_MANIFEST_DIR override where
+  api-anything keeps its files and the manifest. Run install while Chrome is open, or restart it.
+  Output: host, extensionId, manifestPath, launcherPath, next (install) or ok, removed (remove).`,
+  "codex-host": `api-anything codex-host
+  Internal: the native-messaging host Chrome starts for the ChatGPT extension. It reads framed
+  JSON-RPC from stdin, writes framed answers to stdout, and serves a loopback endpoint for
+  API_ANYTHING_CODEX calls. Started by the generated launcher, not by hand.`,
 };
 
 /** The command list `api-anything` and `--help` print. */
@@ -414,5 +429,6 @@ export const usage = (version: string) =>
   api-anything stats [--days n] [--card]
   api-anything mcp [--allow-writes] [--sites a,b] [--print-config]
   api-anything serve [--host 127.0.0.1] [--port 8787] [--allow-writes] [--cors <origin>]
+  api-anything codex install | remove
 
 api-anything <command> --help for details. Data lives in ~/.api-anything (API_ANYTHING_HOME overrides).`;

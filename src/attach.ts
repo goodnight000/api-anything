@@ -30,35 +30,65 @@ export const attachSetting = (env: NodeJS.ProcessEnv = process.env): string | un
 /** Whether the browser tiers attach to a running browser instead of launching api-anything's own. */
 export const attached = (env: NodeJS.ProcessEnv = process.env): boolean => !!attachSetting(env);
 
+const switchedOn = (raw: string | undefined): boolean => {
+  const v = raw?.trim().toLowerCase();
+  return !!v && v !== "0" && v !== "false" && v !== "off" && v !== "no";
+};
+
+/**
+ * `API_ANYTHING_CODEX`: tier-2 page fetches of the user's own read operations through the Chrome
+ * the ChatGPT extension (`com.openai.codexextension`) is connected to. Unset, off, or
+ * `0`/`false`/`no`: not used.
+ */
+export const codexMode = (env: NodeJS.ProcessEnv = process.env): boolean => switchedOn(env.API_ANYTHING_CODEX);
+
 /**
  * `API_ANYTHING_BROWSE`: tier-2 page fetches of the user's own read operations through the Chrome the
- * OpenCode Browse extension is connected to. Unset, off, or `0`/`false`/`no`: not used.
+ * OpenCode Browse extension is connected to. `API_ANYTHING_CODEX` selects the ChatGPT extension
+ * bridge instead. Unset, off, or `0`/`false`/`no`: not used.
  */
-export const browseMode = (env: NodeJS.ProcessEnv = process.env): boolean => {
-  const raw = env.API_ANYTHING_BROWSE?.trim().toLowerCase();
-  return !!raw && raw !== "0" && raw !== "false" && raw !== "off" && raw !== "no";
-};
+export const browseMode = (env: NodeJS.ProcessEnv = process.env): boolean =>
+  codexMode(env) || switchedOn(env.API_ANYTHING_BROWSE);
+
+/** Which extension bridge the settings select: the ChatGPT extension, or OpenCode Browse by default. */
+export const bridgeBackend = (env: NodeJS.ProcessEnv = process.env): "codex" | "opencode" =>
+  codexMode(env) ? "codex" : "opencode";
+
+/** The setting that turned the extension bridge on: for refusal messages and their `next`. */
+export const bridgeEnv = (env: NodeJS.ProcessEnv = process.env): string =>
+  bridgeBackend(env) === "codex" ? "API_ANYTHING_CODEX" : "API_ANYTHING_BROWSE";
+
+/** The bridge's name in messages: the ChatGPT extension or OpenCode Browse. */
+export const bridgeName = (env: NodeJS.ProcessEnv = process.env): string =>
+  bridgeBackend(env) === "codex" ? "ChatGPT extension bridge" : "OpenCode Browse bridge";
 
 /** `API_ANYTHING_BROWSE_BIN`: the `browse` CLI to run (default: `browse` on PATH). */
 export const browseBinary = (env: NodeJS.ProcessEnv = process.env): string | undefined =>
   env.API_ANYTHING_BROWSE_BIN?.trim() || undefined;
 
-/** What is wrong with the browser-backend settings before anything runs: both at once. */
+/** What is wrong with the browser-backend settings before anything runs: more than one at once. */
 export function browseRefusal(env: NodeJS.ProcessEnv = process.env): AttachError | undefined {
-  if (!browseMode(env)) return undefined;
+  const opencode = switchedOn(env.API_ANYTHING_BROWSE);
+  const codex = switchedOn(env.API_ANYTHING_CODEX);
+  if (!opencode && !codex) return undefined;
+  if (opencode && codex)
+    return new AttachError(
+      "API_ANYTHING_BROWSE and API_ANYTHING_CODEX are both set: api-anything uses one browser backend at a time",
+      "unset one of them, then retry",
+    );
   if (attached(env))
     return new AttachError(
-      "API_ANYTHING_CDP and API_ANYTHING_BROWSE are both set: api-anything uses one browser backend at a time",
+      `API_ANYTHING_CDP and ${codex ? "API_ANYTHING_CODEX" : "API_ANYTHING_BROWSE"} are both set: api-anything uses one browser backend at a time`,
       "unset one of them, then retry",
     );
   return undefined;
 }
 
-/** What a browser run the OpenCode Browse bridge cannot do answers: only tier-2 fetches of the user's own reads. */
-export const browseOnlyRefusal = (what: string) =>
+/** What a browser run the extension bridge cannot do answers: only tier-2 fetches of the user's own reads. */
+export const browseOnlyRefusal = (what: string, env: NodeJS.ProcessEnv = process.env) =>
   new AttachError(
-    `${what} is not available with API_ANYTHING_BROWSE: the OpenCode Browse bridge only runs tier-2 page fetches of the user's own read operations in the Chrome the user is signed into`,
-    "unset API_ANYTHING_BROWSE to use api-anything's own browser for captures, logins and other browser runs",
+    `${what} is not available with ${bridgeEnv(env)}: the ${bridgeName(env)} only runs tier-2 page fetches of the user's own read operations in the Chrome the user is signed into`,
+    `unset ${bridgeEnv(env)} to use api-anything's own browser for captures, logins and other browser runs`,
   );
 const START =
   "start a Chromium browser with --remote-debugging-port=9222 and --user-data-dir set to a directory of its own, then set API_ANYTHING_CDP=http://127.0.0.1:9222; or unset API_ANYTHING_CDP";

@@ -2119,6 +2119,31 @@ function serveExamples(base: string): string {
   ].join("\n");
 }
 
+async function cmdCodex({ pos }: Parsed): Promise<number> {
+  const action = pos[0];
+  const { installCodexHost, removeCodexHost } = await import("./codex-host.js");
+  if (action === "install") {
+    out(installCodexHost({ entry: entry || process.argv[1] }));
+    return 0;
+  }
+  if (action === "remove") {
+    out(removeCodexHost());
+    return 0;
+  }
+  throw new Fail("missing action", "api-anything codex install|remove");
+}
+
+/** The frame-proxy Chrome starts for the ChatGPT extension; its stdout is the protocol pipe. */
+async function cmdCodexHost(): Promise<number> {
+  try {
+    const { runCodexHost } = await import("./codex-host.js");
+    return await runCodexHost();
+  } catch (e) {
+    process.stderr.write(`api-anything codex-host: ${(e as Error)?.message ?? e}\n`);
+    return 1;
+  }
+}
+
 type Flag = keyof typeof OPTIONS;
 /** Each command and the flags it takes: run() refuses any other, so none is silently ignored. */
 const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; flags: Flag[] }> = {
@@ -2260,8 +2285,9 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "steps",
     ],
   },
+  codex: { run: cmdCodex, flags: [] },
+  "codex-host": { run: cmdCodexHost, flags: [] },
 };
-
 async function run(argv: string[]): Promise<number> {
   const { values: v, positionals } = parseArgs({ args: argv, allowPositionals: true, options: OPTIONS });
   const [cmd, ...pos] = positionals;
@@ -2286,7 +2312,7 @@ async function run(argv: string[]): Promise<number> {
     throw new Fail(`${cmd} does not take --${extra.join(", --")}`, `api-anything ${cmd} --help lists its flags`);
   command = cmd;
   // setup installs the skill itself, and says so in its summary
-  if (cmd !== "setup")
+  if (cmd !== "setup" && cmd !== "codex-host")
     for (const r of refreshSkills())
       if (r.skill === "updated")
         process.stderr.write(

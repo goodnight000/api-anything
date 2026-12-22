@@ -157,8 +157,21 @@ export API_ANYTHING_BROWSE=1        # API_ANYTHING_BROWSE_BIN overrides the brow
 This bridge is read-only and narrow: only your own specs' read operations, never catalog specs,
 agent-learned operations or writes; there is no capture, trigger run, login window or healing, and
 the relay redacts cookies and captures no bodies of its own. It cannot be combined with
-`API_ANYTHING_CDP`. A bot wall is cleared in that Chrome, then `api-anything login <site> --window`
-ends the wait without opening a window.
+`API_ANYTHING_CDP` or `API_ANYTHING_CODEX`. A bot wall is cleared in that Chrome, then
+`api-anything login <site> --window` ends the wait without opening a window.
+
+**Or through the ChatGPT extension.** With the ChatGPT Chrome extension installed, register
+api-anything as its local host and opt in:
+
+```sh
+api-anything codex install
+export API_ANYTHING_CODEX=1
+```
+
+This is the same narrow tier-2 bridge as OpenCode Browse (only your own specs' read operations,
+never catalog specs, agent-learned operations or writes; no capture, trigger run, login window or
+healing). It cannot be combined with `API_ANYTHING_BROWSE` or `API_ANYTHING_CDP`; `api-anything
+codex remove` unregisters the host.
 
 [Every rule of both modes](docs/REFERENCE.md#your-own-sign-ins-api_anything_cdp_sessionsuser) ·
 [How sessions are stored](docs/REFERENCE.md#logging-in)

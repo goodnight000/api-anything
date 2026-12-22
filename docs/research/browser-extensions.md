@@ -27,8 +27,13 @@ Neither `com.openai.*` nor `com.anthropic.*` is registered under Chrome's
 - No public protocol or source. GitHub only has reverse-engineering and installer projects:
   [justwe-bot/dsh-browser](https://github.com/justwe-bot/dsh-browser) (report on extension <->
   `com.openai.codexextension` <-> local Codex app-server), `Nitrene123/codex-chatgpt-extension-installer`.
-- Driving it from api-anything would mean speaking another agent's private native-messaging
-  protocol, which changes without notice. Not recommended and not maintainer-acceptable.
+- Confirmed in a live run: Chrome launches any registered host for
+  `com.openai.codexextension`, so api-anything can install its own host for the extension
+  (`src/codex-host.ts`, `api-anything codex install`). The extension then accepts CDP-backed RPC
+  methods over framed JSON-RPC (`getInfo`, `createTab`, `attach`, `executeCdp`, `finalizeTabs`,
+  `turnEnded`, `bridge.drainEvents`) — see "Implemented bridge: `API_ANYTHING_CODEX`" below.
+- It is still a closed, private protocol that changes without notice; the bridge is deliberately
+  narrow (tier-2 own reads only, no capture, writes, login window or healing).
 
 ### Claude in Chrome
 
@@ -132,10 +137,11 @@ What works today, with no code changes:
 
 1. Use `API_ANYTHING_CDP=chrome` + `API_ANYTHING_CDP_SESSIONS=user` to control the real Chrome
    with api-anything; that is the supported, guarded path and needs no extension bridge.
-2. When remote debugging is unavailable and OpenCode Browse is already paired, `API_ANYTHING_BROWSE`
-   covers tier-2 reads of the user's own specs in that Chrome (read-only; no capture, writes, login
-   window or healing). Use OpenCode Browse itself for browser page work/handoff; do not try to
-   drive the ChatGPT or Claude extensions from api-anything.
+2. When remote debugging is unavailable, `API_ANYTHING_BROWSE` (OpenCode Browse already paired)
+   or `API_ANYTHING_CODEX=1` after `api-anything codex install` (ChatGPT extension installed)
+   covers tier-2 reads of the user's own specs in that Chrome (read-only; no capture, writes,
+   login window or healing). Otherwise use the browser's own extension/agent for page work and
+   handoff; do not drive the Claude extension from api-anything.
 3. A broader extension backend (tier 3, capture, write guards) would need a provider interface
    inside api-anything (the maintainer asked for a focused feature request in #156) and a relay
    with raw capture and request interception; the current Browse relay has neither, so the bridge
@@ -153,6 +159,4 @@ Sources and reports:
 - <https://github.com/justwe-bot/dsh-browser> (ChatGPT extension <-> Codex native messaging write-up)
 - <https://github.com/Nitrene123/codex-chatgpt-extension-installer> (loads the ChatGPT extension for Codex)
 - <https://github.com/anthropics/claude-code/issues> (Claude in Chrome native host issues #55524, #31971)
-- <https://github.com/stolot0mt0m/claude-chromium-native-messaging> (Claude extension native host for other Chromium browsers)
-- <https://github.com/chxsong/Claude-in-Arc> (patching toolkit for Claude's extension)
-- <https://github.com/goodnight000/api-anything/issues/156> (maintainer's explanation of why the browser layer is CDP-coupled and request for a focused provider-interface feature request)
+- <https://github.com/stolot0mt0m/claude-chromium-native-messaging> (Claude extension

@@ -4,7 +4,7 @@
  * reactive only.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { AttachError, browseMode, userSessions } from "./attach.js";
+import { AttachError, bridgeEnv, bridgeName, browseMode, userSessions } from "./attach.js";
 import {
   browserAvailable,
   PAGE_FETCH_TIMEOUT_MS,
@@ -1000,20 +1000,22 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
     } else {
       const viaPage = async (o: Operation) => {
         if (browseMode()) {
+          const name = bridgeName();
+          const setting = bridgeEnv();
           if (ctx.shared)
             throw new AttachError(
-              "OpenCode Browse bridge (API_ANYTHING_BROWSE) does not run specs someone else wrote: they send none of the stored session there, and the bridge has no guards",
-              "unset API_ANYTHING_BROWSE to use api-anything's own browser for this spec, or learn the page yourself for it",
+              `${name} (${setting}) does not run specs someone else wrote: they send none of the stored session there, and the bridge has no guards`,
+              `unset ${setting} to use api-anything's own browser for this spec, or learn the page yourself for it`,
             );
           if (o.publicOnly)
             throw new AttachError(
-              `OpenCode Browse bridge (API_ANYTHING_BROWSE) does not run ${o.name}: it was learned by an agent over MCP, so it sends none of the user's cookies and is refused there`,
-              "unset API_ANYTHING_BROWSE to use api-anything's own browser for it, or learn the page yourself with api-anything add <name> <op> ...",
+              `${name} (${setting}) does not run ${o.name}: it was learned by an agent over MCP, so it sends none of the user's cookies and is refused there`,
+              `unset ${setting} to use api-anything's own browser for it, or learn the page yourself with api-anything add <name> <op> ...`,
             );
           if (!o.readOnly)
             throw new AttachError(
-              `OpenCode Browse bridge (API_ANYTHING_BROWSE) does not send writes (${o.name}): it cannot guard or undo a request in the user's own Chrome`,
-              "do the action yourself in Chrome, or unset API_ANYTHING_BROWSE to use api-anything's own browser, where write rules and guards apply",
+              `${name} (${setting}) does not send writes (${o.name}): it cannot guard or undo a request in the user's own Chrome`,
+              `do the action yourself in Chrome, or unset ${setting} to use api-anything's own browser, where write rules and guards apply`,
             );
         }
         const req = buildRequest(o, ctx.args, session, ctx.gen, ctx.opts.files);
@@ -2088,7 +2090,7 @@ async function run(
         }
       : browseMode() && !site.shared && !op.publicOnly
         ? {
-            text: "sign in to the site in the Chrome the user is signed into (API_ANYTHING_BROWSE runs there)",
+            text: `sign in to the site in the Chrome the user is signed into (${bridgeEnv()} runs there)`,
             step: { action: "sign_in_browser" },
           }
         : undefined;

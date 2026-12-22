@@ -6,7 +6,8 @@ holds the evidence behind it, including the api-anything bugs that must not come
 ## Layout
 
 | file | job |
-|---|---|
+| `src/attach.ts` | `API_ANYTHING_CDP`: the loopback DevTools endpoint of a browser the user runs, given or (`chrome`) read from Chrome's `DevToolsActivePort`, checked before anything connects; `API_ANYTHING_CDP_SESSIONS`: whose sessions the user's own specs use there, and what is refused in the user's context; `API_ANYTHING_BROWSE` / `API_ANYTHING_CODEX` bridge selection and refusals; `AttachError`; the machine-wide lock's path |
+| `src/browse.ts`, `src/codex.ts`, `src/codex-host.ts` | extension bridges: tier-2 `pageFetch` through OpenCode Browse's CLI, and through the ChatGPT extension (`com.openai.codexextension`) native-messaging host plus its loopback RPC, with `codex install`/`remove` |
 | `src/types.ts` | contract between the browser layer and the core; add optional fields only |
 | `src/spec.ts` | zod schema of a site spec |
 | `src/codec.ts` | read and write values through decoded request layers; untouched bytes stay identical |

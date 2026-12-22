@@ -490,8 +490,8 @@ export API_ANYTHING_BROWSE_BIN=/path/to/browse   # optional; default `browse` on
 
 With [OpenCode Browse](https://github.com/anomalyco/browse) installed and its extension paired, tier-2
 page fetches of your own read operations run in the Chrome the extension is connected to, through its
-loopback relay and the `browse` CLI. It is an alternative to `API_ANYTHING_CDP` when remote debugging
-is not enabled; the two cannot be combined (setting both is refused).
+loopback relay and the `browse` CLI. It is an alternative to `API_ANYTHING_CDP` and `API_ANYTHING_CODEX`
+when remote debugging is not enabled; none of the three can be combined (setting two is refused).
 
 - **What runs there:** a tier-2 fetch of a read operation of your own spec that is not `publicOnly`.
   A spec you pulled from the catalog (`shared`), an operation an agent learned over MCP, and every
@@ -510,6 +510,43 @@ is not enabled; the two cannot be combined (setting both is refused).
 - **Limits:** no raw capture, no intercept-and-abort of writes, no dialogs, no cookie writes, no page
   steps and no healing. The relay also captures no HTML/CSS/image bodies. A site that challenges
   real Chrome may still block it; clear the wall in that Chrome.
+
+#### The ChatGPT extension: `API_ANYTHING_CODEX`
+
+```sh
+api-anything codex install                        # register this install as the local host
+export API_ANYTHING_CODEX=1                       # off: unset, 0, false, off or no
+api-anything codex remove                         # undo the host registration
+```
+
+With the ChatGPT Chrome extension installed and Chrome open, `api-anything codex install` registers
+api-anything as the extension's local native-messaging host (`com.openai.codexextension`) and
+`API_ANYTHING_CODEX=1` sends tier-2 page fetches of your own read operations through the Chrome the
+extension is connected to. It is the same narrow, read-only bridge as `API_ANYTHING_BROWSE` and
+cannot be combined with `API_ANYTHING_BROWSE` or `API_ANYTHING_CDP` (either conflict is refused before
+anything runs). `API_ANYTHING_CODEX` accepts any value except unset/`0`/`false`/`off`/`no`.
+
+`install` resolves all paths at runtime: the launcher and manifest live under the api-anything home
+(`API_ANYTHING_HOME`, default `~/.api-anything/codex`), with the manifest in Chrome's
+`NativeMessagingHosts` directory on macOS/Linux or referenced by the HKCU Chrome registry value on
+Windows (`API_ANYTHING_CODEX_MANIFEST_DIR` overrides the manifest directory). The generated launcher
+contains the current Node executable, CLI entry and home, so moving the install or using another PC
+does not need a source change. Keep Chrome open with the extension enabled; it reconnects to the host
+on its own, or restart Chrome after `install`.
+
+- **What runs there:** exactly what `API_ANYTHING_BROWSE` allows — a tier-2 fetch of a read operation
+  of your own spec that is not `publicOnly`. Shared/catalog specs, agent-learned ops and every write
+  are refused before a request is sent, with a `next` to unset `API_ANYTHING_CODEX`.
+- **What does not:** trigger runs, captures, profile cookie reads, healing and `login --window` (it
+  answers `opened: false` and points at the signed-in Chrome, naming `API_ANYTHING_CODEX`).
+- **How a fetch runs:** one fresh tab owned by the extension, closed afterwards. The host bridges the
+  extension's framed JSON-RPC over stdio to a loopback endpoint for this process; the page's own
+  `fetch` sends the browser's cookies, bodies travel in chunks, and redirects are read from the
+  extension's CDP network events and followed one hop at a time by the caller's policy.
+- **Limits:** no raw capture, no write guards, no dialogs, no page steps, no CDP endpoint and no
+  healing. It uses the extension's private native-messaging protocol, which may change with an
+  extension update. A site that challenges real Chrome may still block it; clear the wall in that
+  Chrome.
 
 ### Health: `api-anything status [site]`
 
@@ -664,7 +701,7 @@ go — avoid heavy automated traffic on it. Other ways in:
 
 - `--window` opens a visible Chrome window to sign in by hand (an independent session); with
   `API_ANYTHING_CDP` set, a new window of that browser ([A browser you already run](#in-a-browser-you-already-run)), and with
-  `API_ANYTHING_CDP_SESSIONS=user` or `API_ANYTHING_BROWSE` nothing, since you sign in in that browser yourself. Use it when
+  `API_ANYTHING_CDP_SESSIONS=user`, `API_ANYTHING_BROWSE` or `API_ANYTHING_CODEX` nothing, since you sign in in that browser yourself. Use it when
   the site asks for 2FA or a captcha, or when you don't want to share your browser's session. It is
   also the automatic fallback when nothing is importable. Finish signing in, 2FA included, then close
   the window or press Enter: it does not close itself, because some sites set their login cookie before
@@ -1333,7 +1370,14 @@ Known limits in detail:
   Browse extension on one machine checked a localhost own read and its redirect handling, not a real
   site, other Chrome profiles or the extension's failure modes. The bridge gives tier 2 only: no
   capture, trigger, login window, healing, writes, catalog specs or MCP-learned ops, and it cannot be
-  set together with `API_ANYTHING_CDP`.
+  set together with `API_ANYTHING_CDP` or `API_ANYTHING_CODEX`.
+- `API_ANYTHING_CODEX` is tested with a stubbed host RPC plus a stdio-framed host child process on
+  localhost (fetch setup, body chunking, redirect events, cleanup, timeouts, dynamic host paths and
+  launchers, install/remove, loopback RPC auth/errors). A live run on Windows in Chrome 159 with the
+  ChatGPT extension connected installed and launched the `.cmd` host, auto-reconnected, answered
+  `getInfo`, and fetched `https://example.com/` at tier 2; other Chrome profiles, real sites and the
+  extension's failure modes are untried. It has the same tier-2-only limits as `API_ANYTHING_BROWSE`
+  and cannot be combined with `API_ANYTHING_BROWSE` or `API_ANYTHING_CDP`.
 - The kept cookie of a consent answered in the window, when the site gave it no expiry, lives in
   api-anything's own browser profile for 400 days (Chrome's longest), or until a logout or a new
   value; the jar keeps it until then too.

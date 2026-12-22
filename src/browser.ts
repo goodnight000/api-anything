@@ -30,6 +30,9 @@ import {
   attached,
   attachLock,
   attachSetting,
+  bridgeBackend,
+  bridgeEnv,
+  bridgeName,
   browseMode,
   browseOnlyRefusal,
   browseRefusal,
@@ -43,6 +46,7 @@ import {
 } from "./attach.js";
 import { fetchViaBrowse } from "./browse.js";
 import { botWall } from "./classify.js";
+import { fetchViaCodex } from "./codex.js";
 import { MAX_BODY_BYTES } from "./http.js";
 import { claim, lockPath } from "./lock.js";
 import { browserProxy, proxied } from "./proxy.js";
@@ -2242,10 +2246,10 @@ export async function pageFetch(o: {
     if (refused) throw refused;
     if (!o.own)
       throw new AttachError(
-        "OpenCode Browse bridge (API_ANYTHING_BROWSE) runs only the user's own operations: a spec someone else wrote and an operation an agent learned over MCP are refused",
-        "unset API_ANYTHING_BROWSE to use api-anything's own browser for it, or set API_ANYTHING_CDP for the DevTools-attached browser",
+        `${bridgeName()} (${bridgeEnv()}) runs only the user's own operations: a spec someone else wrote and an operation an agent learned over MCP are refused`,
+        `unset ${bridgeEnv()} to use api-anything's own browser for it, or set API_ANYTHING_CDP for the DevTools-attached browser`,
       );
-    return fetchViaBrowse({
+    const opts = {
       origin: o.origin,
       url: o.url,
       method: o.method,
@@ -2256,7 +2260,8 @@ export async function pageFetch(o: {
       ...(o.redirect ? { redirect: o.redirect } : {}),
       ...(o.credentials ? { credentials: o.credentials } : {}),
       ...(o.pace ? { pace: o.pace } : {}),
-    });
+    };
+    return bridgeBackend() === "codex" ? fetchViaCodex(opts) : fetchViaBrowse(opts);
   }
   const before = losses;
   try {

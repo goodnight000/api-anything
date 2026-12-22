@@ -3,7 +3,7 @@
  * finished first) is told to do, from what that call may carry: `call`, the cool-down's answer and
  * `status` all ask here, so none of them suggests a step that cannot reach the call.
  */
-import { attached, browseMode, userSessions, windowWhere } from "./attach.js";
+import { attached, bridgeEnv, bridgeName, browseMode, userSessions, windowWhere } from "./attach.js";
 import type { NextCall, Retry } from "./execute.js";
 import { pageLogin } from "./login.js";
 import type { Operation, Site } from "./spec.js";
@@ -84,7 +84,7 @@ const OWN_TAB =
 /** The step for an op an agent learned over MCP while the user's own specs run in the browser's own context. */
 const guestOnly = (site: string, op: Operation) =>
   browseMode()
-    ? `${op.name} was learned by an agent over MCP, so it sends none of the user's cookies and the OpenCode Browse bridge (API_ANYTHING_BROWSE) does not run it. Ask the user to unset API_ANYTHING_BROWSE and run api-anything login ${site} --window, then retry once with it unset; or to learn the page themselves, which makes the op theirs: api-anything add ${site} ${op.name} ...`
+    ? `${op.name} was learned by an agent over MCP, so it sends none of the user's cookies and the ${bridgeName()} (${bridgeEnv()}) does not run it. Ask the user to unset ${bridgeEnv()} and run api-anything login ${site} --window, then retry once with it unset; or to learn the page themselves, which makes the op theirs: api-anything add ${site} ${op.name} ...`
     : `${op.name} was learned by an agent over MCP, so it runs in api-anything's own context of the attached browser, not in the user's (API_ANYTHING_CDP_SESSIONS=user), and what the user clears in a tab of their own does not reach it. Ask the user to unset API_ANYTHING_CDP_SESSIONS and run api-anything login ${site} --window, then retry once with it unset; or to learn the page themselves, which makes the op theirs: api-anything add ${site} ${op.name} ...`;
 
 /** What ends the wait after a block there: `login --window` opens nothing in that mode, and still counts as the user having looked. */
@@ -100,9 +100,9 @@ function ownTabStep(site: string, w: Wall): string {
   return `${wallSaid(w)}: ask the user to open ${site}'s page ${OWN_TAB} and clear the challenge there; ${thenLogin(site)}`;
 }
 
-/** The step for a wall met through the OpenCode Browse bridge: the user clears it in the Chrome they are signed into. */
+/** The step for a wall met through an extension bridge: the user clears it in the Chrome they are signed into. */
 function browseStep(site: string, w: Wall): string {
-  const where = "in the Chrome they are signed into (API_ANYTHING_BROWSE runs tier-2 fetches there)";
+  const where = `in the Chrome they are signed into (${bridgeEnv()} runs tier-2 fetches there)`;
   if (w.kind === "consent")
     return `${wallSaid(w)}, which api-anything never makes for the user: ask the user to open ${site}'s page ${where} and make the choice there; ${thenLogin(site)}`;
   if (w.kind === "refused")

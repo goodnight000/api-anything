@@ -1710,8 +1710,9 @@ being skipped).
 default `browse` on PATH) is an opt-in second way to reach the user's signed-in Chrome: tier-2 page
 fetches go through the OpenCode Browse extension's loopback relay by running the `browse` CLI. It is
 not a CDP endpoint and gives none of the CDP mode's guarantees; it exists for users whose Chrome
-cannot enable remote debugging and who already run OpenCode Browse. Set with `API_ANYTHING_CDP`, both
-are refused as `AttachError` (`browseRefusal`).
+cannot enable remote debugging and who already run OpenCode Browse. `API_ANYTHING_CODEX` selects the
+ChatGPT extension bridge instead (next section); setting both extension settings, or either with
+`API_ANYTHING_CDP`, is refused as `AttachError` (`browseRefusal`).
 
 - What runs there: only a tier-2 `pageFetch` of an op that is the user's own, is not `publicOnly` and
   is `readOnly` (`execute.ts` `viaPage`). A `shared` spec, an op an agent learned over MCP and any
@@ -1750,6 +1751,57 @@ are refused as `AttachError` (`browseRefusal`).
   Chrome, the extension or a real site. Manual validation against Chrome via the relay verified a
   tier-2 own read and that a redirect's target was not requested server-side until the redirect policy
   followed it.
+
+### ChatGPT extension bridge (`codex.ts`, `codex-host.ts`)
+
+`API_ANYTHING_CODEX` (same on/off values as `API_ANYTHING_BROWSE`) is a second opt-in extension bridge,
+for users signed into the ChatGPT Chrome extension (`com.openai.codexextension`). It shares the same
+`browseMode` contract, refusals (`browseOnlyRefusal`), wall/login hints and tier-2 `pageFetch` path as
+OpenCode Browse: only the user's own read operations, no capture, writes, trigger runs, login window or
+healing; setting it with `API_ANYTHING_BROWSE` or `API_ANYTHING_CDP` is refused by `browseRefusal`.
+Messages name `API_ANYTHING_CODEX` and "ChatGPT extension bridge" (`bridgeEnv`, `bridgeName`).
+
+- Setup: `api-anything codex install` / `remove` (`cmdCodex`; the hidden `codex-host` command is the
+  host process started by Chrome). Every path is resolved at runtime (`codexHostPaths`): home from
+  `API_ANYTHING_HOME` or `~/.api-anything`, state in `<home>/codex/`, platform launcher (`.cmd` on
+  Windows, `.sh` with executable mode elsewhere) and manifest `com.openai.codexextension.json` with
+  `allowed_origins: ["chrome-extension://hehggadaopoacecdllhhajmbjkdcmajg/"]`. The manifest directory is
+  Chrome's NativeMessagingHosts directory on macOS/Linux or `<home>/codex` on Windows (overridden by
+  `API_ANYTHING_CODEX_MANIFEST_DIR`); on Windows install also writes the HKCU registry value
+  `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.openai.codexextension` through `reg.exe`
+  resolved from `SystemRoot`/`WINDIR`. The launcher embeds the current Node executable, CLI entry,
+  optional `tsx` loader for a `.ts` entry, and `API_ANYTHING_HOME`; no machine-specific path lives in
+  source.
+- Host: `runCodexHost()` is a Chrome native-messaging host: 4-byte little-endian length-prefixed JSON
+  on stdin/stdout. It answers extension `ping` with `"pong"`, sends RPC methods (`getInfo`, `createTab`,
+  `attach`, `executeCdp`, `finalizeTabs`, `turnEnded`, `bridge.drainEvents`) as requests with `host-N`
+  ids, buffers `onCDPEvent` notifications per tab for `bridge.drainEvents`, and drops events on
+  `onSessionTabRemoved`. It serves a loopback HTTP `/rpc` endpoint on an ephemeral `127.0.0.1` port
+  with a per-run bearer token recorded in `<home>/codex-host.json` (mode 0600); the record is removed
+  on stdin close/end and signals. Requests time out after `timeoutMs` (max 120 s) with a 504 JSON-RPC
+  error `ChatGPT extension did not answer ... within ... ms`. `codexRpc()` reads the record and turns
+  missing/invalid records, unreachable hosts and timeouts into `AttachError` with `CODEX_SETUP_NEXT`
+  (timeouts inside `fetchViaCodex` become the fetch's own timeout error).
+- Fetch: `fetchViaCodex` follows the verified extension RPC sequence: `createTab` with session/turn
+  ids, `attach` with `networkPolicy: { constraints: [] }`, `executeCdp` with nested
+  `target: { tabId }`, `method`, `commandParams`; `Runtime.evaluate` returns `{ result: { type, value } }`.
+  Navigation detaches the debugger, so the helper re-attaches before the next CDP command. One fresh
+  tab per fetch is navigated to the request's origin; the page runs `fetch(..., { redirect: "manual" })`
+  with the user's cookies. Request bodies are base64-chunked (262,144 chars per evaluate) into a
+  `window` slot and response bodies read in 131,072-char chunks, keeping frames under Chrome's native
+  messaging limits; SSE streams use the same `streamCut` bounds. Redirects are read from the
+  extension's CDP `Network.requestWillBeSent`/`responseReceived` events via `bridge.drainEvents`,
+  deduplicated by status+Location, refused when zero/several/empty/redacted, and followed one hop at a
+  time by the caller's policy. Cleanup (`finalizeTabs { keep: [] }` then `turnEnded`) runs in `finally`
+  around everything after tab creation.
+- Limits: same as the OpenCode Browse bridge — no raw capture, no write guards, no dialogs, no
+  healing, no CDP URL; it speaks the ChatGPT extension's private native-messaging protocol, which can
+  change without notice. `test/codex.test.ts` covers env/conflicts, refusals/hints, stubbed RPC fetch
+  (origin setup, chunking, redirects, cleanup, timeouts), dynamic host paths/launchers/install/remove,
+  loopback RPC auth/errors, and a stdio-framed `codex-host` child process. A live run on Windows with
+  Chrome 159 and the extension connected installed the `.cmd` host (Chrome launches it through
+  `cmd.exe /d /s /c`), auto-reconnected, answered `getInfo`, and fetched `https://example.com/` at
+  tier 2.
 
 ## Outbound proxy (`proxy.ts`)
 
