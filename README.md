@@ -342,6 +342,7 @@ requested on the [catalog homepage](https://api-anything-registry.forth-site.wor
 - [Awesome Reverse-Engineered](https://awesome.alexgaoth.com/#q=api-anything) by alexgaoth, under RE Tooling, Traffic Interception.
 - [VoltAgent/awesome-agent-skills](https://github.com/VoltAgent/awesome-agent-skills#readme).
 - [MobinX/awesome-mcp-list](https://github.com/MobinX/awesome-mcp-list#readme), under Browser Control.
+- [The-Web-Scraping-Insider/awesome-web-scraping-skills](https://github.com/The-Web-Scraping-Insider/awesome-web-scraping-skills#readme).
 
 Using it somewhere that should be on this list? [Open an issue](https://github.com/goodnight000/api-anything/issues/new/choose) or a pull request.
 
