@@ -30,6 +30,9 @@ import {
   attached,
   attachLock,
   attachSetting,
+  browseMode,
+  browseOnlyRefusal,
+  browseRefusal,
   chromeRefused,
   discovered,
   lockRefused,
@@ -38,6 +41,7 @@ import {
   unguardedRefused,
   userSessions,
 } from "./attach.js";
+import { fetchViaBrowse } from "./browse.js";
 import { botWall } from "./classify.js";
 import { MAX_BODY_BYTES } from "./http.js";
 import { claim, lockPath } from "./lock.js";
@@ -272,7 +276,7 @@ export function browserChoice(): { name: string; bin: string } | undefined {
  * Checked up front so callers can skip cleanly. An attached browser counts, and so does a setting the
  * browser tiers refuse: attaching says what is wrong with it.
  */
-export const browserAvailable = (): boolean => attached() || !!sessionsRefusal() || !!browserChoice();
+export const browserAvailable = (): boolean => attached() || !!sessionsRefusal() || browseMode() || !!browserChoice();
 
 // Default headless UA says "HeadlessChrome/<v>" and x.com answers 403. sec-ch-ua already
 // carries the browser's name, so only the UA string needs the fix.
@@ -335,8 +339,10 @@ export function openBrowser({
   headless?: boolean;
   own?: boolean;
 }): Promise<BrowserContext> {
-  const refused = sessionsRefusal();
+  const refused = sessionsRefusal() ?? browseRefusal();
   if (refused) return Promise.reject(refused);
+  if (browseMode())
+    return Promise.reject(browseOnlyRefusal("opening a browser context for a capture, trigger or login"));
   const cdp = attachSetting();
   const key = cdp
     ? `attached ${cdp}${userSessions() ? " user" : ""}`
@@ -2231,6 +2237,27 @@ export async function pageFetch(o: {
    */
   own?: boolean;
 }): Promise<PageFetchResult> {
+  if (browseMode()) {
+    const refused = browseRefusal();
+    if (refused) throw refused;
+    if (!o.own)
+      throw new AttachError(
+        "OpenCode Browse bridge (API_ANYTHING_BROWSE) runs only the user's own operations: a spec someone else wrote and an operation an agent learned over MCP are refused",
+        "unset API_ANYTHING_BROWSE to use api-anything's own browser for it, or set API_ANYTHING_CDP for the DevTools-attached browser",
+      );
+    return fetchViaBrowse({
+      origin: o.origin,
+      url: o.url,
+      method: o.method,
+      headers: o.headers,
+      ...(o.body !== undefined ? { body: o.body } : {}),
+      ...(o.bodyBase64 !== undefined ? { bodyBase64: o.bodyBase64 } : {}),
+      ...(o.timeoutMs !== undefined ? { timeoutMs: o.timeoutMs } : {}),
+      ...(o.redirect ? { redirect: o.redirect } : {}),
+      ...(o.credentials ? { credentials: o.credentials } : {}),
+      ...(o.pace ? { pace: o.pace } : {}),
+    });
+  }
   const before = losses;
   try {
     return await fetchInPage(o);

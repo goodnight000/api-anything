@@ -481,6 +481,36 @@ site already let through. It needs `API_ANYTHING_CDP`; any other value is refuse
   put on.
 - One api-anything process at a time, as above.
 
+#### The OpenCode Browse extension: `API_ANYTHING_BROWSE`
+
+```sh
+export API_ANYTHING_BROWSE=1                     # off: unset, 0, false, off or no
+export API_ANYTHING_BROWSE_BIN=/path/to/browse   # optional; default `browse` on PATH
+```
+
+With [OpenCode Browse](https://github.com/anomalyco/browse) installed and its extension paired, tier-2
+page fetches of your own read operations run in the Chrome the extension is connected to, through its
+loopback relay and the `browse` CLI. It is an alternative to `API_ANYTHING_CDP` when remote debugging
+is not enabled; the two cannot be combined (setting both is refused).
+
+- **What runs there:** a tier-2 fetch of a read operation of your own spec that is not `publicOnly`.
+  A spec you pulled from the catalog (`shared`), an operation an agent learned over MCP, and every
+  write are refused before a request is sent, with a `next` to unset the variable. There is no
+  request guard in the bridge.
+- **What does not:** trigger runs, captures (`add`/`capture`/`learn_site`), profile cookie reads,
+  healing and `login --window`. `login <site> --window` answers `opened: false` and points at the
+  Chrome you are signed into; clearing a challenge there and running it ends the site's wait.
+  `logout` clears only api-anything's stored session, not the browser's.
+- **How a fetch runs:** one fresh tab owned by the relay, closed afterwards. The page's own `fetch`
+  sends the browser's cookies; the relay redacts request credentials in its own capture. Request and
+  response bodies pass through the relay's file sandbox, so response size is not limited by the CLI.
+  Redirects are followed one hop at a time by the caller's policy: the bridge reads the `Location`
+  and status from the relay's network capture and refuses when it cannot identify one answer or the
+  header was redacted. With no policy to follow, the 3xx is returned as the answer.
+- **Limits:** no raw capture, no intercept-and-abort of writes, no dialogs, no cookie writes, no page
+  steps and no healing. The relay also captures no HTML/CSS/image bodies. A site that challenges
+  real Chrome may still block it; clear the wall in that Chrome.
+
 ### Health: `api-anything status [site]`
 
 An op can keep working and still be in trouble: an escalation to tier 3 is remembered for good, so
@@ -634,7 +664,7 @@ go — avoid heavy automated traffic on it. Other ways in:
 
 - `--window` opens a visible Chrome window to sign in by hand (an independent session); with
   `API_ANYTHING_CDP` set, a new window of that browser ([A browser you already run](#in-a-browser-you-already-run)), and with
-  `API_ANYTHING_CDP_SESSIONS=user` nothing, since you sign in in that browser yourself. Use it when
+  `API_ANYTHING_CDP_SESSIONS=user` or `API_ANYTHING_BROWSE` nothing, since you sign in in that browser yourself. Use it when
   the site asks for 2FA or a captcha, or when you don't want to share your browser's session. It is
   also the automatic fallback when nothing is importable. Finish signing in, 2FA included, then close
   the window or press Enter: it does not close itself, because some sites set their login cookie before
@@ -1299,6 +1329,11 @@ Known limits in detail:
 - With `API_ANYTHING_CDP_SESSIONS=user`, a tab that a page opens by itself is api-anything's from
   the moment the browser reports it; what it sent before that passed no guard, which is why no run
   that clicks is made there.
+- `API_ANYTHING_BROWSE` is tested against a stubbed `browse` CLI; a live run through the OpenCode
+  Browse extension on one machine checked a localhost own read and its redirect handling, not a real
+  site, other Chrome profiles or the extension's failure modes. The bridge gives tier 2 only: no
+  capture, trigger, login window, healing, writes, catalog specs or MCP-learned ops, and it cannot be
+  set together with `API_ANYTHING_CDP`.
 - The kept cookie of a consent answered in the window, when the site gave it no expiry, lives in
   api-anything's own browser profile for 400 days (Chrome's longest), or until a logout or a new
   value; the jar keeps it until then too.

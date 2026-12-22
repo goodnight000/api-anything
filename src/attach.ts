@@ -30,6 +30,36 @@ export const attachSetting = (env: NodeJS.ProcessEnv = process.env): string | un
 /** Whether the browser tiers attach to a running browser instead of launching api-anything's own. */
 export const attached = (env: NodeJS.ProcessEnv = process.env): boolean => !!attachSetting(env);
 
+/**
+ * `API_ANYTHING_BROWSE`: tier-2 page fetches of the user's own read operations through the Chrome the
+ * OpenCode Browse extension is connected to. Unset, off, or `0`/`false`/`no`: not used.
+ */
+export const browseMode = (env: NodeJS.ProcessEnv = process.env): boolean => {
+  const raw = env.API_ANYTHING_BROWSE?.trim().toLowerCase();
+  return !!raw && raw !== "0" && raw !== "false" && raw !== "off" && raw !== "no";
+};
+
+/** `API_ANYTHING_BROWSE_BIN`: the `browse` CLI to run (default: `browse` on PATH). */
+export const browseBinary = (env: NodeJS.ProcessEnv = process.env): string | undefined =>
+  env.API_ANYTHING_BROWSE_BIN?.trim() || undefined;
+
+/** What is wrong with the browser-backend settings before anything runs: both at once. */
+export function browseRefusal(env: NodeJS.ProcessEnv = process.env): AttachError | undefined {
+  if (!browseMode(env)) return undefined;
+  if (attached(env))
+    return new AttachError(
+      "API_ANYTHING_CDP and API_ANYTHING_BROWSE are both set: api-anything uses one browser backend at a time",
+      "unset one of them, then retry",
+    );
+  return undefined;
+}
+
+/** What a browser run the OpenCode Browse bridge cannot do answers: only tier-2 fetches of the user's own reads. */
+export const browseOnlyRefusal = (what: string) =>
+  new AttachError(
+    `${what} is not available with API_ANYTHING_BROWSE: the OpenCode Browse bridge only runs tier-2 page fetches of the user's own read operations in the Chrome the user is signed into`,
+    "unset API_ANYTHING_BROWSE to use api-anything's own browser for captures, logins and other browser runs",
+  );
 const START =
   "start a Chromium browser with --remote-debugging-port=9222 and --user-data-dir set to a directory of its own, then set API_ANYTHING_CDP=http://127.0.0.1:9222; or unset API_ANYTHING_CDP";
 

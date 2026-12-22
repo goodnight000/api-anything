@@ -146,6 +146,20 @@ page with the sign-in Chrome already holds, and closes the tab. It never touches
 - Nothing is written to or cleared from your browser's cookies.
 - A write that needs its page, and a read whose steps click or type, are refused in this mode.
 
+**Or through OpenCode Browse.** If you already run [OpenCode Browse](https://github.com/anomalyco/browse)
+(its extension paired with the `browse` CLI), api-anything can send tier-2 page fetches of your own
+read operations through that same signed-in Chrome, without enabling remote debugging:
+
+```sh
+export API_ANYTHING_BROWSE=1        # API_ANYTHING_BROWSE_BIN overrides the browse executable
+```
+
+This bridge is read-only and narrow: only your own specs' read operations, never catalog specs,
+agent-learned operations or writes; there is no capture, trigger run, login window or healing, and
+the relay redacts cookies and captures no bodies of its own. It cannot be combined with
+`API_ANYTHING_CDP`. A bot wall is cleared in that Chrome, then `api-anything login <site> --window`
+ends the wait without opening a window.
+
 [Every rule of both modes](docs/REFERENCE.md#your-own-sign-ins-api_anything_cdp_sessionsuser) ·
 [How sessions are stored](docs/REFERENCE.md#logging-in)
 

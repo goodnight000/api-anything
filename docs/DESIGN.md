@@ -1704,6 +1704,53 @@ being skipped).
   run; the worker not sending for api-anything's page; a challenge cleared in the user's tab; and
   the endpoint found from a file. Not tested: a real Chrome, its prompt, a window on a display.
 
+### OpenCode Browse bridge (`browse.ts`)
+
+`API_ANYTHING_BROWSE` (any value but unset/`0`/`false`/`off`/`no`; `API_ANYTHING_BROWSE_BIN` names the CLI,
+default `browse` on PATH) is an opt-in second way to reach the user's signed-in Chrome: tier-2 page
+fetches go through the OpenCode Browse extension's loopback relay by running the `browse` CLI. It is
+not a CDP endpoint and gives none of the CDP mode's guarantees; it exists for users whose Chrome
+cannot enable remote debugging and who already run OpenCode Browse. Set with `API_ANYTHING_CDP`, both
+are refused as `AttachError` (`browseRefusal`).
+
+- What runs there: only a tier-2 `pageFetch` of an op that is the user's own, is not `publicOnly` and
+  is `readOnly` (`execute.ts` `viaPage`). A `shared` spec, an op an agent learned over MCP and any
+  write are refused before a request is built, as `AttachError` with a `next` naming the setting to
+  unset; the bridge has no request guard, and the relay redacts cookies, so it must never carry another
+  spec's request or perform a write.
+- Nothing else opens a browser in this mode: `browserAvailable()` is true so callers ask, and
+  `openBrowser()` rejects with `browseOnlyRefusal`, which refuses trigger runs, captures, `learn_site`,
+  profile cookies, `login --window` and `logout`'s profile clearing before anything launches.
+  `login --window` over CLI/MCP answers `ownBrowserLogin` with `opened: false` and a browse-specific
+  reason and `next`; `windowLogin` throws the same refusal.
+- One fetch is one fresh relay-owned tab (`browse status --json` must report the extension connected;
+  then `browse execute --code <script> --timeoutMs <ms>`), closed with `browse tabs close --tab <id>`
+  afterwards. The script runs the page's own `fetch(url, { redirect: "manual", credentials })` from
+  the origin page so the browser's cookies and origin are the user's; request and response bodies
+  travel through the relay's file sandbox (a large request body is a temporary file; a response body
+  is written by the relay, read host-side and deleted).
+- Redirects are followed one hop at a time, never by the page: `fetch` with `redirect: "manual"`
+  returns an opaque redirect, so the script reads the single matching response in `network.start()`'s
+  capture for its status and `Location`. Zero or several matching exchanges, or an empty/redacted
+  `Location`, are refused; otherwise the caller's `redirect` policy decides the next hop. A fetch with
+  no redirect policy returns the 3xx as the answer. An event stream is cut at the same bounds as
+  `streamCut`.
+- Limits, stated plainly: no raw capture (the relay redacts request `Cookie` and other credentials and
+  captures no HTML/CSS/image bodies), no intercept-and-abort of writes, no dialogs, no cookie writes,
+  no page steps (`click`/`fill`), no healing. The user's browser sends its own cookies to the site; the
+  bridge never reads them. Errors from `browse` (not paired, timeout, sandbox file, failed fetch)
+  surface as `error`; overall and per-CLI timeouts follow `timeoutMs`.
+- Walls. `wallReach`/`wallStep`/`coolStep` get reach `browse` for the user's own ops: a wall's step
+  asks the user to open the site in the Chrome they are signed in and clear it there, then run
+  `login <site> --window` (which opens nothing here). A `shared` spec keeps the window step, and a
+  `publicOnly` op gets `guest`'s browse wording: unset `API_ANYTHING_BROWSE` or learn the page as the
+  user's own. An `auth` answer names the same Chrome (`sign_in_browser`).
+- `test/browse.test.ts` runs the bridge against a stub CLI over localhost (env/refusals, script
+  shape, body files and cleanup, redirects, event stream cut, error mapping, hints); it does not test
+  Chrome, the extension or a real site. Manual validation against Chrome via the relay verified a
+  tier-2 own read and that a redirect's target was not requested server-side until the redirect policy
+  followed it.
+
 ## Outbound proxy (`proxy.ts`)
 
 New in 0.5.0. 0.4.0 and earlier ignore `API_ANYTHING_PROXY` and

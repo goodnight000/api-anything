@@ -4,7 +4,7 @@
  * reactive only.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { AttachError, userSessions } from "./attach.js";
+import { AttachError, browseMode, userSessions } from "./attach.js";
 import {
   browserAvailable,
   PAGE_FETCH_TIMEOUT_MS,
@@ -999,6 +999,23 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
       r = sent;
     } else {
       const viaPage = async (o: Operation) => {
+        if (browseMode()) {
+          if (ctx.shared)
+            throw new AttachError(
+              "OpenCode Browse bridge (API_ANYTHING_BROWSE) does not run specs someone else wrote: they send none of the stored session there, and the bridge has no guards",
+              "unset API_ANYTHING_BROWSE to use api-anything's own browser for this spec, or learn the page yourself for it",
+            );
+          if (o.publicOnly)
+            throw new AttachError(
+              `OpenCode Browse bridge (API_ANYTHING_BROWSE) does not run ${o.name}: it was learned by an agent over MCP, so it sends none of the user's cookies and is refused there`,
+              "unset API_ANYTHING_BROWSE to use api-anything's own browser for it, or learn the page yourself with api-anything add <name> <op> ...",
+            );
+          if (!o.readOnly)
+            throw new AttachError(
+              `OpenCode Browse bridge (API_ANYTHING_BROWSE) does not send writes (${o.name}): it cannot guard or undo a request in the user's own Chrome`,
+              "do the action yourself in Chrome, or unset API_ANYTHING_BROWSE to use api-anything's own browser, where write rules and guards apply",
+            );
+        }
         const req = buildRequest(o, ctx.args, session, ctx.gen, ctx.opts.files);
         // the page's fetch goes only to public addresses, as tier 1 does (tier 3 is not covered)
         if (guarded) await refusePrivate(o, req.url);
@@ -2069,7 +2086,12 @@ async function run(
           text: "sign in to the site in the browser api-anything is attached to, in a tab of their own (API_ANYTHING_CDP_SESSIONS=user: calls of their own specs use that browser's sign-ins)",
           step: { action: "sign_in_browser" },
         }
-      : undefined;
+      : browseMode() && !site.shared && !op.publicOnly
+        ? {
+            text: "sign in to the site in the Chrome the user is signed into (API_ANYTHING_BROWSE runs there)",
+            step: { action: "sign_in_browser" },
+          }
+        : undefined;
   /** where the user signs in again when a re-import brought back no new login (`reimportIfBrowser`) */
   let signIn = theirBrowser;
   const reimport = async () => {
