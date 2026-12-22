@@ -1838,7 +1838,9 @@ Messages name `API_ANYTHING_CODEX` and "ChatGPT extension bridge" (`bridgeEnv`, 
 `pong`/`status_response`/`mcp_connected`, and `claudeRpc(tool, args, timeoutMs)` sends
 `tool_request { method: "execute_tool", params: { tool, args, tool_use_id,
 supports_tool_result_error_code: true } }` and resolves the matching `tool_response` (or throws the
-extension error). After install, Chrome reconnects when the user opens
+extension error). `mcp_disconnected` or a closed stdio pipe fails pending calls at once with
+`the Claude extension disconnected`; a later `ping` marks the host connected again. After install,
+Chrome reconnects when the user opens
 `https://clau.de/chrome/reconnect`.
 
 `ClaudeDriver` (exported from `src/index.ts`) exposes the extension's tool surface: `request`/
@@ -1852,9 +1854,13 @@ cap); `screenshot`/`screenshotResult`; `moveMouse`, `click`, `clickSelector`, `c
 selection, waits for focus, then types. Mouse actions use the extension's `computer` tool (its own
 cursor drawing hides when the call finishes). The extension's `find` tool calls Anthropic's model
 API and fails with a dummy local key, so scripts without a valid key use `readPage`/`evaluate`.
-Site permission and category gates live in the extension profile, not in api-anything. Tests in
-`test/claude.test.ts` cover host paths/launchers/install/remove, loopback RPC auth/errors, framed
-`claude-host` stdio, and a stubbed `ClaudeDriver` (state-based waits, tools, parsing).
+Site permission and category gates live in the extension profile, not in api-anything. `open()`
+reuses the blank tab created with an empty MCP group so `close()` empties and removes the group
+(no stray `chrome://newtab` tab remains), and `navigate` skips the DOM marker on that fresh
+blank tab because `chrome://` pages refuse JavaScript. Tests in `test/claude.test.ts` cover host
+paths/launchers/install/remove, loopback RPC auth/errors and unreachable-host causes, framed
+`claude-host` stdio (including `mcp_disconnected` fail-fast and reconnect), and a stubbed
+`ClaudeDriver` (state-based waits, tools, parsing, tab/group reuse).
 
 ## Outbound proxy (`proxy.ts`)
 

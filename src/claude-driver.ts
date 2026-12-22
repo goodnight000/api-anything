@@ -111,10 +111,14 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+const isBlankTabUrl = (url: string): boolean =>
+  url === "" || url === "about:blank" || url.startsWith("chrome://newtab") || url.startsWith("chrome://new-tab-page");
+
 export class ClaudeDriver {
   readonly timeoutMs: number;
   private readonly rpc: ClaudeDriverRpc;
   private tab: number | undefined;
+  private freshBlank = false;
 
   constructor(opts: ClaudeDriverOptions = {}) {
     this.rpc = opts.rpc ?? ((tool, args, timeoutMs) => claudeRpc(tool, args, timeoutMs));
@@ -166,9 +170,28 @@ export class ClaudeDriver {
     };
   }
 
-  /** Create a new tab in the extension's MCP tab group, optionally navigate it, and select it. */
+  /**
+   * Open a tab in the extension's MCP tab group, optionally navigate it, and select it. When no
+   * group exists yet, reuse the blank tab that `tabs_context_mcp(createIfEmpty)` creates so a
+   * close empties and removes the group instead of leaving a stray chrome://newtab tab behind.
+   */
   async open(url?: string, opts: { force?: boolean } = {}): Promise<number> {
-    const before = await this.tabs({ createIfEmpty: true });
+    const existing = await this.tabs();
+    let tabId: number;
+    if (existing.tabGroupId === undefined) {
+      const created = await this.tabs({ createIfEmpty: true });
+      const blank = created.availableTabs.find((t) => isBlankTabUrl(t.url));
+      tabId = blank ? blank.tabId : await this.createTab(created);
+    } else {
+      tabId = await this.createTab(existing);
+    }
+    this.tab = tabId;
+    this.freshBlank = true;
+    if (url !== undefined) await this.navigate(url, opts);
+    return tabId;
+  }
+
+  private async createTab(before: ClaudeTabContext): Promise<number> {
     const beforeIds = new Set(before.availableTabs.map((t) => t.tabId));
     const created = await this.call("tabs_create_mcp", {});
     let id = /Tab ID:\s*(\d+)/.exec(created.text)?.[1];
@@ -180,8 +203,6 @@ export class ClaudeDriver {
     if (!id) throw new Error(`the Claude extension did not return a new tab id: ${created.text.slice(0, 200)}`);
     const tabId = Number(id);
     if (!Number.isInteger(tabId)) throw new Error(`the Claude extension returned an invalid tab id: ${id}`);
-    this.tab = tabId;
-    if (url !== undefined) await this.navigate(url, opts);
     return tabId;
   }
 
@@ -191,12 +212,16 @@ export class ClaudeDriver {
     if (!ctx.availableTabs.some((t) => t.tabId === tabId))
       throw new Error(`tab ${tabId} is not in the Claude extension's MCP tab group`);
     this.tab = tabId;
+    this.freshBlank = false;
   }
 
   /** Close a tab in the MCP group (the active tab by default). */
   async close(tabId = this.requireTab()): Promise<string> {
     const res = await this.call("tabs_close_mcp", { tabId });
-    if (tabId === this.tab) this.tab = undefined;
+    if (tabId === this.tab) {
+      this.tab = undefined;
+      this.freshBlank = false;
+    }
     return res.text;
   }
 
@@ -271,11 +296,15 @@ export class ClaudeDriver {
     const lower = url.toLowerCase();
     const history = lower === "back" || lower === "forward";
     const target = history ? null : url;
-    const markerSet = await this.evaluate<boolean>(
-      `(() => { window[${JSON.stringify(key)}] = ${JSON.stringify(token)}; return true; })()`,
-      Math.min(timeoutMs, 5000),
-    ).catch(() => false);
+    const markerSet =
+      this.freshBlank && target
+        ? false
+        : await this.evaluate<boolean>(
+            `(() => { window[${JSON.stringify(key)}] = ${JSON.stringify(token)}; return true; })()`,
+            Math.min(timeoutMs, 5000),
+          ).catch(() => false);
     await this.call("navigate", { url, tabId, ...(opts.force ? { force: true } : {}) }, Math.min(timeoutMs, 30_000));
+    this.freshBlank = false;
     const markerCheck = markerSet ? `window[${JSON.stringify(key)}] !== ${JSON.stringify(token)}` : "true";
     const targetCheck = target ? `h === ${JSON.stringify(target)}` : "false";
     await this.waitFor(

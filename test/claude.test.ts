@@ -262,6 +262,20 @@ test("claudeRpc authenticates to the host record, returns results, and reports h
         claudeRpc("ok", {}, 1000, env),
         (e: unknown) => e instanceof AttachError && /not valid JSON/.test(e.message),
       );
+      const closed = createServer();
+      await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", () => resolve()));
+      const closedAddress = closed.address();
+      assert.ok(closedAddress && typeof closedAddress === "object");
+      await new Promise<void>((resolve) => closed.close(() => resolve()));
+      writeFileSync(record, JSON.stringify({ pid: 1, port: closedAddress.port, token }));
+      await assert.rejects(
+        claudeRpc("ok", {}, 1000, env),
+        (e: unknown) =>
+          e instanceof AttachError &&
+          e.message.includes(`127.0.0.1:${closedAddress.port}`) &&
+          /did not answer/.test(e.message) &&
+          e.message.includes("ECONNREFUSED"),
+      );
       rmSync(record, { force: true });
       await assert.rejects(
         claudeRpc("ok", {}, 1000, env),
@@ -366,6 +380,28 @@ test("the claude host speaks native-messaging frames and loopback RPC, then clea
     const slow = await nextFrame();
     assert.equal((slow.params as Record<string, unknown>).tool, "slow");
 
+    const dropping = claudeRpc("read_page", { tabId: 5 }, 5000, env);
+    const request3 = await nextFrame();
+    assert.equal((request3.params as Record<string, unknown>).tool, "read_page");
+    const started = Date.now();
+    sendFrame({ type: "mcp_disconnected" });
+    await assert.rejects(dropping, /Claude extension disconnected/);
+    assert.ok(Date.now() - started < 2000, "pending RPC should fail fast on mcp_disconnected");
+    await assert.rejects(claudeRpc("after_drop", {}, 1000, env), /answered 503.*not connected/);
+    sendFrame({ type: "ping" });
+    assert.equal((await nextFrame()).type, "pong");
+    assert.equal((await nextFrame()).type, "status_response");
+    assert.equal((await nextFrame()).type, "mcp_connected");
+    const again = claudeRpc("navigate", { url: "https://example.org" }, 2000, env);
+    const request4 = await nextFrame();
+    const params4 = request4.params as Record<string, unknown>;
+    sendFrame({
+      type: "tool_response",
+      tool_use_id: String(params4.tool_use_id),
+      result: { content: [{ type: "text", text: "reconnected" }] },
+    });
+    assert.deepEqual(await again, { content: [{ type: "text", text: "reconnected" }] });
+
     const exited = new Promise<number | null>((resolve) => child.once("exit", (code) => resolve(code)));
     child.stdin.end();
     assert.equal(await exited, 0, stderr);
@@ -428,8 +464,14 @@ test("ClaudeDriver wraps the extension tools with state-based waits and parsed r
   const driver = new ClaudeDriver({ rpc });
   assert.equal(await driver.open("https://example.com/"), 42);
   assert.equal(driver.tabId, 42);
-  assert.ok(calls.some((c) => c.tool === "tabs_context_mcp" && c.args.createIfEmpty === true));
+  assert.ok(calls.some((c) => c.tool === "tabs_context_mcp" && c.args.createIfEmpty === undefined));
+  assert.ok(calls.some((c) => c.tool === "tabs_create_mcp"));
   assert.ok(calls.some((c) => c.tool === "navigate" && c.args.tabId === 42 && c.args.url === "https://example.com/"));
+  const firstJs = calls.find((c) => c.tool === "javascript_tool");
+  assert.ok(
+    firstJs && !String(firstJs.args.text).includes("__apiAnythingNav_"),
+    "skips nav marker JS on a fresh blank tab",
+  );
 
   assert.deepEqual(await driver.waitForSelector("#search"), { x: 50, y: 60, width: 100, height: 20 });
   assert.equal(selectorChecks, 2, "checked immediately and returned once the element appeared");
@@ -471,4 +513,49 @@ test("ClaudeDriver wraps the extension tools with state-based waits and parsed r
   assert.equal(parsed.text, "line one");
   assert.equal(parsed.allText, "line one\nTab Context");
   assert.deepEqual(parsed.images, [{ mediaType: "image/png", data: "zzz" }]);
+});
+
+test("ClaudeDriver reuses the blank tab created for an empty MCP group and avoids chrome:// marker JS", async () => {
+  const calls: { tool: string; args: Record<string, unknown> }[] = [];
+  let contextCalls = 0;
+  const rpc: ClaudeDriverRpc = async (tool, args) => {
+    calls.push({ tool, args });
+    if (tool === "tabs_context_mcp") {
+      contextCalls += 1;
+      if (args.createIfEmpty === true) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({
+                availableTabs: [{ tabId: 77, title: "New Tab", url: "chrome://newtab/" }],
+                selectedTabId: 77,
+                tabGroupId: 5,
+              }),
+            },
+          ],
+        };
+      }
+      return { content: [{ type: "text", text: "No MCP tab groups found. Any tabs opened earlier..." }] };
+    }
+    if (tool === "tabs_create_mcp") throw new Error("should not create a second tab");
+    if (tool === "navigate") return { content: [{ type: "text", text: "Navigated" }] };
+    if (tool === "javascript_tool") return envelope(true);
+    if (tool === "tabs_close_mcp") return { content: [{ type: "text", text: "Closed tab" }] };
+    return { content: [{ type: "text", text: "ok" }] };
+  };
+  const driver = new ClaudeDriver({ rpc });
+  assert.equal(await driver.open("https://example.com/"), 77);
+  assert.equal(driver.tabId, 77);
+  assert.equal(contextCalls, 2);
+  assert.deepEqual(calls[0], { tool: "tabs_context_mcp", args: {} });
+  assert.deepEqual(calls[1], { tool: "tabs_context_mcp", args: { createIfEmpty: true } });
+  assert.equal(calls.filter((c) => c.tool === "tabs_create_mcp").length, 0);
+  assert.ok(calls.some((c) => c.tool === "navigate" && c.args.tabId === 77 && c.args.url === "https://example.com/"));
+  const jsCalls = calls.filter((c) => c.tool === "javascript_tool");
+  assert.ok(jsCalls.length > 0);
+  assert.ok(jsCalls.every((c) => !String(c.args.text).includes("__apiAnythingNav_")));
+  assert.equal(await driver.close(), "Closed tab");
+  assert.deepEqual(calls.at(-1), { tool: "tabs_close_mcp", args: { tabId: 77 } });
+  assert.equal(driver.tabId, undefined);
 });

@@ -214,6 +214,9 @@ host through the launcher; the host translates 4-byte little-endian length-prefi
 `method:"execute_tool"` and `params:{tool,args,tool_use_id,supports_tool_result_error_code:true}`;
 matching `tool_response`) to a loopback `POST /rpc` endpoint authenticated with a per-run token in
 `<home>/claude-host.json`. After install, open <https://clau.de/chrome/reconnect> once in Chrome.
+`mcp_disconnected` or a closed stdio pipe fails every pending loopback call at once with
+`the Claude extension disconnected` (a later `ping` marks the host connected again); the loopback
+client appends the fetch cause (e.g. `ECONNREFUSED`) when the host cannot be reached.
 
 `claudeRpc(tool, args, timeoutMs)` is the raw loopback client. `src/claude-driver.ts`
 (`ClaudeDriver`, exported from `src/index.ts`) wraps the extension's tool surface:
@@ -242,6 +245,15 @@ await driver.close(); // close active tab in the MCP group
   `screenshot`/`screenshotResult`, `moveMouse`, `click`, `clickSelector`, `clickRef`,
   `scrollTo`, `typeText`, `press`, `typeInto`, `scroll`, `drag`, `zoom`, `fill`,
   `readPage`, `find`, `pageText`, `readConsole`, `readNetwork`, `resize` and `batch`.
+- **Fresh tab/group cleanup:** `open` reads the MCP context before creating anything; when no group
+  exists it reuses the blank tab created by `tabs_context_mcp(createIfEmpty: true)` instead of
+  adding a second tab via `tabs_create_mcp`. Closing that tab returns "Group is now empty
+  (auto-removed)", leaving no stray `chrome://newtab` tab in the browser. `navigate` skips the
+  pre-navigation DOM marker on a fresh blank tab because `chrome://` pages refuse JavaScript
+  (the extension logs debugger/runtime errors for script calls on them); the `navigate` tool
+  resolves after load and `waitFor` then checks `readyState`/URL. This removes the extra tab and
+  failed `chrome://` script call that previously amplified extension tab/debugger errors during
+  repeated open/close runs.
 - **State-based waits:** `waitFor`/`waitForSelector` check immediately and return the first truthy
   value or visible element; 25 ms retry spacing is only a polling floor and `timeoutMs` a safety cap.
   `navigate` waits for `document.readyState === "complete"` and a new document/URL marker; `typeInto`
@@ -258,7 +270,12 @@ await driver.close(); // close active tab in the MCP group
   waited for the new URL, read console/network, typed into an injected field (clearing the old value
   correctly), clicked a button, scrolled, ran a `browser_batch` with JavaScript + screenshot, resized
   the window, and closed the tab. `find` failed with `401 invalid x-api-key` because the extension
-  had a dummy local key; use `readPage`/`evaluate` when no Anthropic key is configured.
+  had a dummy local key; use `readPage`/`evaluate` when no Anthropic key is configured. After
+  the tab/group cleanup change, a fresh-group live run (read `tabs`, `open` reusing the created
+  blank tab, state reads, waits, text/tree, screenshot, injected DOM field clear + type, click,
+  `readPage` ref fill, scroll, drag, double-click, zoom, console/network, `browser_batch`,
+  same-group navigate, `close`) passed; `close` returned "Group is now empty (auto-removed)"
+  and the next `tabs_context_mcp` reported no groups.
 - **Limits:** no raw CDP endpoint (tool-level control only), no write interception/capture guards, the
   extension's private frame protocol may change with updates, and site permissions/category gates live
   in the extension profile (wildcard `permissionStorage` grants were required in this profile).

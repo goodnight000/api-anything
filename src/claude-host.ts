@@ -113,6 +113,14 @@ export function runClaudeHost(): Promise<number> {
     let connected = false;
     let done = false;
 
+    const failPending = (message: string) => {
+      for (const [, p] of pending) {
+        clearTimeout(p.timer);
+        p.resolve({ error: { message } });
+      }
+      pending.clear();
+    };
+
     const sendFrame = (obj: unknown) => {
       const json = Buffer.from(JSON.stringify(obj), "utf8");
       const hdr = Buffer.alloc(4);
@@ -132,6 +140,7 @@ export function runClaudeHost(): Promise<number> {
       }
       if (m.type === "mcp_disconnected") {
         connected = false;
+        failPending("the Claude extension disconnected");
         return;
       }
       if (m.type === "tool_response" && typeof m.tool_use_id === "string") {
@@ -180,11 +189,7 @@ export function runClaudeHost(): Promise<number> {
       if (done) return;
       done = true;
       unbindSignals();
-      for (const [, p] of pending) {
-        clearTimeout(p.timer);
-        p.resolve({ error: { message: "the Claude extension disconnected" } });
-      }
-      pending.clear();
+      failPending("the Claude extension disconnected");
       server.close();
       removeHostRecord(recordFile, token);
       resolve(0);
@@ -380,11 +385,14 @@ export async function claudeRpc(
     });
   } catch (e) {
     const detail = firstLine(e);
+    const cause = (e as { cause?: unknown })?.cause;
+    const causeDetail = cause ? firstLine(cause) : "";
+    const reason = causeDetail && causeDetail !== detail ? `${detail} (${causeDetail})` : detail;
     const timedOut = (e as Error)?.name === "TimeoutError" || /aborted due to timeout/i.test(detail);
     throw new AttachError(
       timedOut
         ? `the Claude extension bridge host at 127.0.0.1:${port} did not answer within ${wait} ms`
-        : `the Claude extension bridge host at 127.0.0.1:${port} did not answer: ${detail}`,
+        : `the Claude extension bridge host at 127.0.0.1:${port} did not answer: ${reason}`,
       CLAUDE_SETUP_NEXT,
     );
   }
