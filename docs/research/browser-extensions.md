@@ -159,8 +159,8 @@ on top of that RPC for agent scripts that need the extension's real browser:
 ```ts
 import { CodexDriver } from "api-anything";
 
-const driver = new CodexDriver(); // sessionId/turnId generated; idleHideMs defaults to 500
-await driver.open("https://advanti.com/en"); // create tab, focus it, wait for load/URL
+const driver = new CodexDriver(); // stable sessionId ("aa-api-anything"), random turnId, idleHideMs 500
+await driver.open("https://advanti.com/en"); // reuse a held handoff tab, or create/focus one, wait for load/URL
 await driver.waitForSelector("#storefront-search"); // immediate check; returns when visible
 await driver.clickSelector("#storefront-search");
 await driver.waitFor(`document.activeElement === document.querySelector("#storefront-search")`);
@@ -175,22 +175,28 @@ await driver.whenIdle(); // 500 ms after last op: finalizeTabs + turnEnded hides
 ```
 
 - **Full access:** `request(method, params)` reaches every extension RPC listed above;
-  `cdp(method, commandParams)` calls any CDP method through `executeCdp` (auto-reattaches after a
-  navigation); helpers cover `open`, `focus`, `attach`, `evaluate`, `waitFor`, `waitForSelector`,
-  `navigate`, `screenshot`, `moveMouse`, `click`, `clickSelector`, `press`, `typeText`, `typeInto`,
-  `scroll` and `hide`.
+  `cdp(method, commandParams)` calls any CDP method through `executeCdp` (the debugger stays attached
+  across `Page.navigate`, and `cdp` still re-attaches once if a call reports a detached target);
+  helpers cover `open`, `focus`, `attach`, `evaluate`, `waitFor`, `waitForSelector`, `navigate`,
+  `screenshot`, `moveMouse`, `click`, `clickSelector`, `press`, `typeText`, `typeInto`, `scroll`
+  and `hide`.
 - **State-based waits, no fixed sleeps:** `waitFor`/`waitForSelector` check immediately and return
   the first truthy result or first visible matching element (non-zero box, not `visibility:hidden`,
-  `checkVisibility()` true); the 25 ms retry spacing is only a polling floor and `timeoutMs` a
-  safety cap. `waitForSelector` skips hidden duplicate elements (ADVANTI's first product link is a
-  0x0 "View this build" link). `navigate` waits for `document.readyState === "complete"` and a URL
-  change; `typeInto` waits for focus before typing. No fixed sleeps run before a check.
-- **Cursor lifecycle:** the overlay shows lazily on the first `moveMouse` (not on `open`/`focus`);
+  `checkVisibility()` true); a visible tab polls in-page inside one awaited `Runtime.evaluate` and
+  resolves as soon as the condition is truthy, while a hidden tab returns at once and the driver
+  retries (5 ms spacing is only a polling floor, `timeoutMs` a safety cap). `waitForSelector` skips
+  hidden duplicate elements (ADVANTI's first product link is a 0x0 "View this build" link), and
+  `typeInto` targets the visible active match (not the first hidden DOM match). `navigate` waits
+  for DOM-ready by default (`waitUntil: "interactive"`, or `"complete"` for subresources) and uses
+  a per-navigation document marker so same-URL reloads cannot resolve against the old document;
+  hash-only navigations resolve against the current document. No fixed sleeps run before a check.
   a busy counter prevents hiding mid-operation; 500 ms (`idleHideMs`, configurable) after the last
   operation the driver ends the turn with `finalizeTabs {keep: []}` + `turnEnded`, which hides the
   overlay and closes the tab. Pass `onIdle: "handoff" | "deliverable"` (or `hide({keep})`) to keep
-  the tab, or call `hide()` to end immediately. A tab opened without any mouse move has no idle
-  timer and is not closed until `hide()`.
+  the tab, or call `hide()` to end immediately. The default `sessionId` is stable
+  (`"aa-api-anything"`): `open()` checks `getTabs` first and reuses a tab the session holds
+  (including a kept handoff tab) instead of creating duplicates; pass `{ reuse: false }` to force a
+  new tab. A tab opened without any mouse move has no idle timer and is not closed until `hide()`.
 - **Live verification (2026-12-22):** opened ADVANTI, found `#storefront-search` ~3 ms after
   navigation, clicked it with the visible cursor, typed real `p`, `c`, `Enter`, returned as soon as
   a visible product link appeared (page `readyState` still `interactive`), then hid the cursor ~0.55 s
@@ -200,8 +206,8 @@ await driver.whenIdle(); // 500 ms after last op: finalizeTabs + turnEnded hides
   move 0→300 (+300) and 300→180 (−120); `typeInto`, `clickSelector`, screenshot and navigation
   also passed. Wait for `scrollY` before checking scroll-dependent state.
 - **Limits:** full driver control is unguarded (no write interception, capture guards or dialogs); the
-  private protocol can change; the overlay is only visible on an active/focused tab; navigation
-  detaches the debugger; no standalone hide RPC; cloud/SIWC methods are stubs on local Chrome.
+  private protocol can change; the overlay is only visible on an active/focused tab; no standalone
+  hide RPC; cloud/SIWC methods are stubs on local Chrome.
 
 ## Implemented bridge: Claude in Chrome (2026-12-22)
 
@@ -278,7 +284,10 @@ await driver.close(); // close active tab in the MCP group
   and the next `tabs_context_mcp` reported no groups.
 - **Limits:** no raw CDP endpoint (tool-level control only), no write interception/capture guards, the
   extension's private frame protocol may change with updates, and site permissions/category gates live
-  in the extension profile (wildcard `permissionStorage` grants were required in this profile).
+  in the extension profile (wildcard `permissionStorage` grants were required in this profile). A tool
+  call on an un-granted origin opens the extension's 600x600 MCP permission window; on a profile that
+  is not signed in, that window shows the Claude for Chrome login/paywall screen. Live-test only on
+  already-granted origins; otherwise use mocked RPC tests.
 
 Not done: no direct JSON-RPC/MCP client to Browse was added; no write, capture, trigger or
 login-window support exists in either tier-2 bridge.

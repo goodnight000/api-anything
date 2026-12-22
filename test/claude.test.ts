@@ -499,6 +499,16 @@ test("ClaudeDriver wraps the extension tools with state-based waits and parsed r
     calls.some((c) => c.tool === "javascript_tool" && String(c.args.text).includes("el.select()")),
     "clears the field with a DOM selection before typing",
   );
+  assert.ok(
+    calls.some(
+      (c) =>
+        c.tool === "javascript_tool" &&
+        String(c.args.text).includes("isVisible") &&
+        String(c.args.text).includes("document.activeElement") &&
+        String(c.args.text).includes("document.querySelectorAll"),
+    ),
+    "focus wait targets the visible active match",
+  );
   assert.equal(await driver.fill("ref_5", "yes"), "Set value");
   assert.equal(await driver.close(), "Closed tab");
   assert.equal(driver.tabId, undefined);
@@ -558,4 +568,54 @@ test("ClaudeDriver reuses the blank tab created for an empty MCP group and avoid
   assert.equal(await driver.close(), "Closed tab");
   assert.deepEqual(calls.at(-1), { tool: "tabs_close_mcp", args: { tabId: 77 } });
   assert.equal(driver.tabId, undefined);
+});
+
+test("ClaudeDriver refuses log tools on non-http(s) tabs and hashes URLs in navigate probes", async () => {
+  const calls: { tool: string; args: Record<string, unknown> }[] = [];
+  let logCalls = 0;
+  const rpc: ClaudeDriverRpc = async (tool, args) => {
+    calls.push({ tool, args });
+    if (tool === "tabs_context_mcp") {
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              availableTabs: [
+                { tabId: 11, title: "New Tab", url: "chrome://new-tab-page/" },
+                { tabId: 12, title: "Doc", url: "http://127.0.0.1/doc?delay=1&nonce=abc" },
+              ],
+              selectedTabId: 11,
+              tabGroupId: 5,
+            }),
+          },
+        ],
+      };
+    }
+    if (tool === "navigate") return { content: [{ type: "text", text: "Navigated" }] };
+    if (tool === "read_console_messages" || tool === "read_network_requests") {
+      logCalls += 1;
+      return { content: [{ type: "text", text: "[]" }] };
+    }
+    if (tool === "javascript_tool") {
+      const text = String(args.text ?? "");
+      if (text.includes("hrefHash")) return envelope({ marked: true, hashOnly: false, hrefHash: 123 });
+      return envelope(true);
+    }
+    return { content: [{ type: "text", text: "ok" }] };
+  };
+  const driver = new ClaudeDriver({ rpc });
+  await driver.useTab(11);
+  await assert.rejects(driver.readConsole(), /blank new tab/);
+  await assert.rejects(driver.readNetwork(), /blank new tab/);
+  assert.equal(logCalls, 0);
+  await driver.useTab(12);
+  await driver.readConsole();
+  assert.equal(logCalls, 1);
+  await driver.navigate("http://127.0.0.1/doc?delay=2&nonce=xyz");
+  const probe = calls.find((c) => c.tool === "javascript_tool" && String(c.args.text).includes("hrefHash"));
+  assert.ok(probe, "navigate probe computes a URL hash");
+  const probeText = String(probe.args.text);
+  assert.ok(probeText.includes("location.href"), "hash is computed in the page");
+  assert.ok(!probeText.includes("href: location.href"), "probe output omits the raw URL");
 });

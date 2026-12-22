@@ -134,6 +134,16 @@ export class ClaudeDriver {
     return this.tab;
   }
 
+  /** A fresh tab sits on chrome://new-tab-page, where log tools trigger Claude's permission popup. */
+  private requireLogTab(tool: string): number {
+    const tabId = this.requireTab();
+    if (this.freshBlank)
+      throw new Error(
+        `cannot call ${tool} on a blank new tab: navigate to an http(s) page first (chrome://new-tab-page triggers Claude's permission popup)`,
+      );
+    return tabId;
+  }
+
   /** Raw extension tool call: returns the unmodified `tool_response` result. */
   async request<T = unknown>(tool: string, args: Record<string, unknown> = {}, timeoutMs = this.timeoutMs): Promise<T> {
     return (await this.rpc(tool, args, Math.max(1, timeoutMs))) as T;
@@ -206,13 +216,13 @@ export class ClaudeDriver {
     return tabId;
   }
 
-  /** Select an existing tab in the extension's MCP group as the driver's active tab. */
   async useTab(tabId: number): Promise<void> {
     const ctx = await this.tabs();
-    if (!ctx.availableTabs.some((t) => t.tabId === tabId))
-      throw new Error(`tab ${tabId} is not in the Claude extension's MCP tab group`);
+    const found = ctx.availableTabs.find((t) => t.tabId === tabId);
+    if (!found) throw new Error(`tab ${tabId} is not in the Claude extension's MCP tab group`);
     this.tab = tabId;
-    this.freshBlank = false;
+    // Non-http(s) tabs (blank, chrome://) reject marker JS and can trigger Claude's permission popup.
+    this.freshBlank = !/^https?:\/\//i.test(found.url);
   }
 
   /** Close a tab in the MCP group (the active tab by default). */
@@ -265,7 +275,7 @@ export class ClaudeDriver {
         const detail = lastError instanceof Error ? ` (last error: ${lastError.message})` : "";
         throw new Error(`timed out after ${timeoutMs} ms waiting for: ${expression.slice(0, 120)}${detail}`);
       }
-      await sleep(Math.min(25, remaining));
+      await sleep(Math.min(10, remaining));
     }
   }
 
@@ -287,7 +297,11 @@ export class ClaudeDriver {
     );
   }
 
-  /** Navigate and wait until the new document is complete; does not assume a load duration. */
+  /**
+   * Navigate and wait until the new document is complete. A marker in the old document
+   * distinguishes a same-URL reload from the old document, while a hash-only navigation resolves
+   * against the current document instead of waiting for a reload that never happens.
+   */
   async navigate(url: string, opts: ClaudeWaitOptions & { force?: boolean } = {}): Promise<void> {
     const tabId = this.requireTab();
     const timeoutMs = opts.timeoutMs ?? this.timeoutMs;
@@ -296,22 +310,52 @@ export class ClaudeDriver {
     const lower = url.toLowerCase();
     const history = lower === "back" || lower === "forward";
     const target = history ? null : url;
-    const markerSet =
+    const hashFn = "(function(s){let h=0;for(let i=0;i<s.length;i++)h=(Math.imul(h,31)+s.charCodeAt(i))|0;return h;})";
+    // Return only booleans and a hash: the extension redacts tool output that contains a query string.
+    const probe =
       this.freshBlank && target
-        ? false
-        : await this.evaluate<boolean>(
-            `(() => { window[${JSON.stringify(key)}] = ${JSON.stringify(token)}; return true; })()`,
+        ? undefined
+        : await this.evaluate<unknown>(
+            `(() => {
+  let marked = false;
+  try { window[${JSON.stringify(key)}] = ${JSON.stringify(token)}; marked = window[${JSON.stringify(key)}] === ${JSON.stringify(token)}; } catch {}
+  let hashOnly = false;
+  const target = ${JSON.stringify(target)};
+  if (target) {
+    try {
+      const from = new URL(location.href);
+      const to = new URL(target);
+      hashOnly = from.origin === to.origin && from.pathname === to.pathname && from.search === to.search && from.hash !== to.hash;
+    } catch {}
+  }
+  return { marked, hashOnly, hrefHash: ${hashFn}(location.href) };
+})()`,
             Math.min(timeoutMs, 5000),
-          ).catch(() => false);
+          ).catch(() => undefined);
+    const info =
+      typeof probe === "object" && probe !== null
+        ? (probe as { marked?: unknown; hashOnly?: unknown; hrefHash?: unknown })
+        : undefined;
+    const markerSet = info?.marked === true;
+    const hashOnly = info?.hashOnly === true;
+    const beforeHash = typeof info?.hrefHash === "number" ? info.hrefHash : undefined;
+    const hash = hashOnly && target ? JSON.stringify(new URL(target).hash) : "";
     await this.call("navigate", { url, tabId, ...(opts.force ? { force: true } : {}) }, Math.min(timeoutMs, 30_000));
     this.freshBlank = false;
-    const markerCheck = markerSet ? `window[${JSON.stringify(key)}] !== ${JSON.stringify(token)}` : "true";
-    const targetCheck = target ? `h === ${JSON.stringify(target)}` : "false";
+    const condition = hashOnly
+      ? `location.hash === ${hash}`
+      : markerSet
+        ? `window[${JSON.stringify(key)}] !== ${JSON.stringify(token)}`
+        : target
+          ? `${`h === ${JSON.stringify(target)}`}${beforeHash !== undefined ? ` || ${hashFn}(h) !== ${beforeHash}` : ""}`
+          : beforeHash !== undefined
+            ? `${hashFn}(h) !== ${beforeHash}`
+            : "true";
     await this.waitFor(
       `(() => {
   const h = location.href;
   if (document.readyState !== "complete" || h === "about:blank") return false;
-  return ${markerCheck} || ${targetCheck};
+  return ${condition};
 })()`,
       { timeoutMs },
     );
@@ -353,11 +397,9 @@ export class ClaudeDriver {
     return (await this.call("computer", { action, coordinate: [x, y], tabId })).text;
   }
 
-  /** Scroll the element at (x, y) into view, then click its center with the extension cursor. */
   async clickSelector(selector: string, opts: ClaudeWaitOptions = {}): Promise<ClaudeElementRect> {
-    await this.waitForSelector(selector, opts);
     const sel = JSON.stringify(selector);
-    const rect = await this.evaluate<ClaudeElementRect>(
+    const rect = await this.waitFor<ClaudeElementRect>(
       `(() => {
   for (const el of document.querySelectorAll(${sel})) {
     const r0 = el.getBoundingClientRect();
@@ -368,8 +410,9 @@ export class ClaudeDriver {
     const r = el.getBoundingClientRect();
     return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), width: r.width, height: r.height };
   }
-  throw new Error("element disappeared");
+  return null;
 })()`,
+      opts,
     );
     await this.click(rect.x, rect.y);
     return rect;
@@ -401,30 +444,34 @@ export class ClaudeDriver {
 
   /** Wait for an input/editable element, click it, confirm focus, then type into it. */
   async typeInto(selector: string, text: string, opts: ClaudeWaitOptions & { clear?: boolean } = {}): Promise<void> {
-    await this.waitForSelector(selector, opts);
     await this.clickSelector(selector, opts);
     const sel = JSON.stringify(selector);
     await this.waitFor(
-      `(() => { const el = document.querySelector(${sel}); return !!el && (document.activeElement === el || !!el.contains(document.activeElement)); })()`,
+      `(() => {
+  const isVisible = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return false;
+    if (getComputedStyle(el).visibility === "hidden") return false;
+    if (typeof el.checkVisibility === "function" && !el.checkVisibility()) return false;
+    return true;
+  };
+  const active = document.activeElement;
+  const el = [...document.querySelectorAll(${sel})].find((c) => isVisible(c) && (c === active || c.contains(active)));
+  if (!el) return false;
+  if (${opts.clear !== false}) {
+    if (typeof el.select === "function") el.select();
+    else if (el.isContentEditable) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    }
+  }
+  return true;
+})()`,
       opts,
     );
-    if (opts.clear !== false)
-      await this.evaluate(
-        `(() => {
-  const el = document.querySelector(${sel});
-  if (!el) return false;
-  if (typeof el.select === "function") { el.select(); return true; }
-  if (el.isContentEditable) {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const selection = window.getSelection();
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-    return true;
-  }
-  return false;
-})()`,
-      );
     await this.typeText(text);
   }
 
@@ -515,7 +562,7 @@ export class ClaudeDriver {
   async readConsole(
     opts: { pattern?: string; onlyErrors?: boolean; clear?: boolean; limit?: number } = {},
   ): Promise<ClaudeToolResult> {
-    const tabId = this.requireTab();
+    const tabId = this.requireLogTab("read_console_messages");
     return this.call("read_console_messages", {
       tabId,
       pattern: opts.pattern ?? ".*",
@@ -527,7 +574,7 @@ export class ClaudeDriver {
 
   /** Network requests recorded for the active tab. */
   async readNetwork(opts: { urlPattern?: string; clear?: boolean; limit?: number } = {}): Promise<ClaudeToolResult> {
-    const tabId = this.requireTab();
+    const tabId = this.requireLogTab("read_network_requests");
     return this.call("read_network_requests", {
       tabId,
       ...(opts.urlPattern ? { urlPattern: opts.urlPattern } : {}),

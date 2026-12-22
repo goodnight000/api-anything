@@ -24,7 +24,10 @@ export {
   type CodexDriverOptions,
   type CodexDriverRpc,
   type CodexElementRect,
+  type CodexNavigateOptions,
+  type CodexOpenOptions,
   type CodexTabStatus,
+  type CodexWaitOptions,
 } from "./codex-driver.js";
 export { codexRpc, connectCodexExtension, installCodexHost, removeCodexHost } from "./codex-host.js";
 export { describeOperation, type OperationDescription } from "./describe.js";

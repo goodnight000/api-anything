@@ -552,9 +552,13 @@ on its own, or restart Chrome after `install`.
   `typeText`, `typeInto`, `scroll` and `hide`. The visible cursor overlay appears only after the
   first `moveMouse` on a focused/observed tab and hides 500 ms (`idleHideMs`) after the last
   operation when the driver ends the turn (`finalizeTabs` + `turnEnded`); pass
-  `onIdle: "handoff" | "deliverable"` or `hide({keep})` to keep the tab. Waits are state-based
-  (`waitFor`/`waitForSelector` check immediately and return as soon as true; timeouts are safety
-  caps), with no fixed sleep before a check. See `docs/research/browser-extensions.md` for the full
+  `onIdle: "handoff" | "deliverable"` or `hide({keep})` to keep the tab. `open()` reuses a tab the
+  session already holds (the default session id is stable, so a kept handoff tab resumes in a later
+  driver instead of creating duplicate tabs; pass `reuse: false` to force a new tab). `navigate`
+  defaults to DOM-ready (`waitUntil: "interactive"`; pass `"complete"` to wait for subresources) and
+  uses a per-navigation document marker so same-URL reloads wait for the new document. Waits are
+  state-based (`waitFor`/`waitForSelector` check immediately and return as soon as true; timeouts are
+  safety caps), with no fixed sleep before a check. See `docs/research/browser-extensions.md` for the full
   observed RPC/CDP surface and `docs/DESIGN.md` for the driver contract.
 - **Limits:** no raw capture, no write guards, no dialogs, no page steps, no CDP endpoint and no
   healing for the tier-2 bridge. The extension's private native-messaging protocol may change with an

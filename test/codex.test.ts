@@ -973,10 +973,13 @@ test("codex driver waits by state, exposes raw RPC and hides the cursor after id
         if (expr.includes("querySelectorAll")) {
           selectorChecks += 1;
           return {
-            result: { value: selectorChecks === 1 ? null : { x: 50, y: 60, width: 100, height: 20 } },
+            result: {
+              value:
+                selectorChecks === 1 ? { hidden: true } : { ok: true, value: { x: 50, y: 60, width: 100, height: 20 } },
+            },
           };
         }
-        if (expr.includes("document.readyState")) return { result: { value: true } };
+        if (expr.includes("document.readyState")) return { result: { value: { ok: true, value: true } } };
         if (expr.includes("location.href")) return { result: { value: "https://example.com/" } };
       }
       return {};
@@ -1034,4 +1037,182 @@ test("codex driver waits by state, exposes raw RPC and hides the cursor after id
     calls.some((c) => c.method === "turnEnded"),
     true,
   );
+});
+
+test("CodexDriver waitFor resolves in-page in one evaluate, and falls back when hidden", async () => {
+  const evaluations: string[] = [];
+  let hiddenPolls = 0;
+  const rpc: CodexRpc = async (method, params) => {
+    if (method === "getInfo") return { type: "extension" };
+    if (method === "createTab") return { id: 51 };
+    if (method === "focusTab") return true;
+    if (method === "attach") return true;
+    if (method === "executeCdp" && params.method === "Runtime.evaluate") {
+      const expr = String((params.commandParams as { expression?: string }).expression ?? "");
+      evaluations.push(expr);
+      if (expr.includes("window.__single")) return { result: { value: { ok: true, value: "ready" } } };
+      if (expr.includes("window.__hidden")) {
+        hiddenPolls += 1;
+        return {
+          result: { value: hiddenPolls === 1 ? { hidden: true } : { ok: true, value: 9 } },
+        };
+      }
+    }
+    return {};
+  };
+  const driver = new CodexDriver({ rpc });
+  await driver.open();
+  assert.equal(await driver.waitFor<string>("window.__single === 'ready' && 'ready'"), "ready");
+  assert.equal(evaluations.length, 1, "a visible tab waits inside one evaluated promise");
+  const script = evaluations[0]!;
+  assert.match(script, /async \(\) =>/);
+  assert.match(script, /visibilityState/);
+  assert.match(script, /performance\.now\(\)/);
+  assert.equal(await driver.waitFor<number>("window.__hidden === 9 && 9"), 9);
+  assert.equal(hiddenPolls, 2, "a hidden tab returns at once and the driver retries");
+});
+
+test("CodexDriver press sends keyDown with text plus keyUp, not a separate char call", async () => {
+  const events: { type?: string; key?: string; text?: string }[] = [];
+  const rpc: CodexRpc = async (method, params) => {
+    if (method === "getInfo") return { type: "extension" };
+    if (method === "createTab") return { id: 52 };
+    if (method === "focusTab") return true;
+    if (method === "attach") return true;
+    if (method === "executeCdp" && params.method === "Input.dispatchKeyEvent") {
+      events.push(params.commandParams as { type?: string; key?: string; text?: string });
+      return {};
+    }
+    return {};
+  };
+  const driver = new CodexDriver({ rpc });
+  await driver.open();
+  await driver.typeText("a4");
+  assert.deepEqual(
+    events.map((e) => [e.type, e.key, e.text]),
+    [
+      ["keyDown", "a", "a"],
+      ["keyUp", "a", undefined],
+      ["keyDown", "4", "4"],
+      ["keyUp", "4", undefined],
+    ],
+  );
+});
+
+test("CodexDriver open reuses a tab held by its stable session, with reuse:false to create", async () => {
+  const calls: { method: string; params: Record<string, unknown> }[] = [];
+  let held: { id: number; url?: string }[] = [{ id: 88, url: "https://example.com/" }];
+  const rpc: CodexRpc = async (method, params) => {
+    calls.push({ method, params });
+    if (method === "getInfo") return { type: "extension" };
+    if (method === "getTabs") return held;
+    if (method === "createTab") return { id: 99 };
+    if (method === "focusTab") return true;
+    if (method === "attach") return true;
+    if (method === "executeCdp" && params.method === "Runtime.evaluate") {
+      const expr = String((params.commandParams as { expression?: string }).expression ?? "");
+      if (expr.includes("async () =>")) return { result: { value: { ok: true, value: true } } };
+      if (expr.includes("location.href")) return { result: { value: "https://example.com/" } };
+    }
+    return {};
+  };
+  const first = new CodexDriver({ rpc });
+  assert.equal(first.sessionId, "aa-api-anything", "default session is stable so kept tabs resume");
+  assert.equal(await first.open("https://example.com/"), 88);
+  assert.deepEqual(
+    calls.find((c) => c.method === "getTabs")?.params,
+    first.context,
+    "checks tabs held by the session before creating",
+  );
+  assert.equal(
+    calls.some((c) => c.method === "createTab"),
+    false,
+  );
+  assert.equal(calls.find((c) => c.method === "focusTab")?.params.tabId, 88, "focuses the reused tab");
+
+  held = [];
+  const forced = new CodexDriver({ rpc, sessionId: "other" });
+  assert.equal(await forced.open(undefined, { reuse: false }), 99);
+  assert.equal(calls.filter((c) => c.method === "createTab").length, 1);
+  const fresh = new CodexDriver({ rpc });
+  assert.equal(await fresh.open(), 99, "creates one when the session holds no tab");
+  assert.equal(calls.filter((c) => c.method === "createTab").length, 2);
+});
+
+test("CodexDriver navigate requires a new document on same-URL reloads and honors waitUntil", async () => {
+  const evaluations: string[] = [];
+  let markerKey = "";
+  let markerToken = "";
+  const rpc = async (method: string, params: Record<string, unknown>) => {
+    if (method === "getInfo") return { type: "extension" };
+    if (method === "getTabs") return [{ id: 61 }];
+    if (method === "focusTab") return true;
+    if (method === "attach") return true;
+    if (method === "executeCdp") {
+      if (params.method === "Runtime.evaluate") {
+        const expr = String((params.commandParams as { expression?: string }).expression ?? "");
+        evaluations.push(expr);
+        const m = /window\["(__apiAnythingNav_[^"]+)"\] = "([^"]+)"/.exec(expr);
+        if (m) {
+          markerKey = m[1]!;
+          markerToken = m[2]!;
+          return { result: { value: { href: "https://example.com/same", marked: true } } };
+        }
+        if (expr.includes("async () =>")) return { result: { value: { ok: true, value: true } } };
+      }
+      return {};
+    }
+    return {};
+  };
+  const driver = new CodexDriver({ rpc });
+  await driver.open();
+  await driver.navigate("https://example.com/same");
+  const interactive = evaluations.filter((e) => e.includes("async () =>")).at(-1) ?? "";
+  assert.match(interactive, /document\.readyState !== "loading"/);
+  assert.ok(interactive.includes(`window["${markerKey}"] !== "${markerToken}"`));
+  assert.ok(
+    !interactive.includes(`h === "https://example.com/same"`),
+    "a same-URL reload must not resolve against the old document",
+  );
+  await driver.navigate("https://example.com/same", { waitUntil: "complete" });
+  const complete = evaluations.filter((e) => e.includes("async () =>")).at(-1) ?? "";
+  assert.match(complete, /document\.readyState === "complete"/);
+  await driver.hide();
+});
+
+test("CodexDriver typeInto clears the visible focused match instead of a hidden first match", async () => {
+  const evaluations: string[] = [];
+  const rpc = async (method: string, params: Record<string, unknown>) => {
+    if (method === "getInfo") return { type: "extension" };
+    if (method === "getTabs") return [{ id: 62 }];
+    if (method === "focusTab") return true;
+    if (method === "attach") return true;
+    if (method === "moveMouse") return true;
+    if (method === "executeCdp") {
+      if (params.method === "Runtime.evaluate") {
+        const expr = String((params.commandParams as { expression?: string }).expression ?? "");
+        evaluations.push(expr);
+        if (expr.includes("async () =>"))
+          return {
+            result: {
+              value: {
+                ok: true,
+                value: expr.includes("isVisible") ? true : { x: 5, y: 6, width: 10, height: 10 },
+              },
+            },
+          };
+      }
+      return {};
+    }
+    return {};
+  };
+  const driver = new CodexDriver({ rpc });
+  await driver.open();
+  await driver.typeInto("input.dup", "a", { clear: true });
+  const clear = evaluations.find((e) => e.includes("isVisible") && e.includes("document.activeElement"));
+  assert.ok(clear);
+  assert.ok(clear.includes("document.querySelectorAll"));
+  assert.ok(!clear.includes("document.querySelector("));
+  assert.ok(clear.includes("el.select()"));
+  await driver.hide();
 });
