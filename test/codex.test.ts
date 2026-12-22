@@ -22,6 +22,7 @@ import {
 } from "../src/attach.js";
 import { pageFetch } from "../src/browser.js";
 import { type CodexRpc, codexHopScript, fetchViaCodex } from "../src/codex.js";
+import { CodexDriver } from "../src/codex-driver.js";
 import {
   CODEX_EXTENSION_ID,
   CODEX_HOST_NAME,
@@ -961,4 +962,65 @@ test("the generated hop script compiles and carries its options", () => {
   assert.match(script, /atob\(req\.b64\)/);
   assert.match(script, /event-stream/);
   assert.match(script, /AbortSignal\.timeout/);
+});
+
+test("codex driver waits by state, exposes raw RPC and hides the cursor after idle", async () => {
+  const calls: { method: string; params: Record<string, unknown> }[] = [];
+  let selectorChecks = 0;
+  const rpc: CodexRpc = async (method, params) => {
+    calls.push({ method, params });
+    if (method === "getInfo") return { type: "extension" };
+    if (method === "createTab") return { id: 77 };
+    if (method === "focusTab") return true;
+    if (method === "getTabs") return [];
+    if (method === "executeCdp") {
+      const cdpMethod = String(params.method);
+      const cp = (params.commandParams ?? {}) as { expression?: string };
+      if (cdpMethod === "Runtime.evaluate") {
+        const expr = String(cp.expression ?? "");
+        if (expr.includes("querySelectorAll")) {
+          selectorChecks += 1;
+          return {
+            result: { value: selectorChecks === 1 ? null : { x: 50, y: 60, width: 100, height: 20 } },
+          };
+        }
+        if (expr.includes("document.readyState")) return { result: { value: true } };
+        if (expr.includes("location.href")) return { result: { value: "https://example.com/" } };
+      }
+      return {};
+    }
+    return {};
+  };
+
+  const driver = new CodexDriver({ rpc, idleHideMs: 40 });
+  assert.equal(new CodexDriver({ rpc }).idleHideMs, 500, "default cursor idle hide is 0.5 s");
+  assert.equal(await driver.open("https://example.com/"), 77);
+  assert.equal(driver.isCursorShown, false);
+
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(driver.isHidden, false, "a tab with no cursor shown stays open");
+  assert.equal(
+    calls.some((c) => c.method === "finalizeTabs"),
+    false,
+  );
+
+  assert.deepEqual(await driver.request("getTabs", driver.context), []);
+  const rect = await driver.waitForSelector("#search");
+  assert.deepEqual(rect, { x: 50, y: 60, width: 100, height: 20 });
+  assert.equal(selectorChecks, 2, "checked immediately and returned once the element appeared");
+
+  await driver.moveMouse(10, 20);
+  assert.equal(driver.isCursorShown, true);
+  const moves = calls.filter((c) => c.method === "executeCdp" && c.params.method === "Input.dispatchMouseEvent");
+  assert.equal(moves.length, 1);
+  assert.equal((moves[0].params.commandParams as { type: string }).type, "mouseMoved");
+
+  await driver.whenIdle();
+  assert.equal(driver.isHidden, true);
+  const finalized = calls.find((c) => c.method === "finalizeTabs");
+  assert.deepEqual(finalized?.params, { session_id: driver.sessionId, turn_id: driver.turnId, keep: [] });
+  assert.equal(
+    calls.some((c) => c.method === "turnEnded"),
+    true,
+  );
 });

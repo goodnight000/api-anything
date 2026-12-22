@@ -3,6 +3,13 @@
 export { type BatchItem, type BatchOptions, type BatchResult, callReads } from "./batch.js";
 export { browserAvailable, browserChoice, closeBrowser } from "./browser.js";
 export { classify } from "./classify.js";
+export {
+  CodexDriver,
+  type CodexDriverOptions,
+  type CodexDriverRpc,
+  type CodexElementRect,
+  type CodexTabStatus,
+} from "./codex-driver.js";
 export { describeOperation, type OperationDescription } from "./describe.js";
 export {
   type CallOptions,

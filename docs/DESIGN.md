@@ -1752,7 +1752,7 @@ ChatGPT extension bridge instead (next section); setting both extension settings
   tier-2 own read and that a redirect's target was not requested server-side until the redirect policy
   followed it.
 
-### ChatGPT extension bridge (`codex.ts`, `codex-host.ts`)
+### ChatGPT extension bridge (`codex.ts`, `codex-host.ts`, `codex-driver.ts`)
 
 `API_ANYTHING_CODEX` (same on/off values as `API_ANYTHING_BROWSE`) is a second opt-in extension bridge,
 for users signed into the ChatGPT Chrome extension (`com.openai.codexextension`). It shares the same
@@ -1794,14 +1794,39 @@ Messages name `API_ANYTHING_CODEX` and "ChatGPT extension bridge" (`bridgeEnv`, 
   deduplicated by status+Location, refused when zero/several/empty/redacted, and followed one hop at a
   time by the caller's policy. Cleanup (`finalizeTabs { keep: [] }` then `turnEnded`) runs in `finally`
   around everything after tab creation.
+- Interactive driver (`codex-driver.ts`, `CodexDriver`, exported from `index.ts`): full control
+  of the same extension session for agent scripts. `request(method, params)` reaches every extension
+  RPC (status/tabs/user data/session/turn/debugger/cursor; the observed list is in
+  `docs/research/browser-extensions.md`), `cdp(method, commandParams)` is generic `executeCdp`
+  passthrough (re-attaches once after navigation), and helpers cover `open`, `focus`, `attach`,
+  `evaluate`, `waitFor`, `waitForSelector`, `navigate`, `screenshot`, `moveMouse`, `click`,
+  `clickSelector`, `press`, `typeText`, `typeInto`, `scroll` and `hide`. Waits are state-based:
+  `waitFor`/`waitForSelector` check immediately and return the first truthy result or first visible
+  matching element (non-zero box, visible style, `checkVisibility()` true); the 25 ms retry spacing
+  is only a polling floor and `timeoutMs` only a safety cap. `navigate` waits for load complete and a
+  URL change; `typeInto` waits for `document.activeElement`. No fixed sleep precedes a check.
+- Cursor UX: the extension's visible overlay is lazy — it appears on the first `moveMouse`, never on
+  `open`/`focus` — and only on an observed tab (active in the focused window), so `open` focuses
+  first. A busy counter suppresses hiding during operations; 500 ms (`idleHideMs`, default 500) after
+  the last operation the driver hides it by ending the turn (`finalizeTabs {keep: []}` +
+  `turnEnded`), closing the tab; `onIdle: "handoff" | "deliverable"` or `hide({keep})` keeps it, and
+  an explicit `hide()` ends immediately. There is no standalone hide RPC. Real input uses
+  `Input.dispatchMouseEvent`/`Input.dispatchKeyEvent` (`rawKeyDown` + `char` + `keyUp`), with the
+  overlay positioned by `moveMouse` (which awaits the content-script arrival ack when observed). A
+  tab opened without moving the mouse has no idle timer.
 - Limits: same as the OpenCode Browse bridge — no raw capture, no write guards, no dialogs, no
   healing, no CDP URL; it speaks the ChatGPT extension's private native-messaging protocol, which can
-  change without notice. `test/codex.test.ts` covers env/conflicts, refusals/hints, stubbed RPC fetch
-  (origin setup, chunking, redirects, cleanup, timeouts), dynamic host paths/launchers/install/remove,
-  loopback RPC auth/errors, and a stdio-framed `codex-host` child process. A live run on Windows with
-  Chrome 159 and the extension connected installed the `.cmd` host (Chrome launches it through
-  `cmd.exe /d /s /c`), auto-reconnected, answered `getInfo`, and fetched `https://example.com/` at
-  tier 2.
+  change without notice. Interactive `CodexDriver` control is unguarded full browser control and is
+  not a substitute for the guarded site-operation path; no standalone cursor-hide RPC exists, and
+  cloud/SIWC methods are stubs on local Chrome. `test/codex.test.ts` covers env/conflicts,
+  refusals/hints, stubbed RPC fetch (origin setup, chunking, redirects, cleanup, timeouts), dynamic
+  host paths/launchers/install/remove, loopback RPC auth/errors, a stdio-framed `codex-host` child
+  process, and a stubbed `CodexDriver` test (state-based selector wait, raw RPC, lazy cursor, idle
+  hide with `finalizeTabs` + `turnEnded`). A live run on Windows with Chrome 159 and extension
+  1.26.1217.11231 installed the `.cmd` host (Chrome launches it through `cmd.exe /d /s /c`),
+  auto-reconnected, answered `getInfo`, fetched `https://example.com/` at tier 2, and drove ADVANTI
+  with the visible cursor and real key events: state-based waits returned as soon as the element was
+  visible, and the cursor hid ~0.55 s after the last action with 0 session tabs left.
 
 ## Outbound proxy (`proxy.ts`)
 

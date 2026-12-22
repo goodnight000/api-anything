@@ -171,7 +171,10 @@ export API_ANYTHING_CODEX=1
 This is the same narrow tier-2 bridge as OpenCode Browse (only your own specs' read operations,
 never catalog specs, agent-learned operations or writes; no capture, trigger run, login window or
 healing). It cannot be combined with `API_ANYTHING_BROWSE` or `API_ANYTHING_CDP`; `api-anything
-codex remove` unregisters the host.
+codex remove` unregisters the host. For full interactive control of the same extension (generic
+RPC/CDP, real mouse/keyboard and its visible cursor overlay that hides 500 ms after the last action),
+use `CodexDriver` from the library (`src/codex-driver.ts`); see `docs/REFERENCE.md` and
+`docs/DESIGN.md`.
 
 [Every rule of both modes](docs/REFERENCE.md#your-own-sign-ins-api_anything_cdp_sessionsuser) ·
 [How sessions are stored](docs/REFERENCE.md#logging-in)

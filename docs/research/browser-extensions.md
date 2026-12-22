@@ -9,7 +9,7 @@ extensions instead of a Playwright profile?
 
 | Extension | Installed | Source | Transport | Usable by a third-party local app? |
 |---|---|---|---|---|
-| [ChatGPT](https://chromewebstore.google.com/detail/hehggadaopoacecdllhhajmbjkdcmajg) (`hehggadaopoacecdllhhajmbjkdcmajg`, `Control your browser with ChatGPT`) | 1.26.1217.11231 | Closed (OpenAI) | `nativeMessaging` to host `com.openai.codexextension` (ChatGPT desktop / Codex), side panel | No |
+| [ChatGPT](https://chromewebstore.google.com/detail/hehggadaopoacecdllhhajmbjkdcmajg) (`hehggadaopoacecdllhhajmbjkdcmajg`, `Control your browser with ChatGPT`) | 1.26.1217.11231 | Closed (OpenAI) | `nativeMessaging` to host `com.openai.codexextension` (ChatGPT desktop / Codex), side panel | Yes, through its private native-messaging protocol: full RPC/CDP driver (`CodexDriver`); the public `API_ANYTHING_CODEX` bridge stays tier-2 reads only |
 | [Claude in Chrome](https://chromewebstore.google.com/detail/fcoeoabgfenejglbffodgkkbkcdhcgfn) (`fcoeoabgfenejglbffodgkkbkcdhcgfn`) | 1.0.121 | Closed (Anthropic) | `nativeMessaging` to `com.anthropic.claudecode` / `com.anthropic.claude_browser_extension`; driven by Claude Code (`claude --chrome`) | No |
 | [OpenCode Browse](https://chromewebstore.google.com/detail/mfnicocicmmlkpjnaffgihfjhdgjkdjg) (`mfnicocicmmlkpjnaffgihfjhdgjkdjg`) | connected: 0.5.1, protocol v3 | [anomalyco/browse](https://github.com/anomalyco/browse), MIT; [product page](https://opencode.ai/product/browse) | Extension keeps a WebSocket to the loopback relay (`/extension`); per-tab `chrome.debugger`; CLI `browse` 0.5.1 with MCP stdio server (`browse mcp`) and CLI tools | Yes, over its CLI/MCP tools; **not** as a CDP endpoint |
 
@@ -27,13 +27,58 @@ Neither `com.openai.*` nor `com.anthropic.*` is registered under Chrome's
 - No public protocol or source. GitHub only has reverse-engineering and installer projects:
   [justwe-bot/dsh-browser](https://github.com/justwe-bot/dsh-browser) (report on extension <->
   `com.openai.codexextension` <-> local Codex app-server), `Nitrene123/codex-chatgpt-extension-installer`.
-- Confirmed in a live run: Chrome launches any registered host for
-  `com.openai.codexextension`, so api-anything can install its own host for the extension
-  (`src/codex-host.ts`, `api-anything codex install`). The extension then accepts CDP-backed RPC
-  methods over framed JSON-RPC (`getInfo`, `createTab`, `attach`, `executeCdp`, `finalizeTabs`,
-  `turnEnded`, `bridge.drainEvents`) — see "Implemented bridge: `API_ANYTHING_CODEX`" below.
-- It is still a closed, private protocol that changes without notice; the bridge is deliberately
-  narrow (tier-2 own reads only, no capture, writes, login window or healing).
+- **Live control confirmed:** Chrome launches any registered host for
+  `com.openai.codexextension`, so api-anything installs its own host (`src/codex-host.ts`,
+  `api-anything codex install`). The extension connects back and accepts framed JSON-RPC over native
+  messaging; the host re-exposes the calls on a loopback HTTP endpoint (`codexRpc`). Against Chrome
+  159 and extension 1.26.1217.11231 the following methods were observed in `background.js` and/or
+  exercised live:
+  - **Status/meta:** `ping` -> `"pong"`; `getInfo` -> `{type:"extension", family, name, version,
+    metadata:{extensionId, extensionInstanceId}, cdpTimingVersion:2, cursorTimingVersion:1,
+    blobDownloadsSupported, ...}`; `getBrowserPreviewAvailability`, `browserPreviewIssued`.
+  - **Tabs and user data:** `getTabs` (`includeWindowIds?`), `getUserTabs` (`query?`, `limit?`,
+    `includeFavicons?`), `getUserHistory`, `getTabContext`, `executeTabRead`, `getBookmarks`,
+    `createNotification`, `getRecentlyClosedSessions`, `getTopSites`, `claimUserTab`, `createTab`
+    (`preferredWindowId?`, `bootstrapTargetId?` -> `{id}`), `focusTab` (activates the tab and
+    focuses its window -> `true`/`false`), `getCommittedTabUrl`, `nameSession`.
+  - **Session/turn control:** `attach` (requires `networkPolicy:{constraints:[]}`), `attachTarget`,
+    `detach`, `detachTarget`, `markTab` (`tabId`, `status:"handoff"|"deliverable"`), `finalizeTabs`
+    (requires `keep: [{tabId,status}]`; `[]` closes agent tabs), `turnEnded` (ends the turn and
+    publishes tabs hidden), `executeUnhandledCommand`.
+  - **Debugger:** `executeCdp` is a generic passthrough with
+    `{session_id,turn_id,target:{tabId},method,commandParams}`; only `Target.exposeDevToolsProtocol`
+    and non-flattened `Target.setAutoAttach` are refused. Navigation detaches the debugger, so
+    re-attach before the next CDP call. `executeCdpWithTiming` is limited to `T0`:
+    `Page.getFrameTree`, `DOMSnapshot.captureSnapshot`, `Accessibility.getFullAXTree`,
+    `Page.captureScreenshot`, `Page.getLayoutMetrics`, `Page.startScreencast`,
+    `Page.stopScreencast`, `Page.screencastFrameAck`, `Page.createIsolatedWorld`,
+    `DOM.getNodeForLocation`, `DOM.resolveNode`, `DOM.describeNode`, `Runtime.evaluate`,
+    `Runtime.callFunctionOn`, `Input.dispatchMouseEvent`, `Input.dispatchKeyEvent`,
+    `Input.insertText`, `Input.synthesizeScrollGesture`.
+  - **Cursor:** `moveMouse` (`{session_id,turn_id,tabId,x,y,waitForArrival?}`; integer `tabId`,
+    finite `x`/`y`) and `moveMouseWithTiming` set the overlay to `visible:true` with a move
+    sequence, and when the tab is observed await the content script's `AGENT_CURSOR_ARRIVED` ack
+    (`arrival:"acknowledged"`, `"skipped"` or `"unavailable"` otherwise). `notifyCursorArrived` is
+    the content-script side.
+  - **Cloud/download extras:** `supportsBlobDownloads`, `setBlobDownloadOrigin`; cloud/SIWC methods
+    (`createCloudBrowserWindowTab`, `getCloudBrowserTabClaims`, `markCloudTabForHandoff`, SIWC grant
+    calls) are local-Chrome stubs. `bridge.drainEvents` is an api-anything host-side loopback method
+    that drains buffered `onCDPEvent` notifications (used for redirects), not an extension RPC.
+- **Visible cursor overlay:** the content script injects `#codex-agent-overlay-root` with a closed
+  shadow root and renders `AGENT_CURSOR_STATE`; it is visible only while the tab is observed (active
+  tab in the focused window) and the turn is running. There is no standalone hide RPC: `moveMouse`
+  shows it lazily (creating/focusing a tab does not), it stays while operations run, and ending the
+  turn (`finalizeTabs` + `turnEnded` -> `isRunning=false`, publish hidden) hides it. Call
+  `focusTab`, then `moveMouse`, then real input via `executeCdp` (`Input.dispatchMouseEvent` /
+  `Input.dispatchKeyEvent`; typing works with `rawKeyDown` + `char` + `keyUp`).
+- **Smart waiting and cursor UX:** check page state/conditions (readiness, selector presence and
+  visibility, URL, `document.activeElement`, DOM text) and return as soon as they are true; timeouts
+  are safety caps, never sleeps before the first check. `moveMouse` already awaits its arrival ack.
+  Show the cursor only while actively working (first `moveMouse`), keep it up during operations, and
+  hide it after ~500 ms idle by ending the turn. That delayed turn end is the hide mechanism.
+- It is still a closed, private protocol that changes without notice. The public
+  `API_ANYTHING_CODEX` bridge is deliberately narrow (tier-2 own reads only, no capture, writes,
+  login window or healing); direct `CodexDriver` use below is full, unguarded browser control.
 
 ### Claude in Chrome
 
@@ -97,9 +142,65 @@ Runtime facts verified against the installed relay/extension while testing:
 - A live localhost own read through `call()` returned the page's JSON at tier 2, and the redirect
   hop was followed only when the caller's redirect policy allowed it.
 
-Not done: ChatGPT and Claude extensions have no public control surface a third-party app can use
-(see above); no direct JSON-RPC/MCP client to Browse was added; no write, capture, trigger or
-login-window support exists in the bridge.
+## Implemented bridge: `API_ANYTHING_CODEX` (2026-12-22)
+
+`src/codex.ts` is the opt-in tier-2 read bridge for the ChatGPT extension (`API_ANYTHING_CODEX`;
+CLI setup via `api-anything codex install|remove`; host in `src/codex-host.ts`). It shares the same
+`browseMode` contract, refusals, wall/login hints and tier-2 `pageFetch` path as OpenCode Browse,
+and only runs the user's own read operations. `codexRpc(method, params, timeoutMs)` is the raw
+loopback client for `<home>/codex-host.json` and reports setup hints as `AttachError` when the host
+is down.
+
+`src/codex-driver.ts` (`CodexDriver`, exported from `src/index.ts`) is the full interactive driver
+on top of that RPC for agent scripts that need the extension's real browser:
+
+```ts
+import { CodexDriver } from "api-anything";
+
+const driver = new CodexDriver(); // sessionId/turnId generated; idleHideMs defaults to 500
+await driver.open("https://advanti.com/en"); // create tab, focus it, wait for load/URL
+await driver.waitForSelector("#storefront-search"); // immediate check; returns when visible
+await driver.clickSelector("#storefront-search");
+await driver.waitFor(`document.activeElement === document.querySelector("#storefront-search")`);
+await driver.press("p");
+await driver.press("c"); // real key events
+await driver.press("Enter");
+const firstProduct = await driver.waitForSelector('a[href*="/product/"]');
+const url = await driver.evaluate<string>("location.href");
+const shot = await driver.cdp("Page.captureScreenshot", { format: "png" });
+const tabs = await driver.request("getTabs", driver.context); // every extension RPC
+await driver.whenIdle(); // 500 ms after last op: finalizeTabs + turnEnded hides cursor and closes tab
+```
+
+- **Full access:** `request(method, params)` reaches every extension RPC listed above;
+  `cdp(method, commandParams)` calls any CDP method through `executeCdp` (auto-reattaches after a
+  navigation); helpers cover `open`, `focus`, `attach`, `evaluate`, `waitFor`, `waitForSelector`,
+  `navigate`, `screenshot`, `moveMouse`, `click`, `clickSelector`, `press`, `typeText`, `typeInto`,
+  `scroll` and `hide`.
+- **State-based waits, no fixed sleeps:** `waitFor`/`waitForSelector` check immediately and return
+  the first truthy result or first visible matching element (non-zero box, not `visibility:hidden`,
+  `checkVisibility()` true); the 25 ms retry spacing is only a polling floor and `timeoutMs` a
+  safety cap. `waitForSelector` skips hidden duplicate elements (ADVANTI's first product link is a
+  0x0 "View this build" link). `navigate` waits for `document.readyState === "complete"` and a URL
+  change; `typeInto` waits for focus before typing. No fixed sleeps run before a check.
+- **Cursor lifecycle:** the overlay shows lazily on the first `moveMouse` (not on `open`/`focus`);
+  a busy counter prevents hiding mid-operation; 500 ms (`idleHideMs`, configurable) after the last
+  operation the driver ends the turn with `finalizeTabs {keep: []}` + `turnEnded`, which hides the
+  overlay and closes the tab. Pass `onIdle: "handoff" | "deliverable"` (or `hide({keep})`) to keep
+  the tab, or call `hide()` to end immediately. A tab opened without any mouse move has no idle
+  timer and is not closed until `hide()`.
+- **Live verification (2026-12-22):** opened ADVANTI, found `#storefront-search` ~3 ms after
+  navigation, clicked it with the visible cursor, typed real `p`, `c`, `Enter`, returned as soon as
+  a visible product link appeared (page `readyState` still `interactive`), then hid the cursor ~0.55 s
+  after the last operation (500 ms idle + cleanup RPCs) and left 0 session tabs. Earlier live runs
+  measured `moveMouse` arrival ~190 ms and `moveMouseErrors: 0`.
+- **Limits:** full driver control is unguarded (no write interception, capture guards or dialogs); the
+  private protocol can change; the overlay is only visible on an active/focused tab; navigation
+  detaches the debugger; no standalone hide RPC; cloud/SIWC methods are stubs on local Chrome.
+
+Not done: Claude in Chrome has no usable public control surface (see above); no direct
+JSON-RPC/MCP client to Browse was added; no write, capture, trigger or login-window support exists in
+either tier-2 bridge.
 
 ## Compatibility with api-anything
 
@@ -140,8 +241,10 @@ What works today, with no code changes:
 2. When remote debugging is unavailable, `API_ANYTHING_BROWSE` (OpenCode Browse already paired)
    or `API_ANYTHING_CODEX=1` after `api-anything codex install` (ChatGPT extension installed)
    covers tier-2 reads of the user's own specs in that Chrome (read-only; no capture, writes,
-   login window or healing). Otherwise use the browser's own extension/agent for page work and
-   handoff; do not drive the Claude extension from api-anything.
+   login window or healing). For interactive browser work in that same Chrome, scripts can use the
+   full ChatGPT-extension driver (`CodexDriver` in `src/codex-driver.ts`). Otherwise use the
+   browser's own extension/agent for page work and handoff; do not drive the Claude extension from
+   api-anything.
 3. A broader extension backend (tier 3, capture, write guards) would need a provider interface
    inside api-anything (the maintainer asked for a focused feature request in #156) and a relay
    with raw capture and request interception; the current Browse relay has neither, so the bridge

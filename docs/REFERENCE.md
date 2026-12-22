@@ -543,10 +543,22 @@ on its own, or restart Chrome after `install`.
   extension's framed JSON-RPC over stdio to a loopback endpoint for this process; the page's own
   `fetch` sends the browser's cookies, bodies travel in chunks, and redirects are read from the
   extension's CDP network events and followed one hop at a time by the caller's policy.
+- **Full interactive access:** for scripts that need real mouse/keyboard/browser control through
+  the same extension, use `CodexDriver` from the library (`src/codex-driver.ts`): `open`, `focus`,
+  `request` (every extension RPC), `cdp` (generic `executeCdp` passthrough), `evaluate`, `waitFor`,
+  `waitForSelector`, `navigate`, `screenshot`, `moveMouse`, `click`, `clickSelector`, `press`,
+  `typeText`, `typeInto`, `scroll` and `hide`. The visible cursor overlay appears only after the
+  first `moveMouse` on a focused/observed tab and hides 500 ms (`idleHideMs`) after the last
+  operation when the driver ends the turn (`finalizeTabs` + `turnEnded`); pass
+  `onIdle: "handoff" | "deliverable"` or `hide({keep})` to keep the tab. Waits are state-based
+  (`waitFor`/`waitForSelector` check immediately and return as soon as true; timeouts are safety
+  caps), with no fixed sleep before a check. See `docs/research/browser-extensions.md` for the full
+  observed RPC/CDP surface and `docs/DESIGN.md` for the driver contract.
 - **Limits:** no raw capture, no write guards, no dialogs, no page steps, no CDP endpoint and no
-  healing. It uses the extension's private native-messaging protocol, which may change with an
-  extension update. A site that challenges real Chrome may still block it; clear the wall in that
-  Chrome.
+  healing for the tier-2 bridge. The extension's private native-messaging protocol may change with an
+  update, there is no standalone hide-cursor RPC, and the overlay is visible only on an active/focused
+  tab; `CodexDriver` gives unguarded full control (no write guards). A site that challenges real
+  Chrome may still block it; clear the wall in that Chrome.
 
 ### Health: `api-anything status [site]`
 
