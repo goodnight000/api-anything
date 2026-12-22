@@ -522,9 +522,11 @@ api-anything codex remove                         # undo the host registration
 With the ChatGPT Chrome extension installed and Chrome open, `api-anything codex install` registers
 api-anything as the extension's local native-messaging host (`com.openai.codexextension`) and
 `API_ANYTHING_CODEX=1` sends tier-2 page fetches of your own read operations through the Chrome the
-extension is connected to. It is the same narrow, read-only bridge as `API_ANYTHING_BROWSE` and
-cannot be combined with `API_ANYTHING_BROWSE` or `API_ANYTHING_CDP` (either conflict is refused before
-anything runs). `API_ANYTHING_CODEX` accepts any value except unset/`0`/`false`/`off`/`no`.
+extension is connected to. It is the same narrow, read-only bridge as `API_ANYTHING_BROWSE` and can
+run alongside it or `API_ANYTHING_CDP`, which handles shared specs, writes and other operations;
+`api-anything codex connect` discovers profiles with the extension, installs the host and opens the
+extension page (RPC calls also auto-connect when the host is missing). `API_ANYTHING_CODEX` accepts
+any value except unset/`0`/`false`/`off`/`no`.
 
 `install` resolves all paths at runtime: the launcher and manifest live under the api-anything home
 (`API_ANYTHING_HOME`, default `~/.api-anything/codex`), with the manifest in Chrome's
@@ -1395,15 +1397,17 @@ Known limits in detail:
 - `API_ANYTHING_BROWSE` is tested against a stubbed `browse` CLI; a live run through the OpenCode
   Browse extension on one machine checked a localhost own read and its redirect handling, not a real
   site, other Chrome profiles or the extension's failure modes. The bridge gives tier 2 only: no
-  capture, trigger, login window, healing, writes, catalog specs or MCP-learned ops, and it cannot be
-  set together with `API_ANYTHING_CDP` or `API_ANYTHING_CODEX`.
+  capture, trigger, login window, healing, writes, catalog specs or MCP-learned ops. It can coexist
+  with `API_ANYTHING_CODEX` and `API_ANYTHING_CDP`: with `API_ANYTHING_CDP` attached, the bridge
+  carries your own read ops while the attached browser handles the other operations.
 - `API_ANYTHING_CODEX` is tested with a stubbed host RPC plus a stdio-framed host child process on
   localhost (fetch setup, body chunking, redirect events, cleanup, timeouts, dynamic host paths and
   launchers, install/remove, loopback RPC auth/errors). A live run on Windows in Chrome 159 with the
   ChatGPT extension connected installed and launched the `.cmd` host, auto-reconnected, answered
   `getInfo`, and fetched `https://example.com/` at tier 2; other Chrome profiles, real sites and the
   extension's failure modes are untried. It has the same tier-2-only limits as `API_ANYTHING_BROWSE`
-  and cannot be combined with `API_ANYTHING_BROWSE` or `API_ANYTHING_CDP`.
+  and coexists with it and `API_ANYTHING_CDP`; `api-anything extensions [list|connect ...]` discovers
+  the installed extension profiles and connects them.
 - The kept cookie of a consent answered in the window, when the site gave it no expiry, lives in
   api-anything's own browser profile for 400 days (Chrome's longest), or until a logout or a new
   value; the jar keeps it until then too.

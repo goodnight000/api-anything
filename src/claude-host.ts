@@ -15,12 +15,25 @@ import { createServer, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { AttachError } from "./attach.js";
+import {
+  CLAUDE_EXTENSION_ID,
+  CLAUDE_RECONNECT_URL,
+  claudeReconnectUrl,
+  discoverExtensionProfiles,
+  type ExtensionConnectResult,
+  type ExtensionProfile,
+  nativeMessagingHostsDir,
+  nativeMessagingRegistryKey,
+  openProfileUrl,
+  profilesWithExtension,
+  type SpawnDetached,
+  waitFor,
+} from "./extensions.js";
 
-export const CLAUDE_EXTENSION_ID = "fcoeoabgfenejglbffodgkkbkcdhcgfn";
+export { CLAUDE_EXTENSION_ID, CLAUDE_RECONNECT_URL };
 export const CLAUDE_HOST_NAME = "com.anthropic.claude_code_browser_extension";
 export const CLAUDE_SETUP_NEXT =
   "run api-anything claude install once, keep Chrome open with Claude in Chrome enabled, open https://clau.de/chrome/reconnect, and retry";
-export const CLAUDE_RECONNECT_URL = "https://clau.de/chrome/reconnect";
 /** Where Chrome registers the native-messaging host on Windows. */
 export const CLAUDE_REGISTRY_KEY = `HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${CLAUDE_HOST_NAME}`;
 const DEFAULT_TIMEOUT_MS = 60_000;
@@ -340,11 +353,11 @@ export function runClaudeHost(): Promise<number> {
  * tool name (`navigate`, `computer`, `read_page`, `javascript_tool`, `form_input`, ...).
  * Throws `AttachError` (with the install/keep-Chrome-open `next`) when the host is not running.
  */
-export async function claudeRpc(
+async function claudeRpcRaw(
   tool: string,
-  args: Record<string, unknown> = {},
-  timeoutMs = DEFAULT_TIMEOUT_MS,
-  env: NodeJS.ProcessEnv = process.env,
+  args: Record<string, unknown>,
+  timeoutMs: number,
+  env: NodeJS.ProcessEnv,
 ): Promise<unknown> {
   const file = claudeHostFile(env);
   let text: string;
@@ -410,6 +423,64 @@ export async function claudeRpc(
   return body?.result;
 }
 
+const AUTO_CONNECT_RETRY_MS = 10_000;
+let autoConnectPromise: Promise<ExtensionConnectResult> | undefined;
+let autoConnectFailedAt = 0;
+
+async function autoConnectClaude(env: NodeJS.ProcessEnv): Promise<ExtensionConnectResult> {
+  if (autoConnectPromise) return autoConnectPromise;
+  if (Date.now() - autoConnectFailedAt < AUTO_CONNECT_RETRY_MS)
+    return {
+      kind: "claude",
+      connected: false,
+      profiles: [],
+      browsers: [],
+      message: "the Claude extension bridge is still unavailable after a recent reconnect attempt",
+    };
+  autoConnectPromise = connectClaudeExtension({ env })
+    .catch(
+      (e): ExtensionConnectResult => ({
+        kind: "claude",
+        connected: false,
+        profiles: [],
+        browsers: [],
+        message: `the Claude extension bridge could not be connected: ${firstLine(e)}`,
+      }),
+    )
+    .then((res) => {
+      if (!res.connected) autoConnectFailedAt = Date.now();
+      return res;
+    })
+    .finally(() => {
+      autoConnectPromise = undefined;
+    });
+  return autoConnectPromise;
+}
+
+/**
+ * Call the running Claude extension host over its loopback RPC endpoint. `tool` is an extension
+ * tool name (`navigate`, `computer`, `read_page`, `javascript_tool`, `form_input`, ...).
+ * Throws `AttachError` (with the install/keep-Chrome-open `next`) when the host is not running.
+ * With no explicit `env`, a missing host triggers one discovery/connect attempt first.
+ */
+export async function claudeRpc(
+  tool: string,
+  args: Record<string, unknown> = {},
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  env?: NodeJS.ProcessEnv,
+): Promise<unknown> {
+  if (env) return claudeRpcRaw(tool, args, timeoutMs, env);
+  const active = process.env;
+  try {
+    return await claudeRpcRaw(tool, args, timeoutMs, active);
+  } catch (e) {
+    if (!(e instanceof AttachError) || /did not answer within/.test(e.message)) throw e;
+    const res = await autoConnectClaude(active);
+    if (!res.connected) throw e;
+    return claudeRpcRaw(tool, args, timeoutMs, active);
+  }
+}
+
 export interface ClaudeHostPaths {
   stateDir: string;
   launcherPath: string;
@@ -423,6 +494,8 @@ export interface ClaudeHostOptions {
   entry?: string;
   /** Override the `--import` loader used when the entry is a TypeScript source file (dev runs). */
   loader?: string;
+  /** Browsers whose native-messaging registration gets the host (default: Google Chrome). */
+  browsers?: string[];
   /** Test seam for the Windows `reg add`/`reg delete` calls. */
   registerRegistry?: (key: string, manifestPath: string) => void;
   unregisterRegistry?: (key: string) => void;
@@ -448,6 +521,37 @@ export function claudeHostPaths(opts: ClaudeHostOptions = {}): ClaudeHostPaths {
     (platform === "win32" ? stateDir : chromeNativeHostsDir(platform, env));
   const manifestPath = join(manifestDir, `${CLAUDE_HOST_NAME}.json`);
   return { stateDir, launcherPath, manifestPath };
+}
+
+interface ClaudeManifestTarget {
+  browser: string;
+  manifestPath: string;
+  registryKey?: string;
+}
+
+function claudeManifestTargets(opts: ClaudeHostOptions, paths: ClaudeHostPaths): ClaudeManifestTarget[] {
+  const env = opts.env ?? process.env;
+  const platform = opts.platform ?? process.platform;
+  const browsers = [...new Set(opts.browsers?.length ? opts.browsers : ["Google Chrome"])];
+  const override = env.API_ANYTHING_CLAUDE_MANIFEST_DIR?.trim();
+  const targets: ClaudeManifestTarget[] = [];
+  for (const browser of browsers) {
+    if (platform === "win32") {
+      const registryKey =
+        browser === "Google Chrome" ? CLAUDE_REGISTRY_KEY : nativeMessagingRegistryKey(browser, CLAUDE_HOST_NAME);
+      if (!registryKey) continue;
+      targets.push({ browser, manifestPath: paths.manifestPath, registryKey });
+      continue;
+    }
+    const dir = override ? undefined : nativeMessagingHostsDir(browser, platform, env);
+    const manifestPath = override ? paths.manifestPath : dir ? join(dir, `${CLAUDE_HOST_NAME}.json`) : undefined;
+    if (manifestPath) targets.push({ browser, manifestPath });
+  }
+  if (!targets.length)
+    throw new Error(
+      `cannot install the Claude extension host for ${browsers.join(", ")}: no native-messaging host location is known`,
+    );
+  return targets;
 }
 
 const shQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -479,29 +583,30 @@ export function claudeLauncherScript(
   return `#!/bin/sh\nAPI_ANYTHING_HOME=${shQuote(home)}\nexport API_ANYTHING_HOME\nexec ${args}\n`;
 }
 
-function runRegAdd(env: NodeJS.ProcessEnv, manifestPath: string): void {
+function runRegAdd(env: NodeJS.ProcessEnv, key: string, manifestPath: string): void {
   const root = env.SystemRoot || env.WINDIR;
   const reg = root ? join(root, "System32", "reg.exe") : "reg.exe";
-  const r = spawnSync(reg, ["add", CLAUDE_REGISTRY_KEY, "/ve", "/t", "REG_SZ", "/d", manifestPath, "/f"], {
+  const r = spawnSync(reg, ["add", key, "/ve", "/t", "REG_SZ", "/d", manifestPath, "/f"], {
     encoding: "utf8",
     windowsHide: true,
   });
   if (r.status !== 0)
     throw new Error(
-      `could not register ${CLAUDE_HOST_NAME} under ${CLAUDE_REGISTRY_KEY}: ${firstLine(r.stderr || r.stdout || r.error || `exit ${r.status}`)}`,
+      `could not register ${CLAUDE_HOST_NAME} under ${key}: ${firstLine(r.stderr || r.stdout || r.error || `exit ${r.status}`)}`,
     );
 }
 
-function runRegDelete(env: NodeJS.ProcessEnv): void {
+function runRegDelete(env: NodeJS.ProcessEnv, key: string): void {
   const root = env.SystemRoot || env.WINDIR;
   const reg = root ? join(root, "System32", "reg.exe") : "reg.exe";
-  spawnSync(reg, ["delete", CLAUDE_REGISTRY_KEY, "/f"], { encoding: "utf8", windowsHide: true });
+  spawnSync(reg, ["delete", key, "/f"], { encoding: "utf8", windowsHide: true });
 }
 
 /**
- * Install the Claude in Chrome extension's native-messaging host for Chrome: a generated launcher
- * (dynamic Node/package/home paths), the host manifest, and on Windows the HKCU registry value
- * pointing at the manifest. Existing hosts of the same name are replaced; run `remove` to undo it.
+ * Install the Claude in Chrome extension's native-messaging host for Chrome (or the browsers named
+ * in `browsers`): a generated launcher (dynamic Node/package/home paths), the host manifest(s), and
+ * on Windows the HKCU registry value(s) pointing at the manifest. Existing hosts of the same name
+ * are replaced; run `remove` to undo it.
  */
 export function installClaudeHost(opts: ClaudeHostOptions = {}) {
   const env = opts.env ?? process.env;
@@ -511,12 +616,12 @@ export function installClaudeHost(opts: ClaudeHostOptions = {}) {
   if (!entry) throw new Error("cannot install the Claude host: the api-anything CLI entry point is unknown");
   const loader = opts.loader ?? (/\.[cm]?ts$/i.test(entry) ? import.meta.resolve("tsx") : undefined);
   const paths = claudeHostPaths({ ...opts, env, platform });
+  const targets = claudeManifestTargets({ ...opts, env, platform }, paths);
   const home = claudeHome(env);
   mkdirSync(paths.stateDir, { recursive: true, mode: 0o700 });
   const launcher = claudeLauncherScript(platform, execPath, entry, home, loader);
   writeFileSync(paths.launcherPath, launcher, { mode: 0o755 });
   if (platform !== "win32") chmodSync(paths.launcherPath, 0o755);
-  mkdirSync(dirname(paths.manifestPath), { recursive: true });
   const manifest = {
     name: CLAUDE_HOST_NAME,
     description: "api-anything bridge for the Claude in Chrome extension",
@@ -524,39 +629,177 @@ export function installClaudeHost(opts: ClaudeHostOptions = {}) {
     type: "stdio",
     allowed_origins: [`chrome-extension://${CLAUDE_EXTENSION_ID}/`],
   };
-  writeFileSync(paths.manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
+  const manifestPaths = [...new Set(targets.map((t) => t.manifestPath))];
+  for (const manifestPath of manifestPaths) {
+    mkdirSync(dirname(manifestPath), { recursive: true });
+    writeFileSync(manifestPath, manifestText);
+  }
   if (platform === "win32") {
-    if (opts.registerRegistry) opts.registerRegistry(CLAUDE_REGISTRY_KEY, paths.manifestPath);
-    else runRegAdd(env, paths.manifestPath);
+    for (const target of targets) {
+      if (!target.registryKey) continue;
+      if (opts.registerRegistry) opts.registerRegistry(target.registryKey, target.manifestPath);
+      else runRegAdd(env, target.registryKey, target.manifestPath);
+    }
   }
   return {
     ok: true as const,
     host: CLAUDE_HOST_NAME,
     extensionId: CLAUDE_EXTENSION_ID,
-    manifestPath: paths.manifestPath,
+    manifestPath: targets[0]!.manifestPath,
+    manifestPaths,
+    browsers: [...new Set(targets.map((t) => t.browser))],
     launcherPath: paths.launcherPath,
     next: `keep Chrome open with Claude in Chrome enabled, open ${CLAUDE_RECONNECT_URL} in Chrome so the extension reconnects, then use ClaudeDriver or claudeRpc`,
   };
 }
 
-/** Remove the launcher, manifest, discovery record and (on Windows) registry value. */
+/** Remove the launcher, manifest(s), discovery record and (on Windows) registry value(s). */
 export function removeClaudeHost(opts: ClaudeHostOptions = {}) {
   const env = opts.env ?? process.env;
   const platform = opts.platform ?? process.platform;
   const paths = claudeHostPaths({ ...opts, env, platform });
+  let targets: ClaudeManifestTarget[];
+  try {
+    targets = claudeManifestTargets({ ...opts, env, platform }, paths);
+  } catch {
+    targets = [{ browser: "Google Chrome", manifestPath: paths.manifestPath, registryKey: CLAUDE_REGISTRY_KEY }];
+  }
   if (platform === "win32") {
-    if (opts.unregisterRegistry) opts.unregisterRegistry(CLAUDE_REGISTRY_KEY);
-    else runRegDelete(env);
+    for (const target of targets) {
+      if (!target.registryKey) continue;
+      if (opts.unregisterRegistry) opts.unregisterRegistry(target.registryKey);
+      else runRegDelete(env, target.registryKey);
+    }
   }
   rmSync(paths.launcherPath, { force: true });
-  rmSync(paths.manifestPath, { force: true });
+  const manifestPaths = [...new Set(targets.map((t) => t.manifestPath))];
+  for (const manifestPath of manifestPaths) rmSync(manifestPath, { force: true });
   rmSync(paths.stateDir, { recursive: true, force: true });
   rmSync(claudeHostFile(env), { force: true });
   return {
     ok: true as const,
     host: CLAUDE_HOST_NAME,
-    removed: !existsSync(paths.manifestPath),
-    manifestPath: paths.manifestPath,
+    removed: manifestPaths.every((p) => !existsSync(p)),
+    manifestPath: targets[0]!.manifestPath,
+    manifestPaths,
     launcherPath: paths.launcherPath,
+  };
+}
+
+export interface ConnectClaudeOptions {
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  /** Explicit profiles (tests/status); omitted means discover every Chromium browser/profile. */
+  profiles?: ExtensionProfile[];
+  /** Override host installation (tests); default installs for every browser with the extension. */
+  installHost?: (browsers: string[], opts: { env: NodeJS.ProcessEnv; platform: NodeJS.Platform }) => unknown;
+  /** Override how a profile URL is opened (tests). */
+  spawn?: SpawnDetached;
+  open?: (profile: ExtensionProfile, url: string) => unknown;
+  /** Override the extension RPC probe (tests). */
+  rpc?: (tool: string, args: Record<string, unknown>, timeoutMs: number) => Promise<unknown>;
+  /** Safety cap for the auto-connect wait. Default 15 s. */
+  timeoutMs?: number;
+  /** Poll spacing while waiting; checks always run immediately first. Default 100 ms. */
+  pollMs?: number;
+}
+
+/**
+ * Ensure the Claude extension bridge is connected. If its native host is already answering,
+ * returns at once. Otherwise discovers every Chromium browser/profile that has the extension,
+ * installs the host manifest/registry entries for those browsers, opens the reconnect URL in those
+ * profiles, and waits (state-based, immediate first check) for the loopback RPC host to answer.
+ */
+export async function connectClaudeExtension(opts: ConnectClaudeOptions = {}): Promise<ExtensionConnectResult> {
+  const env = opts.env ?? process.env;
+  const platform = opts.platform ?? process.platform;
+  const timeoutMs = opts.timeoutMs ?? 15_000;
+  const pollMs = opts.pollMs ?? 100;
+  const started = Date.now();
+  const allProfiles = opts.profiles ?? discoverExtensionProfiles({ env, platform });
+  const profiles = profilesWithExtension(allProfiles, "claude");
+  const browsers = [...new Set(profiles.map((p) => p.browser))];
+  const rpc =
+    opts.rpc ?? ((tool: string, args: Record<string, unknown>, ms: number) => claudeRpcRaw(tool, args, ms, env));
+  const probeMs = Math.max(100, Math.min(1000, timeoutMs));
+  const probe = async () => {
+    await rpc("tabs_context_mcp", {}, probeMs);
+  };
+  let lastError: unknown;
+  try {
+    await probe();
+    return {
+      kind: "claude",
+      connected: true,
+      profiles,
+      browsers,
+      message: `Claude extension bridge connected${profiles.length ? ` (${profiles.map((p) => `${p.browser} / ${p.profile}`).join(", ")})` : ""}`,
+    };
+  } catch (e) {
+    lastError = e;
+  }
+  if (!profiles.length)
+    return {
+      kind: "claude",
+      connected: false,
+      profiles: [],
+      browsers: [],
+      message: "no Chromium browser profile has the Claude in Chrome extension installed",
+      next: "install the Claude in Chrome extension in Chrome, Edge, Brave, Chromium, Vivaldi or Arc, keep that browser open, then retry",
+    };
+  try {
+    if (opts.installHost) await opts.installHost(browsers, { env, platform });
+    else installClaudeHost({ env, platform, browsers });
+  } catch (e) {
+    return {
+      kind: "claude",
+      connected: false,
+      profiles,
+      browsers,
+      message: `could not install the Claude extension bridge host: ${firstLine(e)}`,
+      next: "run api-anything claude install, then retry",
+    };
+  }
+  const open =
+    opts.open ??
+    ((profile: ExtensionProfile, url: string) => openProfileUrl(profile, url, { env, platform, spawn: opts.spawn }));
+  for (const profile of profiles) {
+    try {
+      await open(profile, claudeReconnectUrl());
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  const remaining = Math.max(0, timeoutMs - (Date.now() - started));
+  const ok = await waitFor(
+    async () => {
+      try {
+        await probe();
+        return true;
+      } catch (e) {
+        lastError = e;
+        return false;
+      }
+    },
+    remaining,
+    pollMs,
+  );
+  if (ok)
+    return {
+      kind: "claude",
+      connected: true,
+      profiles,
+      browsers,
+      message: `Claude extension bridge connected (${profiles.map((p) => `${p.browser} / ${p.profile}`).join(", ")})`,
+    };
+  const detail = lastError ? firstLine(lastError) : "";
+  return {
+    kind: "claude",
+    connected: false,
+    profiles,
+    browsers,
+    message: `the Claude extension bridge did not connect within ${timeoutMs} ms${detail ? ` (${detail})` : ""}`,
+    next: "keep the browser open with Claude in Chrome enabled and retry; run api-anything claude install if the native host is missing",
   };
 }

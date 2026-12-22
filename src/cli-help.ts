@@ -387,12 +387,22 @@ export const HELP: Readonly<Record<string, string>> = {
               Numbered pages without a cursor: put the page in --args, --args2 and --args3, and --paging page
   Output: data, signature, chosen and alternatives (request and recipe), proof, shared; or data and reused.
   paging, nextPage and hasMore: a list learned with its paging, and how to ask for the page after data.`,
-  codex: `api-anything codex install | remove
+  extensions: `api-anything extensions [list | connect [browse|codex|claude ...]]
+  list (default) discovers Chromium browsers and profiles (Chrome, Edge, Brave, Chromium, Vivaldi, Arc)
+  that have OpenCode Browse, ChatGPT or Claude in Chrome installed, reading Local State and profile
+  extension manifests (Preferences fallback) without launching anything. Output: profiles[] with
+  browser, profile, optional name/email, userDataDir, dir and extensions (kind -> version).
+  connect discovers the installed extensions, then for each selected kind (default all three) checks
+  the bridge, installs native-messaging hosts where needed, opens the extension page in each
+  discovered profile and waits state-based for the extension to connect. Output: ok, results[].`,
+  codex: `api-anything codex install | remove | connect
   Registers (or removes) api-anything as the local native-messaging host for the ChatGPT Chrome
   extension (com.openai.codexextension). With it installed and Chrome open, API_ANYTHING_CODEX=1
   sends tier-2 page fetches of your own read operations through that signed-in Chrome; it is the same
   narrow, read-only bridge as API_ANYTHING_BROWSE, with no capture, writes, trigger runs, login
-  window or healing, and it cannot be combined with API_ANYTHING_BROWSE or API_ANYTHING_CDP.
+  window or healing. It can run alongside API_ANYTHING_BROWSE (API_ANYTHING_CODEX selects the bridge
+  for own read ops) and API_ANYTHING_CDP (the attached browser handles the other operations).
+  connect discovers profiles with the extension, installs the host and opens the extension page.
   The launcher, manifest, home directory and Chrome profile location are resolved here at runtime
   (Windows: a generated codex-host.cmd and HKCU registry value; macOS/Linux: Chrome's
   NativeMessagingHosts directory); API_ANYTHING_HOME and API_ANYTHING_CODEX_MANIFEST_DIR override where
@@ -402,7 +412,7 @@ export const HELP: Readonly<Record<string, string>> = {
   Internal: the native-messaging host Chrome starts for the ChatGPT extension. It reads framed
   JSON-RPC from stdin, writes framed answers to stdout, and serves a loopback endpoint for
   API_ANYTHING_CODEX calls. Started by the generated launcher, not by hand.`,
-  claude: `api-anything claude install | remove
+  claude: `api-anything claude install | remove | connect
   Registers (or removes) api-anything as the local native-messaging host for the Claude in Chrome
   extension (fcoeoabgfenejglbffodgkkbkcdhcgfn, host com.anthropic.claude_code_browser_extension).
   With it installed, Chrome open and the extension reconnected (open https://clau.de/chrome/reconnect),
@@ -411,8 +421,10 @@ export const HELP: Readonly<Record<string, string>> = {
   batches. The launcher, manifest, home directory and Chrome profile location are resolved at
   runtime (Windows: a generated claude-host.cmd and HKCU registry value; macOS/Linux: Chrome's
   NativeMessagingHosts directory); API_ANYTHING_HOME and API_ANYTHING_CLAUDE_MANIFEST_DIR override
-  where api-anything keeps its files and the manifest.
-  Output: host, extensionId, manifestPath, launcherPath, next (install) or ok, removed (remove).`,
+  where api-anything keeps its files and the manifest. connect discovers profiles with the extension,
+  installs the host and opens the reconnect page.
+  Output: host, extensionId, manifestPath, launcherPath, next (install), ok, removed (remove) or the
+  connect result.`,
   "claude-host": `api-anything claude-host
   Internal: the native-messaging host Chrome starts for the Claude in Chrome extension. It reads
   framed JSON from stdin, writes framed answers to stdout, and serves a loopback RPC endpoint for
@@ -444,7 +456,8 @@ export const usage = (version: string) =>
   api-anything stats [--days n] [--card]
   api-anything mcp [--allow-writes] [--sites a,b] [--print-config]
   api-anything serve [--host 127.0.0.1] [--port 8787] [--allow-writes] [--cors <origin>]
-  api-anything codex install | remove
-  api-anything claude install | remove
+  api-anything codex install | remove | connect
+  api-anything claude install | remove | connect
+  api-anything extensions [list | connect [browse|codex|claude ...]]
 
 api-anything <command> --help for details. Data lives in ~/.api-anything (API_ANYTHING_HOME overrides).`;

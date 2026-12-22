@@ -156,9 +156,12 @@ export API_ANYTHING_BROWSE=1        # API_ANYTHING_BROWSE_BIN overrides the brow
 
 This bridge is read-only and narrow: only your own specs' read operations, never catalog specs,
 agent-learned operations or writes; there is no capture, trigger run, login window or healing, and
-the relay redacts cookies and captures no bodies of its own. It cannot be combined with
-`API_ANYTHING_CDP` or `API_ANYTHING_CODEX`. A bot wall is cleared in that Chrome, then
-`api-anything login <site> --window` ends the wait without opening a window.
+the relay redacts cookies and captures no bodies of its own. It can run alongside
+`API_ANYTHING_CDP` (which handles shared specs, writes and other operations) and
+`API_ANYTHING_CODEX`; `api-anything extensions` discovers every Chromium browser and profile that
+has a supported extension installed, `api-anything extensions connect` pairs/connects them, and a
+bridge call also connects automatically when the extension is disconnected. A bot wall is cleared in
+that Chrome, then `api-anything login <site> --window` ends the wait without opening a window.
 
 **Or through the ChatGPT extension.** With the ChatGPT Chrome extension installed, register
 api-anything as its local host and opt in:
@@ -170,11 +173,15 @@ export API_ANYTHING_CODEX=1
 
 This is the same narrow tier-2 bridge as OpenCode Browse (only your own specs' read operations,
 never catalog specs, agent-learned operations or writes; no capture, trigger run, login window or
-healing). It cannot be combined with `API_ANYTHING_BROWSE` or `API_ANYTHING_CDP`; `api-anything
-codex remove` unregisters the host. For full interactive control of the same extension (generic
+healing). It can run alongside `API_ANYTHING_BROWSE` (with both set, `API_ANYTHING_CODEX` selects
+the bridge for your own reads) and `API_ANYTHING_CDP`; `api-anything codex connect` (or
+`api-anything extensions connect codex`) registers its host in every discovered profile and opens the
+extension page, and RPC calls auto-connect when the host is missing; `api-anything codex remove`
+unregisters the host. For full interactive control of the same extension (generic
 RPC/CDP, real mouse/keyboard and its visible cursor overlay that hides 500 ms after the last action),
 use `CodexDriver` from the library (`src/codex-driver.ts`). With Claude in Chrome instead, run
-`api-anything claude install` and use `ClaudeDriver` (`src/claude-driver.ts`), which exposes the
+`api-anything claude install` (or `claude connect` to discover and reconnect) and use `ClaudeDriver`
+(`src/claude-driver.ts`), which exposes the
 extension's tabs, reading, JavaScript, screenshots, mouse/keyboard, forms, console/network and batch
 tools; see `docs/REFERENCE.md` and `docs/DESIGN.md`.
 

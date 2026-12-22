@@ -315,7 +315,7 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
   // The visible-window flow: --window, or the automatic fallback when nothing is importable.
   const runWindow = async (reason?: string) => {
     // the user's own specs run in the attached browser's own context: there is no window to open
-    if (userSessions() || browseMode()) {
+    if (userSessions() || (browseMode() && !attached())) {
       out(ownBrowserLogin(site));
       return 0;
     }
@@ -2130,7 +2130,12 @@ async function cmdCodex({ pos }: Parsed): Promise<number> {
     out(removeCodexHost());
     return 0;
   }
-  throw new Fail("missing action", "api-anything codex install|remove");
+  if (action === "connect") {
+    const { connectCodexExtension } = await import("./codex-host.js");
+    out(await connectCodexExtension());
+    return 0;
+  }
+  throw new Fail("missing action", "api-anything codex install|remove|connect");
 }
 
 /** The frame-proxy Chrome starts for the ChatGPT extension; its stdout is the protocol pipe. */
@@ -2155,7 +2160,40 @@ async function cmdClaude({ pos }: Parsed): Promise<number> {
     out(removeClaudeHost());
     return 0;
   }
-  throw new Fail("missing action", "api-anything claude install|remove");
+  if (action === "connect") {
+    const { connectClaudeExtension } = await import("./claude-host.js");
+    out(await connectClaudeExtension());
+    return 0;
+  }
+  throw new Fail("missing action", "api-anything claude install|remove|connect");
+}
+
+/** Discover every Chromium browser/profile with a supported extension installed, or connect them. */
+async function cmdExtensions({ pos }: Parsed): Promise<number> {
+  const action = pos[0] ?? "list";
+  if (action === "list") {
+    const { discoverExtensionProfiles } = await import("./extensions.js");
+    out({ profiles: discoverExtensionProfiles() });
+    return 0;
+  }
+  if (action === "connect") {
+    const wanted = pos.slice(1);
+    const valid = ["browse", "codex", "claude"] as const;
+    const unknown = wanted.find((w) => !(valid as readonly string[]).includes(w));
+    if (unknown)
+      throw new Fail(`unknown extension "${unknown}"`, "api-anything extensions connect [browse|codex|claude ...]");
+    const kinds = wanted.length ? [...new Set(wanted)] : [...valid];
+    const results = await Promise.all(
+      kinds.map(async (kind) => {
+        if (kind === "browse") return (await import("./browse.js")).connectBrowseExtension();
+        if (kind === "codex") return (await import("./codex-host.js")).connectCodexExtension();
+        return (await import("./claude-host.js")).connectClaudeExtension();
+      }),
+    );
+    out({ ok: results.every((r) => r.connected), results });
+    return 0;
+  }
+  throw new Fail("missing action", "api-anything extensions [list | connect [browse|codex|claude ...]]");
 }
 
 /** The frame-proxy Chrome starts for the Claude in Chrome extension; stdout is the protocol pipe. */
@@ -2310,6 +2348,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "steps",
     ],
   },
+  extensions: { run: cmdExtensions, flags: [] },
   codex: { run: cmdCodex, flags: [] },
   "codex-host": { run: cmdCodexHost, flags: [] },
   claude: { run: cmdClaude, flags: [] },

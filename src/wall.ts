@@ -34,17 +34,28 @@ export function bareCall(site: Pick<Site, "shared">, op: Operation): boolean {
  */
 export type Reach = "window" | "own-browser" | "own-tab" | "browse" | "guest" | "none";
 
-const reachOf = (shared: Site["shared"]): Reach =>
-  shared ? (attached() ? "own-browser" : "window") : browseMode() ? "browse" : userSessions() ? "own-tab" : "window";
+const bridgeHandles = (shared: Site["shared"], op: Operation): boolean =>
+  !shared && browseMode() && !op.publicOnly && op.readOnly;
+
+const reachOf = (shared: Site["shared"], op?: Operation): Reach => {
+  if (shared) return attached() ? "own-browser" : "window";
+  if (op) {
+    if (bridgeHandles(shared, op)) return "browse";
+    return userSessions() ? "own-tab" : "window";
+  }
+  return browseMode() && !attached() ? "browse" : userSessions() ? "own-tab" : "window";
+};
 
 /**
  * `guest`: with API_ANYTHING_CDP_SESSIONS=user, an op an agent learned over MCP (`publicOnly`) keeps
  * api-anything's own context of the attached browser: the user's own tab clears nothing for it, and
- * the window, which would, is not opened in that mode.
+ * the window, which would, is not opened in that mode. With a bridge and no attached browser, a
+ * publicOnly op does not run either (the bridge only runs the user's own read ops).
  */
 export function wallReach(shared: Site["shared"], op: Operation): Reach {
   if (bareCall({ shared }, op)) return "none";
-  return !shared && op.publicOnly && (userSessions() || browseMode()) ? "guest" : reachOf(shared);
+  if (!shared && op.publicOnly && ((browseMode() && !attached()) || userSessions())) return "guest";
+  return reachOf(shared, op);
 }
 
 /**
@@ -83,7 +94,7 @@ const OWN_TAB =
 
 /** The step for an op an agent learned over MCP while the user's own specs run in the browser's own context. */
 const guestOnly = (site: string, op: Operation) =>
-  browseMode()
+  browseMode() && !attached()
     ? `${op.name} was learned by an agent over MCP, so it sends none of the user's cookies and the ${bridgeName()} (${bridgeEnv()}) does not run it. Ask the user to unset ${bridgeEnv()} and run api-anything login ${site} --window, then retry once with it unset; or to learn the page themselves, which makes the op theirs: api-anything add ${site} ${op.name} ...`
     : `${op.name} was learned by an agent over MCP, so it runs in api-anything's own context of the attached browser, not in the user's (API_ANYTHING_CDP_SESSIONS=user), and what the user clears in a tab of their own does not reach it. Ask the user to unset API_ANYTHING_CDP_SESSIONS and run api-anything login ${site} --window, then retry once with it unset; or to learn the page themselves, which makes the op theirs: api-anything add ${site} ${op.name} ...`;
 

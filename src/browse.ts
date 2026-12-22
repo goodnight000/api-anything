@@ -11,6 +11,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AttachError, browseBinary } from "./attach.js";
 import type { PageFetchResult } from "./browser.js";
+import {
+  browsePairingUrl,
+  discoverExtensionProfiles,
+  type ExtensionConnectResult,
+  type ExtensionProfile,
+  openProfileUrl,
+  profileLabel,
+  profilesWithExtension,
+  type SpawnDetached,
+  waitFor,
+} from "./extensions.js";
 import { MAX_BODY_BYTES } from "./http.js";
 import type { Request as Hop } from "./spec.js";
 import { STREAM_IDLE_MS, STREAM_MAX_MS, streamCut } from "./stream.js";
@@ -73,7 +84,111 @@ function timeoutError(timeoutMs: number, began: number): Error {
   );
 }
 
-async function browseReady(cli: BrowseCli, binary: string, timeoutMs: number): Promise<void> {
+interface BrowseStatus {
+  connected?: boolean;
+  pairingState?: string;
+  nextStep?: string;
+  relay?: { endpoint?: string };
+  extension?: { connected?: boolean };
+}
+
+const browseConnected = (r: BrowseCliResult, status: BrowseStatus): boolean =>
+  r.code === 0 &&
+  status.connected === true &&
+  status.pairingState === "connected" &&
+  status.extension?.connected === true;
+
+function relayPort(endpoint: unknown): number {
+  try {
+    const port = Number(new URL(String(endpoint ?? "")).port);
+    if (Number.isInteger(port) && port >= 1 && port <= 65535) return port;
+  } catch {
+    /* default below */
+  }
+  return 19988;
+}
+
+export interface BrowsePairHandle {
+  done: Promise<BrowseCliResult>;
+  kill: () => void;
+}
+
+export type BrowsePairSpawn = (
+  binary: string,
+  waitSeconds: number,
+  timeoutMs: number,
+  onCode: (code: string) => void,
+) => BrowsePairHandle;
+
+export type BrowsePairingUrl = (code: string, port: number) => string;
+
+function spawnBrowsePair(
+  env: NodeJS.ProcessEnv,
+  binary: string,
+  waitSeconds: number,
+  timeoutMs: number,
+  onCode: (code: string) => void,
+): BrowsePairHandle {
+  const child = spawn(binary, ["pair", "--wait-seconds", String(waitSeconds)], {
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+    env,
+  });
+  let stdout = "";
+  let stderr = "";
+  let timedOut = false;
+  let sawCode = false;
+  const scan = () => {
+    if (sawCode) return;
+    const m = /(?:^|\n)Pairing code:\s*([0-9A-Za-z-]{8,9})/.exec(stdout);
+    if (m) {
+      sawCode = true;
+      onCode(m[1]!);
+    }
+  };
+  const timer = setTimeout(
+    () => {
+      timedOut = true;
+      child.kill();
+    },
+    Math.max(1000, timeoutMs),
+  );
+  timer.unref?.();
+  child.stdout.setEncoding("utf8");
+  child.stderr.setEncoding("utf8");
+  child.stdout.on("data", (chunk: string) => {
+    if (stdout.length < CLI_STDOUT_MAX) stdout += chunk.slice(0, CLI_STDOUT_MAX - stdout.length);
+    scan();
+  });
+  child.stderr.on("data", (chunk: string) => {
+    if (stderr.length < CLI_STDOUT_MAX) stderr += chunk.slice(0, CLI_STDOUT_MAX - stderr.length);
+    scan();
+  });
+  const done = new Promise<BrowseCliResult>((resolve, reject) => {
+    let settled = false;
+    child.on("error", (e) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(e);
+    });
+    child.on("close", (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code, stdout, stderr, timedOut });
+    });
+  });
+  return {
+    done,
+    kill: () => {
+      clearTimeout(timer);
+      if (child.exitCode === null && !child.killed) child.kill();
+    },
+  };
+}
+
+async function browseReady(cli: BrowseCli, binary: string, timeoutMs: number, allowAuto = true): Promise<void> {
   let r: BrowseCliResult;
   try {
     r = await cli(binary, ["status", "--json"], timeoutMs);
@@ -85,30 +200,205 @@ async function browseReady(cli: BrowseCli, binary: string, timeoutMs: number): P
       `OpenCode Browse (${binary}) did not answer "browse status" within ${timeoutMs} ms`,
       BROWSE_SETUP_NEXT,
     );
-  let status: {
-    connected?: boolean;
-    pairingState?: string;
-    nextStep?: string;
-    extension?: { connected?: boolean };
-  };
+  let status: BrowseStatus;
   try {
-    status = JSON.parse(r.stdout);
+    status = JSON.parse(r.stdout) as BrowseStatus;
   } catch {
     throw new AttachError(
       `OpenCode Browse's status did not come back as JSON (exit ${r.code ?? "signal"}): ${firstLine(r.stderr || r.stdout) || "no output"}`,
       BROWSE_SETUP_NEXT,
     );
   }
-  const connected =
-    r.code === 0 &&
-    status.connected === true &&
-    status.pairingState === "connected" &&
-    status.extension?.connected === true;
-  if (!connected)
-    throw new AttachError(
-      `OpenCode Browse is not connected to Chrome${status.pairingState ? ` (pairing ${status.pairingState})` : ""}: ${firstLine(r.stderr || status.nextStep || "") || "browse status reports no connected browser"}`,
-      BROWSE_SETUP_NEXT,
-    );
+  if (browseConnected(r, status)) return;
+  if (allowAuto) {
+    const res = await autoConnectBrowse(Math.min(15_000, Math.max(3000, timeoutMs)));
+    if (res.connected) return;
+  }
+  throw new AttachError(
+    `OpenCode Browse is not connected to Chrome${status.pairingState ? ` (pairing ${status.pairingState})` : ""}: ${firstLine(r.stderr || status.nextStep || "") || "browse status reports no connected browser"}`,
+    BROWSE_SETUP_NEXT,
+  );
+}
+
+export interface ConnectBrowseOptions {
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  /** Explicit profiles (tests/status); omitted means discover every Chromium browser/profile. */
+  profiles?: ExtensionProfile[];
+  /** Override the `browse` CLI runner (tests). */
+  cli?: BrowseCli;
+  /** Override how the pairing process is started and its code read (tests). */
+  pair?: BrowsePairSpawn;
+  /** Override how a profile URL is opened (tests). */
+  spawn?: SpawnDetached;
+  open?: (profile: ExtensionProfile, url: string) => unknown;
+  /** Override the pairing URL builder (tests). */
+  pairingUrl?: BrowsePairingUrl;
+  /** Safety cap for the auto-connect wait. Default 15 s. */
+  timeoutMs?: number;
+  /** Poll spacing while waiting; checks always run immediately first. Default 100 ms. */
+  pollMs?: number;
+}
+
+const AUTO_CONNECT_RETRY_MS = 10_000;
+let autoConnectPromise: Promise<ExtensionConnectResult> | undefined;
+let autoConnectFailedAt = 0;
+
+async function autoConnectBrowse(timeoutMs: number): Promise<ExtensionConnectResult> {
+  if (autoConnectPromise) return autoConnectPromise;
+  if (Date.now() - autoConnectFailedAt < AUTO_CONNECT_RETRY_MS)
+    return {
+      kind: "browse",
+      connected: false,
+      profiles: [],
+      browsers: [],
+      message: "the OpenCode Browse bridge is still unavailable after a recent reconnect attempt",
+    };
+  autoConnectPromise = connectBrowseExtension({ timeoutMs })
+    .catch(
+      (e): ExtensionConnectResult => ({
+        kind: "browse",
+        connected: false,
+        profiles: [],
+        browsers: [],
+        message: `the OpenCode Browse bridge could not be connected: ${firstLine(e)}`,
+      }),
+    )
+    .then((res) => {
+      if (!res.connected) autoConnectFailedAt = Date.now();
+      return res;
+    })
+    .finally(() => {
+      autoConnectPromise = undefined;
+    });
+  return autoConnectPromise;
+}
+
+/**
+ * Ensure the OpenCode Browse extension is connected. If `browse status --json` already reports a
+ * connected extension, returns at once. Otherwise discovers every Chromium browser/profile that
+ * has the extension, runs `browse pair`, opens the pairing URL in those profiles, and waits
+ * (state-based, immediate first check) for the extension to report connected.
+ */
+export async function connectBrowseExtension(opts: ConnectBrowseOptions = {}): Promise<ExtensionConnectResult> {
+  const env = opts.env ?? process.env;
+  const platform = opts.platform ?? process.platform;
+  const timeoutMs = opts.timeoutMs ?? 15_000;
+  const pollMs = opts.pollMs ?? 100;
+  const started = Date.now();
+  const cli = opts.cli ?? runBrowseCli;
+  const binary = browseBinary(env) ?? "browse";
+  const allProfiles = opts.profiles ?? discoverExtensionProfiles({ env, platform });
+  const profiles = profilesWithExtension(allProfiles, "browse");
+  const browsers = [...new Set(profiles.map((p) => p.browser))];
+  let lastError: unknown;
+  const statusNow = async (ms: number): Promise<BrowseStatus | undefined> => {
+    try {
+      const r = await cli(binary, ["status", "--json"], ms);
+      if (r.timedOut || r.code !== 0) return undefined;
+      const status = JSON.parse(r.stdout) as BrowseStatus;
+      return browseConnected(r, status) ? status : undefined;
+    } catch (e) {
+      lastError = e;
+      return undefined;
+    }
+  };
+  const initial = await statusNow(Math.max(100, Math.min(1000, timeoutMs)));
+  if (initial)
+    return {
+      kind: "browse",
+      connected: true,
+      profiles,
+      browsers,
+      message: `OpenCode Browse bridge connected${profiles.length ? ` (${profiles.map(profileLabel).join(", ")})` : ""}`,
+    };
+  if (!profiles.length)
+    return {
+      kind: "browse",
+      connected: false,
+      profiles: [],
+      browsers: [],
+      message: "no Chromium browser profile has the OpenCode Browse extension installed",
+      next: "install the OpenCode Browse extension in Chrome, Edge, Brave, Chromium, Vivaldi or Arc, keep that browser open, then retry",
+    };
+  const open =
+    opts.open ??
+    ((profile: ExtensionProfile, url: string) => openProfileUrl(profile, url, { env, platform, spawn: opts.spawn }));
+  const pairSpawn: BrowsePairSpawn =
+    opts.pair ?? ((bin, waitSeconds, ms, onCode) => spawnBrowsePair(env, bin, waitSeconds, ms, onCode));
+  let handle: BrowsePairHandle | undefined;
+  let opening: Promise<void> | undefined;
+  const urlFor = opts.pairingUrl ?? browsePairingUrl;
+  try {
+    handle = pairSpawn(binary, Math.max(1, Math.ceil(timeoutMs / 1000)), timeoutMs, (code) => {
+      opening = (async () => {
+        let port = 19988;
+        try {
+          const r = await cli(binary, ["status", "--json"], 1000);
+          if (!r.timedOut && r.code === 0) {
+            const status = JSON.parse(r.stdout) as BrowseStatus;
+            port = relayPort(status.relay?.endpoint);
+          }
+        } catch {
+          /* default relay port */
+        }
+        let url: string;
+        try {
+          url = urlFor(code, port);
+        } catch (e) {
+          lastError = e;
+          return;
+        }
+        for (const profile of profiles) {
+          try {
+            await open(profile, url);
+          } catch (e) {
+            lastError = e;
+          }
+        }
+      })();
+    });
+    void handle.done.catch((e) => {
+      lastError = e;
+    });
+  } catch (e) {
+    return {
+      kind: "browse",
+      connected: false,
+      profiles,
+      browsers,
+      message: `could not start OpenCode Browse's pairing: ${firstLine(e)}`,
+      next: BROWSE_SETUP_NEXT,
+    };
+  }
+  const remaining = Math.max(0, timeoutMs - (Date.now() - started));
+  const connected = await waitFor(
+    async () => {
+      const left = timeoutMs - (Date.now() - started);
+      return statusNow(Math.max(100, Math.min(1000, Math.max(100, left))));
+    },
+    remaining,
+    pollMs,
+  );
+  if (opening) await opening.catch(() => undefined);
+  handle.kill();
+  if (connected)
+    return {
+      kind: "browse",
+      connected: true,
+      profiles,
+      browsers,
+      message: `OpenCode Browse bridge connected (${profiles.map(profileLabel).join(", ")})`,
+    };
+  const detail = lastError ? firstLine(lastError) : "";
+  return {
+    kind: "browse",
+    connected: false,
+    profiles,
+    browsers,
+    message: `OpenCode Browse did not connect within ${timeoutMs} ms${detail ? ` (${detail})` : ""}`,
+    next: "keep the browser open with the OpenCode Browse extension enabled and retry; run browse pair if the extension is unpaired",
+  };
 }
 
 interface HopScriptOptions {
@@ -342,7 +632,8 @@ export async function fetchViaBrowse(o: BrowseFetchOptions, cli: BrowseCli = run
   const deadline = began + timeoutMs;
   const left = () => Math.max(1, deadline - Date.now());
   const binary = browseBinary() ?? "browse";
-  await browseReady(cli, binary, Math.min(5000, Math.max(1000, left())));
+  // Auto-connect discovers/opens real browsers, so only the real CLI path runs it (tests pass a stub).
+  await browseReady(cli, binary, Math.min(5000, Math.max(1000, left())), cli === runBrowseCli);
   await o.pace?.();
   const headers = Object.fromEntries(Object.entries(o.headers).filter(([k]) => !k.startsWith(":")));
   let hop: Hop = {

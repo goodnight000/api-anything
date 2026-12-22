@@ -66,21 +66,11 @@ export const bridgeName = (env: NodeJS.ProcessEnv = process.env): string =>
 export const browseBinary = (env: NodeJS.ProcessEnv = process.env): string | undefined =>
   env.API_ANYTHING_BROWSE_BIN?.trim() || undefined;
 
-/** What is wrong with the browser-backend settings before anything runs: more than one at once. */
-export function browseRefusal(env: NodeJS.ProcessEnv = process.env): AttachError | undefined {
-  const opencode = switchedOn(env.API_ANYTHING_BROWSE);
-  const codex = switchedOn(env.API_ANYTHING_CODEX);
-  if (!opencode && !codex) return undefined;
-  if (opencode && codex)
-    return new AttachError(
-      "API_ANYTHING_BROWSE and API_ANYTHING_CODEX are both set: api-anything uses one browser backend at a time",
-      "unset one of them, then retry",
-    );
-  if (attached(env))
-    return new AttachError(
-      `API_ANYTHING_CDP and ${codex ? "API_ANYTHING_CODEX" : "API_ANYTHING_BROWSE"} are both set: api-anything uses one browser backend at a time`,
-      "unset one of them, then retry",
-    );
+/**
+ * Browser bridges may be enabled together: Browse and Codex can both serve their own reads and
+ * drivers, and API_ANYTHING_CDP can drive the attached browser for the remaining operations.
+ */
+export function browseRefusal(_env: NodeJS.ProcessEnv = process.env): AttachError | undefined {
   return undefined;
 }
 

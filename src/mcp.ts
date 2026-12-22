@@ -1261,7 +1261,8 @@ export function createToolset({
             true,
           );
         // the user's own specs run in the attached browser's own context: there is no window to open
-        if (mode === "window" && (userSessions() || browseMode())) return reply(ownBrowserLogin(t.site));
+        if (mode === "window" && (userSessions() || (browseMode() && !attached())))
+          return reply(ownBrowserLogin(t.site));
         // keyed by the site alone: while its window is open, a login of either mode joins it
         if (mode === "window")
           return asJob(

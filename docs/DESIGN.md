@@ -1711,19 +1711,34 @@ default `browse` on PATH) is an opt-in second way to reach the user's signed-in 
 fetches go through the OpenCode Browse extension's loopback relay by running the `browse` CLI. It is
 not a CDP endpoint and gives none of the CDP mode's guarantees; it exists for users whose Chrome
 cannot enable remote debugging and who already run OpenCode Browse. `API_ANYTHING_CODEX` selects the
-ChatGPT extension bridge instead (next section); setting both extension settings, or either with
-`API_ANYTHING_CDP`, is refused as `AttachError` (`browseRefusal`).
+ChatGPT extension bridge instead of Browse (next section). Both bridges and `API_ANYTHING_CDP` can
+be set together: the bridge carries the user's own read operations, while the attached DevTools
+browser handles shared specs, writes and other operations. `browseRefusal` stays exported as a
+no-op for callers.
 
 - What runs there: only a tier-2 `pageFetch` of an op that is the user's own, is not `publicOnly` and
-  is `readOnly` (`execute.ts` `viaPage`). A `shared` spec, an op an agent learned over MCP and any
-  write are refused before a request is built, as `AttachError` with a `next` naming the setting to
-  unset; the bridge has no request guard, and the relay redacts cookies, so it must never carry another
-  spec's request or perform a write.
-- Nothing else opens a browser in this mode: `browserAvailable()` is true so callers ask, and
-  `openBrowser()` rejects with `browseOnlyRefusal`, which refuses trigger runs, captures, `learn_site`,
-  profile cookies, `login --window` and `logout`'s profile clearing before anything launches.
+  is `readOnly` (`execute.ts` `viaPage`), passed to `pageFetch` as `bridge: true`. With no
+  `API_ANYTHING_CDP` attached, a `shared` spec, an op an agent learned over MCP and any write are
+  refused before a request is built, as `AttachError` with a `next` naming the setting to unset; with
+  an attached browser they route through its CDP path instead, as do its other operations. The bridge
+  has no request guard, and the relay redacts cookies, so it must never carry another spec's request
+  or perform a write.
+- Nothing else opens a browser in this mode without `API_ANYTHING_CDP`: `browserAvailable()` is true
+  so callers ask, and `openBrowser()` rejects with `browseOnlyRefusal`, which refuses trigger runs,
+  captures, `learn_site`, profile cookies, `login --window` and `logout`'s profile clearing before
+  anything launches. With `API_ANYTHING_CDP` also set, attached operations remain available.
   `login --window` over CLI/MCP answers `ownBrowserLogin` with `opened: false` and a browse-specific
-  reason and `next`; `windowLogin` throws the same refusal.
+  reason and `next` when the bridge is alone; `windowLogin` throws the same refusal there.
+- Discovery and connection (`extensions.ts`): `discoverExtensionProfiles` scans Chromium user-data
+  roots (Chrome, Edge, Brave, Chromium, Vivaldi, Arc; overridden by `API_ANYTHING_EXTENSION_ROOTS`
+  JSON `[{name, root}]`), reading `Local State`, `Preferences` and
+  `Extensions/<id>/<version>/manifest.json` without launching a browser. `browseReady` auto-connects
+  when `browse status --json` reports disconnected (only for the real CLI, never a test stub):
+  `connectBrowseExtension` runs `browse pair --wait-seconds <n>`, opens
+  `chrome-extension://<browse-id>/onboarding.html#code=<code>&port=<port>` in each discovered profile
+  through `openProfileUrl`, and waits state-based (`waitFor`, immediate first check) for status to
+  report connected. `api-anything extensions [list|connect [browse|codex|claude ...]]` exposes the
+  same discovery and connection for all three extensions.
 - One fetch is one fresh relay-owned tab (`browse status --json` must report the extension connected;
   then `browse execute --code <script> --timeoutMs <ms>`), closed with `browse tabs close --tab <id>`
   afterwards. The script runs the page's own `fetch(url, { redirect: "manual", credentials })` from
@@ -1741,11 +1756,13 @@ ChatGPT extension bridge instead (next section); setting both extension settings
   no page steps (`click`/`fill`), no healing. The user's browser sends its own cookies to the site; the
   bridge never reads them. Errors from `browse` (not paired, timeout, sandbox file, failed fetch)
   surface as `error`; overall and per-CLI timeouts follow `timeoutMs`.
-- Walls. `wallReach`/`wallStep`/`coolStep` get reach `browse` for the user's own ops: a wall's step
-  asks the user to open the site in the Chrome they are signed in and clear it there, then run
-  `login <site> --window` (which opens nothing here). A `shared` spec keeps the window step, and a
-  `publicOnly` op gets `guest`'s browse wording: unset `API_ANYTHING_BROWSE` or learn the page as the
-  user's own. An `auth` answer names the same Chrome (`sign_in_browser`).
+- Walls. `wallReach`/`wallStep`/`coolStep` get reach `browse` for the user's own read ops that the
+  bridge carries: a wall's step asks the user to open the site in the Chrome they are signed in and
+  clear it there, then run `login <site> --window` (which opens nothing here). With
+  `API_ANYTHING_CDP` also set, shared specs and other ops keep the attached browser's reach and
+  windows; a `publicOnly` op gets `guest`'s browse wording only when the bridge is the backend
+  without an attached browser (or with `API_ANYTHING_CDP_SESSIONS=user`). An `auth` answer names the
+  same Chrome (`sign_in_browser`).
 - `test/browse.test.ts` runs the bridge against a stub CLI over localhost (env/refusals, script
   shape, body files and cleanup, redirects, event stream cut, error mapping, hints); it does not test
   Chrome, the extension or a real site. Manual validation against Chrome via the relay verified a
@@ -1758,11 +1775,18 @@ ChatGPT extension bridge instead (next section); setting both extension settings
 for users signed into the ChatGPT Chrome extension (`com.openai.codexextension`). It shares the same
 `browseMode` contract, refusals (`browseOnlyRefusal`), wall/login hints and tier-2 `pageFetch` path as
 OpenCode Browse: only the user's own read operations, no capture, writes, trigger runs, login window or
-healing; setting it with `API_ANYTHING_BROWSE` or `API_ANYTHING_CDP` is refused by `browseRefusal`.
+healing. It coexists with `API_ANYTHING_BROWSE` (the Codex bridge is selected for own reads when both
+are set) and with `API_ANYTHING_CDP` (the attached browser handles the remaining operations).
 Messages name `API_ANYTHING_CODEX` and "ChatGPT extension bridge" (`bridgeEnv`, `bridgeName`).
 
-- Setup: `api-anything codex install` / `remove` (`cmdCodex`; the hidden `codex-host` command is the
-  host process started by Chrome). Every path is resolved at runtime (`codexHostPaths`): home from
+- Setup: `api-anything codex install | connect | remove` (`cmdCodex`; the hidden `codex-host`
+  command is the host process started by Chrome). `install` writes the host for Google Chrome by
+  default or the `browsers` list (each browser's manifest/registry key); `connectCodexExtension`
+  discovers profiles with the extension, installs the host for those browsers, opens
+  `chrome-extension://hehggadaopoacecdllhhajmbjkdcmajg/codex-work-sidepanel.html` in each profile and
+  waits state-based for the RPC probe; `codexRpc` with no explicit `env` triggers the same
+  auto-connect once when the host record is missing (10 s failure backoff, no retry on RPC timeout).
+  Every path is resolved at runtime (`codexHostPaths`): home from
   `API_ANYTHING_HOME` or `~/.api-anything`, state in `<home>/codex/`, platform launcher (`.cmd` on
   Windows, `.sh` with executable mode elsewhere) and manifest `com.openai.codexextension.json` with
   `allowed_origins: ["chrome-extension://hehggadaopoacecdllhhajmbjkdcmajg/"]`. The manifest directory is
@@ -1818,7 +1842,7 @@ Messages name `API_ANYTHING_CODEX` and "ChatGPT extension bridge" (`bridgeEnv`, 
   healing, no CDP URL; it speaks the ChatGPT extension's private native-messaging protocol, which can
   change without notice. Interactive `CodexDriver` control is unguarded full browser control and is
   not a substitute for the guarded site-operation path; no standalone cursor-hide RPC exists, and
-  cloud/SIWC methods are stubs on local Chrome. `test/codex.test.ts` covers env/conflicts,
+  cloud/SIWC methods are stubs on local Chrome. `test/codex.test.ts` covers env/coexistence,
   refusals/hints, stubbed RPC fetch (origin setup, chunking, redirects, cleanup, timeouts), dynamic
   host paths/launchers/install/remove, loopback RPC auth/errors, a stdio-framed `codex-host` child
   process, and a stubbed `CodexDriver` test (state-based selector wait, raw RPC, lazy cursor, idle
@@ -1830,9 +1854,14 @@ Messages name `API_ANYTHING_CODEX` and "ChatGPT extension bridge" (`bridgeEnv`, 
 
 ### Claude in Chrome extension bridge (`claude-host.ts`, `claude-driver.ts`)
 
-`api-anything claude install|remove` registers the native-messaging host
+`api-anything claude install|connect|remove` registers the native-messaging host
 `com.anthropic.claude_code_browser_extension` for the Claude in Chrome extension
-(`fcoeoabgfenejglbffodgkkbkcdhcgfn`). The host (`claude-host`, or `runClaudeHost`) bridges
+(`fcoeoabgfenejglbffodgkkbkcdhcgfn`). `install` writes the manifest/registry entry for Google Chrome
+by default or the `browsers` list; `connectClaudeExtension` discovers profiles with the extension,
+installs the host for those browsers, opens `https://clau.de/chrome/reconnect` in each profile and
+waits state-based for its RPC probe (`tabs_context_mcp`); `claudeRpc` with no explicit `env`
+auto-connects once when the host record is missing (10 s failure backoff, no retry on RPC timeout).
+The host (`claude-host`, or `runClaudeHost`) bridges
 4-byte little-endian length-prefixed JSON frames between Chrome and a token-authenticated loopback
 `POST /rpc` endpoint recorded in `<home>/claude-host.json`: `ping` is answered with
 `pong`/`status_response`/`mcp_connected`, and `claudeRpc(tool, args, timeoutMs)` sends

@@ -1,6 +1,7 @@
 /** Library entry: `import { call } from "api-anything"`. */
 
 export { type BatchItem, type BatchOptions, type BatchResult, callReads } from "./batch.js";
+export { connectBrowseExtension } from "./browse.js";
 export { browserAvailable, browserChoice, closeBrowser } from "./browser.js";
 export { classify } from "./classify.js";
 export {
@@ -17,7 +18,7 @@ export {
   type ClaudeWaitOptions,
   parseClaudeToolResult,
 } from "./claude-driver.js";
-export { claudeRpc, installClaudeHost, removeClaudeHost } from "./claude-host.js";
+export { claudeRpc, connectClaudeExtension, installClaudeHost, removeClaudeHost } from "./claude-host.js";
 export {
   CodexDriver,
   type CodexDriverOptions,
@@ -25,6 +26,7 @@ export {
   type CodexElementRect,
   type CodexTabStatus,
 } from "./codex-driver.js";
+export { codexRpc, connectCodexExtension, installCodexHost, removeCodexHost } from "./codex-host.js";
 export { describeOperation, type OperationDescription } from "./describe.js";
 export {
   type CallOptions,
@@ -37,6 +39,32 @@ export {
   type Tier,
   type WriteStatus,
 } from "./execute.js";
+export {
+  BROWSE_EXTENSION_ID,
+  browsePairingUrl,
+  browserExecutable,
+  CHROMIUM_BROWSER_NAMES,
+  CLAUDE_EXTENSION_ID,
+  CLAUDE_RECONNECT_URL,
+  CODEX_EXTENSION_ID,
+  claudeReconnectUrl,
+  codexWakeUrl,
+  discoverExtensionProfiles,
+  EXTENSION_IDS,
+  type ExtensionConnectResult,
+  type ExtensionDiscoveryOptions,
+  type ExtensionKind,
+  type ExtensionProfile,
+  type ExtensionRoot,
+  extensionBrowserRoots,
+  nativeMessagingHostsDir,
+  nativeMessagingRegistryKey,
+  openProfileUrl,
+  profileLabel,
+  profilesWithExtension,
+  type SpawnDetached,
+  waitFor,
+} from "./extensions.js";
 export { type AddInput, addOperation, capturePage, healOperation } from "./heal.js";
 export { learnOperation, rankCandidates } from "./learn.js";
 export { prepareLink } from "./links.js";

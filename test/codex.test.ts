@@ -93,7 +93,7 @@ function withTempDir(fn: (dir: string) => void | Promise<void>): Promise<void> {
     .finally(() => rmSync(dir, { recursive: true, force: true }));
 }
 
-test("API_ANYTHING_CODEX parsing, bridge selection and conflict refusals", () => {
+test("API_ANYTHING_CODEX parsing, bridge selection and coexistence", () => {
   for (const off of [undefined, "", "  ", "0", "false", "off", "no", "NO"]) {
     assert.equal(codexMode({ API_ANYTHING_CODEX: off }), false, String(off));
     assert.equal(browseMode({ API_ANYTHING_CODEX: off }), false, String(off));
@@ -111,20 +111,8 @@ test("API_ANYTHING_CODEX parsing, bridge selection and conflict refusals", () =>
   assert.equal(browseRefusal({ API_ANYTHING_CODEX: "1" }), undefined);
   assert.equal(browseRefusal({ API_ANYTHING_BROWSE: "1", API_ANYTHING_CODEX: "off" }), undefined);
 
-  const both = browseRefusal({ API_ANYTHING_BROWSE: "1", API_ANYTHING_CODEX: "1" });
-  assert.ok(both instanceof AttachError);
-  assert.match(both.message, /both set/);
-  assert.match(both.message, /API_ANYTHING_BROWSE/);
-  assert.match(both.message, /API_ANYTHING_CODEX/);
-  assert.match(both.message, /one browser backend at a time/);
-  assert.match(both.next, /unset one of them/);
-
-  const withCdp = browseRefusal({ API_ANYTHING_CODEX: "1", API_ANYTHING_CDP: "chrome" });
-  assert.ok(withCdp instanceof AttachError);
-  assert.match(withCdp.message, /both set/);
-  assert.match(withCdp.message, /API_ANYTHING_CDP/);
-  assert.match(withCdp.message, /API_ANYTHING_CODEX/);
-  assert.match(withCdp.next, /unset one of them/);
+  assert.equal(browseRefusal({ API_ANYTHING_BROWSE: "1", API_ANYTHING_CODEX: "1" }), undefined);
+  assert.equal(browseRefusal({ API_ANYTHING_CODEX: "1", API_ANYTHING_CDP: "chrome" }), undefined);
   assert.equal(browseRefusal({ API_ANYTHING_CDP: "chrome" }), undefined);
 });
 

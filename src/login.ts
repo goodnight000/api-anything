@@ -571,7 +571,7 @@ export function windowAnswer(site: string, w: Extract<WindowLogin, { ok: true }>
 export function ownBrowserLogin(site: string) {
   // asked for after a wall: what the user cleared in their own tab counts, as after a window
   clearCoolDown(site);
-  if (browseMode())
+  if (browseMode() && !attached())
     return {
       ok: true as const,
       site,
@@ -608,7 +608,7 @@ export async function windowLogin(
   o: { loginCookies?: string[]; waitForEnter?: boolean; publicOnly?: boolean; signal?: AbortSignal } = {},
 ): Promise<WindowLogin> {
   // the callers answer `ownBrowserLogin` first: a window here would sign in to a context no own spec runs in
-  if (browseMode()) throw new AttachError(BROWSE_NO_WINDOW(), browseNoWindowNext(site));
+  if (browseMode() && !attached()) throw new AttachError(BROWSE_NO_WINDOW(), browseNoWindowNext(site));
   if (userSessions()) throw new AttachError(NO_WINDOW, noWindowNext(site));
   // an attached window that would be refused (nothing at the endpoint) sends nothing to the site
   if (attached()) await attachEndpoint();

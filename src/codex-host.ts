@@ -15,8 +15,21 @@ import { createServer, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { AttachError } from "./attach.js";
+import {
+  CODEX_EXTENSION_ID,
+  codexWakeUrl,
+  discoverExtensionProfiles,
+  type ExtensionConnectResult,
+  type ExtensionProfile,
+  nativeMessagingHostsDir,
+  nativeMessagingRegistryKey,
+  openProfileUrl,
+  profilesWithExtension,
+  type SpawnDetached,
+  waitFor,
+} from "./extensions.js";
 
-export const CODEX_EXTENSION_ID = "hehggadaopoacecdllhhajmbjkdcmajg";
+export { CODEX_EXTENSION_ID };
 export const CODEX_HOST_NAME = "com.openai.codexextension";
 export const CODEX_SETUP_NEXT =
   "run api-anything codex install once, keep Chrome open with the ChatGPT extension enabled, and retry; or unset API_ANYTHING_CODEX";
@@ -305,11 +318,11 @@ export function runCodexHost(): Promise<number> {
  * Call the running ChatGPT extension host over its loopback RPC endpoint. Throws `AttachError`
  * (with the install/keep-Chrome-open `next`) when the host is not running or cannot be reached.
  */
-export async function codexRpc(
+async function codexRpcRaw(
   method: string,
-  params: Record<string, unknown> = {},
-  timeoutMs = 30_000,
-  env: NodeJS.ProcessEnv = process.env,
+  params: Record<string, unknown>,
+  timeoutMs: number,
+  env: NodeJS.ProcessEnv,
 ): Promise<unknown> {
   const file = codexHostFile(env);
   let text: string;
@@ -371,6 +384,59 @@ export async function codexRpc(
   return body?.result;
 }
 
+const AUTO_CONNECT_RETRY_MS = 10_000;
+let autoConnectPromise: Promise<ExtensionConnectResult> | undefined;
+let autoConnectFailedAt = 0;
+
+async function autoConnectCodex(env: NodeJS.ProcessEnv): Promise<ExtensionConnectResult> {
+  if (autoConnectPromise) return autoConnectPromise;
+  if (Date.now() - autoConnectFailedAt < AUTO_CONNECT_RETRY_MS)
+    return {
+      kind: "codex",
+      connected: false,
+      profiles: [],
+      browsers: [],
+      message: "the ChatGPT extension bridge is still unavailable after a recent reconnect attempt",
+    };
+  autoConnectPromise = connectCodexExtension({ env })
+    .catch(
+      (e): ExtensionConnectResult => ({
+        kind: "codex",
+        connected: false,
+        profiles: [],
+        browsers: [],
+        message: `the ChatGPT extension bridge could not be connected: ${firstLine(e)}`,
+      }),
+    )
+    .then((res) => {
+      if (!res.connected) autoConnectFailedAt = Date.now();
+      return res;
+    })
+    .finally(() => {
+      autoConnectPromise = undefined;
+    });
+  return autoConnectPromise;
+}
+
+/** Auto-connecting loopback RPC: with no explicit `env`, a missing host triggers one discovery/connect attempt. */
+export async function codexRpc(
+  method: string,
+  params: Record<string, unknown> = {},
+  timeoutMs = 30_000,
+  env?: NodeJS.ProcessEnv,
+): Promise<unknown> {
+  if (env) return codexRpcRaw(method, params, timeoutMs, env);
+  const active = process.env;
+  try {
+    return await codexRpcRaw(method, params, timeoutMs, active);
+  } catch (e) {
+    if (!(e instanceof AttachError) || /did not answer within/.test(e.message)) throw e;
+    const res = await autoConnectCodex(active);
+    if (!res.connected) throw e;
+    return codexRpcRaw(method, params, timeoutMs, active);
+  }
+}
+
 export interface CodexHostPaths {
   stateDir: string;
   launcherPath: string;
@@ -384,6 +450,8 @@ export interface CodexHostOptions {
   entry?: string;
   /** Override the `--import` loader used when the entry is a TypeScript source file (dev runs). */
   loader?: string;
+  /** Browsers whose native-messaging registration gets the host (default: Google Chrome). */
+  browsers?: string[];
   /** Test seam for the Windows `reg add`/`reg delete` calls. */
   registerRegistry?: (key: string, manifestPath: string) => void;
   unregisterRegistry?: (key: string) => void;
@@ -409,6 +477,37 @@ export function codexHostPaths(opts: CodexHostOptions = {}): CodexHostPaths {
     (platform === "win32" ? stateDir : chromeNativeHostsDir(platform, env));
   const manifestPath = join(manifestDir, `${CODEX_HOST_NAME}.json`);
   return { stateDir, launcherPath, manifestPath };
+}
+
+interface CodexManifestTarget {
+  browser: string;
+  manifestPath: string;
+  registryKey?: string;
+}
+
+function codexManifestTargets(opts: CodexHostOptions, paths: CodexHostPaths): CodexManifestTarget[] {
+  const env = opts.env ?? process.env;
+  const platform = opts.platform ?? process.platform;
+  const browsers = [...new Set(opts.browsers?.length ? opts.browsers : ["Google Chrome"])];
+  const override = env.API_ANYTHING_CODEX_MANIFEST_DIR?.trim();
+  const targets: CodexManifestTarget[] = [];
+  for (const browser of browsers) {
+    if (platform === "win32") {
+      const registryKey =
+        browser === "Google Chrome" ? CODEX_REGISTRY_KEY : nativeMessagingRegistryKey(browser, CODEX_HOST_NAME);
+      if (!registryKey) continue;
+      targets.push({ browser, manifestPath: paths.manifestPath, registryKey });
+      continue;
+    }
+    const dir = override ? undefined : nativeMessagingHostsDir(browser, platform, env);
+    const manifestPath = override ? paths.manifestPath : dir ? join(dir, `${CODEX_HOST_NAME}.json`) : undefined;
+    if (manifestPath) targets.push({ browser, manifestPath });
+  }
+  if (!targets.length)
+    throw new Error(
+      `cannot install the ChatGPT extension host for ${browsers.join(", ")}: no native-messaging host location is known`,
+    );
+  return targets;
 }
 
 const shQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -437,29 +536,30 @@ export function codexLauncherScript(
   return `#!/bin/sh\nAPI_ANYTHING_HOME=${shQuote(home)}\nexport API_ANYTHING_HOME\nexec ${args}\n`;
 }
 
-function runRegAdd(env: NodeJS.ProcessEnv, manifestPath: string): void {
+function runRegAdd(env: NodeJS.ProcessEnv, key: string, manifestPath: string): void {
   const root = env.SystemRoot || env.WINDIR;
   const reg = root ? join(root, "System32", "reg.exe") : "reg.exe";
-  const r = spawnSync(reg, ["add", CODEX_REGISTRY_KEY, "/ve", "/t", "REG_SZ", "/d", manifestPath, "/f"], {
+  const r = spawnSync(reg, ["add", key, "/ve", "/t", "REG_SZ", "/d", manifestPath, "/f"], {
     encoding: "utf8",
     windowsHide: true,
   });
   if (r.status !== 0)
     throw new Error(
-      `could not register ${CODEX_HOST_NAME} under ${CODEX_REGISTRY_KEY}: ${firstLine(r.stderr || r.stdout || r.error || `exit ${r.status}`)}`,
+      `could not register ${CODEX_HOST_NAME} under ${key}: ${firstLine(r.stderr || r.stdout || r.error || `exit ${r.status}`)}`,
     );
 }
 
-function runRegDelete(env: NodeJS.ProcessEnv): void {
+function runRegDelete(env: NodeJS.ProcessEnv, key: string): void {
   const root = env.SystemRoot || env.WINDIR;
   const reg = root ? join(root, "System32", "reg.exe") : "reg.exe";
-  spawnSync(reg, ["delete", CODEX_REGISTRY_KEY, "/f"], { encoding: "utf8", windowsHide: true });
+  spawnSync(reg, ["delete", key, "/f"], { encoding: "utf8", windowsHide: true });
 }
 
 /**
- * Install the ChatGPT extension's native-messaging host for Chrome: a generated launcher (dynamic
- * Node/package/home paths), the host manifest, and on Windows the HKCU registry value pointing at
- * the manifest. Existing hosts of the same name are replaced; run `remove` to undo it.
+ * Install the ChatGPT extension's native-messaging host for Chrome (or the browsers named in
+ * `browsers`): a generated launcher (dynamic Node/package/home paths), the host manifest(s), and on
+ * Windows the HKCU registry value(s) pointing at the manifest. Existing hosts of the same name are
+ * replaced; run `remove` to undo it.
  */
 export function installCodexHost(opts: CodexHostOptions = {}) {
   const env = opts.env ?? process.env;
@@ -469,12 +569,12 @@ export function installCodexHost(opts: CodexHostOptions = {}) {
   if (!entry) throw new Error("cannot install the codex host: the api-anything CLI entry point is unknown");
   const loader = opts.loader ?? (/\.[cm]?ts$/i.test(entry) ? import.meta.resolve("tsx") : undefined);
   const paths = codexHostPaths({ ...opts, env, platform });
+  const targets = codexManifestTargets({ ...opts, env, platform }, paths);
   const home = codexHome(env);
   mkdirSync(paths.stateDir, { recursive: true, mode: 0o700 });
   const launcher = codexLauncherScript(platform, execPath, entry, home, loader);
   writeFileSync(paths.launcherPath, launcher, { mode: 0o755 });
   if (platform !== "win32") chmodSync(paths.launcherPath, 0o755);
-  mkdirSync(dirname(paths.manifestPath), { recursive: true });
   const manifest = {
     name: CODEX_HOST_NAME,
     description: "api-anything bridge for the ChatGPT Chrome extension",
@@ -482,40 +582,179 @@ export function installCodexHost(opts: CodexHostOptions = {}) {
     type: "stdio",
     allowed_origins: [`chrome-extension://${CODEX_EXTENSION_ID}/`],
   };
-  writeFileSync(paths.manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
+  const manifestPaths = [...new Set(targets.map((t) => t.manifestPath))];
+  for (const manifestPath of manifestPaths) {
+    mkdirSync(dirname(manifestPath), { recursive: true });
+    writeFileSync(manifestPath, manifestText);
+  }
   if (platform === "win32") {
-    if (opts.registerRegistry) opts.registerRegistry(CODEX_REGISTRY_KEY, paths.manifestPath);
-    else runRegAdd(env, paths.manifestPath);
+    for (const target of targets) {
+      if (!target.registryKey) continue;
+      if (opts.registerRegistry) opts.registerRegistry(target.registryKey, target.manifestPath);
+      else runRegAdd(env, target.registryKey, target.manifestPath);
+    }
   }
   return {
     ok: true as const,
     host: CODEX_HOST_NAME,
     extensionId: CODEX_EXTENSION_ID,
-    manifestPath: paths.manifestPath,
+    manifestPath: targets[0]!.manifestPath,
+    manifestPaths,
+    browsers: [...new Set(targets.map((t) => t.browser))],
     launcherPath: paths.launcherPath,
     next: "keep Chrome open with the ChatGPT extension enabled, then set API_ANYTHING_CODEX=1; the extension reconnects on its own",
   };
 }
 
-/** Remove the launcher, manifest, discovery record and (on Windows) registry value. */
+/** Remove the launcher, manifest(s), discovery record and (on Windows) registry value(s). */
 export function removeCodexHost(opts: CodexHostOptions = {}) {
   const env = opts.env ?? process.env;
   const platform = opts.platform ?? process.platform;
   const paths = codexHostPaths({ ...opts, env, platform });
+  let targets: CodexManifestTarget[];
+  try {
+    targets = codexManifestTargets({ ...opts, env, platform }, paths);
+  } catch {
+    targets = [{ browser: "Google Chrome", manifestPath: paths.manifestPath, registryKey: CODEX_REGISTRY_KEY }];
+  }
   if (platform === "win32") {
-    if (opts.unregisterRegistry) opts.unregisterRegistry(CODEX_REGISTRY_KEY);
-    else runRegDelete(env);
+    for (const target of targets) {
+      if (!target.registryKey) continue;
+      if (opts.unregisterRegistry) opts.unregisterRegistry(target.registryKey);
+      else runRegDelete(env, target.registryKey);
+    }
   }
   rmSync(paths.launcherPath, { force: true });
-  rmSync(paths.manifestPath, { force: true });
+  const manifestPaths = [...new Set(targets.map((t) => t.manifestPath))];
+  for (const manifestPath of manifestPaths) rmSync(manifestPath, { force: true });
   rmSync(paths.stateDir, { recursive: true, force: true });
   rmSync(codexHostFile(env), { force: true });
   return {
     ok: true as const,
     host: CODEX_HOST_NAME,
-    removed: !existsSync(paths.manifestPath),
-    manifestPath: paths.manifestPath,
+    removed: manifestPaths.every((p) => !existsSync(p)),
+    manifestPath: targets[0]!.manifestPath,
+    manifestPaths,
     launcherPath: paths.launcherPath,
+  };
+}
+
+export interface ConnectCodexOptions {
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  /** Explicit profiles (tests/status); omitted means discover every Chromium browser/profile. */
+  profiles?: ExtensionProfile[];
+  /** Override host installation (tests); default installs for every browser with the extension. */
+  installHost?: (browsers: string[], opts: { env: NodeJS.ProcessEnv; platform: NodeJS.Platform }) => unknown;
+  /** Override how a profile URL is opened (tests). */
+  spawn?: SpawnDetached;
+  open?: (profile: ExtensionProfile, url: string) => unknown;
+  /** Override the extension RPC probe (tests). */
+  rpc?: (method: string, params: Record<string, unknown>, timeoutMs: number) => Promise<unknown>;
+  /** Safety cap for the auto-connect wait. Default 15 s. */
+  timeoutMs?: number;
+  /** Poll spacing while waiting; checks always run immediately first. Default 100 ms. */
+  pollMs?: number;
+}
+
+/**
+ * Ensure the ChatGPT extension bridge is connected. If its native host is already answering,
+ * returns at once. Otherwise discovers every Chromium browser/profile that has the extension,
+ * installs the host manifest/registry entries for those browsers, opens the extension page in
+ * those profiles to wake the extension, and waits (state-based, immediate first check) for the
+ * loopback RPC host to answer. Throws no error for an absent extension; returns the outcome.
+ */
+export async function connectCodexExtension(opts: ConnectCodexOptions = {}): Promise<ExtensionConnectResult> {
+  const env = opts.env ?? process.env;
+  const platform = opts.platform ?? process.platform;
+  const timeoutMs = opts.timeoutMs ?? 15_000;
+  const pollMs = opts.pollMs ?? 100;
+  const started = Date.now();
+  const allProfiles = opts.profiles ?? discoverExtensionProfiles({ env, platform });
+  const profiles = profilesWithExtension(allProfiles, "codex");
+  const browsers = [...new Set(profiles.map((p) => p.browser))];
+  const rpc =
+    opts.rpc ?? ((method: string, params: Record<string, unknown>, ms: number) => codexRpc(method, params, ms, env));
+  const probeMs = Math.max(100, Math.min(1000, timeoutMs));
+  const probe = async () => {
+    await rpc("getInfo", {}, probeMs);
+  };
+  let lastError: unknown;
+  try {
+    await probe();
+    return {
+      kind: "codex",
+      connected: true,
+      profiles,
+      browsers,
+      message: `ChatGPT extension bridge connected${profiles.length ? ` (${profiles.map((p) => `${p.browser} / ${p.profile}`).join(", ")})` : ""}`,
+    };
+  } catch (e) {
+    lastError = e;
+  }
+  if (!profiles.length)
+    return {
+      kind: "codex",
+      connected: false,
+      profiles: [],
+      browsers: [],
+      message: "no Chromium browser profile has the ChatGPT extension installed",
+      next: "install the ChatGPT extension in Chrome, Edge, Brave, Chromium, Vivaldi or Arc, keep that browser open, then retry",
+    };
+  try {
+    if (opts.installHost) await opts.installHost(browsers, { env, platform });
+    else installCodexHost({ env, platform, browsers });
+  } catch (e) {
+    return {
+      kind: "codex",
+      connected: false,
+      profiles,
+      browsers,
+      message: `could not install the ChatGPT extension bridge host: ${firstLine(e)}`,
+      next: "run api-anything codex install, then retry",
+    };
+  }
+  const open =
+    opts.open ??
+    ((profile: ExtensionProfile, url: string) => openProfileUrl(profile, url, { env, platform, spawn: opts.spawn }));
+  for (const profile of profiles) {
+    try {
+      await open(profile, codexWakeUrl());
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  const remaining = Math.max(0, timeoutMs - (Date.now() - started));
+  const ok = await waitFor(
+    async () => {
+      try {
+        await probe();
+        return true;
+      } catch (e) {
+        lastError = e;
+        return false;
+      }
+    },
+    remaining,
+    pollMs,
+  );
+  if (ok)
+    return {
+      kind: "codex",
+      connected: true,
+      profiles,
+      browsers,
+      message: `ChatGPT extension bridge connected (${profiles.map((p) => `${p.browser} / ${p.profile}`).join(", ")})`,
+    };
+  const detail = lastError ? firstLine(lastError) : "";
+  return {
+    kind: "codex",
+    connected: false,
+    profiles,
+    browsers,
+    message: `the ChatGPT extension bridge did not connect within ${timeoutMs} ms${detail ? ` (${detail})` : ""}`,
+    next: "keep the browser open with the ChatGPT extension enabled and retry; run api-anything codex install if the native host is missing",
   };
 }
 

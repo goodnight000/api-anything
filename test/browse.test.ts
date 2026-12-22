@@ -114,7 +114,7 @@ async function withBrowseEnv(fn: () => Promise<void>): Promise<void> {
   }
 }
 
-test("API_ANYTHING_BROWSE parsing, binary override and conflict refusal", () => {
+test("API_ANYTHING_BROWSE parsing, binary override and coexistence", () => {
   for (const off of [undefined, "", "  ", "0", "false", "off", "no", "NO"]) {
     assert.equal(browseMode({ API_ANYTHING_BROWSE: off }), false, String(off));
   }
@@ -124,13 +124,12 @@ test("API_ANYTHING_BROWSE parsing, binary override and conflict refusal", () => 
   assert.equal(browseBinary({}), undefined);
   assert.equal(browseBinary({ API_ANYTHING_BROWSE_BIN: "  C:\\tools\\browse.exe " }), "C:\\tools\\browse.exe");
   assert.equal(browseRefusal({ API_ANYTHING_BROWSE: "1" }), undefined);
-  const conflict = browseRefusal({ API_ANYTHING_BROWSE: "1", API_ANYTHING_CDP: "chrome" });
-  assert.ok(conflict instanceof AttachError);
-  assert.match(conflict.message, /both set/);
+  // Coexistence: the bridge setting and a DevTools endpoint no longer refuse each other.
+  assert.equal(browseRefusal({ API_ANYTHING_BROWSE: "1", API_ANYTHING_CDP: "chrome" }), undefined);
   assert.equal(browseRefusal({ API_ANYTHING_CDP: "chrome" }), undefined);
 });
 
-test("browse mode refuses non-own page fetches and own-browser runs before starting anything", async () => {
+test("browse mode refuses non-own page fetches and lets an attached browser handle its own", async () => {
   await withBrowseEnv(async () => {
     assert.equal(browserAvailable(), true);
     await assert.rejects(
@@ -161,7 +160,7 @@ test("browse mode refuses non-own page fetches and own-browser runs before start
         profileDir: join(tmpdir(), "api-anything-browse-profile"),
         own: true,
       }),
-      (e: unknown) => e instanceof AttachError && /both set/.test(e.message),
+      (e: unknown) => e instanceof AttachError && /nothing answers as a browser at 127\.0\.0\.1:9222/.test(e.message),
     );
   });
 });

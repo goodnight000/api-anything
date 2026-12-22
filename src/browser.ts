@@ -345,9 +345,9 @@ export function openBrowser({
 }): Promise<BrowserContext> {
   const refused = sessionsRefusal() ?? browseRefusal();
   if (refused) return Promise.reject(refused);
-  if (browseMode())
-    return Promise.reject(browseOnlyRefusal("opening a browser context for a capture, trigger or login"));
   const cdp = attachSetting();
+  if (browseMode() && !cdp)
+    return Promise.reject(browseOnlyRefusal("opening a browser context for a capture, trigger or login"));
   const key = cdp
     ? `attached ${cdp}${userSessions() ? " user" : ""}`
     : `${headless ? "headless" : "headed"} ${profileDir}`;
@@ -2240,8 +2240,10 @@ export async function pageFetch(o: {
    * api-anything's in the attached browser's own context, and sends the cookies that browser holds
    */
   own?: boolean;
+  /** force the extension bridge (tier-2 bridge-eligible reads); otherwise only active when no CDP endpoint is set */
+  bridge?: boolean;
 }): Promise<PageFetchResult> {
-  if (browseMode()) {
+  if (o.bridge || (browseMode() && !attached())) {
     const refused = browseRefusal();
     if (refused) throw refused;
     if (!o.own)

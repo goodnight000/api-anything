@@ -4,7 +4,7 @@
  * reactive only.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { AttachError, bridgeEnv, bridgeName, browseMode, userSessions } from "./attach.js";
+import { AttachError, attached, bridgeEnv, bridgeName, browseMode, userSessions } from "./attach.js";
 import {
   browserAvailable,
   PAGE_FETCH_TIMEOUT_MS,
@@ -999,7 +999,8 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
       r = sent;
     } else {
       const viaPage = async (o: Operation) => {
-        if (browseMode()) {
+        const bridgeOwn = browseMode() && !ctx.shared && !o.publicOnly && o.readOnly;
+        if (browseMode() && !bridgeOwn && !attached()) {
           const name = bridgeName();
           const setting = bridgeEnv();
           if (ctx.shared)
@@ -1018,6 +1019,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
               `do the action yourself in Chrome, or unset ${setting} to use api-anything's own browser, where write rules and guards apply`,
             );
         }
+
         const req = buildRequest(o, ctx.args, session, ctx.gen, ctx.opts.files);
         // the page's fetch goes only to public addresses, as tier 1 does (tier 3 is not covered)
         if (guarded) await refusePrivate(o, req.url);
@@ -1033,6 +1035,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
           body: req.body,
           ...(req.bodyBytes ? { bodyBase64: Buffer.from(req.bodyBytes).toString("base64") } : {}),
           profileDir: profileDir(),
+          ...(bridgeOwn ? { bridge: true } : {}),
           timeoutMs: ctx.opts.timeoutMs,
           retryOnNavigation: o.readOnly,
           // the page's own cookies, unless they may not go (`bare`)
@@ -2082,18 +2085,18 @@ async function run(
   let authStep = 0;
   // API_ANYTHING_CDP_SESSIONS=user: the user's own spec is signed in where the attached browser is, and
   // nowhere else is there a sign-in to renew
-  const theirBrowser: { text: string; step: NextCall } | undefined =
-    userSessions() && !site.shared && !op.publicOnly
+  const bridgeOwn = browseMode() && !site.shared && !op.publicOnly && op.readOnly;
+  const theirBrowser: { text: string; step: NextCall } | undefined = bridgeOwn
+    ? {
+        text: `sign in to the site in the Chrome the user is signed into (${bridgeEnv()} runs there)`,
+        step: { action: "sign_in_browser" },
+      }
+    : userSessions() && !site.shared && !op.publicOnly
       ? {
           text: "sign in to the site in the browser api-anything is attached to, in a tab of their own (API_ANYTHING_CDP_SESSIONS=user: calls of their own specs use that browser's sign-ins)",
           step: { action: "sign_in_browser" },
         }
-      : browseMode() && !site.shared && !op.publicOnly
-        ? {
-            text: `sign in to the site in the Chrome the user is signed into (${bridgeEnv()} runs there)`,
-            step: { action: "sign_in_browser" },
-          }
-        : undefined;
+      : undefined;
   /** where the user signs in again when a re-import brought back no new login (`reimportIfBrowser`) */
   let signIn = theirBrowser;
   const reimport = async () => {
