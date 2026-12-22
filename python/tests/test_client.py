@@ -113,6 +113,10 @@ class Transport(WithFake):
         self.assertEqual(c.find("hn stories")["q"], "hn stories")
         self.assertEqual(self.fake.last["query"], {"q": "hn stories"})
 
+    def test_call_fields_string_drops_spaces_around_commas(self) -> None:
+        self.client().call("hacker-news", "frontPage", fields=" title, points,")
+        self.assertEqual(self.fake.last["body"], {"view": {"fields": ["title", "points"]}})
+
     def test_call_body(self) -> None:
         r = self.client().call(
             "hacker-news",
