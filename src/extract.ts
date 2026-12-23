@@ -1,6 +1,7 @@
 /** Turn a response body into the compact value an agent sees: parse, extract, pick, cap. */
-import { type HTMLElement, type Node, parse as parseHtml } from "node-html-parser";
+import type { HTMLElement, Node } from "node-html-parser";
 import { jsonValueEnd, parseJson } from "./codec.js";
+import { parseHtml } from "./html.cjs";
 import type { ResponseSpec } from "./spec.js";
 import { parseEventStream, readsAsEventStream } from "./stream.js";
 
