@@ -2,7 +2,7 @@
 
 `getJob(job)` reads a public job on Workday's own employer careers tenant at `workday.wd5.myworkdayjobs.com`. This spec covers that employer only. Other employers using Workday have different tenants and are not supported by this operation.
 
-Copy the complete last job segment, including its `JR-` requisition suffix, from a public Workday employer job link. Example: `Senior-Technical-Consultant--Integrations---Higher-Education---Nonprofit_JR-0111391`. A historical slug need not match the current displayed title.
+Copy the complete last job segment, including its `JR-` requisition suffix, from a public Workday employer job link. Example: `Senior-Forward-Deployed-Engineer_JR-0112355`. A historical slug need not match the current displayed title.
 
 The result contains displayed `title`, primary `location`, optional `additionalLocations`, frontend `timeType` and `remoteType` labels, `jobReqId`, `jobPostingId` and `externalUrl`. Additional locations may be absent. Labels are preserved as supplied; `Flex` is not a guarantee of fully remote work, and `Full Time` is not inferred from schema.org employmentType. The public listing does not prove the position remains open or that an application will be accepted. This operation does not search jobs, paginate a catalog, apply, upload files, access accounts or return the full job description.
 
@@ -15,3 +15,5 @@ Held-out `Technical-Consultant_JR-0110821` returned Integration Consultant in Ho
 Source SEO `employmentType: OTHER` and `jobLocationType: TELECOMMUTE` do not replace the frontend's `timeType: Full Time` and `remoteType: Flex`. Frontend labels ground the returned fields. Authentication status was false in the public catalog, and the learning profile was initially empty with no login/import; anonymous cookies alone are not a signed-in user.
 
 See `docs/research/discovery/workday-qualified-r1.md` and `workday-coordinator-finalize-r2.md` for capture IDs, exact requests, comparisons, qualification receipts and limits. Raw captures, response bodies and session state remain ignored. Third-party routes and field availability may change.
+
+The `JR-0111391` example had closed (HTTP 404) by 2026-12-22. It was replaced with `Senior-Forward-Deployed-Engineer_JR-0112355`, one day old on the public job list on 2026-12-23.

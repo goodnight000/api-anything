@@ -77,7 +77,7 @@
           "type": "string",
           "required": true,
           "description": "Complete final job-link segment, including its JR requisition suffix, copied from a public Workday employer job link.",
-          "example": "Senior-Technical-Consultant--Integrations---Higher-Education---Nonprofit_JR-0111391"
+          "example": "Senior-Forward-Deployed-Engineer_JR-0112355"
         }
       ],
       "readOnly": true,
