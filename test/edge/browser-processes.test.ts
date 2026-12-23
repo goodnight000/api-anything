@@ -25,11 +25,10 @@ const noSignals =
   process.platform === "win32" &&
   "Windows has no signals: process.kill ends the process at once, as the SIGKILL test does";
 let homes = 0;
-/** A fresh API_ANYTHING_HOME, made current for in-process calls. */
+/** A fresh home. Tests run side by side, so none is made current but by the one test that calls in this process. */
 function newHome(): string {
   const h = join(TMP, `home${++homes}`);
   mkdirSync(join(h, "sites"), { recursive: true });
-  process.env.API_ANYTHING_HOME = h;
   return h;
 }
 
@@ -114,25 +113,28 @@ after(() => {
 });
 /* ------------------------------------------------------------ two processes, one profile */
 
-describe("two processes sharing the Chrome profile; signals and zombies", { skip: noChrome }, () => {
+describe("two processes sharing the Chrome profile; signals and zombies", {
+  skip: noChrome,
+  concurrency: 2,
+}, () => {
   let fx: EdgeFixture;
-  let home: string;
-  before(async () => {
-    await closeBrowser();
-    fx = await startEdgeFixture();
-    home = newHome();
+  before(async () => (fx = await startEdgeFixture()));
+  /** A home of the test's own, with its own profile: what is left on that is this test's. */
+  const ownHome = () => {
+    const home = newHome();
     writeSpec(home, fx, [
       op(fx, "page", "/data-page?name={name}", "/api/data", { minTier: 3 }),
       // stored template points at a path that now 404s: drift, healable by recapture from /data-page
       op(fx, "gone", "/data-page?name={name}", "/api/gone"),
     ]);
-  });
+    return home;
+  };
   after(async () => {
     await closeBrowser();
     await fx.close();
   });
 
-  async function mcpHoldingChrome() {
+  async function mcpHoldingChrome(home: string) {
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: ["--import", "tsx", CLI, "mcp"],
@@ -150,12 +152,14 @@ describe("two processes sharing the Chrome profile; signals and zombies", { skip
   }
 
   test("a CLI capture exits cleanly and leaves no Chrome behind", async () => {
+    const home = ownHome();
     const r = await cli(home, ["capture", `${fx.url}/data-page?name=cli`]);
     assert.equal(r.code, 0, r.stderr);
     assert.ok(await noChromes(home, 3000), "Chrome processes left on the profile");
   });
 
   test("Ctrl-C mid-capture exits 130 and kills Chrome", { skip: noSignals }, async () => {
+    const home = ownHome();
     let pid = 0;
     // a wait step keeps the capture busy (the SSE page alone no longer holds a capture open)
     const running = cli(home, ["capture", `${fx.url}/sse-page?name=sigint`, "--steps", BUSY], {
@@ -171,6 +175,7 @@ describe("two processes sharing the Chrome profile; signals and zombies", { skip
   });
 
   test("SIGKILL mid-capture leaves no Chrome behind, and the next run can launch on the profile", async () => {
+    const home = ownHome();
     let pid = 0;
     // a wait step keeps the capture busy (the SSE page alone no longer holds a capture open)
     const running = cli(home, ["capture", `${fx.url}/sse-page?name=sigkill`, "--steps", BUSY], {
@@ -186,13 +191,15 @@ describe("two processes sharing the Chrome profile; signals and zombies", { skip
   });
 
   test("closing the MCP server's stdin exits it and its Chrome", async () => {
-    const { client, pid } = await mcpHoldingChrome();
+    const home = ownHome();
+    const { client, pid } = await mcpHoldingChrome(home);
     await client.close();
     assert.ok(await until(() => !alive(pid), 5000), "server still running");
     assert.ok(await noChromes(home, 5000), "Chrome left running");
   });
 
   test("SIGTERM mid-capture exits promptly", { skip: noSignals }, async () => {
+    const home = ownHome();
     let pid = 0;
     // a wait step keeps the capture busy (the SSE page alone no longer holds a capture open)
     const running = cli(home, ["capture", `${fx.url}/sse-page?name=sigterm`, "--steps", BUSY], {
@@ -208,7 +215,8 @@ describe("two processes sharing the Chrome profile; signals and zombies", { skip
   });
 
   test("while an MCP server holds the profile, a CLI capture fails fast with a hint naming the lock", async () => {
-    const { client } = await mcpHoldingChrome();
+    const home = ownHome();
+    const { client } = await mcpHoldingChrome(home);
     try {
       const r = await cli(home, ["capture", `${fx.url}/data-page?name=second`], { killAfterMs: 60_000 });
       if (r.code === 0) return; // sharing the browser would be a fine fix too
@@ -224,7 +232,8 @@ describe("two processes sharing the Chrome profile; signals and zombies", { skip
   });
 
   test("a heal that could not launch Chrome (profile locked) does not mark the op stale for 30 min", async () => {
-    const { client } = await mcpHoldingChrome();
+    const home = ownHome();
+    const { client } = await mcpHoldingChrome(home);
     process.env.API_ANYTHING_HOME = home;
     let first: Awaited<ReturnType<typeof call>>;
     try {
@@ -238,7 +247,8 @@ describe("two processes sharing the Chrome profile; signals and zombies", { skip
   });
 
   test("the MCP server exits on SIGTERM once it has launched Chrome", { skip: noSignals }, async () => {
-    const { client, pid } = await mcpHoldingChrome();
+    const home = ownHome();
+    const { client, pid } = await mcpHoldingChrome(home);
     try {
       process.kill(pid, "SIGTERM");
       assert.ok(await until(() => !alive(pid), 5000), "server still running 5 s after SIGTERM");
