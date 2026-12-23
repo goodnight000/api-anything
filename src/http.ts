@@ -128,6 +128,8 @@ export interface SendOptions {
   timeoutMs?: number;
   /** gap between requests to one site, ±30% (default 1 s); 0 sends without pacing */
   minIntervalMs?: number;
+  /** a signed-out read at the default interval: a few in a row go at once (`pace`) */
+  burst?: boolean;
   /**
    * someone else's spec, or a candidate verified in the background: the request and every redirect hop
    * must be https to a public host (`badAddress`) that resolves to no loopback, private, link-local,
@@ -602,11 +604,12 @@ export class BadHeader extends Error {
 /**
  * Reserve the next send slot for a site, then wait for it; concurrent callers, in any process, queue
  * up. Under a `budget` the reservation checks and counts it in the same locked step, and throws
- * `BudgetSpent` without reserving when the send would go over it.
+ * `BudgetSpent` without reserving when the send would go over it. `burst`: the first few in a row wait
+ * for nothing (`reserveSend`).
  */
-export async function pace(site: string, minIntervalMs = 1000, budget?: SendBudget): Promise<void> {
+export async function pace(site: string, minIntervalMs = 1000, budget?: SendBudget, burst = false): Promise<void> {
   if (minIntervalMs <= 0 && !budget) return;
-  const at = reserveSend(site, Math.max(0, minIntervalMs), Date.now(), budget);
+  const at = reserveSend(site, Math.max(0, minIntervalMs), Date.now(), budget, burst);
   const wait = at - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
 }
@@ -779,7 +782,7 @@ export async function send(
 ): Promise<Sent> {
   const req = buildRequest(op, args, session, opts.gen, opts.files);
   if (opts.publicOnly) await refusePrivate(op, req.url);
-  await pace(opts.site, opts.minIntervalMs, opts.budget);
+  await pace(opts.site, opts.minIntervalMs, opts.budget, opts.burst);
   const timeoutMs = opts.timeoutMs ?? 30_000;
   const signal = AbortSignal.timeout(timeoutMs);
   let hop: RequestWithFileBody = {

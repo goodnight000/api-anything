@@ -590,7 +590,12 @@ export function holdRecovery(
   let set = false;
   updateState((s) => {
     set = (s.ended[safeName(site)] ?? 0) < began;
-    if (set) s.recovery[key(safeName(site), op)] = held;
+    if (!set) return;
+    s.recovery[key(safeName(site), op)] = held;
+    // A re-import of the same cookies is told as `unchanged` for as long as the hold lasts, or it would end
+    // it: the call's own re-import went by this record, which may have run out while the recovery ran.
+    const pushed = s.pushed[safeName(site)];
+    if (pushed && pushed.until > began) pushed.until = held.until;
   });
   return set ? held : undefined;
 }
@@ -636,6 +641,9 @@ const ownSlots = new Map<string, number>();
 /** A gap between two sends is the interval ± this share of it: an exact period is a robot's. */
 export const PACE_JITTER = 0.3;
 
+/** How many signed-out reads of a site may go at once before the interval spaces them (`pace`'s `burst`). */
+export const BURST = 5;
+
 const sendsFile = () => join(home(), "sends.json");
 const ownSends = new Map<string, number[]>();
 
@@ -661,11 +669,31 @@ export class SendSlotBusy extends LockBusy {}
  * pace.json's lock, so separate processes (a CLI loop, agents in parallel) queue up too; a home that
  * cannot be written paces and counts this process only. A lock another process kept for the whole
  * wait throws `SendSlotBusy`, reserving nothing: counting this process alone there would let both send.
+ *
+ * With `burst`, `BURST` sends in a row wait for nothing. `<site> burst` is when the site's sends so far
+ * would have ended at one per interval, and a burst may run ahead of that by the rest of its `BURST`, so
+ * the rate over time stays one per interval. Every send moves both on. One without `burst` waits for the
+ * slot alone, never for the burst's debt, and a burst never moves a slot another send reserved back.
  */
-export function reserveSend(site: string, intervalMs: number, now = Date.now(), budget?: SendBudget): number {
+export function reserveSend(
+  site: string,
+  intervalMs: number,
+  now = Date.now(),
+  budget?: SendBudget,
+  burst = false,
+): number {
   const gap = Math.round(intervalMs * (1 - PACE_JITTER + Math.random() * 2 * PACE_JITTER));
+  const debt = `${site} burst`; // no site's name holds a space (`safeName`)
+  const t = (slots: Record<string, unknown>, k: string) => (typeof slots[k] === "number" ? slots[k] : 0);
+  const free = (slots: Record<string, unknown>) => (burst ? t(slots, debt) - (BURST - 1) * intervalMs : t(slots, site));
+  const move = (slots: Record<string, unknown>, at: number) => {
+    const from = Math.max(at, t(slots, debt));
+    // the interval as it is while a burst lasts, so jitter never makes it a send longer or shorter
+    slots[debt] = from + (burst && from - at <= (BURST - 2) * intervalMs ? intervalMs : gap);
+    slots[site] = Math.max(at + gap, t(slots, site));
+  };
   const take = (slotOf: number, sent: number[]) => {
-    const at = Math.max(now, slotOf);
+    const at = Math.max(now, Math.round(slotOf));
     if (budget && !budget.exempt) {
       const over = overBudget(site, budget.pace, sent, at, now);
       if (over) throw over;
@@ -679,8 +707,8 @@ export function reserveSend(site: string, intervalMs: number, now = Date.now(), 
       // a slot in the past holds nothing back
       for (const [k, t] of Object.entries(slots)) if (!(typeof t === "number" && t > now)) delete slots[k];
       const sends = budget ? record(readHint<unknown>(sendsFile(), {})) : {};
-      const at = take((slots[site] as number | undefined) ?? 0, lastHour(sends[site], now));
-      slots[site] = at + gap;
+      const at = take(free(slots), lastHour(sends[site], now));
+      move(slots, at);
       writePrivate(paceFile(), JSON.stringify(slots));
       if (counts) {
         for (const k of Object.keys(sends)) if (!lastHour(sends[k], now).length) delete sends[k];
@@ -692,8 +720,10 @@ export function reserveSend(site: string, intervalMs: number, now = Date.now(), 
   } catch (e) {
     if (e instanceof BudgetSpent) throw e;
     if (e instanceof LockBusy) throw new SendSlotBusy(e.file, e.waitMs);
-    const at = take(ownSlots.get(site) ?? 0, lastHour(ownSends.get(site), now));
-    ownSlots.set(site, at + gap);
+    const own = Object.fromEntries(ownSlots);
+    const at = take(free(own), lastHour(ownSends.get(site), now));
+    move(own, at);
+    for (const k of [site, debt]) ownSlots.set(k, own[k]!);
     if (counts) ownSends.set(site, [...lastHour(ownSends.get(site), now), at].slice(-MAX_PER_HOUR));
     return at;
   }

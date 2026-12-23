@@ -196,7 +196,7 @@ async function reuse(
   // its report is what promotes it: the question is asked before the call, if it never was
   await askOnce();
   const op = found.op.name;
-  const r = await call(name, op, found.args, { minIntervalMs: o.minIntervalMs });
+  const r = await call(name, op, found.args, { minIntervalMs: o.minIntervalMs ?? 1000 });
   if (!r.ok || empty(r.data)) return undefined;
   const answer = capOutput(r.data);
   const status = found.op.version?.status;
@@ -909,7 +909,8 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
     }),
   }));
 
-  const holdout = await call(site, op, input.args3, { minIntervalMs: o.minIntervalMs });
+  // learning keeps the site's pace throughout: an interval that is asked for takes no burst
+  const holdout = await call(site, op, input.args3, { minIntervalMs: o.minIntervalMs ?? 1000 });
   const held = holdout.ok && !empty(holdout.data);
   const check = CheckSchema.safeParse({
     args: input.args3,

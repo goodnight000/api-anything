@@ -21,6 +21,7 @@ import type {
   Request,
   Response,
   Route,
+  WebSocketRoute,
 } from "playwright-core";
 import {
   ATTACH_MS,
@@ -1005,11 +1006,34 @@ const socketGuards = new WeakMap<BrowserContext, { guards: Set<SocketGuard>; rea
  * ponytail: a socket can't be traced to its page, so a concurrent run's sends are guarded too
  * while a write is being learned; that errs on the side of not sending.
  */
+/**
+ * Asks a context that other runs use too for a route. Playwright turns one on page by page, and a page of
+ * another run that closes meanwhile fails the ask, though the browser is as it was: it is asked again.
+ */
+async function askAgain(add: () => Promise<unknown>, undo?: () => Promise<void>): Promise<void> {
+  for (let left = 4; ; left--)
+    try {
+      await add();
+      return;
+    } catch (e) {
+      // Playwright keeps a route it could not turn on
+      await undo?.().catch(() => {});
+      if (!left) throw e;
+    }
+}
+
+type Handler = (route: Route) => unknown;
+export const routeAll = (ctx: BrowserContext, handler: Handler) =>
+  askAgain(
+    () => ctx.route("**/*", handler),
+    () => ctx.unroute("**/*", handler),
+  );
+
 async function guardSockets(ctx: BrowserContext, guard: SocketGuard): Promise<() => void> {
   let g = socketGuards.get(ctx);
   if (!g) {
     const guards = new Set<SocketGuard>();
-    const ready = ctx.routeWebSocket(/.*/, (ws) => {
+    const onSocket = (ws: WebSocketRoute) => {
       const server = ws.connectToServer();
       ws.onMessage((m) => {
         const ex: Exchange = {
@@ -1019,8 +1043,9 @@ async function guardSockets(ctx: BrowserContext, guard: SocketGuard): Promise<()
         };
         if (![...guards].some((drop) => drop(ex))) server.send(m);
       });
-    });
-    g = { guards, ready };
+    };
+    // of two routes that match, Playwright calls one: asking again adds no second handler to a socket
+    g = { guards, ready: askAgain(() => ctx.routeWebSocket(/.*/, onSocket)) };
     socketGuards.set(ctx, g);
   }
   g.guards.add(guard);
@@ -1184,6 +1209,10 @@ export interface Streaming {
   unread?: boolean;
   /** taken by an exchange */
   claimed?: boolean;
+  /** what the browser says it received, decoded, whether or not it hands the pieces over */
+  size?: number;
+  /** its loading failed: what came is not all of it */
+  failed?: boolean;
 }
 
 /**
@@ -1205,7 +1234,7 @@ export function keepPiece(s: Streaming, buf: Buffer): Buffer {
  * never reads an EventSource's. Each stream's pieces are kept up to `MAX_BODY_BYTES`; the page itself
  * is not touched and gets every byte as before.
  */
-async function streamTap(ctx: BrowserContext, page: Page) {
+export async function streamTap(ctx: Pick<BrowserContext, "newCDPSession">, page: Page) {
   const cdp = await ctx.newCDPSession(page);
   const methods = new Map<string, string>();
   const streams = new Map<string, Streaming>();
@@ -1215,6 +1244,19 @@ async function streamTap(ctx: BrowserContext, page: Page) {
     if (!s || !data) return;
     const kept = keepPiece(s, Buffer.from(data, "base64"));
     if (kept.byteLength && carriesField(decoders.get(id)!.decode(kept, { stream: true }))) s.last = Date.now();
+  };
+  /**
+   * A short stream can be over before the ask to follow it reaches a busy browser, which then refuses it.
+   * It still holds the body and has said how long it is, so one within the cap is read whole. True when it was:
+   * never one whose length was not said, that failed, or that its reader has let go of (`drop`) meanwhile.
+   */
+  const finished = async (requestId: string, s: Streaming) => {
+    for (const end = Date.now() + 1000; !s.ended && Date.now() < end; ) await sleep(20);
+    if (!s.ended || s.failed || s.size === undefined || s.size > MAX_BODY_BYTES) return false;
+    if (streams.get(requestId) !== s) return false;
+    const r = await cdp.send("Network.getResponseBody", { requestId });
+    add(requestId, r.base64Encoded ? r.body : Buffer.from(r.body).toString("base64"));
+    return true;
   };
   cdp.on("Network.requestWillBeSent", (e) => void methods.set(e.requestId, e.request.method));
   cdp.on("Network.responseReceived", (e) => {
@@ -1238,20 +1280,28 @@ async function streamTap(ctx: BrowserContext, page: Page) {
         add(e.requestId, r.bufferedData);
         s.ready = true;
       },
-      () => {
-        s.unread = true;
+      async () => {
+        s.unread = !(await finished(e.requestId, s).catch(() => false));
         s.ready = true;
       },
     );
   });
-  cdp.on("Network.dataReceived", (e) => add(e.requestId, e.data));
+  cdp.on("Network.dataReceived", (e) => {
+    const s = streams.get(e.requestId);
+    if (s) s.size = (s.size ?? 0) + e.dataLength;
+    add(e.requestId, e.data);
+  });
   const done = ({ requestId }: { requestId: string }) => {
     methods.delete(requestId);
     const s = streams.get(requestId);
     if (s) s.ended = true;
   };
   cdp.on("Network.loadingFinished", done);
-  cdp.on("Network.loadingFailed", done);
+  cdp.on("Network.loadingFailed", (e) => {
+    const s = streams.get(e.requestId);
+    if (s) s.failed = true;
+    done(e);
+  });
   await cdp.send("Network.enable");
   return {
     /** the stream answering this request, once the session has seen its response (up to a second later) */
@@ -1510,6 +1560,17 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     uncarry = await seed(ctx, o.url, o.jar, Math.max(0, deadline - Date.now()));
     // a guarded run does not start without the browser's record of who opens which tab
     if (o.intercept) tabs = await tabsOf(ctx);
+    // before the page exists: one being created as the context's first route goes in is never intercepted
+    if (o.intercept && !theirs.has(ctx)) {
+      const c = ctx;
+      const passOn = (route: Route) => route.fallback();
+      const end = uncarry;
+      uncarry = () => {
+        end();
+        void c.unroute("**/*", passOn).catch(() => {});
+      };
+      await routeAll(c, passOn);
+    }
     page = await openTab(ctx);
   } catch (e) {
     release();
@@ -1952,7 +2013,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   };
 
   try {
-    if (guard) await (perPage ? page.route("**/*", guard) : ctx.route("**/*", guard));
+    if (guard) await (perPage ? page.route("**/*", guard) : routeAll(ctx, guard));
     // A chat "send" goes over an open socket, where no HTTP route sees it; a popup's socket too.
     if (intercept && !perPage) dropSocketSends = await guardSockets(ctx, (ex) => intercept(ex, acting));
     // in place before the first document, so that what it defers (fetchLater) passes through it
