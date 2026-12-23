@@ -63,7 +63,7 @@ describe("a server's armed direct pool", () => {
 
   test("a call answers the same armed as over Node's own fetch: redirect taken, cookies kept, body parsed", async () => {
     const plain = await send(op(), {}, none, { site: "pool-plain", minIntervalMs: 0 });
-    await armSitePool();
+    armSitePool();
     const armed = await send(op(), {}, none, { site: "pool-armed", minIntervalMs: 0 });
     assert.equal(plain.status, 200);
     assert.equal(armed.status, plain.status);
@@ -86,7 +86,7 @@ describe("a server's armed direct pool", () => {
     warm.on("connection", () => opened++);
     await new Promise<void>((r) => warm.listen(0, "127.0.0.1", r));
     const at = `http://127.0.0.1:${(warm.address() as AddressInfo).port}`;
-    await armSitePool();
+    armSitePool();
     opened = 0;
     try {
       assert.equal(await (await siteFetch(`${at}/a`)).text(), "ok");

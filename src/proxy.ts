@@ -228,22 +228,18 @@ async function dispatcherFor(cfg: ProxyConfig) {
   return agent;
 }
 
+/** the connections of traffic that takes no proxy, made by the first request: loading undici costs a server's start 60 ms of CPU */
 let direct: InstanceType<Undici["Agent"]> | undefined;
-let pool: InstanceType<Undici["Agent"]> | undefined;
+let longLived = false;
 const nativeFetch = globalThis.fetch;
 
 /**
  * Give long-lived processes (`serveStdio`, `serve`) a longer keep-alive
  * timeout. One-shot calls use the default keep-alive timeout.
  */
-export async function armSitePool(): Promise<void> {
-  if (pool) return;
-  try {
-    const { Agent } = await loadUndici();
-    pool = new Agent({ keepAliveTimeout: KEEP_ALIVE_MS });
-  } catch {
-    // Leave direct traffic on the shorter timeout.
-  }
+export function armSitePool(): void {
+  if (!longLived) direct = undefined;
+  longLived = true;
 }
 
 const hasCookie = (headers: RequestInit["headers"]) => !!headers && new Headers(headers as HeadersInit).has("cookie");
@@ -358,7 +354,7 @@ export const hasRawZstd = (response: Response): boolean => rawZstd.has(response)
 
 /**
  * `fetch` for a site: through the proxy when one is set and the host does not bypass it, over the
- * armed pool or the default dispatcher otherwise. Registry and report traffic call
+ * process's own connections otherwise. Registry and report traffic call
  * `fetch` and never this.
  */
 export async function siteFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
@@ -391,9 +387,8 @@ export async function siteFetch(input: string | URL | Request, init?: RequestIni
   if (!proxy && globalThis.fetch !== nativeFetch) {
     return (await globalThis.fetch(url, options)) as Response;
   }
-  const route = proxy ? (await dispatcherFor(proxy)).dispatcher : pool;
-  if (!route) direct ??= new undici.Agent();
-  const dispatcher = route ?? direct!;
+  if (!proxy) direct ??= new undici.Agent(longLived ? { keepAliveTimeout: KEEP_ALIVE_MS } : {});
+  const dispatcher = proxy ? (await dispatcherFor(proxy)).dispatcher : direct!;
   // Fetch uses Z_SYNC_FLUSH at EOF, accepting a cut gzip member as a complete
   // response. Decode upstream so a partial body never reaches the recipe.
   const method = options?.method ?? "GET";

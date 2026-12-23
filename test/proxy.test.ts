@@ -328,7 +328,7 @@ describe("site traffic through a local proxy", () => {
         minIntervalMs: 0,
       });
     for (const route of ["direct", "pooled", "proxy"]) {
-      if (route === "pooled") await armSitePool();
+      if (route === "pooled") armSitePool();
       if (route === "proxy") use();
       await assert.rejects(sendPath("/gzip-cut"), BrokenCompression, route);
       assert.equal((await sendPath("/gzip")).body, '{"ok":true}', route);
