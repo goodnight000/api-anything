@@ -183,6 +183,8 @@ export const lockRefused = (host: string, file: string, e: unknown) =>
 
 /** How long attaching may take: the endpoint's answer, then the connection. */
 export const ATTACH_MS = 5000;
+/** The connection to a browser that has just answered: one with many tabs, or a busy machine, takes its time. */
+export const CONNECT_MS = 15_000;
 /** How long the user has to answer Chrome's prompt: Chrome asks them to allow each new connection to the endpoint it opened itself. */
 export const ATTACH_PROMPT_MS = 30_000;
 

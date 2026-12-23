@@ -3,6 +3,29 @@
 Every release is on [npm](https://www.npmjs.com/package/api-anything). Live verification results
 and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md).
 
+## 0.10.0, 2026-12-23
+
+If you teach api-anything new sites, update: this release fixes two ways a write could really be sent while it was being learned.
+
+### Fixed
+
+- **Learning two things at the same moment could really send one of the writes.** The second run's page was not guarded, so a write being learned, or a click in a read's steps that deletes something, reached the site. One run at a time was always guarded. Present in every version checked (0.8.0 and 0.9.0) (#404).
+- A write that a page sends as it closes could slip out on a busy machine, about once in 300 pages in a traced run. The page is now watched for 0.3 s longer before it is closed (#410).
+- The first call after a laptop slept, or after the process was very busy, could fail with "the connection was reset". A read is now asked once more on a new connection. A write never is (#409).
+- On a busy machine, learning could miss a short streamed answer and learn the page around it instead (#405).
+- A learning run no longer fails, and no longer makes later ones fail, because another run's page closed at that moment (#404).
+- `setup` on Windows works where Claude Code, Codex, Gemini CLI or VS Code is started by a `.cmd` file: it writes the agent's config file instead of starting it. It also updates its own entry when that says `npx.CMD` (#316, #407).
+- `google-flights.priceCalendar` asks for the caller's dates again, and for any month, not only the next two (#165, #402).
+- Kept answers stay within their size limit when a key is added later, and importing the same cookies again no longer ends the pause after a failed sign-in (#399, #402).
+
+### Changed
+
+- **Several reads of one site answer sooner.** Up to five plain-HTTP reads in a row go at once when you are not signed in to the site. Five reads of arXiv took 0.2 to 0.35 s instead of 3.7. The rate over time is still about one a second, and signed-in calls, writes and sites with a pace of their own are spaced as before (#402).
+- **A CLI call and a server start use about half the CPU**, and an idle server 16 to 19 MB less memory. `import "api-anything"` takes about a third of the CPU and loads the MCP SDK only when `createServer` or `serveStdio` is first called (#312, #408).
+- The package ships bundled JavaScript, not minified, with the licences of what it holds in `dist/LICENSES.txt`. The public exports are the same. Internal files such as `dist/proxy.js` are gone, and `createServer()` is no longer an `instanceof` the `McpServer` class of your own copy of the MCP SDK (#408).
+- Learning, repairing, and calls that run a page take 0.3 s longer (#410).
+- The README shows what the tool does that `curl` cannot, with answers from today.
+
 ## 0.9.0, 2026-12-23
 
 This is the first release on npm since 0.8.0. It includes everything listed under 0.8.1, which was never published.

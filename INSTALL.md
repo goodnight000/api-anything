@@ -56,7 +56,7 @@ npx -y api-anything call hacker-news search query=sqlite
 
 Expect `"ok":true` and `"tier":1`, a plain HTTP call with no browser.
 
-For an MCP client `setup` does not know (Gemini CLI, VS Code), run `npx -y api-anything mcp --print-config`
+For an MCP client `setup` does not know (Windsurf, Cline), run `npx -y api-anything mcp --print-config`
 and use the entry it prints for that client: it names `node` and the CLI by absolute path, because a
 client started from the Dock or a menu may not get the shell's `PATH`.
 
@@ -68,6 +68,6 @@ fixes are in [docs/QUICKSTART.md](docs/QUICKSTART.md#client-timeouts).
 - What setup connected, from its summary, and what step 4 returned.
 - They need to restart this agent session to load the new tools.
 - If no Chromium browser (Chrome, Brave, Edge, Chromium, Vivaldi, Arc) was found, they need one to
-  learn new sites; calls to shared operations work without it.
+  learn new sites and for the few operations a site answers only in a browser; all others work without it.
 - Something to ask after the restart: "What does Goodreads rate Piranesi?", or a question about any
   other site they use.
