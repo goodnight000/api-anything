@@ -912,6 +912,7 @@ test("a short GCM tag or a wrong-length IV is refused before decrypting", () => 
     { tag: Buffer.from(env.tag, "base64").subarray(0, 12).toString("base64") },
     { iv: Buffer.alloc(8).toString("base64") },
     { data: "not base64!" },
+    { data: 7 },
   ]) {
     writeEnvelope(file, { ...env, ...bad });
     assert.throws(

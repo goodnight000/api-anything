@@ -474,10 +474,10 @@ function sealWith(k: DataKey, text: string, label: string): string {
 }
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
-const bytes = (v: unknown, n?: number): Buffer | undefined => {
+const bytes = (v: unknown, n: number): Buffer | undefined => {
   if (typeof v !== "string" || !BASE64.test(v)) return undefined;
   const b = Buffer.from(v, "base64");
-  return n === undefined || b.length === n ? b : undefined;
+  return b.length === n ? b : undefined;
 };
 
 function open(text: string, file: string, label: string, next: string): string {
@@ -497,7 +497,8 @@ function open(text: string, file: string, label: string, next: string): string {
     );
   const iv = bytes(env.iv, 12);
   const tag = bytes(env.tag, 16);
-  const data = bytes(env.data);
+  // megabytes, and the tag authenticates what they decode to: no pattern runs over them
+  const data = typeof env.data === "string" ? Buffer.from(env.data, "base64") : undefined;
   if (!iv || !tag || !data || typeof env.kid !== "string" || typeof env.key !== "string")
     throw broken("its iv, tag, data or key id is malformed");
   const k = dataKey(env.key);
