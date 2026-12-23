@@ -108,3 +108,22 @@ export async function outwaitsLock<T>(p: Promise<T>): Promise<T> {
   pass(1000);
   return watched;
 }
+
+/**
+ * `p`, a run whose request never comes: the 3 s it gives a quiet page to send it pass once `loaded` says the
+ * page is up and its steps have had a moment. Too early costs only time: whatever the page sends starts the 3 s anew.
+ */
+export async function unmatched<T>(p: Promise<T>, loaded: () => boolean = () => true): Promise<T> {
+  let since: number | undefined;
+  const timer = setInterval(() => {
+    if (since === undefined && loaded()) since = performance.now();
+    if (since === undefined || performance.now() - since < 900) return;
+    clearInterval(timer);
+    pass(3500);
+  }, 50);
+  try {
+    return await p;
+  } finally {
+    clearInterval(timer);
+  }
+}

@@ -45,7 +45,7 @@ const BIN = browserChoice()?.bin;
 const fast = { minIntervalMs: 0 };
 after(() => {
   delete process.env.API_ANYTHING_CDP;
-  rmSync(HOME, { recursive: true, force: true });
+  rmSync(HOME, { recursive: true, force: true, maxRetries: 10 });
 });
 
 /** One read of `path` at `minTier`, the page `trigger` its tier-3 run opens. */

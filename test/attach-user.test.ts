@@ -74,7 +74,7 @@ const restore = () => {
 };
 after(() => {
   restore();
-  rmSync(HOME, { recursive: true, force: true });
+  rmSync(HOME, { recursive: true, force: true, maxRetries: 10 });
 });
 
 /** A directory that stands in for Chrome's default user data directory: what API_ANYTHING_CDP=chrome reads. */

@@ -52,7 +52,7 @@ const BIN = browserChoice()?.bin;
 const fast = { minIntervalMs: 0 };
 after(() => {
   delete process.env.API_ANYTHING_CDP;
-  rmSync(HOME, { recursive: true, force: true });
+  rmSync(HOME, { recursive: true, force: true, maxRetries: 10 });
 });
 
 async function until(what: string, fn: () => unknown, ms = 20_000): Promise<void> {

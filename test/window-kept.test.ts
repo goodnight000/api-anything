@@ -27,7 +27,7 @@ import { userCloses, windowTab } from "./fixture/window.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-window-kept-"));
 process.env.API_ANYTHING_HOME = HOME;
-after(() => rmSync(HOME, { recursive: true, force: true }));
+after(() => rmSync(HOME, { recursive: true, force: true, maxRetries: 10 }));
 
 const cookie = (name: string, value = "v-0123456789"): StoredCookie => ({
   name,

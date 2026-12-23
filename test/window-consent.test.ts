@@ -22,7 +22,7 @@ import { userCloses, windowTab } from "./fixture/window.js";
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-window-consent-"));
 process.env.API_ANYTHING_HOME = HOME;
 const fast = { minIntervalMs: 0 };
-after(() => rmSync(HOME, { recursive: true, force: true }));
+after(() => rmSync(HOME, { recursive: true, force: true, maxRetries: 10 }));
 
 /** `kind`'s flights read at `minTier` under `name`, its baseUrl the walled page, as a hint opens it. */
 function saveFlights(fx: Fixture, kind: string, name: string, minTier: 1 | 2 | 3): void {

@@ -22,7 +22,7 @@ import { type Fixture, PUBLIC_BEARER, startFixture } from "./fixture/server.js";
 // the browser keeps what it learned about the installed Chrome under the home: not the user's own
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-browser-"));
 process.env.API_ANYTHING_HOME = HOME;
-after(() => rmSync(HOME, { recursive: true, force: true }));
+after(() => rmSync(HOME, { recursive: true, force: true, maxRetries: 10 }));
 
 describe("fixture site (plain http)", () => {
   let fx: Fixture;
@@ -96,20 +96,55 @@ describe("browser", { skip: !browserAvailable() && "no Chromium browser installe
     csrf = ct0.value;
   });
 
-  test("softFrom reaches the target by an in-page navigation", async () => {
-    const r = await runTrigger({ url: `${fx.url}/u/bob`, softFrom: `${fx.url}/`, profileDir });
-    const gql = r.exchanges.find((e) => e.request.url.includes("/UserByName?"));
-    assert.match(decodeURIComponent(gql?.request.url ?? ""), /"name":"bob"/);
-    assert.equal(r.finalUrl, `${fx.url}/u/bob`);
-  });
+  describe("how a run gets to its page and waits on it", { concurrency: 4 }, () => {
+    test("softFrom reaches the target by an in-page navigation", async () => {
+      const r = await runTrigger({ url: `${fx.url}/u/bob`, softFrom: `${fx.url}/`, profileDir });
+      const gql = r.exchanges.find((e) => e.request.url.includes("/UserByName?"));
+      assert.match(decodeURIComponent(gql?.request.url ?? ""), /"name":"bob"/);
+      assert.equal(r.finalUrl, `${fx.url}/u/bob`);
+    });
 
-  test("softFrom waits for a link whose navigation starts late, instead of loading the target itself", async () => {
-    // the link leaves the page 400 ms after its click: a page that looks quiet at once has not routed yet
-    fx.state.lateSeen.length = 0;
-    const r = await runTrigger({ url: `${fx.url}/late/target`, softFrom: `${fx.url}/late`, profileDir });
-    assert.equal(r.finalUrl, `${fx.url}/late/target`);
-    // one load, and the page's own: a load typed into the address bar comes from no site
-    assert.deepEqual(fx.state.lateSeen, ["same-origin"]);
+    test("softFrom waits for a link whose navigation starts late, instead of loading the target itself", async () => {
+      // the link leaves the page 400 ms after its click: a page that looks quiet at once has not routed yet
+      fx.state.lateSeen.length = 0;
+      const r = await runTrigger({ url: `${fx.url}/late/target`, softFrom: `${fx.url}/late`, profileDir });
+      assert.equal(r.finalUrl, `${fx.url}/late/target`);
+      // one load, and the page's own: a load typed into the address bar comes from no site
+      assert.deepEqual(fx.state.lateSeen, ["same-origin"]);
+    });
+
+    test("softFrom on a client-routed SPA stays in the app: through its own link, or history + popstate", async () => {
+      for (const name of ["bob", "dave"]) {
+        // bob has a link the app rendered; dave has none, so only the history API can route there
+        const r = await runTrigger({ url: `${fx.url}/spa/${name}`, softFrom: `${fx.url}/spa/alice`, profileDir });
+        assert.equal(
+          r.exchanges.filter((e) => e.resourceType === "document").length,
+          1,
+          `${name}: no second page load`,
+        );
+        assert.ok(
+          r.exchanges.some((e) => e.request.url.endsWith(`/api/spa/user?name=${name}`)),
+          `${name}: the route's XHR fired`,
+        );
+        assert.equal(r.finalUrl, `${fx.url}/spa/${name}`);
+      }
+    });
+
+    test("a wait step ends on its condition (a selector's state, text on the page), or fails at its own limit", async () => {
+      const settle = (steps: TriggerStep[]) => runTrigger({ url: `${fx.url}/settle`, profileDir, steps });
+      // each waits for what the page does 500 ms after load; neither would hold on the page as loaded
+      const r = await settle([
+        { action: "wait", selector: "#spinner", state: "detached", ms: 5000 },
+        { action: "wait", value: "All rows loaded", ms: 5000 },
+        { action: "wait", selector: "#rows" },
+      ]);
+      assert.equal(r.cut, undefined);
+      await assert.rejects(settle([{ action: "wait", value: "words the page never shows", ms: 300 }]), /Timeout 300ms/);
+      await assert.rejects(
+        settle([{ action: "wait", selector: "#never", state: "attached", ms: 300 }]),
+        /Timeout 300ms/,
+      );
+    });
   });
 
   test("takenOver: a load interrupted by a navigation to its own address, and no other failure", () => {
@@ -123,19 +158,6 @@ describe("browser", { skip: !browserAvailable() && "no Chromium browser installe
     assert.equal(takenOver(said("about:blank"), u), false);
     assert.equal(takenOver("page.goto: net::ERR_CONNECTION_REFUSED", u), false);
     assert.equal(takenOver(said(u), "not a url"), false);
-  });
-
-  test("softFrom on a client-routed SPA stays in the app: through its own link, or history + popstate", async () => {
-    for (const name of ["bob", "dave"]) {
-      // bob has a link the app rendered; dave has none, so only the history API can route there
-      const r = await runTrigger({ url: `${fx.url}/spa/${name}`, softFrom: `${fx.url}/spa/alice`, profileDir });
-      assert.equal(r.exchanges.filter((e) => e.resourceType === "document").length, 1, `${name}: no second page load`);
-      assert.ok(
-        r.exchanges.some((e) => e.request.url.endsWith(`/api/spa/user?name=${name}`)),
-        `${name}: the route's XHR fired`,
-      );
-      assert.equal(r.finalUrl, `${fx.url}/spa/${name}`);
-    }
   });
 
   test("write interception covers service workers and GETs sent by a UI action", async () => {
@@ -213,19 +235,6 @@ describe("browser", { skip: !browserAvailable() && "no Chromium browser installe
       );
     });
     assert.deepEqual(unhandled, []);
-  });
-
-  test("a wait step ends on its condition (a selector's state, text on the page), or fails at its own limit", async () => {
-    const settle = (steps: TriggerStep[]) => runTrigger({ url: `${fx.url}/settle`, profileDir, steps });
-    // each waits for what the page does 500 ms after load; neither would hold on the page as loaded
-    const r = await settle([
-      { action: "wait", selector: "#spinner", state: "detached", ms: 5000 },
-      { action: "wait", value: "All rows loaded", ms: 5000 },
-      { action: "wait", selector: "#rows" },
-    ]);
-    assert.equal(r.cut, undefined);
-    await assert.rejects(settle([{ action: "wait", value: "words the page never shows", ms: 300 }]), /Timeout 300ms/);
-    await assert.rejects(settle([{ action: "wait", selector: "#never", state: "attached", ms: 300 }]), /Timeout 300ms/);
   });
 
   test("a request the guard cannot judge (a body nested too deep to walk) does not leave, and the run ends", async () => {
