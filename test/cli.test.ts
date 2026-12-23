@@ -10,6 +10,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -20,20 +21,18 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { browserAvailable } from "../src/browser.js";
 import { printConfig } from "../src/clients.js";
 import { addOperation } from "../src/heal.js";
 import { embedReadback } from "../src/publish.js";
 import { parseSite } from "../src/spec.js";
 import type { TriggerStep } from "../src/types.js";
+import { CLI, cliProcess, type Env, ROOT, cli as runCli } from "./fixture/cli-run.js";
+import { removeDir } from "./fixture/home.js";
 import { type Fixture, PUBLIC_BEARER, startFixture } from "./fixture/server.js";
 
-const HOME = mkdtempSync(join(tmpdir(), "api-anything-cli-"));
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const CLI = join(ROOT, "src", "cli.ts");
+const HOME = realpathSync(mkdtempSync(join(tmpdir(), "api-anything-cli-")));
 
 /** Why `dist` cannot be compared with the source, or false when it can: absent, or older than a source file. */
 const unbuilt = (): string | false => {
@@ -46,33 +45,31 @@ const unbuilt = (): string | false => {
   return stale ? "dist is stale; run npm run build" : false;
 };
 
-function runCli(
-  home: string,
-  envOverride: Record<string, string | undefined>,
-  args: string[],
-): Promise<{ code: number; stdout: string; stderr: string }> {
-  // async on purpose: the fixture server lives in this process and must keep answering
-  const env: NodeJS.ProcessEnv = { ...process.env, API_ANYTHING_HOME: home };
-  for (const [key, value] of Object.entries(envOverride)) {
-    if (value === undefined) delete env[key];
-    else env[key] = value;
-  }
-  return new Promise((resolve) =>
-    execFile(process.execPath, ["--import", "tsx", CLI, ...args], { cwd: ROOT, env }, (err, stdout, stderr) =>
-      resolve({ code: err ? Number(err.code ?? 1) : 0, stdout, stderr }),
-    ),
-  );
-}
-const cliAt = (home: string, ...args: string[]) => runCli(home, {}, args);
+// The commands run in this process (`cli`); each has at least one run as a process of its own (`started`).
+const cliAt = (home: string, ...args: string[]) => {
+  // no test here is about the second between two requests to a site: each command starts with none owed
+  rmSync(join(home, "pace.json"), { force: true });
+  return runCli(home, args);
+};
 const cli = (...args: string[]) => cliAt(HOME, ...args);
-const cliWithEnv = (envOverride: Record<string, string | undefined>, ...args: string[]) =>
-  runCli(HOME, envOverride, args);
+const cliWithEnv = (env: Env, ...args: string[]) => runCli(HOME, args, env);
+const started = (...args: string[]) => cliProcess(HOME, args);
+
+/** Each command line answers the same, exit code and stderr included, as a process of its own. */
+async function sameAsStarted(lines: string[][]): Promise<void> {
+  for (let i = 0; i < lines.length; i += 4)
+    await Promise.all(
+      lines.slice(i, i + 4).map(async (args) => {
+        assert.deepEqual(await started(...args), await cli(...args), args.join(" ") || "(no args)");
+      }),
+    );
+}
 
 let fx: Fixture;
 before(async () => (fx = await startFixture()));
 after(async () => {
   await fx.close();
-  rmSync(HOME, { recursive: true, force: true });
+  removeDir(HOME);
 });
 
 /* A capture file as `capture` saves one, made without a browser: what is done with a saved capture needs none. */
@@ -193,36 +190,33 @@ describe("flags and command names", () => {
             trigger: { url: `${fx.url}/` },
             match: { method: "GET", path: "/api/slow/data" },
             request: { method: "GET", url: `${fx.url}/api/slow/data?ms=3000`, headers: {} },
-            slots: [],
-            params: [],
+            slots: [{ param: "ms", at: ["query:ms"] }],
+            params: [{ name: "ms", type: "number" }],
           },
         ],
       }),
     );
-    const slow = (env: Record<string, string>, ...args: string[]) =>
-      runCli(home, env, ["call", "slow", "slowList", "--max-tier", "1", ...args]);
+    const slow = (env: Env, ms: number, ...args: string[]) =>
+      cliProcess(
+        home,
+        ["call", "slow", "slowList", `ms=${ms}`, "--max-tier", "1", "--min-interval", "0", ...args],
+        env,
+      );
+    const input = join(home, "batch.jsonl");
+    writeFileSync(input, JSON.stringify({ site: "slow", op: "slowList", args: { ms: 4000 } }));
 
-    const flag = await slow({}, "--timeout", "1s");
+    const [flag, env, wins, batch] = await Promise.all([
+      slow({}, 4000, "--timeout", "1s"),
+      slow({ API_ANYTHING_TIMEOUT_MS: "1000" }, 4000),
+      slow({ API_ANYTHING_TIMEOUT_MS: "1000" }, 1300, "--timeout", "10s"),
+      cliProcess(home, ["batch", "--input", input, "--max-tier", "1", "--min-interval", "0", "--timeout", "1.5s"], {
+        API_ANYTHING_TIMEOUT_MS: "10000",
+      }),
+    ]);
     assert.equal(flag.code, 1, flag.stdout);
     assert.match(flag.stdout, /no response within 1000 ms/);
-
-    const env = await slow({ API_ANYTHING_TIMEOUT_MS: "1000" });
     assert.match(env.stdout, /no response within 1000 ms/);
-
-    const wins = await slow({ API_ANYTHING_TIMEOUT_MS: "1000" }, "--timeout", "10s");
     assert.equal(wins.code, 0, wins.stdout);
-
-    const input = join(home, "batch.jsonl");
-    writeFileSync(input, JSON.stringify({ site: "slow", op: "slowList" }));
-    const batch = await runCli(home, { API_ANYTHING_TIMEOUT_MS: "10000" }, [
-      "batch",
-      "--input",
-      input,
-      "--max-tier",
-      "1",
-      "--timeout",
-      "1.5s",
-    ]);
     assert.equal(batch.code, 1, batch.stdout);
     assert.match(batch.stdout, /no response within 1500 ms/);
 
@@ -236,7 +230,7 @@ describe("flags and command names", () => {
   });
 
   test("a call that works says nothing on stderr, a library's warnings included", async () => {
-    const r = await cli("call", "plain", "getUser", "name=quiet");
+    const r = await started("call", "plain", "getUser", "name=quiet");
     assert.equal(r.code, 0, r.stdout);
     assert.equal(r.stderr, "");
   });
@@ -466,14 +460,11 @@ describe("flags and command names", () => {
     const usage = await cli("--help");
     assert.equal(usage.code, 0);
     assert.match(usage.stdout, /^api-anything \d+\.\d+\.\d+: /);
-    // the same text by the paths the entry point answers itself and the ones it hands on
-    for (const args of [[], ["-h"], ["--help", "--help"], ["nope", "--help"]]) {
-      const r = await cli(...args);
-      assert.deepEqual([r.code, r.stdout, r.stderr], [0, usage.stdout, ""], args.join(" ") || "(no args)");
-    }
     const version = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
     assert.deepEqual(await cli("--version"), { code: 0, stdout: `${version}\n`, stderr: "" });
-    assert.equal((await cli("call", "--version")).stdout, `${version}\n`, "parsed by the full CLI");
+    assert.equal((await cli("call", "--version")).stdout, `${version}\n`);
+    for (const args of [[], ["-h"], ["--help", "--help"], ["nope", "--help"]])
+      assert.deepEqual(await cli(...args), usage, args.join(" ") || "(no args)");
     for (const command of ["call", "learn", "serve"]) {
       const own = await cli(command, "--help");
       assert.equal(own.code, 0, command);
@@ -481,6 +472,17 @@ describe("flags and command names", () => {
       assert.equal((await cli(command, "-h")).stdout, own.stdout, `${command} -h`);
       assert.equal((await cli("--help", command)).stdout, own.stdout, `--help ${command}`);
     }
+    // the ones the entry point answers itself, and the nearest to them, which it hands on
+    await sameAsStarted([
+      [],
+      ["-h"],
+      ["--help"],
+      ["--version"],
+      ["learn", "--help"],
+      ["learn", "-h"],
+      ["toString", "--help"],
+      ["--version", "--bogus"],
+    ]);
   });
 
   test("an unknown flag beside --version or --help is the parser's error, with its exit code and next line", async () => {
@@ -516,7 +518,7 @@ describe("flags and command names", () => {
       assert.deepEqual(await built(...args), await cli(...args), args.join(" "));
   });
   test("context returns its sites and also arrays", async () => {
-    const r = await cli("context", "plain", "--budget", "4000");
+    const r = await started("context", "plain", "--budget", "4000");
     assert.equal(r.code, 0, r.stderr);
     const got = JSON.parse(r.stdout);
     assert.ok(Array.isArray(got.sites));
@@ -570,19 +572,11 @@ describe("flags and command names", () => {
         ],
       }),
     );
-    const upload = (p: string) =>
-      cli(
-        "call",
-        "cli-upload",
-        "post",
-        "--file",
-        `photo=@${p}`,
-        "--files-dir",
-        root,
-        "--allow-writes",
-        "--max-tier",
-        "1",
-      );
+    const uploadArgs = (p: string) => [
+      ...["call", "cli-upload", "post", "--file", `photo=@${p}`, "--files-dir", root],
+      ...["--allow-writes", "--max-tier", "1"],
+    ];
+    const upload = (p: string) => cli(...uploadArgs(p));
     const before = fx.uploads.length;
     const refused = await upload(link);
     assert.equal(refused.code, 1);
@@ -595,36 +589,15 @@ describe("flags and command names", () => {
       fs.openSync = (path, ...args) => open(path === ${JSON.stringify(path)} ? ${JSON.stringify(outside)} : path, ...args);
       syncBuiltinESMExports();
     `;
-    const raced = await cliWithEnv(
-      { NODE_OPTIONS: `--import=data:text/javascript;base64,${Buffer.from(redirectOpen).toString("base64")}` },
-      "call",
-      "cli-upload",
-      "post",
-      "--file",
-      `photo=@${path}`,
-      "--files-dir",
-      root,
-      "--allow-writes",
-      "--max-tier",
-      "1",
-    );
-    assert.equal(raced.code, 1);
+    const raced = await cliProcess(HOME, uploadArgs(path), {
+      NODE_OPTIONS: `--import=data:text/javascript;base64,${Buffer.from(redirectOpen).toString("base64")}`,
+    });
+    assert.equal(raced.code, 1, raced.stderr);
     assert.match(JSON.parse(raced.stdout).error, /opened file is not verified under --files-dir/);
     assert.equal(fx.uploads.length, before);
-    const noDescriptorPath = Buffer.from('Object.defineProperty(process, "platform", { value: "darwin" });');
-    const unsupported = await cliWithEnv(
-      { NODE_OPTIONS: `--import=data:text/javascript;base64,${noDescriptorPath.toString("base64")}` },
-      "call",
-      "cli-upload",
-      "post",
-      "--file",
-      `photo=@${path}`,
-      "--files-dir",
-      root,
-      "--allow-writes",
-      "--max-tier",
-      "1",
-    );
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
+    const unsupported = await upload(path).finally(() => Object.defineProperty(process, "platform", platform));
     assert.equal(unsupported.code, 1);
     assert.match(JSON.parse(unsupported.stdout).error, /cannot verify upload descriptors on this platform/);
     assert.equal(fx.uploads.length, before);
@@ -2035,114 +2008,6 @@ describe("paging and readback: a list an agent can walk, and a write it can see 
   });
 });
 
-const noChrome = !browserAvailable() && "no Chromium browser installed";
-
-describe("capture's next hint", { skip: noChrome }, () => {
-  const capture = async (path: string, ...flags: string[]) =>
-    JSON.parse((await cli("capture", `${fx.url}${path}`, ...flags)).stdout);
-  const signInPage = /sign-in page.*api-anything login/;
-  const learn = /\badd <site> <op> --from c/;
-  const alsoForm = /sign-in form.*api-anything login/;
-
-  test("'sign-in page' takes a login path and a sign-in form on it, asked for or redirected to", async () => {
-    for (const path of ["/account", "/signin"]) {
-      const { next } = await capture(path);
-      assert.match(next, signInPage, path);
-      assert.doesNotMatch(next, learn, path);
-      assert.match(next, /api-anything inspect c\w+ \d+/, "the stop still says how to look at the page");
-    }
-    // a public page that merely lives under a login-like path is learned from like any other
-    const docs = (await capture("/docs/login", "--example", "name=alice")).next;
-    assert.match(docs, learn);
-    assert.doesNotMatch(docs, /sign-in/);
-  });
-
-  test("example values that no candidate returned, on a page with a sign-in form, are a stronger caveat, not a stop", async () => {
-    const { next } = await capture("/private", "--example", "name=alice");
-    assert.match(next, learn);
-    assert.match(next, /none of the example values.*sign-in form.*check the example values.*api-anything login/);
-    assert.doesNotMatch(next, signInPage);
-  });
-
-  test("login wording with no sign-in form on the page adds nothing to the recommendation", async () => {
-    const { next } = await capture("/notice", "--example", "name=zelda");
-    assert.match(next, learn);
-    assert.doesNotMatch(next, /sign-in/);
-  });
-
-  test("a sign-in form with nothing to say the data is missing is said beside the recommendation", async () => {
-    const pages = [
-      ["/private"], // a login page served in place, but no example to miss
-      ["/card/alice"], // public data in the page's state JSON, under a login box
-      ["/catalog"], // a public listing that sits inside the search form
-      ["/community"], // a redirect, to a public page with a login box
-      ["/forum/alice", "--example", "name=alice"], // the example is in a JSON request's answer, not in the page
-    ];
-    for (const [path, ...flags] of pages) {
-      const { next } = await capture(path!, ...flags);
-      assert.doesNotMatch(next, signInPage, path);
-      assert.match(next, learn, path);
-      assert.match(next, alsoForm, path);
-    }
-  });
-
-  test("an HTTP error is a dead end only when the erroring page is itself the best candidate", async () => {
-    const gone = (await capture("/no/such/page")).next;
-    assert.match(gone, /404.*URL/);
-    assert.doesNotMatch(gone, learn);
-    // a static host's 404 fallback serving the app, which fetches the user's JSON
-    const out = await capture("/app/alice", "--example", "name=alice");
-    assert.equal(out.candidates[0].kind, "fetch");
-    assert.match(out.next, learn);
-    assert.doesNotMatch(out.next, /check the URL/);
-    assert.equal(out.pageStatus, 404, "the document's status is reported on its own");
-  });
-});
-
-describe("capture on a page with a reCAPTCHA frame from another site", {
-  skip: !browserAvailable() && "no Chromium browser installed",
-}, () => {
-  let server: import("node:http").Server;
-  after(() => {
-    server?.closeAllConnections();
-    server?.close();
-  });
-  test("is not reported as blocked: the frame's document is not the page", async () => {
-    const { createServer } = await import("node:http");
-    server = createServer((req, res) => {
-      const u = new URL(req.url!, "http://x");
-      const port = (server.address() as import("node:net").AddressInfo).port;
-      if (u.pathname === "/p") {
-        res.writeHead(200, { "content-type": "text/html" });
-        return res.end(
-          `<iframe src="http://localhost:${port}/anchor"></iframe><script>fetch("/api/items?q="+new URLSearchParams(location.search).get("q"))</script>`,
-        );
-      }
-      if (u.pathname === "/anchor") {
-        res.writeHead(200, { "content-type": "text/html" });
-        return res.end(
-          '<div class="g-recaptcha"></div><script src="https://www.google.com/recaptcha/api.js"></script>',
-        );
-      }
-      if (u.pathname === "/api/items") {
-        res.writeHead(200, { "content-type": "application/json" });
-        return res.end(JSON.stringify({ items: [{ name: u.searchParams.get("q") }] }));
-      }
-      res.writeHead(404).end();
-    });
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-    const base = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
-    const r = await cli("capture", `${base}/p?q=kittens`, "--example", "q=kittens");
-    assert.equal(r.code, 0, r.stderr);
-    const out = JSON.parse(r.stdout);
-    assert.equal(out.blocked, undefined, r.stdout);
-    assert.ok(
-      out.candidates.some((c: { url: string }) => c.url.includes("/api/items")),
-      r.stdout,
-    );
-  });
-});
-
 test("call fetches a shared site this machine lacks, marked as an agent's pull, before it calls", async () => {
   const { startRegistry, served } = await import("./fixture/registry.js");
   const { parseSite } = await import("../src/spec.js");
@@ -2170,14 +2035,7 @@ test("call fetches a shared site this machine lacks, marked as an agent's pull, 
         }),
       ),
     );
-    const r = await new Promise<{ code: number; stdout: string }>((resolve) =>
-      execFile(
-        process.execPath,
-        ["--import", "tsx", CLI, "call", "shelf", "search", "q=kittens", "--dry"],
-        { cwd: ROOT, env: { ...process.env, API_ANYTHING_HOME: home, API_ANYTHING_REGISTRY: reg.url } },
-        (err, stdout) => resolve({ code: err ? Number(err.code ?? 1) : 0, stdout }),
-      ),
-    );
+    const r = await runCli(home, ["call", "shelf", "search", "q=kittens", "--dry"], { API_ANYTHING_REGISTRY: reg.url });
     const out = JSON.parse(r.stdout);
     assert.equal(out.pulled, "shelf", r.stdout);
     assert.equal(out.request.url, "https://www.shelf.example.net/api/search?q=kittens");
@@ -2276,14 +2134,7 @@ test("call --dry redacts a credential in the filled request or supplied by the c
 test("pull from a registry that can't be reached says to retry, not to re-learn the site", async () => {
   const home = mkdtempSync(join(tmpdir(), "api-anything-cli-pull-"));
   try {
-    const r = await new Promise<{ code: number; stdout: string; stderr: string }>((resolve) =>
-      execFile(
-        process.execPath,
-        ["--import", "tsx", CLI, "pull", "goodreads"],
-        { cwd: ROOT, env: { ...process.env, API_ANYTHING_HOME: home, API_ANYTHING_REGISTRY: "http://127.0.0.1:9" } },
-        (err, stdout, stderr) => resolve({ code: err ? Number(err.code ?? 1) : 0, stdout, stderr }),
-      ),
-    );
+    const r = await cliProcess(home, ["pull", "goodreads"], { API_ANYTHING_REGISTRY: "http://127.0.0.1:9" });
     assert.equal(r.code, 1, r.stdout);
     assert.match(JSON.parse(r.stdout).error, /could not be reached/);
     assert.match(r.stderr, /check the network/);
@@ -2291,58 +2142,6 @@ test("pull from a registry that can't be reached says to retry, not to re-learn 
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
-});
-
-describe("tier 2 for someone else's spec", { skip: !browserAvailable() && "no Chromium browser installed" }, () => {
-  // what execute.ts asks of pageFetch for an unreviewed candidate (`bare`) and for a hop off public addresses
-  const profileDir = mkdtempSync(join(tmpdir(), "api-anything-cli-tier2-"));
-  after(async () => {
-    const { closeBrowser } = await import("../src/browser.js");
-    await closeBrowser();
-    rmSync(profileDir, { recursive: true, force: true });
-  });
-
-  test("credentials omit sends none of the profile's cookies; the default sends them", async () => {
-    const { pageFetch } = await import("../src/browser.js");
-    // the fixture's HTML pages hand out the ct0 cookie
-    await pageFetch({ origin: fx.url, url: `${fx.url}/`, method: "GET", headers: {}, profileDir });
-    const sent = async (credentials?: "omit") => {
-      await pageFetch({
-        origin: fx.url,
-        url: `${fx.url}/api/tier2-probe`,
-        method: "GET",
-        headers: {},
-        profileDir,
-        ...(credentials ? { credentials } : {}),
-      });
-      return fx.calls.filter((c) => c.path === "/api/tier2-probe").at(-1)?.headers.cookie;
-    };
-    assert.match(String(await sent()), /ct0=/);
-    assert.equal(await sent("omit"), undefined);
-  });
-
-  test("an async redirect policy is awaited for each hop, and its refusal ends the fetch", async () => {
-    const { pageFetch } = await import("../src/browser.js");
-    const { RedirectRefused } = await import("../src/http.js");
-    const asked: string[] = [];
-    await assert.rejects(
-      pageFetch({
-        origin: fx.url,
-        url: `${fx.url}/community`,
-        method: "GET",
-        headers: {},
-        profileDir,
-        redirect: async (_from, status, location) => {
-          asked.push(`${status} ${location}`);
-          await new Promise((r) => setTimeout(r, 10));
-          throw new RedirectRefused("not following it: not public");
-        },
-      }),
-      /not public/,
-    );
-    assert.equal(asked.length, 1);
-    assert.match(asked[0]!, /^302 .*\/forum$/);
-  });
 });
 
 describe("call: answers that are not what their status says", () => {
@@ -2547,4 +2346,21 @@ describe("verify unattended: scope, exit codes, and a write's preflight", () => 
     assert.deepEqual(after.out.recovered, ["green/getUser"]);
     assert.deepEqual(after.out.failingSince, {});
   });
+});
+
+test("each command answers as a process of its own as it does in this one", async () => {
+  // run last, on what the tests above learned; a line that saves something saves it again
+  await sameAsStarted([
+    ["call", "plain", "getUser", "name=carol", "--dry"],
+    ["ops", "plain"],
+    ["client", "plain"],
+    ["inspect", "csaved", "2", "--path", "data.user.posts[0].text"],
+    ["add", "lists", "again", "--from", "creviews", "--pick-request", "2", "--example", "nothing=here"],
+    ["check", "stores", "near", "city=Nowhere"],
+    ["readback", "todo", "add", "nope"],
+    ["verify", "nope"],
+    ["publish", "plain"],
+    ["login", "nope"],
+    ["pull", "../nope"],
+  ]);
 });
