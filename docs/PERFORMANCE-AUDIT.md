@@ -277,3 +277,76 @@ call. CPU time of the store alone showed a 25 to 42 times difference.
 - Tier 2 could fetch from a blank page on the site's origin and load the real one only for a wall. That saves the
   page's load and risks what the load sets for a protected site.
 - Nothing about Chrome was measured on macOS.
+
+## Fourth pass, 2026-12-23: startup
+
+96% of real calls are plain HTTP and never open Chrome, so this pass measured what a process pays before
+and around one request (#312). Baseline `2ce70132` (0.9.0). Both versions packed with `npm pack` and
+installed as a user gets them, median CPU time of the whole process (`wait4`) over 21 alternating runs,
+Linux, 32 threads. The machine was loaded (load average about 70), which raises every figure: `node -e 0`
+alone took 22 to 24 ms, against 15 when idle. Compare the columns, not the milliseconds. Raw output:
+[bench/results/startup-2026-12-23.txt](../bench/results/startup-2026-12-23.txt).
+
+| CPU, ms | Node | 0.9.0 | Source changes only | And bundled |
+|---|---|---:|---:|---:|
+| `call`, localhost, plain JSON | 22 | 320 | 263 | 160 |
+| | 24 | 297 | 234 | 177 |
+| | 25 | 319 | 251 | 159 |
+| `mcp`, start and stop | 22 | 256 | 253 | 122 |
+| | 24 | 240 | 222 | 134 |
+| | 25 | 282 | 268 | 125 |
+| `import "api-anything"` | 22 | 307 | 168 | 100 |
+| | 24 | 309 | 183 | 122 |
+| | 25 | 337 | 181 | 112 |
+
+An idle server's resident memory 5 s after its start fell from 91, 99 and 99 MB to 75, 82 and 80 (Node 22,
+24, 25). Files loaded: 261 to 40 for a call, 314 to 46 for the server, 309 to 30 for an import.
+
+### Where a call's CPU went
+
+On 0.9.0 with Node 25, two fifths of it was on V8's background threads: about 40 ms collecting garbage in
+parallel and about 60 compiling hot functions, WebAssembly under 1. Both follow from how much code is
+loaded, and fell from 99 to 22 ms with it. On the main thread, in the order found:
+
+- `import "undici"`: 111 files for one fetch. A request needs 44 of them.
+- Node resolving, reading and linking the other 150 files, 95 of them zod's.
+- zod building the spec's schemas (about 9 ms), then writing and compiling a parser per object schema to
+  read one spec (9.1 ms, 4.4 without that).
+- The HTML parser's tables, evaluated for calls that read JSON (5 to 9 ms).
+- What the call itself does is small: SQLite locks about 1.3 ms, the call log 1.5, the spec's credential
+  scan 1.4, the exit path under 1.
+
+The server also ran ajv for a feature few clients use (about 8 ms), and a library import loaded the whole
+MCP SDK. DESIGN.md, "Startup and the build", says what each became.
+
+### Did not improve
+
+- `--version`: about 30 ms before and after, of which Node is 22.
+- An `API_ANYTHING_KEY` passphrase adds about 85 ms to each CLI call that opens a sealed file: that is
+  scrypt, slow on purpose. With an OS key store the same call starts one subprocess instead.
+- A call that reports to the registry pays for a second HTTP client, Node's own: 7 and 25 ms in two runs.
+- 10x is out of reach for a Node process: Node itself and one request over the smallest HTTP client that
+  sends the same bytes are more than a tenth of what 0.9.0 took.
+
+### Measured and dropped
+
+- **Node's built-in `fetch`** for site requests: cheaper, but each Node version carries another undici, so
+  what a site sees would depend on the user's Node.
+- **The whole CLI in one file**: a call 141 ms against 135, the server 134 against 116.
+- **`require` instead of `import` for Node's modules** in the bundle: 4 to 15% more, though
+  `import "node:http"` alone costs 20 ms more than requiring it (it loads Node's own undici).
+- **V8 flags** (one GC thread, no optimizing compiler, a larger young generation): the work moves to the main
+  thread; no total is lower.
+
+### Checked
+
+- The bytes on the wire: 44 cases (headers and their order, cookies, POST, forms, redirects, gzip in one and
+  two members, br, deflate, zstd in three frames, cut bodies, resets, a proxy with credentials, CONNECT,
+  connections reused at 1.5 and 6.5 s) gave the same requests and the same answers as 0.9.0 on Node 22, 24
+  and 25. This caught one regression no test covered: undici's `index.js` also gives dispatchers the
+  `connect` that a proxy tunnel needs. `test/proxy-tunnel.test.ts` holds it now.
+- The bundled server started 720 times on Node 22, 24 and 25, up to 8 at once, 120 of them with an empty
+  compile cache; each listed its tools, made a call and exited 0. The failed start of the third pass's
+  prototype did not recur, in that prototype either (200 starts). One way to get it: hash-named files
+  replaced while a server starts or runs. The build now deletes old files last and keeps the names of what
+  loads late.

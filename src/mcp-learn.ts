@@ -3,7 +3,7 @@
  * from createServer in mcp.ts; `mcp --no-learn` hides it.
  */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
+import * as z from "zod";
 import { type LearnSiteInput, type LearnSiteResult, learnSite } from "./learnsite.js";
 import { asTable, mcpNext, mcpNextCall, outputSchema, type Reply, reply } from "./mcp.js";
 import { learnSiteSchema } from "./schema.js";
