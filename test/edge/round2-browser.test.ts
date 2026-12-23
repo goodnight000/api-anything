@@ -14,7 +14,7 @@ import { browserAvailable, closeBrowser, runTrigger } from "../../src/browser.js
 import { capturePage, profileDir } from "../../src/heal.js";
 
 const TMP = mkdtempSync(join(tmpdir(), "aa-round2-"));
-after(() => rmSync(TMP, { recursive: true, force: true }));
+after(() => rmSync(TMP, { recursive: true, force: true, maxRetries: 10 }));
 let homes = 0;
 const newHome = () => {
   const h = join(TMP, `home${++homes}`);
@@ -83,10 +83,8 @@ describe("browser", { skip: noChrome }, () => {
     await ready;
     url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     newHome();
-    const steps = [
-      { action: "click" as const, selector: "#popupws" },
-      { action: "wait" as const, ms: 1500 },
-    ];
+    // the run stays 2 s on a page that asks for no data: time for the popup's socket to open
+    const steps = [{ action: "click" as const, selector: "#popupws" }];
     await capturePage({ url: `${url}/pop`, steps, write: true });
     await new Promise((r) => setTimeout(r, 300));
     assert.equal(wsMessages, 0, "the popup's message was sent while learning a write");
@@ -115,7 +113,7 @@ describe("browser", { skip: noChrome }, () => {
     url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     newHome();
     const withMatch = await runTrigger({
-      url: `${url}/hotels?q=Madrid&delay=2500`,
+      url: `${url}/hotels?q=Madrid&delay=1200`,
       profileDir: profileDir(),
       match: (e) => e.request.url.includes("/hotels"),
     });

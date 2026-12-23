@@ -189,6 +189,14 @@ export async function startEdgeFixture(o: { rootRedirect?: boolean } = {}): Prom
           res,
           `<input id="msg" value="hello"><button id="send">send</button><script>const ws=new WebSocket("ws://"+location.host+"/ws");document.getElementById("send").onclick=()=>ws.send(document.getElementById("msg").value)</script>`,
         );
+      case "/chat-popup":
+        return html(res, `<button id="popup" onclick="window.open('/chat-tab')">chat</button>`);
+      case "/chat-tab":
+        // sends as soon as its socket is open
+        return html(
+          res,
+          `<script>const ws=new WebSocket("ws://"+location.host+"/ws");ws.onopen=()=>ws.send("a private message")</script>`,
+        );
       case "/":
         // like an API host whose root redirects to the main site on another origin
         if (o.rootRedirect) {

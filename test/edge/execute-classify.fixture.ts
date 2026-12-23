@@ -1,7 +1,13 @@
-/** Edge-case site for the execute/classify probes: redirects, cookies, encodings, slow and broken responses. */
+/**
+ * Edge-case site for execute-classify.test.ts and execute-tiers.test.ts: redirects, cookies, encodings,
+ * slow and broken responses; and the ops the two files call on it.
+ */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import * as zlib from "node:zlib";
+import { parseSite } from "../../src/spec.js";
+import { saveSite } from "../../src/store.js";
+import type { StoredCookie } from "../../src/types.js";
 
 export interface Hit {
   method: string;
@@ -21,6 +27,57 @@ export interface Fixture {
   state: { rotate: number; sid: string };
   close(): void;
 }
+
+export const cookie = (
+  name: string,
+  value: string,
+  domain: string,
+  extra: Partial<StoredCookie> = {},
+): StoredCookie => ({
+  name,
+  value,
+  domain,
+  path: "/",
+  expires: -1,
+  httpOnly: false,
+  secure: false,
+  ...extra,
+});
+
+/** The ops on the fixture `fx` answers, and a site to save them under. */
+export function opsOn(fx: () => Fixture) {
+  /** A read op on the fixture: GET <path>, extract "items". */
+  const rd = (name: string, path: string, over: Record<string, unknown> = {}) => ({
+    name,
+    readOnly: true,
+    request: { method: "GET", url: `${fx().base}${path}`, headers: {} },
+    trigger: { url: `${fx().base}/` },
+    response: { format: "json", extract: "items" },
+    ...over,
+  });
+
+  function site(name: string, ...operations: Record<string, unknown>[]) {
+    saveSite(parseSite({ name, baseUrl: fx().base, operations }));
+  }
+  /** A write whose body holds a session value two layers down: base64 of JSON, inside a JSON string. */
+  const wrapped = (path: string, over: Record<string, unknown> = {}) => ({
+    name: "post",
+    readOnly: false,
+    request: {
+      method: "POST",
+      url: `${fx().base}${path}`,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state: Buffer.from('{"token":""}').toString("base64") }),
+    },
+    slots: [{ ref: "session:token", at: ["body", "json:/state", "b64", "json:/token"] }],
+    trigger: { url: `${fx().base}/` },
+    response: { format: "json" },
+    ...over,
+  });
+  return { rd, site, wrapped };
+}
+/** What a `wrapped`body carried, as the server decodes it. */
+export const unwrapped = (body: string) => Buffer.from(JSON.parse(body).state, "base64").toString();
 
 const readBody = (req: IncomingMessage) =>
   new Promise<string>((r) => {

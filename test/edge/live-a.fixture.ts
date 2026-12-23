@@ -139,7 +139,6 @@ export async function startLiveFixture(): Promise<LiveFixture> {
     // A site whose search is down for every query (200 "try again later" page, no results).
     if (p === "/status") {
       if (down) return html("<p>Service temporarily unavailable. Please try again later.</p>");
-      if (q.startsWith("zz")) return html("<p>No results.</p>");
       return html(`${[1, 2].map((n) => `<div class="item">${esc(q)} item ${n}</div>`).join("")}`);
     }
 

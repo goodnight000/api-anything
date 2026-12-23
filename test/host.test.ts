@@ -34,6 +34,11 @@ let registry: Fixture;
 let home: string;
 let site: Site;
 const opts = { maxTier: 1 as const, minIntervalMs: 0 };
+/** `callPlanned` without the wait a host's calls to one site keep between them, for tests about something else. */
+const unpaced: typeof callPlanned = (plan, o) => {
+  rmSync(join(home, "pace.json"), { force: true });
+  return callPlanned(plan, o);
+};
 
 before(async () => {
   fixture = await startFixture();
@@ -259,13 +264,13 @@ test("a signed-out read's own anonymous cookies leave the next plan unchanged; a
   };
   const approved = plan("search", { q: "sfo" });
   assert.equal(approved.signedIn, false);
-  const first = await callPlanned(approved, { minIntervalMs: 0 });
+  const first = await unpaced(approved, { minIntervalMs: 0 });
   assert.equal(first.ok, true, JSON.stringify(first));
   const jar = loadSession("fixture").cookies;
   assert.deepEqual(jar.map((c) => c.name).sort(), ["CONSENT", "NID", "_ga", "csrftoken"]);
   assert.deepEqual(plan("search", { q: "sfo" }), approved, "the same plan, fingerprint and signedIn");
   assert.equal(hostSite("fixture")?.site.signedIn, false);
-  const second = await callPlanned(approved, { minIntervalMs: 0 });
+  const second = await unpaced(approved, { minIntervalMs: 0 });
   assert.equal(second.ok, true, JSON.stringify(second));
   const sent = fixture.calls.at(-1)!.headers;
   assert.equal(sent["x-csrf-token"], jar.find((c) => c.name === "csrftoken")?.value, "the cookie ref still goes");
@@ -279,12 +284,12 @@ test("a signed-out read's own anonymous cookies leave the next plan unchanged; a
     ...anonymous,
     cookies: [...anonymous.cookies, cookie("sessionid", "signed-in-meanwhile", { httpOnly: true })],
   });
-  const refused = await callPlanned(write, { allowWrites: true, minIntervalMs: 0 });
+  const refused = await unpaced(write, { allowWrites: true, minIntervalMs: 0 });
   assert.equal(refused.class, "refused", JSON.stringify(refused));
   assert.equal(refused.write, "not_sent");
   assert.equal(fixture.calls.filter((c) => c.method === "POST").length, 0);
   saveSession("fixture", anonymous);
-  const applied = await callPlanned(write, { allowWrites: true, minIntervalMs: 0 });
+  const applied = await unpaced(write, { allowWrites: true, minIntervalMs: 0 });
   assert.equal(applied.ok, true, JSON.stringify(applied));
   assert.equal(applied.write, "applied");
   assert.equal(fixture.calls.filter((c) => c.method === "POST").length, 1);
@@ -667,7 +672,7 @@ test("drifting callOnly reads/writes never rescan, recapture, adopt or change an
   saveSite(drifted);
   const before = readFileSync(path);
   for (const name of ["search", "addTodo"]) {
-    const result = await callPlanned(planned(name, name === "addTodo" ? { title: "drift task" } : {}), {
+    const result = await unpaced(planned(name, name === "addTodo" ? { title: "drift task" } : {}), {
       ...opts,
       allowWrites: true,
     });
@@ -797,7 +802,7 @@ test("callOnly keeps truncation and rate cool-downs and refuses sending during a
       },
     ],
   });
-  const list = await callPlanned(planned("search"), opts);
+  const list = await unpaced(planned("search"), opts);
   assert.equal(list.ok, true, JSON.stringify(list));
   assert.ok(list.truncated);
   // A host has no get_result or maxChars: the note names only fields and the arguments, and nothing is kept.
@@ -806,7 +811,7 @@ test("callOnly keeps truncation and rate cool-downs and refuses sending during a
   assert.equal(list.resultId, undefined);
   assert.equal(list.more, undefined);
   assert.equal(existsSync(join(home, "results")), false);
-  const picked = await callPlanned(planned("search"), { ...opts, view: { fields: ["id"] } });
+  const picked = await unpaced(planned("search"), { ...opts, view: { fields: ["id"] } });
   assert.equal(picked.ok, true, JSON.stringify(picked));
   assert.ok(Array.isArray(picked.data) && picked.data.length > (list.data as unknown[]).length);
   assert.deepEqual(Object.keys((picked.data as Record<string, unknown>[])[0]!), ["id"]);
@@ -820,10 +825,10 @@ test("callOnly keeps truncation and rate cool-downs and refuses sending during a
   });
   const plan = planCall("limited", "search", {}, opts);
   assert.ok(plan.ok);
-  for (let i = 0; i < 3; i++) await callPlanned(plan, opts);
+  for (let i = 0; i < 3; i++) await unpaced(plan, opts);
   assert.ok(cooling("limited", "search"));
   const count = fixture.calls.length;
-  const held = await callPlanned(plan, opts);
+  const held = await unpaced(plan, opts);
   assert.equal(held.class, "rate");
   assert.equal(held.cooling, true);
   assert.equal(fixture.calls.length, count);
@@ -856,10 +861,10 @@ test("generated placeholders stay stable while real writes use fresh generated k
   const plan = planned("checkout", { item: "blue-mug" });
   assert.equal(plan.request.headers["idempotency-key"], "<generated:uuid>");
   assert.equal(planned("checkout", { item: "blue-mug" }).fingerprint, plan.fingerprint);
-  assert.equal((await callPlanned(plan, { ...opts, allowWrites: true })).ok, true);
+  assert.equal((await unpaced(plan, { ...opts, allowWrites: true })).ok, true);
   assert.match(String(fixture.calls[0]?.headers["idempotency-key"]), /^[0-9a-f-]{36}$/);
   const another = planned("checkout", { item: "red-kettle" });
-  assert.equal((await callPlanned(another, { ...opts, allowWrites: true })).ok, true);
+  assert.equal((await unpaced(another, { ...opts, allowWrites: true })).ok, true);
   assert.notEqual(fixture.calls[0]?.headers["idempotency-key"], fixture.calls[1]?.headers["idempotency-key"]);
 });
 

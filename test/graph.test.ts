@@ -147,12 +147,24 @@ test("site confines the answer and budget trims the text", () => {
   assert.ok(renderContext(small).length <= 200);
 });
 
-test("the on-disk graph is reused and keyed to this machine's specs", () => {
+/** Run fn with a home of its own, and nothing of the graph in memory. */
+function inOwnHome(fn: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "api-anything-graph-"));
   const previous = process.env.API_ANYTHING_HOME;
   process.env.API_ANYTHING_HOME = dir;
   try {
     resetGraph();
+    fn(dir);
+  } finally {
+    if (previous === undefined) delete process.env.API_ANYTHING_HOME;
+    else process.env.API_ANYTHING_HOME = previous;
+    resetGraph();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("the on-disk graph is reused and keyed to this machine's specs", () => {
+  inOwnHome((dir) => {
     const first = getGraph({ force: true });
     assert.equal(first.cached, false);
     assert.ok(first.graph.fingerprint);
@@ -160,12 +172,7 @@ test("the on-disk graph is reused and keyed to this machine's specs", () => {
     assert.equal(second.cached, true);
     assert.deepEqual(second.graph.nodes, first.graph.nodes);
     assert.ok(graphFile().startsWith(dir));
-  } finally {
-    if (previous === undefined) delete process.env.API_ANYTHING_HOME;
-    else process.env.API_ANYTHING_HOME = previous;
-    resetGraph();
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("graph.json keeps edges as node positions and reads back the same graph", () => {
@@ -193,55 +200,25 @@ test("graph.json keeps edges as node positions and reads back the same graph", (
   );
 });
 
-test("a graph.json of the previous format (version 2, edges as objects) is rebuilt in the compact one", () => {
-  const dir = mkdtempSync(join(tmpdir(), "api-anything-graph-legacy-"));
-  const previous = process.env.API_ANYTHING_HOME;
-  process.env.API_ANYTHING_HOME = dir;
-  try {
-    resetGraph();
-    const first = getGraph({ force: true });
-    const legacy = { ...first.graph, version: 2 };
-    writeFileSync(graphFile(), JSON.stringify(legacy));
-    resetGraph();
-    const rebuilt = getGraph();
-    assert.equal(rebuilt.cached, false);
-    assert.deepEqual(rebuilt.graph.edges, first.graph.edges);
-    const onDisk = JSON.parse(readFileSync(graphFile(), "utf8"));
-    assert.equal(onDisk.version, 3);
-    assert.ok(Array.isArray(onDisk.edges[0]));
-    resetGraph();
-    const reread = getGraph();
-    assert.equal(reread.cached, true);
-    assert.equal(reread.graph.version, 2);
-    assert.deepEqual(reread.graph.nodes, first.graph.nodes);
-    assert.deepEqual(reread.graph.edges, first.graph.edges);
-  } finally {
-    if (previous === undefined) delete process.env.API_ANYTHING_HOME;
-    else process.env.API_ANYTHING_HOME = previous;
-    resetGraph();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("an older graph format is rebuilt, not reused after a graph change", () => {
-  const dir = mkdtempSync(join(tmpdir(), "api-anything-graph-version-"));
-  const previous = process.env.API_ANYTHING_HOME;
-  process.env.API_ANYTHING_HOME = dir;
-  try {
-    resetGraph();
-    const first = getGraph({ force: true });
-    // Same specs and fingerprint, but the cache was written by the previous graph format.
-    writeFileSync(graphFile(), JSON.stringify({ ...first.graph, version: 1 }));
-    resetGraph();
-    const second = getGraph();
-    assert.equal(second.cached, false);
-    assert.equal(second.graph.version, 2);
-  } finally {
-    if (previous === undefined) delete process.env.API_ANYTHING_HOME;
-    else process.env.API_ANYTHING_HOME = previous;
-    resetGraph();
-    rmSync(dir, { recursive: true, force: true });
-  }
+test("a graph.json of an older format (edges as objects), of the same specs, is rebuilt in the compact one", () => {
+  for (const version of [1, 2])
+    inOwnHome(() => {
+      const first = getGraph({ force: true });
+      writeFileSync(graphFile(), JSON.stringify({ ...first.graph, version }));
+      resetGraph();
+      const rebuilt = getGraph();
+      assert.equal(rebuilt.cached, false, `version ${version}`);
+      assert.deepEqual(rebuilt.graph.edges, first.graph.edges);
+      const onDisk = JSON.parse(readFileSync(graphFile(), "utf8"));
+      assert.equal(onDisk.version, 3);
+      assert.ok(Array.isArray(onDisk.edges[0]));
+      resetGraph();
+      const reread = getGraph();
+      assert.equal(reread.cached, true);
+      assert.equal(reread.graph.version, 2);
+      assert.deepEqual(reread.graph.nodes, first.graph.nodes);
+      assert.deepEqual(reread.graph.edges, first.graph.edges);
+    });
 });
 
 test("two capability words in a site's own text expose its operations", () => {

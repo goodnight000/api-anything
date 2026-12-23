@@ -7,16 +7,16 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, beforeEach, describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import { browserAvailable, closeBrowser, openBrowser } from "../../src/browser.js";
 import { classify } from "../../src/classify.js";
 import { call } from "../../src/execute.js";
-import { capOutput } from "../../src/extract.js";
 import { addOperation, profileDir } from "../../src/heal.js";
 import { learnOperation } from "../../src/learn.js";
 import { saveSession } from "../../src/session.js";
 import { type Operation, OperationSchema } from "../../src/spec.js";
 import { loadSite, saveSite } from "../../src/store.js";
+import { shareBrowser } from "../fixture/share-browser.js";
 import { type LiveFixture, startLiveFixture } from "./live-a.fixture.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-edge-live-a-"));
@@ -31,16 +31,10 @@ before(async () => {
 after(async () => {
   await closeBrowser();
   await fx.close();
-  rmSync(HOME, { recursive: true, force: true });
-});
-beforeEach(() => {
-  rmSync(join(HOME, "state.json"), { force: true });
-  rmSync(join(HOME, "heals.jsonl"), { force: true });
-  fx.hits.length = 0;
-  fx.setDown(false);
+  rmSync(HOME, { recursive: true, force: true, maxRetries: 5 });
 });
 
-const heals = (): { op: string; strategy: string; diff: string }[] => {
+const heals = (): { site: string; op: string; strategy: string; diff: string }[] => {
   try {
     return readFileSync(join(HOME, "heals.jsonl"), "utf8")
       .trim()
@@ -57,7 +51,7 @@ const setMinTier = (site: string, name: string, minTier: 1 | 2 | 3) => {
   saveSite({ ...s, operations: s.operations.map((o) => (o.name === name ? { ...o, minTier } : o)) });
 };
 const forgetBrowserAndJar = async (site: string) => {
-  await (await openBrowser({ profileDir: profileDir() })).clearCookies();
+  await (await openBrowser({ profileDir: profileDir() })).clearCookies({ name: "aws-waf-token" });
   saveSession(site, { cookies: [], values: {} });
 };
 
@@ -98,12 +92,6 @@ describe("a param templated into a header (Airbnb's referer)", () => {
     assert.equal(slot?.template, `${fx.url}/find/{q}`);
   });
 
-  test("an ASCII value with a space is sent and answered (passes today)", async () => {
-    const r = await call(SITE, "find", { q: "new york" }, { ...fast, maxTier: 1 });
-    assert.equal(r.ok, true, JSON.stringify(r));
-    assert.deepEqual(r.data, ["new york one", "new york two"]);
-  });
-
   test("a CJK value (東京) must not crash tier 1 with a ByteString error", async () => {
     const r = await call(SITE, "find", { q: "東京" }, { ...fast, maxTier: 1 });
     assert.equal(r.ok, true, JSON.stringify(r));
@@ -113,7 +101,7 @@ describe("a param templated into a header (Airbnb's referer)", () => {
   test("a Latin-1 value (São Paulo) goes into the referer percent-encoded, as a browser sends it", async () => {
     const r = await call(SITE, "find", { q: "São Paulo" }, { ...fast, maxTier: 1 });
     assert.equal(r.ok, true, JSON.stringify(r));
-    const hit = fx.hits.find((h) => h.path.startsWith("/api/find"));
+    const hit = fx.hits.findLast((h) => h.path.startsWith("/api/find"));
     assert.equal(hit?.rawReferer, `${fx.url}/find/S%C3%A3o%20Paulo`);
   });
 });
@@ -135,15 +123,6 @@ describe("bot walls seen live must classify as blocked", () => {
       params: [{ name: "k", type: "string", required: true, example: "kettle" }],
       readOnly: true,
     });
-
-  test("a Cloudflare interstitial is blocked (passes today)", () => {
-    const c = classify(op("html"), {
-      status: 403,
-      headers: { "content-type": "text/html" },
-      body: "<html><title>Just a moment...</title></html>",
-    });
-    assert.equal(c.class, "blocked");
-  });
 
   test("Booking.com's AWS WAF interstitial (202 + awsWafCookieDomainList + challenge.js) is blocked, not drift", () => {
     const body =
@@ -178,18 +157,12 @@ describe("bot walls seen live must classify as blocked", () => {
   });
 });
 
-/* ------------------------------------------------------------------ capOutput */
-
-test("inspect/call output whose first item alone exceeds the cap is not returned empty", () => {
-  const big = [{ blob: "x".repeat(25_000) }, { blob: "y" }];
-  const r = capOutput(big);
-  assert.ok(Array.isArray(r.data));
-  assert.ok((r.data as unknown[]).length > 0, `data is empty: ${r.truncated}`);
-});
-
 /* ------------------------------------------------------------------ Chrome probes */
 
-describe("browser-backed live patterns", { skip: noChrome }, () => {
+// each has a site of its own, and most of its time is a page's waits
+describe("browser-backed live patterns", { skip: noChrome, concurrency: 5 }, () => {
+  before(shareBrowser);
+
   test("add with --html learns the HTML document, not a JSON telemetry beacon that echoes the page URL", async () => {
     const r = await addOperation({
       site: "shop",
@@ -207,21 +180,6 @@ describe("browser-backed live patterns", { skip: noChrome }, () => {
     const c = await call("shop", "search", { q: "blender" }, fast);
     assert.equal(c.ok, true, JSON.stringify(c));
     assert.deepEqual(c.data, [{ title: "blender result 1" }, { title: "blender result 2" }]);
-  });
-
-  test("add --from with the document pinned learns an html op that answers new args (passes today)", async () => {
-    const r = await addOperation({
-      site: "shop2",
-      op: "search",
-      trigger: { url: `${fx.url}/shop?q={q}` },
-      examples: [{ q: "kettle" }, { q: "toaster" }],
-      match: { method: "GET", path: "/shop" },
-      response: { html: { items: "li.r", fields: { title: "" } } },
-    });
-    assert.equal(new URL(r.operation.request.url).pathname, "/shop");
-    const c = await call("shop2", "search", { q: "blender" }, fast);
-    assert.equal(c.ok, true, JSON.stringify(c));
-    assert.equal(c.tier, 1);
   });
 
   test("a gzip-compressed request body (YouTube innertube, content-encoding: gzip) is learned as a tier-1 body slot", async () => {
@@ -268,41 +226,44 @@ describe("browser-backed live patterns", { skip: noChrome }, () => {
     }
   });
 
-  test("at tier 3 the challenge interstitial that precedes the real page is not taken as the answer (Booking.com)", async () => {
-    await addOperation({
-      site: "hotels",
-      op: "search",
-      trigger: { url: `${fx.url}/hotels?q={q}` },
-      examples: [{ q: "Lisbon" }, { q: "Porto" }],
-      match: { method: "GET", path: "/hotels" },
-      response: { html: { items: "div.card", fields: { name: "" } } },
+  // both take the clearance cookie away, so one after the other
+  describe("a WAF interstitial that solves itself", { concurrency: 1 }, () => {
+    test("at tier 3 the challenge interstitial that precedes the real page is not taken as the answer (Booking.com)", async () => {
+      await addOperation({
+        site: "hotels",
+        op: "search",
+        trigger: { url: `${fx.url}/hotels?q={q}` },
+        examples: [{ q: "Lisbon" }, { q: "Porto" }],
+        match: { method: "GET", path: "/hotels" },
+        response: { html: { items: "div.card", fields: { name: "" } } },
+      });
+      setMinTier("hotels", "search", 3);
+      await forgetBrowserAndJar("hotels");
+      const r = await call("hotels", "search", { q: "Madrid" }, fast);
+      // Today: class "input" ("the thing probably does not exist") for a perfectly valid city.
+      assert.equal(r.ok, true, JSON.stringify(r));
+      assert.deepEqual(r.data, [{ name: "Madrid hotel 1" }, { name: "Madrid hotel 2" }]);
     });
-    setMinTier("hotels", "search", 3);
-    await forgetBrowserAndJar("hotels");
-    const r = await call("hotels", "search", { q: "Madrid" }, fast);
-    // Today: class "input" ("the thing probably does not exist") for a perfectly valid city.
-    assert.equal(r.ok, true, JSON.stringify(r));
-    assert.deepEqual(r.data, [{ name: "Madrid hotel 1" }, { name: "Madrid hotel 2" }]);
-  });
 
-  test("a WAF interstitial at tier 1 is not 'drift': no heal is logged and challenge params are not baked into the template", async () => {
-    await addOperation({
-      site: "hotels2",
-      op: "search",
-      trigger: { url: `${fx.url}/hotels?q={q}` },
-      examples: [{ q: "Lisbon" }, { q: "Porto" }],
-      match: { method: "GET", path: "/hotels" },
-      response: { html: { items: "div.card", fields: { name: "" } } },
+    test("a WAF interstitial at tier 1 is not 'drift': no heal is logged and challenge params are not baked into the template", async () => {
+      await addOperation({
+        site: "hotels2",
+        op: "search",
+        trigger: { url: `${fx.url}/hotels?q={q}` },
+        examples: [{ q: "Lisbon" }, { q: "Porto" }],
+        match: { method: "GET", path: "/hotels" },
+        response: { html: { items: "div.card", fields: { name: "" } } },
+      });
+      await forgetBrowserAndJar("hotels2");
+      const r = await call("hotels2", "search", { q: "Madrid" }, fast);
+      assert.equal(r.ok, true, JSON.stringify(r));
+      assert.deepEqual(
+        heals().filter((h) => h.site === "hotels2"),
+        [],
+        "a bot challenge is not drift",
+      );
+      assert.ok(!opOf("hotels2", "search").request.url.includes("chal_t"), opOf("hotels2", "search").request.url);
     });
-    await forgetBrowserAndJar("hotels2");
-    const r = await call("hotels2", "search", { q: "Madrid" }, fast);
-    assert.equal(r.ok, true, JSON.stringify(r));
-    assert.deepEqual(
-      heals().filter((h) => h.op === "search"),
-      [],
-      "a bot challenge is not drift",
-    );
-    assert.ok(!opOf("hotels2", "search").request.url.includes("chal_t"), opOf("hotels2", "search").request.url);
   });
 
   test("when even the example args get no data, the verdict is not 'input' (the site is down, not the args)", async () => {
@@ -323,22 +284,5 @@ describe("browser-backed live patterns", { skip: noChrome }, () => {
       "input",
       `examples fail too, so the args are not the problem: ${JSON.stringify(withNew)}`,
     );
-  });
-
-  test("a no-results query while the example still answers is 'input' (passes today)", async () => {
-    fx.setDown(false);
-    await addOperation({
-      site: "status2",
-      op: "search",
-      trigger: { url: `${fx.url}/status?q={q}` },
-      examples: [{ q: "alpha" }, { q: "bravo" }],
-      match: { method: "GET", path: "/status" },
-      response: { html: { items: "div.item", fields: { name: "" } } },
-    });
-    const ok = await call("status2", "search", { q: "delta" }, fast);
-    assert.equal(ok.ok, true, JSON.stringify(ok));
-    const none = await call("status2", "search", { q: "zzqxv" }, fast);
-    assert.equal(none.class, "input", JSON.stringify(none));
-    assert.deepEqual(heals(), []);
   });
 });

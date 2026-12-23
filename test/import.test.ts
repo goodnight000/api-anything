@@ -422,13 +422,12 @@ describe("a first import from a browser profile needs a person", () => {
               resolve({ code: err ? Number(err.code ?? 1) : 0, out: JSON.parse(stdout.trim()), stderr }),
           ),
         );
-      const refused = await run();
+      const [refused, named] = await Promise.all([run(), run({}, "linkedin")]);
       assert.equal(refused.code, 1);
       assert.match(String(refused.out.error), /needs a yes from a person at a terminal/);
       assert.match(refused.stderr, /in a terminal: api-anything login 127\.0\.0\.1.*--window/);
       assert.deepEqual(loadSession("127.0.0.1").cookies, []);
       // the hint names what the variable takes: the domain, not the site's name
-      const named = await run({}, "linkedin");
       assert.equal(named.code, 1);
       assert.match(named.stderr, /API_ANYTHING_ALLOW_IMPORT=linkedin\.com\b/);
       const allowed = await run({ API_ANYTHING_ALLOW_IMPORT: "127.0.0.1" });

@@ -21,6 +21,7 @@ import {
   pageFetch,
 } from "../src/browser.js";
 import { claim } from "../src/lock.js";
+import { pass } from "./fixture/clock.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-warm-"));
 process.env.API_ANYTHING_HOME = HOME;
@@ -81,7 +82,7 @@ describe("a browser kept open between calls", { skip: !browserAvailable() && "no
             : JSON.stringify({ path: pathname }),
         );
       };
-      if (pathname === "/slow") setTimeout(answer, 2500);
+      if (pathname === "/slow") setTimeout(answer, 1500);
       else if (pathname === "/" && slowRoot) setTimeout(answer, 500);
       else answer();
     }).listen(0, "127.0.0.1");
@@ -108,6 +109,7 @@ describe("a browser kept open between calls", { skip: !browserAvailable() && "no
     keepBrowserWarm(60_000);
     await get("/a");
     const ctx = await openBrowser({ profileDir });
+    pass(3000);
     for (const end = Date.now() + 15_000; ctx.pages().some((p) => p.url().startsWith(origin)); await sleep(100))
       assert.ok(Date.now() < end, "the site's page is still open");
     const ticks = count("/tick");
@@ -125,6 +127,7 @@ describe("a browser kept open between calls", { skip: !browserAvailable() && "no
     const ctx = await openBrowser({ profileDir });
     const open = () => ctx.pages().filter((p) => p.url().startsWith(origin)).length;
     for (const end = Date.now() + 2000; open() > 1; await sleep(20)) assert.ok(Date.now() < end, "two pages stay open");
+    pass(3000);
     for (const end = Date.now() + 10_000; open(); await sleep(100)) assert.ok(Date.now() < end, "a page stays open");
   });
 
@@ -195,7 +198,10 @@ describe("a browser kept open between calls", { skip: !browserAvailable() && "no
     keepBrowserWarm(60_000);
     await get("/a");
     const ctx = await openBrowser({ profileDir });
-    await sleep(1500);
+    for (let i = 0; i < 3; i++) {
+      pass(10_000);
+      await sleep(200);
+    }
     assert.equal(await openBrowser({ profileDir }), ctx);
     // and a live one is seen
     const turn = await claim(`${profileDir}.want`, 1000);

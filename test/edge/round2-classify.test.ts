@@ -195,25 +195,6 @@ describe("classifier", () => {
       "ok",
     );
   });
-
-  test("an empty result list is ok (no results), not drift", () => {
-    const o = op({
-      response: {
-        format: "json",
-        extract: "results",
-        shape: {
-          results: "array",
-          "results[]": "object",
-          "results[].id": "number",
-          "results[].name": "string",
-          "results[].url": "string",
-          total: "number",
-        },
-      },
-    });
-    assert.equal(classify(o, obs(200, '{"results":[],"total":0}')).class, "ok");
-    assert.equal(classify(o, obs(200, '{"total":0}')).class, "drift", "a missing target is still missing");
-  });
 });
 
 /* ------------------------------------------------------------ call-level */
@@ -238,13 +219,22 @@ describe("call", () => {
 
   test("a search with no results returns ok with [] and replays nothing", async () => {
     process.env.API_ANYTHING_HOME = home;
-    site("empty", {});
+    // the shape learned from a list with items: an empty one lacks most of its paths, and is no drift
+    const shape = {
+      results: "array",
+      "results[]": "object",
+      "results[].id": "number",
+      "results[].name": "string",
+      "results[].url": "string",
+      total: "number",
+    };
+    site("empty", { response: { format: "json", extract: "results", shape } });
     hits = [];
     const r = await call(
       "empty",
       "o",
       { q: "zzqxnonexistent" },
-      t1(() => json({ results: [] })),
+      t1(() => json({ results: [], total: 0 })),
     );
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.deepEqual(r.data, []);

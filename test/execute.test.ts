@@ -18,7 +18,7 @@ import { importSession } from "../src/login.js";
 import { OMITTED } from "../src/secrets.js";
 import { loadSession, lockWait, saveSession } from "../src/session.js";
 import { parseSite } from "../src/spec.js";
-import { coolDown, cooling, saveSite, staleMark } from "../src/store.js";
+import { coolDown, cooling, loadSite, saveSite, staleMark } from "../src/store.js";
 import type { StoredCookie } from "../src/types.js";
 import { makeChromiumDb } from "./fixture/cookie-db.js";
 import { holdInChild, kill } from "./fixture/locks.js";
@@ -449,6 +449,8 @@ test("drift heals by rescan and retries once; drifting again within 10 min marks
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.healed, true);
   assert.deepEqual(r.data, { name: "bob" });
+  assert.ok(seen[0]!.url.includes(`/api/${QID}/User`), "healing is reactive: the stored template goes first");
+  assert.ok(JSON.stringify(loadSite("t")!.site).includes(NEW), "the healed template is saved");
   assert.deepEqual(
     heals().map((x) => x.strategy),
     ["rescan"],
@@ -482,6 +484,7 @@ test("a byte-identical rescan is not a heal; rate is reported without heal or re
   );
   assert.equal(rate.class, "rate");
   assert.equal(seen.length, 1);
+  assert.equal(staleMark("t", "user"), undefined);
   assert.match(rate.next ?? "", /do not retry/);
 });
 
@@ -2063,29 +2066,39 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
   test("calls from separate processes are paced as one: about the interval apart, never all at once", async () => {
     answer = reply(200, { items: [1] });
     const interval = 1000;
-    // every child waits for the same moment, so unpaced they would arrive together
-    const start = Date.now() + 4000;
-    const child = () =>
-      new Promise<string>((resolve, reject) => {
+    // every child is up and waits for the same word, so unpaced they would arrive together
+    const ready: Promise<void>[] = [];
+    const go: (() => void)[] = [];
+    const child = () => {
+      let isReady = () => {};
+      ready.push(new Promise((r) => (isReady = r)));
+      return new Promise<string>((resolve, reject) => {
         const p = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", CHILD], {
           env: {
             ...process.env,
             AA_EXECUTE: new URL("../src/execute.ts", import.meta.url).href,
-            AA_START: String(start),
             AA_INTERVAL: String(interval),
           },
-          stdio: ["ignore", "pipe", "pipe"],
+          stdio: ["pipe", "pipe", "pipe"],
         });
+        go.push(() => p.stdin.end("go"));
         let out = "";
-        p.stdout.on("data", (d) => (out += d));
+        p.stdout.on("data", (d) => {
+          out += d;
+          if (out.includes("ready")) isReady();
+        });
         // Node may emit experimental API warnings on stderr. Only stdout
         // carries the call result, but retain diagnostics on child failure.
         let diagnostics = "";
         p.stderr.on("data", (d) => (diagnostics += d));
         p.on("error", reject);
-        p.on("close", (code) => (code === 0 ? resolve(out) : reject(new Error(diagnostics))));
+        p.on("close", (code) => (code === 0 ? resolve(out.replace("ready ", "")) : reject(new Error(diagnostics))));
       });
-    const outs = await Promise.all([child(), child(), child()]);
+    };
+    const answers = Promise.all([child(), child(), child()]);
+    await Promise.race([Promise.all(ready), answers]);
+    for (const g of go) g();
+    const outs = await answers;
     assert.deepEqual(
       outs.map((o) => o.split(" ")[0]),
       ["true", "true", "true"],
@@ -2241,7 +2254,8 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
 
 const CHILD = `
 const { call } = await import(process.env.AA_EXECUTE);
-await new Promise((r) => setTimeout(r, Math.max(0, Number(process.env.AA_START) - Date.now())));
+process.stdout.write("ready ");
+await new Promise((r) => process.stdin.once("data", r));
 const called = Date.now();
 const r = await call("local", "get", { q: "c" }, { maxTier: 1, minIntervalMs: Number(process.env.AA_INTERVAL) });
 process.stdout.write(r.ok + " " + called);
@@ -2409,6 +2423,8 @@ test("HTTP status-class retry mapping: non-retryable 4xx are retry no with fix_a
   ];
 
   for (const { status, expectedClass, expectedRetry, expectedAction } of cases) {
+    // a call-only call keeps a second's pace whatever it asks for: this is about the answers
+    rmSync(join(HOME, "pace.json"), { force: true });
     const r = await call(
       "t",
       "user",
@@ -2426,6 +2442,7 @@ test("HTTP status-class retry mapping: non-retryable 4xx are retry no with fix_a
   }
 
   // Transport failures (no HTTP status) stay retry: "safe" with nextCall.action === "retry".
+  rmSync(join(HOME, "pace.json"), { force: true });
   const net = await call(
     "t",
     "user",
