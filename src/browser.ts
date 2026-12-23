@@ -135,6 +135,8 @@ let idleTimer: NodeJS.Timeout | undefined;
 let idleMs = IDLE_CLOSE_MS;
 /** a run ended without its pages known to be closed: their guards last as long as the browser, so it is not kept */
 let unclean = false;
+/** a browser that can take no more guarded runs: it is closed as soon as the runs in it end */
+let retired: typeof current;
 
 /**
  * Keep an unused browser open for `ms` instead of 3 s. For a server only: an open browser keeps its
@@ -152,7 +154,7 @@ function scheduleIdleClose(): void {
   const since = Date.now();
   const look = async () => {
     const idle = Date.now() - since;
-    const spent = idle >= (own && !unclean ? idleMs : IDLE_CLOSE_MS);
+    const spent = entry === retired || idle >= (own && !unclean ? idleMs : IDLE_CLOSE_MS);
     const close = spent || (own && (await profileWanted(entry.profileDir)));
     // a call may have come, or the browser gone, while the lock was asked about
     if (users > 0 || current !== entry) return;
@@ -998,13 +1000,10 @@ const MATCH_GRACE_MS = 3000;
 const CHALLENGE_WAIT_MS = 15_000;
 
 type SocketGuard = (e: Exchange) => boolean;
-const socketGuards = new WeakMap<
-  BrowserContext,
-  { guards: Set<SocketGuard>; ask: () => Promise<void>; ready?: Promise<void> }
->();
+const socketGuards = new WeakMap<BrowserContext, { guards: Set<SocketGuard>; ready: Promise<void> }>();
 
-// How long to wait before each new ask: a page of another run takes a while to close on a slow machine.
-const ASK_AGAIN_MS = [0, 50, 100, 200, 400, 800];
+// How long to wait before each new ask: a page of another run takes a moment to close.
+const ASK_AGAIN_MS = [0, 50, 100, 200];
 
 /**
  * Asks a context that other runs use too for a route. Playwright turns one on page by page, and a page of
@@ -1031,13 +1030,11 @@ export const routeAll = (ctx: BrowserContext, handler: Handler) =>
   );
 
 /**
- * Drop WebSocket messages a page sends while `guard` says so, in every page of the context (a
- * popup's socket opens before a per-page route could be set). One context-wide route, installed
- * once; returns the function that removes this guard.
- * ponytail: a socket can't be traced to its page, so a concurrent run's sends are guarded too
- * while a write is being learned; that errs on the side of not sending.
+ * The guards of the messages pages send over WebSockets, once the route that asks them is in: one for the
+ * whole context, as a popup's socket opens before a per-page route could be set. When it cannot go in, it
+ * never will: Playwright keeps the first failure for the life of the context (`trigger` takes a new browser).
  */
-async function guardSockets(ctx: BrowserContext, guard: SocketGuard): Promise<() => void> {
+async function socketRoute(ctx: BrowserContext): Promise<Set<SocketGuard>> {
   let g = socketGuards.get(ctx);
   if (!g) {
     const guards = new Set<SocketGuard>();
@@ -1053,20 +1050,23 @@ async function guardSockets(ctx: BrowserContext, guard: SocketGuard): Promise<()
       });
     };
     // of two routes that match, Playwright calls one: asking again adds no second handler to a socket
-    g = { guards, ask: () => askAgain(() => ctx.routeWebSocket(/.*/, onSocket)) };
+    g = { guards, ready: askAgain(() => ctx.routeWebSocket(/.*/, onSocket)) };
     socketGuards.set(ctx, g);
   }
-  g.guards.add(guard);
-  const asked = (g.ready ??= g.ask());
-  try {
-    await asked;
-  } catch (e) {
-    // this run's guard goes with it, and the next run asks for the route itself
-    g.guards.delete(guard);
-    if (g.ready === asked) g.ready = undefined;
-    throw e;
-  }
-  return () => g.guards.delete(guard);
+  await g.ready;
+  return g.guards;
+}
+
+/**
+ * Drop WebSocket messages a page sends while `guard` says so, in every page of the context; returns the
+ * function that removes this guard.
+ * ponytail: a socket can't be traced to its page, so a concurrent run's sends are guarded too
+ * while a write is being learned; that errs on the side of not sending.
+ */
+async function guardSockets(ctx: BrowserContext, guard: SocketGuard): Promise<() => void> {
+  const guards = await socketRoute(ctx);
+  guards.add(guard);
+  return () => guards.delete(guard);
 }
 
 // How long a page gets to be emptied, and then to close, before the run ends without waiting for it.
@@ -1567,7 +1567,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   if (o.own && userSessions() && (o.write || o.steps?.some(acts))) throw unguardedRefused(!!o.write);
   const timeout = o.timeoutMs ?? TRIGGER_BUDGET_MS;
   const deadline = Date.now() + timeout;
-  const using = hold();
+  let using = hold();
   let uncarry = () => {};
   const release = () => {
     uncarry();
@@ -1577,7 +1577,23 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   let page: Page;
   let tabs: Tabs | undefined;
   try {
-    ctx = await openBrowser(o);
+    for (let fresh = false; ; fresh = true) {
+      const opening = openBrowser(o);
+      const entry = current;
+      ctx = await opening;
+      if (!o.intercept || theirs.has(ctx)) break;
+      try {
+        await socketRoute(ctx);
+        break;
+      } catch (e) {
+        if (fresh || !entry) throw e;
+        // nothing is open yet: leave this browser to the runs in it, and take the next one
+        retired = entry;
+        using();
+        while (current === entry && Date.now() < deadline) await sleep(50);
+        using = hold();
+      }
+    }
     uncarry = await seed(ctx, o.url, o.jar, Math.max(0, deadline - Date.now()));
     // a guarded run does not start without the browser's record of who opens which tab
     if (o.intercept) tabs = await tabsOf(ctx);
