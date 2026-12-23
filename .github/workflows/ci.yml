@@ -13,23 +13,39 @@ permissions:
   contents: read
 
 # Actions are pinned by commit SHA (a tag can be moved), and no job keeps the token in .git or restores
-# a cache: outside code reaches a self-hosted runner once a maintainer approves a fork's run.
+# a cache. Every job runs on GitHub's runners, which are free for a public repository and run side by
+# side: a fork's pull request gets the same machines and no maintainer's.
 jobs:
-  check:
-    # Pushes and same-repository pull requests run on the maintainer's own runner VMs (label
-    # pc-api-anything; 3 vCPU, 5 GiB, restored to a clean snapshot before every job), or on
-    # CI_RUNS_ON when it is set; pull requests from forks use GitHub's runner. A fork could edit
-    # this line to reach those VMs, so the repository requires approval before any outside
-    # contributor's workflow runs. Both machines have Google Chrome where src/browser.ts looks
-    # for it.
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNS_ON || 'pc-api-anything') || 'ubuntu-24.04' }}
-    timeout-minutes: 30
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      # a production advisory should not wait for someone to notice it; the endpoint is not mirrored
+      # everywhere (registry.npmmirror.com answers 404 for it), so name the registry.
+      - run: npm audit --omit=dev --audit-level=high --registry=https://registry.npmjs.org
+      - run: npm run lint
+      - run: npm run check
+      # install the packed tarball outside the checkout and run its CLI and library
+      - run: npm run smoke:pack
+
+  test:
+    # The whole suite, split by file. 22 is the oldest supported Node; its fetch decodes fewer
+    # encodings than 24's.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        # 22 is the oldest supported; its fetch decodes fewer encodings than 24's
         node: [22, 24]
-    name: check (node ${{ matrix.node }})
+        shard: [1, 2, 3, 4]
+    name: test (node ${{ matrix.node }}, ${{ matrix.shard }}/4)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,40 +54,33 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
-      # a production advisory should not wait for someone to notice it; the endpoint is not mirrored
-      # everywhere (registry.npmmirror.com answers 404 for it), so name the registry.
-      - run: npm audit --omit=dev --audit-level=high --registry=https://registry.npmjs.org
-        if: matrix.node == 24
-      - run: npm run lint
-      - run: npm run check
-      # the browser tests drive the runner's installed Google Chrome; login opens a visible window.
+      # The browser tests drive the runner's installed Google Chrome; login opens a visible window.
       # REQUIRE_BROWSER=1 fails the run when no browser is found, where the browser tests would skip.
-      # API_ANYTHING_SLOW_TESTS=1 also runs the recursive suite-of-suites in attach.test.ts, which a
-      # default local `npm test` leaves out: each nested run starts a browser of its own.
-      - run: xvfb-run -a npm test
+      # Most of a browser test is waiting, so more files run at once than the runner has cores.
+      - run: xvfb-run -a npm test -- --test-concurrency=6 --test-shard=${{ matrix.shard }}/4
         env:
           REQUIRE_BROWSER: "1"
-          API_ANYTHING_SLOW_TESTS: "1"
-      # install the packed tarball outside the checkout and run its CLI and library
-      - run: npm run smoke:pack
 
   windows:
     # Observe Windows failures without gating CI while the Windows suite is being fixed (#316).
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    name: windows (${{ matrix.shard }}/3)
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: npm ci
-      - run: npm run lint
-      - run: npm run check
-      - run: npm test
+      - run: npm test -- --test-shard=${{ matrix.shard }}/3
       - run: npm run smoke:pack
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.shard == 1 }}
 
   python:
     # The Python client in python/: build it, install the wheel in a fresh venv and run the unit tests
@@ -80,11 +89,6 @@ jobs:
     # typing or stdlib change between minors is not visible from one end only.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
-    name: python (${{ matrix.python }})
     defaults:
       run:
         working-directory: python
@@ -94,22 +98,38 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ matrix.python }}
+          # the last one listed is the one `python` runs
+          python-version: |
+            3.9
+            3.10
+            3.11
+            3.12
+            3.14
+            3.15
+            3.13
       - run: python -m pip install build
       - run: python -m build
-      - name: Test the built wheel
-        env:
-          PY: ${{ matrix.python }}
+      - name: Test the built wheel on every version
         run: |
-          python -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install dist/*.whl
-          # the framework adapters' tests skip where their framework is not installed
-          if [ "$PY" = "3.13" ]; then "$RUNNER_TEMP/venv/bin/pip" install langchain-core openai-agents; fi
-          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tests -t . -v
+          test_on() {
+            "python$1" -m venv "$RUNNER_TEMP/venv-$1"
+            "$RUNNER_TEMP/venv-$1/bin/pip" install -q dist/*.whl
+            # the framework adapters' tests skip where their framework is not installed
+            if [ "$1" = 3.13 ]; then "$RUNNER_TEMP/venv-$1/bin/pip" install -q langchain-core openai-agents; fi
+            "$RUNNER_TEMP/venv-$1/bin/python" -m unittest discover -s tests -t . -v
+          }
+          versions="3.9 3.10 3.11 3.12 3.13 3.14 3.15"
+          for v in $versions; do (test_on "$v" > "$RUNNER_TEMP/$v.log" 2>&1; echo $? > "$RUNNER_TEMP/$v.exit") & done
+          wait
+          failed=0
+          for v in $versions; do
+            echo "::group::Python $v (exit $(cat "$RUNNER_TEMP/$v.exit"))"; cat "$RUNNER_TEMP/$v.log"; echo "::endgroup::"
+            [ "$(cat "$RUNNER_TEMP/$v.exit")" = 0 ] || { echo "::error::Python $v failed"; failed=1; }
+          done
+          exit $failed
 
   secrets:
-    # Runs for every pull request, a fork's included, on GitHub's runner: it needs no browser, and
-    # a fork's commits are the ones most worth scanning before review.
+    # Runs for a fork's pull request too: its commits are the ones most worth scanning before review.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -138,7 +158,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [check, python, secrets]
+    needs: [static, test, python, secrets]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

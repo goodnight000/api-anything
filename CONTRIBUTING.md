@@ -84,7 +84,6 @@ npm run format  # Biome: format and apply safe lint fixes
 npm run lint    # what CI runs: formatting and lint, no changes
 npm run check   # typecheck src and test
 npm test        # unit + offline e2e (the browser parts skip when no Chromium browser is installed)
-API_ANYTHING_SLOW_TESTS=1 npm test  # also the recursive suites in attach.test.ts: each nested run starts a browser
 npm run build   # compile src to dist/ (npm install runs it too, through prepare)
 npm run demo -- 'agent memory'  # examples/research.mjs against Hacker News (live site)
 npm run smoke:pack  # pack, install the tarball in a temp dir, run its CLI and library (needs the npm registry)
@@ -92,10 +91,11 @@ npm run ci:local    # the same sequence CI runs (lint, check, test, smoke:pack),
 npm run verify:live -- [site ...]  # verify every bundled site against the real sites from an empty home: verify-live/health.json and summary.md
 ```
 
-CI runs `lint`, `check`, `test` with `REQUIRE_BROWSER=1` (a missing Chrome fails the run instead
-of skipping the browser tests) and `API_ANYTHING_SLOW_TESTS=1` (the recursive suites too), plus
-`smoke:pack` on Node 22 and 24, and a gitleaks secret scan of the
-working tree and the full history on every pull request, a fork's included. The scan uses
+CI runs `lint`, `check` and `smoke:pack`, the whole suite on Node 22 and 24 with `REQUIRE_BROWSER=1`
+(a missing Chrome fails the run instead of skipping the browser tests), and a gitleaks secret scan of
+the working tree and the full history, on every pull request, a fork's included. The suite is split by
+test file over several runners, so a file that takes long holds up everyone: keep each under 40 seconds
+on its own, share one browser per file, and wait for an event, never a fixed time. The scan uses
 `.gitleaks.toml`: gitleaks' default rules, with a few fake test values allowed by exact value. A
 test that needs a provider-key shape should build it at run time rather than add an exception.
 The `CI` job passes only when every other job did, so it is the one to require.
