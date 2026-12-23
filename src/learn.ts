@@ -600,7 +600,9 @@ function checkExampleSets({ examples: [args1, args2], exchanges2 }: LearnInput, 
 /** Step 6: the captured headers verbatim, minus the ones a replay must not send (DROP_HEADER). */
 function headersOf(e: Exchange): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(e.request.headers)) if (!DROP_HEADER.test(k)) out[k.toLowerCase()] = v;
+  // a viewer or player asks for a span of bytes: replayed, every answer would be that part of the file
+  for (const [k, v] of Object.entries(e.request.headers))
+    if (!DROP_HEADER.test(k) && !(/^range$/i.test(k) && /^\s*bytes=/i.test(v))) out[k.toLowerCase()] = v;
   return out;
 }
 

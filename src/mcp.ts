@@ -627,6 +627,11 @@ export interface ServerOptions {
   allowWrites?: boolean;
   /** sites whose operations are each also a tool of their own */
   sites?: string[];
+  /**
+   * where reads that answer a file save it (CallOptions.filesDir), named by whoever starts the server:
+   * no tool takes it as an argument, so an agent cannot choose where files go
+   */
+  filesDir?: string;
   /** how long a tool call runs before it answers with a job, and how long get_job waits */
   waitMs?: number;
   /** stand-ins for the slow steps, in tests: a call, and the sign-in window */
@@ -678,6 +683,7 @@ const NO_EXTRA = { signal: new AbortController().signal, requestId: 0 } as never
 export function createToolset({
   allowWrites = false,
   sites = [],
+  filesDir,
   waitMs = WAIT_MS,
   run = {},
   jobs = new Jobs<Reply>(waitMs),
@@ -769,6 +775,7 @@ export function createToolset({
       ...write,
       ...(view ? { view } : {}),
       ...watch,
+      ...(filesDir !== undefined ? { filesDir } : {}),
     });
     // call_write_operation would refuse it too: the step is a human's pull
     if (r.class === "refused" && allowWrites && pulled) return pulledWrite(site, op);
@@ -1049,7 +1056,7 @@ export function createToolset({
   server.registerTool(
     "call_operation",
     {
-      description: `Call a site's read operation. For a site from find_sites, first check its match's domain is the site the user means. To watch something (new posts, a price), pass changes or changesOnly: changes {since, added, removed, changed, unchanged} compare with the previous ok answer for the same args, {first: true} the first time; maxAgeMs answers from a recent one without a request. ${RESULT}${allowWrites ? " A write goes through call_write_operation." : " Writes are disabled on this server."}`,
+      description: `Call a site's read operation. For a site from find_sites, first check its match's domain is the site the user means. To watch something (new posts, a price), pass changes or changesOnly: changes {since, added, removed, changed, unchanged} compare with the previous ok answer for the same args, {first: true} the first time; maxAgeMs answers from a recent one without a request. A read whose output has sha256 answers a file: data is its {name, type, bytes, sha256${filesDir === undefined ? "}; this server has no files directory, so it saves none" : ", path}, path being where this server saved it"}. ${RESULT}${allowWrites ? " A write goes through call_write_operation." : " Writes are disabled on this server."}`,
       inputSchema: INPUT.callOperation,
       outputSchema: OUTPUT.callResult,
       annotations: READ_HINTS,
@@ -1081,7 +1088,7 @@ export function createToolset({
           const results = [];
           const tabled = [];
           let index = 0;
-          for await (const r of callReads(items, { concurrency: width, maxItems: 20, ...watch })) {
+          for await (const r of callReads(items, { concurrency: width, maxItems: 20, filesDir, ...watch })) {
             const item = items[index++]!;
             const result = {
               ...r,

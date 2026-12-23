@@ -24,6 +24,7 @@ import {
   splitRegex,
   tagsOf,
 } from "./extract.js";
+import { answersFile, fileData, isFileRead, isPageType, mediaType } from "./files.js";
 import { diagnosticText } from "./secrets.js";
 import type { Operation, ResponseSpec } from "./spec.js";
 import { readsAsEventStream, type StreamEvent } from "./stream.js";
@@ -83,6 +84,8 @@ export interface Observed {
   redirected?: boolean;
   /** the body is the part of an event stream read before a bound: why the read stopped (stream.ts) */
   truncated?: string;
+  /** a file read's answer that is the file: its bytes, with `body` empty; absent for a captured one, which kept none */
+  bytes?: Uint8Array;
 }
 
 // [vendor, interstitial, integration]. The interstitial pattern is the challenge page's own
@@ -1184,8 +1187,50 @@ function pageOf(op: Operation, read: Reads): Pick<Judged, "nextPage" | "hasMore"
   }
 }
 
+/**
+ * A file read's answer. The file's own bytes are never read as a page, so no text in them can make a
+ * wall or a refusal of it. Anything else (another status, a page, JSON) is judged as where JSON was
+ * expected, and is drift when that finds no reason.
+ */
+function judgeFile(op: Operation, r: Observed): Judged {
+  const res = op.response;
+  const declared = r.headers["content-type"] ?? "";
+  // a site that names no type may still have sent a page
+  const head = !mediaType(declared) && r.bytes ? new TextDecoder().decode(r.bytes.subarray(0, 512)) : "";
+  const type = mediaType(declared) || (/^\s*<(!doctype|html)/i.test(head) ? "text/html" : "");
+  const file = answersFile(res, r.status, type || declared);
+  if (file && !isPageType(type)) return wholeFile(op, r);
+  const found = r.status >= 200 && r.status < 300;
+  if (!found || isPageType(type)) {
+    const body = r.body || !r.bytes ? r.body : new TextDecoder().decode(r.bytes);
+    const seen = { ...r, body, headers: { ...r.headers, "content-type": declared || type } };
+    const c = classify({ ...op, response: { format: "json" } }, seen);
+    if (!found || (c.class !== "ok" && c.class !== "drift"))
+      return { ...c, reason: c.reason.replace("where JSON was expected", "where a file was expected") };
+    if (!file && !isHtmlType(type)) {
+      const said = `HTTP ${r.status} answered JSON where a file was expected: ${snippet(body)}`;
+      if (LOGIN_SAID.test(body)) return is("auth", said);
+      if (RATE.test(body)) return is("rate", said);
+    }
+  }
+  if (file) return wholeFile(op, r);
+  // the args may name something the site has no file for: the example args tell that from drift
+  return missing(
+    `HTTP ${r.status} answered ${type || "no content type"} where a file${res.accept ? ` (${res.accept.join(", ")})` : ""} was expected`,
+  );
+}
+
+/** An answer of the file's type, as its data. A capture keeps no bytes, so there its size is not judged. */
+function wholeFile(op: Operation, r: Observed): Judged {
+  if (r.status === 204 || r.status === 205 || r.bytes?.byteLength === 0)
+    return is("error", `HTTP ${r.status} with an empty body where a file was expected`);
+  if (r.status === 206 && r.bytes) return is("error", "HTTP 206: the site answered with a part of the file");
+  return { ...ok(), data: fileData(op, r) };
+}
+
 /** classify, then extract when ok. Never throws: a bad selector or regex in the spec is an error. */
 export function judge(op: Operation, r: Observed): Judged {
+  if (isFileRead(op)) return judgeFile(op, r);
   // r.url is the page's final address (redirects included): it is where a relative @href/@src lives
   const read = reads(op, r, r.url);
   let c: Classified;

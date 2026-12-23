@@ -39,7 +39,7 @@ import {
   userSessions,
 } from "./attach.js";
 import { botWall } from "./classify.js";
-import { MAX_BODY_BYTES } from "./http.js";
+import { bodyOver, decodeBody, MAX_BODY_BYTES } from "./http.js";
 import { claim, lockPath } from "./lock.js";
 import { browserProxy, proxied } from "./proxy.js";
 import { SIGN_IN_AUTOCOMPLETE, SIGN_IN_REFUSAL } from "./secrets.js";
@@ -2159,6 +2159,8 @@ export interface PageFetchResult {
   redirected?: boolean;
   /** the body is the part of an event stream read before a bound: why it stopped (stream.ts) */
   truncated?: string;
+  /** an answer `file` says is the file: its bytes, and `body` is empty */
+  bytes?: Uint8Array;
 }
 
 /**
@@ -2319,6 +2321,11 @@ export async function pageFetch(o: {
    * api-anything's in the attached browser's own context, and sends the cookies that browser holds
    */
   own?: boolean;
+  /**
+   * a file read: whether the answer with this status and Content-Type is its file, and the most that may
+   * be. The body then crosses from the page as bytes, and any other answer is decoded here as at tier 1.
+   */
+  file?: (status: number, contentType: string) => number | undefined;
 }): Promise<PageFetchResult> {
   const before = losses;
   try {
@@ -2362,7 +2369,7 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
         cap: MAX_BODY_BYTES,
       };
       const run = page.evaluate(
-        async ({ url, method, headers, body: bodyText, bodyBase64, left, credentials, stream }) => {
+        async ({ url, method, headers, body: bodyText, bodyBase64, left, credentials, stream, whole }) => {
           const body = bodyBase64 ? Uint8Array.from(atob(bodyBase64), (c) => c.charCodeAt(0)) : bodyText;
           const r = await fetch(url, {
             method,
@@ -2379,6 +2386,30 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
           });
           let cut: "idle" | "time" | "bytes" | undefined;
           const start = Date.now();
+          if (whole && !/^\s*text\/event-stream\s*(;|$)/i.test(r.headers.get("content-type") ?? "")) {
+            const answer = { opaque: false as const, status: r.status, headers: h, body: "", url: r.url, cut, ms: 0 };
+            const declared = Number(r.headers.get("content-length") ?? "");
+            const from = r.body?.getReader();
+            const pieces: Uint8Array<ArrayBuffer>[] = [];
+            let size = 0;
+            while (from && declared <= stream.cap && size <= stream.cap) {
+              const got = await from.read();
+              if (got.done) break;
+              size += got.value.byteLength;
+              pieces.push(got.value as Uint8Array<ArrayBuffer>);
+            }
+            if (declared > stream.cap || size > stream.cap) {
+              void from?.cancel().catch(() => {});
+              return { ...answer, over: Math.max(size, declared || 0) };
+            }
+            const base64 = await new Promise<string>((done, failed) => {
+              const reader = new FileReader();
+              reader.onload = () => done((reader.result as string).replace(/^[^,]*,?/, ""));
+              reader.onerror = () => failed(reader.error);
+              reader.readAsDataURL(new Blob(pieces));
+            });
+            return { ...answer, base64 };
+          }
           if (!r.body || !/^\s*text\/event-stream\s*(;|$)/i.test(r.headers.get("content-type") ?? ""))
             return {
               opaque: false as const,
@@ -2436,7 +2467,14 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
             ms: Date.now() - start,
           };
         },
-        { ...hop, bodyBase64: o.bodyBase64, left, credentials: o.credentials ?? ("include" as const), stream },
+        {
+          ...hop,
+          bodyBase64: o.bodyBase64,
+          left,
+          credentials: o.credentials ?? ("include" as const),
+          stream,
+          whole: !!o.file,
+        },
       );
       // the page itself can hang (a stuck renderer): the budget holds either way
       let timer: NodeJS.Timeout | undefined;
@@ -2463,7 +2501,20 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
             );
           return await redirectOf(redirects, hop, r.url);
         }
-        const { cut, ms, ...answer } = r;
+        const { cut, ms, ...sent } = r;
+        const { base64, over, ...answer } = { base64: undefined, over: undefined, ...sent };
+        if (over !== undefined) throw bodyOver(over);
+        if (base64 !== undefined) {
+          const bytes = Buffer.from(base64, "base64");
+          const type = answer.headers["content-type"] ?? "";
+          const cap = o.file!(answer.status, type);
+          if (cap !== undefined && bytes.byteLength > cap) throw bodyOver(bytes.byteLength, cap);
+          return {
+            ...answer,
+            ...(cap === undefined ? { body: decodeBody(bytes, type) } : { bytes }),
+            location: undefined,
+          };
+        }
         return { ...answer, ...(cut ? { truncated: streamCut(cut, ms) } : {}), location: undefined };
       } catch (e) {
         const message = (e as Error).message;

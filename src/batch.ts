@@ -18,7 +18,15 @@ export type BatchResult = CallResult & { id: string | number; site: string; op: 
 export interface BatchOptions
   extends Pick<
     CallOptions,
-    "fetchImpl" | "maxTier" | "timeoutMs" | "maxAgeMs" | "changes" | "changesOnly" | "watch" | "minIntervalMs"
+    | "fetchImpl"
+    | "maxTier"
+    | "timeoutMs"
+    | "maxAgeMs"
+    | "changes"
+    | "changesOnly"
+    | "watch"
+    | "minIntervalMs"
+    | "filesDir"
   > {
   /** Default 1; at most 4, and only across different sites. */
   concurrency?: number;
@@ -81,6 +89,7 @@ export async function* callReads(items: readonly BatchItem[], opts: BatchOptions
         changesOnly: opts.changesOnly,
         watch: opts.watch,
         minIntervalMs: opts.minIntervalMs,
+        filesDir: opts.filesDir,
         ...(parsed.data.view ? { view: parsed.data.view } : {}),
         allowWrites: false,
       });

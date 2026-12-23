@@ -14,6 +14,7 @@ import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { siteOf, slugOf } from "./domain.js";
 import { call, type NextCall } from "./execute.js";
 import { capOutput, extract } from "./extract.js";
+import { isFileRead } from "./files.js";
 import {
   type AddInput,
   addOperation,
@@ -30,6 +31,7 @@ import {
 import { buildRequest } from "./http.js";
 import { answerShare, loadSettings, localOnly, QUESTION } from "./identity.js";
 import { type Args, capturePages, lookedUp, pageUrls, pathOf, rankCandidates } from "./learn.js";
+import { answeredBy, fileRequest } from "./learnfile.js";
 import { loginHint, resolveLoginTarget } from "./login.js";
 import { lookupOp } from "./lookup.js";
 import { outline } from "./outline.js";
@@ -48,7 +50,7 @@ import type { Exchange, TriggerStep } from "./types.js";
 import { VERSION } from "./version.js";
 import { badAddress, LIMITS, notARead } from "./vet.js";
 
-export type Recipe = Pick<NonNullable<AddInput["response"]>, "extract" | "pick" | "html" | "embedded">;
+export type Recipe = Pick<NonNullable<AddInput["response"]>, "format" | "extract" | "pick" | "html" | "embedded">;
 
 /** A wall hint's step: the sign-in window, or with API_ANYTHING_CDP_SESSIONS=user one for the user, in a tab of their own. */
 const windowCall = (login: { site: string; url?: string }): NextCall =>
@@ -75,6 +77,8 @@ export interface LearnSiteInput {
   pick?: string[];
   html?: Recipe["html"];
   embedded?: string;
+  /** the answer is a file (a PDF, an image): learn the request that was answered with one, and no recipe */
+  responseFile?: boolean;
   /** an earlier result's `captures` (run 1, run 2): learn again with other choices and no browser */
   captures?: [string, string];
   /** learn the page anew even when an op someone shared answers for it (`reused` was not what the user wanted) */
@@ -500,6 +504,8 @@ function checkArgs(input: LearnSiteInput): string | undefined {
   const same = (a: Args, b: Args) => Object.keys(a).every((k) => asText(a[k]) === asText(b[k]));
   if (same(input.args3, input.args) || same(input.args3, input.args2))
     return "args3 must differ from args and args2: it is the holdout, used as neither example";
+  if (input.responseFile && (input.extract || input.pick?.length || input.html || input.embedded || input.paging))
+    return "responseFile takes no recipe and no paging: the answer is the file itself";
   return undefined;
 }
 
@@ -546,6 +552,7 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
     input.pick?.length ||
     input.html ||
     input.embedded ||
+    input.responseFile ||
     input.steps?.length ||
     input.paging;
   const reused = relearn ? undefined : await reuse(input, await registryName(), askOnce, o);
@@ -689,6 +696,7 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
     ...suggest(exchange(c.id)!, c.hits, values),
   }));
   const given: Recipe = {
+    ...(input.responseFile ? { format: "file" as const } : {}),
     ...(input.extract ? { extract: input.extract } : {}),
     ...(input.pick?.length ? { pick: input.pick } : {}),
     ...(input.html ? { html: input.html } : {}),
@@ -696,18 +704,28 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
   };
   const told = Object.keys(given).length > 0;
   let chosen: Choice | undefined;
-  if (input.pickRequest !== undefined) {
+  let picked = input.pickRequest;
+  /** why no request was learned as a file read, said once run 1 is known to be no wall or HTTP error */
+  let noFile: string | undefined;
+  if (input.responseFile && (picked === undefined || !hidden.has(picked)))
+    try {
+      picked = fileRequest(c1.exchanges, { id: picked, args: input.args }).id;
+    } catch (e) {
+      noFile = (e as Error).message;
+    }
+  if (noFile) chosen = undefined;
+  else if (picked !== undefined) {
     const halted = await runTwo();
     if (halted) return halted;
-    if (hidden.has(input.pickRequest))
+    if (hidden.has(picked))
       return fail(
-        `request ${input.pickRequest} is not https on a public host: learn_site learns only requests to public hosts, and sent nothing`,
+        `request ${picked} is not https on a public host: learn_site learns only requests to public hosts, and sent nothing`,
         "pick a request from alternatives; a page on this machine or the local network is learned with the CLI, by the user",
         { class: "refused", alternatives: options, captures, nextCall: { action: "relearn", site, op } },
       );
-    const e = exchange(input.pickRequest);
+    const e = exchange(picked);
     if (!e)
-      return fail(`no request ${input.pickRequest} in run 1 (capture ${c1.id})`, "pick one of alternatives[].request", {
+      return fail(`no request ${picked} in run 1 (capture ${c1.id})`, "pick one of alternatives[].request", {
         alternatives: options,
         captures,
         nextCall: { action: "relearn", site, op },
@@ -743,6 +761,12 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
   const stopped = await runTwo();
   if (stopped) return stopped;
   const run2 = c2!;
+  if (noFile)
+    return fail(
+      noFile,
+      "learn again with captures (no browser) and pickRequest, or with steps that make the page load the file",
+      { alternatives: options, captures, nextCall: { action: "relearn", site, op } },
+    );
   // the data may be keyed by a value the page looked up (a slug's id): its request carries no example value
   const derived = chosen ? undefined : lookedUpData(c1, input.args);
   if (!chosen && derived) {
@@ -788,7 +812,7 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
     return notRead(`request ${chosen.request} (${chosen.method} ${chosen.url.split("?")[0]}) is not a read: ${early}`);
   }
 
-  const paged = pagedOf(input, c1, run2, exchange(chosen.request)!);
+  const paged = input.responseFile ? undefined : pagedOf(input, c1, run2, exchange(chosen.request)!);
   if (typeof paged === "string")
     return fail(
       paged,
@@ -842,7 +866,8 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
   warnings.push(...added.warnings);
 
   // the user's answer, from run 1: page 1 of a list that pages
-  const answered = exchange(paged?.page1 ?? chosen.request)!;
+  const asked = exchange(paged?.page1 ?? chosen.request)!;
+  const answered = input.responseFile ? answeredBy(c1.exchanges, asked) : asked;
   const res = answered.response!;
   let j: ReturnType<typeof judge>;
   try {
@@ -909,8 +934,9 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
 
   const now = loadSite(site)!.site.operations.find((x) => x.name === op)!;
   // a minTier 3 op needs the page for every call: plain HTTP says nothing about whether it is public
+  // and a file read is never shared
   const clean =
-    now.minTier > 1
+    now.minTier > 1 || isFileRead(now)
       ? undefined
       : await cleanCall(now, input.args2, { site, minIntervalMs: o.minIntervalMs, publicOnly: o.publicOnly });
   const cleanReplay: Evidence["cleanReplay"] = clean ? cleanEvidence(clean).cleanReplay : "skipped";
@@ -964,6 +990,9 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
   if (!held) {
     shared = { site, op, shared: false, reason: "the holdout call did not answer with data" };
     next = `it answered the user's request, but not args3: if args3 has results on the site, the op may be wrong; learn again with captures ${captures.join(" ")} and another pickRequest or recipe`;
+  } else if (isFileRead(now)) {
+    shared = { site, op, shared: false, reason: "it answers with a file, which a shared operation cannot" };
+    next = `data names the file and its type only. To get the file, call ${op} with a files directory: api-anything call ${site} ${op} ... --files-dir <dir> (the MCP server and serve take --files-dir when they start)`;
   } else if (reveals.length) {
     shared = {
       site,

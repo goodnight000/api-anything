@@ -65,6 +65,10 @@ export function registerLearn(
             'a list in the page: {"items":"<css>","fields":{"name":"<css>[@attr]"},"empty":"<css>"}; empty: the element a page with no results shows instead of the list',
           ),
         embedded: z.string().optional().describe("a regex for JSON inside the page; group 1 marks where it starts"),
+        responseFile: z
+          .boolean()
+          .optional()
+          .describe("the answer is a file (a PDF, an image, a download): learn the request that returns it, no recipe"),
         captures: z
           .array(z.string())
           .min(2)

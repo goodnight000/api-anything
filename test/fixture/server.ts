@@ -66,6 +66,13 @@ export const LISTINGS = (): Listing[] => [
   { id: "c3", ref: "R-3", title: "Lamp", price: 20, url: "/l/c3", seller: { name: "Cy" } },
 ];
 
+/** A file's bytes for a name: a PDF's head, a mark to search for, a NUL and bytes that are no UTF-8. */
+export const FILE_BYTES = (name: string): Buffer =>
+  Buffer.concat([
+    Buffer.from(`%PDF-1.7\nFILE-MARK ${name}\n`),
+    Buffer.from(Array.from({ length: 2048 }, (_, i) => (i * 31 + name.length) % 256)),
+    Buffer.from([0xff, 0xfe, 0x00, 0xc3, 0x28]),
+  ]);
 const APP_VERSION = "2026.09.27-a1b2c3";
 /** A public web-app bearer, the same for every visitor (X's pattern); the API refuses requests without it. */
 export const PUBLIC_BEARER = "Bearer AAAAAAAAAAAAAAAAAAAAAFixturePublicBearer0000";
@@ -241,7 +248,7 @@ export async function startFixture(): Promise<Fixture> {
     res: ServerResponse,
     status: number,
     type: string,
-    body: string,
+    body: string | Buffer,
     headers: Record<string, string | string[]> = {},
   ) => {
     res.writeHead(status, { "content-type": type, ...headers });
@@ -546,6 +553,35 @@ document.getElementById("gql").onclick=()=>fetch("/api/gql",{method:"POST",heade
       );
     if (p === `/static/app.${state.build}.js`) return send(res, 200, "application/javascript", appJs(state));
 
+    // A document site: the address a person opens (?filename=) answers 302 to a temporary, signed address
+    // that returns the bytes, as a download; "missing" and "signin" answer 200 with a page instead. /files/page
+    // fetches it from script, /files/inline/<name>.pdf shows one in place, and /files/moved is gone.
+    if (p === "/files/page")
+      return html(
+        200,
+        `<!doctype html><html><head><title>Viewer</title></head><body><h1>Viewer</h1><img src="/files/thumb.png"><script>fetch("/files/attachment?filename="+encodeURIComponent(new URLSearchParams(location.search).get("doc"))).then(r=>r.arrayBuffer()).then(b=>{document.title=b.byteLength+" bytes"})</script></body></html>`,
+      );
+    if (p === "/files/attachment") {
+      const name = u.searchParams.get("filename") ?? "";
+      if (name === "missing") return html(200, "<!doctype html><html><body><p>No such document</p></body></html>");
+      if (name === "signin")
+        return html(
+          200,
+          '<!doctype html><html><body><form action="/login" method="post"><input name="username"><input type="password" name="password"></form></body></html>',
+        );
+      return send(res, 302, "text/plain", "", {
+        location: `/files/tmp/${randomBytes(12).toString("hex")}?name=${encodeURIComponent(name)}`,
+      });
+    }
+    if (p === "/files/thumb.png") return send(res, 200, "image/png", FILE_BYTES("thumb"));
+    if (p.startsWith("/files/tmp/")) {
+      const name = u.searchParams.get("name") ?? "";
+      return send(res, 200, "application/pdf", FILE_BYTES(name), {
+        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}.pdf`,
+      });
+    }
+    m = p.match(/^\/files\/inline\/([^/]+)\.pdf$/);
+    if (m) return send(res, 200, "application/pdf", FILE_BYTES(decodeURIComponent(m[1]!)));
     // A cookie-consent wall chosen by the visitor's network (Google's consent.google.com for an EU
     // visitor): without the choice cookie, every page and API answer under /eu is a redirect to the
     // consent page, holding the address to go back to. Either answer sets the cookie and goes back.

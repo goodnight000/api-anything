@@ -20,6 +20,7 @@ import { type Class, judge, signedInRead } from "./classify.js";
 import { asText, fillTemplate, templateRefs } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { getPath, MAX_PAGE_ELEMENTS, withinRange } from "./extract.js";
+import { answersFile, fileCap, isFileRead, tierTwoOnly } from "./files.js";
 import {
   type Attempt,
   challengePage,
@@ -47,6 +48,7 @@ import {
   buildRequest,
   carriesSessionRefs,
   holdsRef,
+  MAX_BODY_BYTES,
   nextHop,
   pace,
   ReadWrites,
@@ -73,6 +75,7 @@ import {
   type Truncation,
   viewProblem,
 } from "./results.js";
+import { type Delivery, deliver, filesDirectory } from "./savefile.js";
 import { SealError } from "./seal.js";
 import { credentialArgs, redact } from "./secrets.js";
 import {
@@ -174,6 +177,13 @@ export interface CallOptions {
    */
   files?: Record<string, FileArg>;
   /**
+   * a read that answers a file (`response.format: "file"`): the directory to save it in, which must
+   * exist. Without it, or `fileBytes`, an ok answer is the file's metadata alone, and `next` says so.
+   */
+  filesDir?: string;
+  /** a read that answers a file: hand its bytes back as the result's `fileBytes` */
+  fileBytes?: boolean;
+  /**
    * send a write even though the same one (same args) was sent within the last 10 minutes and may
    * have gone through; only when the user checked the site and wants it sent again
    */
@@ -257,8 +267,10 @@ export interface CallResult {
   ok: boolean;
   /** `duplicate`: a write refused because the same one may already have gone through */
   class: Class | "refused" | "duplicate";
-  /** extracted, picked, capped */
+  /** extracted, picked, capped; for a read that answers a file, `{name, type, bytes, sha256, path?}` */
   data?: unknown;
+  /** the file's bytes, only with the `fileBytes` option: they are in no other field, store or log */
+  fileBytes?: Uint8Array;
   truncated?: string;
   /** the same cut as counts, so a program need not read the sentence: shown against total and cap */
   truncation?: Truncation;
@@ -396,11 +408,13 @@ const unconfirmed = (site: Site, op: Operation) => !!site.shared?.by && op.versi
  * under a lower cap, the call starts at the op's own tier.
  */
 export function callTiers(site: Site, op: Operation, maxTier: Tier = 3, remembered?: Tier) {
-  const cap =
-    unconfirmed(site, op) || op.params.some((p) => p.type === "file") ? (Math.min(maxTier, 2) as Tier) : maxTier;
+  const cap = unconfirmed(site, op) || tierTwoOnly(op) ? (Math.min(maxTier, 2) as Tier) : maxTier;
   const tier = Math.max(op.minTier, remembered !== undefined && remembered <= cap ? remembered : 1) as Tier;
   return { tier, maxTier: cap };
 }
+
+/** The tier a wall can take a call of `op` up to: a trigger run sends a write, and gives no file's bytes. */
+const topTier = (op: Operation): Tier => (op.readOnly && !isFileRead(op) ? 3 : 2);
 
 /** The answer to a call of an `unconfirmed` op that needs tier 3. */
 const needsHuman = (site: Site, notes: string[]): Result => ({
@@ -425,13 +439,14 @@ export function tierBlocked(
   notes: string[] = [],
 ): Result {
   const { tier, maxTier } = tiers;
-  if (tier === 3 && op.params.some((p) => p.type === "file"))
+  const what = tierTwoOnly(op);
+  if (tier === 3 && what)
     return {
       ok: false,
       class: "blocked",
       tier,
-      reason: [...notes, "file uploads can only run at tiers 1 and 2"].join("; "),
-      next: "re-learn the operation so it can send the file without running the site's trigger",
+      reason: [...notes, `${what} can only run at tiers 1 and 2`].join("; "),
+      next: `re-learn the operation so it can ${isFileRead(op) ? "get" : "send"} the file without running the site's trigger`,
       nextCall: { action: "relearn" },
     };
   if (unconfirmed(site, op) && tier === 3 && requestedMaxTier >= 3) return needsHuman(site, notes);
@@ -1039,6 +1054,12 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
           profileDir: profileDir(),
           timeoutMs: ctx.opts.timeoutMs,
           retryOnNavigation: o.readOnly,
+          ...(isFileRead(o)
+            ? {
+                file: (status: number, type: string) =>
+                  answersFile(o.response, status, type) ? fileCap(o.response, MAX_BODY_BYTES) : undefined,
+              }
+            : {}),
           // the page's own cookies, unless they may not go (`bare`)
           ...(none ? { credentials: "omit" as const } : {}),
           pace: () => pace(ctx.site, ctx.opts.minIntervalMs, ctx.budget),
@@ -1574,6 +1595,8 @@ async function readBack(
     files: undefined,
     again: undefined,
     idempotencyKey: undefined,
+    filesDir: undefined,
+    fileBytes: undefined,
     onAnswered: undefined,
     view: undefined,
     trace: undefined,
@@ -1698,7 +1721,7 @@ function coolAfter(site: string, op: Operation, r: Result, last: Attempt | undef
         },
         ms,
       );
-  } else if (r.class === "blocked" && (last.status === 451 || last.tier === (op.readOnly ? 3 : 2)))
+  } else if (r.class === "blocked" && (last.status === 451 || last.tier === topTier(op)))
     coolDown(
       site,
       {
@@ -1829,6 +1852,23 @@ function shape(
   return { ...out, ...viewed, ...(truncated ? { truncated } : {}), ...(changes ? { changes } : {}) };
 }
 
+/** A file read's answer with where its file went: after `shape`, so nothing kept or compared holds a path. */
+function withFile(out: CallResult, file: Delivery | undefined): CallResult {
+  if (!file) return out;
+  const { path, ...rest } = file;
+  return { ...out, ...rest, ...(path !== undefined ? { data: { ...(out.data as object), path } } : {}) };
+}
+
+/** The answer when a file read's file has nowhere to go: the caller's directory, not the site's fault. */
+const notWritable = (why: string, sent: string): Result => ({
+  ok: false,
+  class: "error",
+  reason: `${why}; ${sent}`,
+  next: "ask the user for a files directory that exists and can be written (--files-dir or API_ANYTHING_FILES_DIR), then call again",
+  nextCall: { action: "report" },
+  retry: "after_fix",
+});
+
 const asAnswer = (s: Snapshot, opts: CallOptions) => ({ full: s.data, shown: projectView(s.data, opts.view) });
 
 /** Call one operation. Never throws for site-side failures; the result carries class, reason and next. */
@@ -1946,6 +1986,13 @@ async function run(
   /** the one this call set: for the next calls, not this one */
   let nextHold: RecoveryHold | undefined;
   const done = async (r: Result): Promise<CallResult> => {
+    let file: Delivery | undefined;
+    if (r.ok && isFileRead(op) && !opts.changesOnly)
+      try {
+        file = deliver(r.data, opts);
+      } catch (e) {
+        r = { ...notWritable(`the file was not saved: ${(e as Error).message}`, "the site answered"), tier: r.tier };
+      }
     let f = finish(r, op, siteName, log);
     // A forced call the site answered ends the cool-down: before its readback, which may start another.
     if (f.ok && opts.ignoreCoolDown && log.length)
@@ -1998,7 +2045,7 @@ async function run(
     }
     const answer =
       out.ok && !proof && out.data !== undefined
-        ? shape(out, op, opts, keep, undefined, keep ? moved() : undefined)
+        ? withFile(shape(out, op, opts, keep, undefined, keep ? moved() : undefined), file)
         : out;
     if (!opts.trace) return answer;
     // last, so the trace is in no log, ledger, report or kept answer
@@ -2082,6 +2129,12 @@ async function run(
   } catch (e) {
     return done(unsendable(siteName, op, e));
   }
+  if (isFileRead(op) && opts.filesDir !== undefined)
+    try {
+      filesDirectory(opts.filesDir);
+    } catch (e) {
+      return done(notWritable((e as Error).message, "nothing was sent"));
+    }
   const watching = opts.changes || opts.changesOnly || opts.watch !== undefined;
   // A write is never kept or answered from a kept answer: each call is the user's action.
   if (!write && !proof && (opts.maxAgeMs !== undefined || watching)) {
@@ -2093,27 +2146,32 @@ async function run(
       op: opPrint(site, op),
       recipe: recipeOf(op),
     };
-    const hit = opts.maxAgeMs !== undefined ? loadSnapshot(keep.cache) : undefined;
+    // a kept answer holds a file's metadata, never its bytes: a caller with somewhere to put them needs the site's
+    const wantsFile = isFileRead(op) && (opts.filesDir !== undefined || opts.fileBytes);
+    const hit = opts.maxAgeMs !== undefined && !wantsFile ? loadSnapshot(keep.cache) : undefined;
     const ageMs = hit ? clock.now() - hit.at : -1;
     const cap = callTiers(site, op, opts.maxTier).maxTier;
     // nothing was sent: no call log line, no report, no budget spent
     if (hit && hit.op === keep.op && (hit.tier ?? 1) <= cap && ageMs >= 0 && ageMs <= opts.maxAgeMs!)
-      return shape(
-        {
-          ok: true,
-          class: "ok",
-          data: hit.data,
-          ...(hit.nextPage !== undefined ? { nextPage: hit.nextPage } : {}),
-          ...(hit.hasMore !== undefined ? { hasMore: hit.hasMore } : {}),
-          ...(hit.truncated ? { truncated: hit.truncated } : {}),
-          cached: true,
-          ageMs,
-          ms: Date.now() - t0,
-        },
-        op,
-        opts,
-        keep,
-        hit,
+      return withFile(
+        shape(
+          {
+            ok: true,
+            class: "ok",
+            data: hit.data,
+            ...(hit.nextPage !== undefined ? { nextPage: hit.nextPage } : {}),
+            ...(hit.hasMore !== undefined ? { hasMore: hit.hasMore } : {}),
+            ...(hit.truncated ? { truncated: hit.truncated } : {}),
+            cached: true,
+            ageMs,
+            ms: Date.now() - t0,
+          },
+          op,
+          opts,
+          keep,
+          hit,
+        ),
+        isFileRead(op) && !opts.changesOnly ? deliver(hit.data, opts) : undefined,
       );
   }
   const capped = unconfirmed(site, op);
@@ -2137,8 +2195,7 @@ async function run(
   // remembered (and a host's plan was approved) with: another would be one more attempt.
   const tiers = callTiers(site, op, opts.maxTier, hold && op.readOnly ? undefined : remembered);
   let tier = tiers.tier;
-  if (tier === 3 && tier > tiers.maxTier && op.params.some((p) => p.type === "file"))
-    return done(tierBlocked(site, op, tiers, opts.maxTier));
+  if (tier === 3 && tier > tiers.maxTier && tierTwoOnly(op)) return done(tierBlocked(site, op, tiers, opts.maxTier));
   const unsafeWrite = opts.callOnly && callOnlyWriteRefusal(siteName, op, tier);
   if (unsafeWrite) return done(unsafeWrite);
   // Check a hold before the write's ledger, since nothing has been sent.
@@ -2443,7 +2500,7 @@ async function run(
         }
       }
       // a 451 is the site's answer to this network: a browser on it gets the same
-      if (a.class === "blocked" && tier < (write ? 2 : 3) && a.status !== 451) {
+      if (a.class === "blocked" && tier < topTier(op) && a.status !== 451) {
         // held: the tiers above met the sign-in or the challenge with this session, unless a re-import brings another
         if (hold && !write && tier === 1) {
           if (authStep < 1 && (await reimport())) continue;

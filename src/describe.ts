@@ -89,6 +89,13 @@ function extractedShape(r: ResponseSpec): Record<string, string> {
 }
 
 export function outputOf(r: ResponseSpec): OutputHints {
+  if (r.format === "file")
+    return {
+      cardinality: "one",
+      fields: Object.fromEntries(
+        returnedFields(r)!.map((k) => [k, { type: k === "bytes" ? "number" : "string", source: "declared" as const }]),
+      ),
+    };
   const htmlItems = r.format === "html" && !!r.html && !r.extract;
   const rel = extractedShape(r);
   const keys = Object.keys(rel).filter((k) => k);

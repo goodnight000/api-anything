@@ -105,6 +105,8 @@ export type HostCallOptions = Pick<
   | "changes"
   | "changesOnly"
   | "watch"
+  | "filesDir"
+  | "fileBytes"
 >;
 export type HostPlanOptions = Pick<CallOptions, "maxTier">;
 
@@ -534,6 +536,8 @@ export async function callPlanned(plan: ReadyPlan, opts: HostCallOptions = {}): 
       ...(opts.changes ? { changes: true } : {}),
       ...(opts.changesOnly ? { changesOnly: true } : {}),
       ...(opts.watch !== undefined ? { watch: opts.watch } : {}),
+      ...(opts.filesDir !== undefined ? { filesDir: opts.filesDir } : {}),
+      ...(opts.fileBytes ? { fileBytes: true } : {}),
       callOnly: true,
     });
   } finally {

@@ -108,6 +108,8 @@ export const HELP: Readonly<Record<string, string>> = {
                   "all:<css>[@attr]" returns every match as a list (genres, tags); "empty":"<css>" names the
                   element a page with no results shows instead of the list, so such a page answers []
   --embedded <regex>  JSON inside the page: group 1 marks where the JSON value starts; then --extract
+  --response-file  the answer is a file (a PDF, an image): learns the request answered with one that carries the
+                  example values (or --pick-request's), with no recipe. call saves it under --files-dir
   --public <name,...>  a header, or a credential-like field such as api_key, whose value is the same for every
                   visitor (a web app's bearer): kept literal unless the value is in a cookie or the page's
                   storage. A per-session field (token, csrf) stays a reference. Only when it is not the user's
@@ -176,6 +178,9 @@ export const HELP: Readonly<Record<string, string>> = {
   --file name=@path  a write's file param: reads the file only when --files-dir (or
                     API_ANYTHING_FILES_DIR) names the directory it may come from; there is no default.
                     The real path must stay inside it. Sends the bytes once, at tier 1 or 2.
+  --files-dir <dir>  also where a read that answers a file saves it: data is {name, type, bytes, sha256,
+                    path}, never the bytes. Without a directory there is no path, and next says so. A taken
+                    name gets a number; nothing is overwritten
   --again          send a write refused as a duplicate (the same args within 10 minutes, and the
                     first may have gone through): only when the user checked the site
   --idempotency-key <k>  on the first call: a repeat of the write with the same key returns that
@@ -184,7 +189,7 @@ export const HELP: Readonly<Record<string, string>> = {
                     Retry-After (at most 30 minutes), or 3 minutes with no timing. A block at
                     every tier waits 10 minutes. A successful force clears the waits it bypassed.
                     A login clears all waits for the site`,
-  batch: `api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>]
+  batch: `api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--files-dir <dir>]
   Read JSONL {id?, site, op, args?} from a file or stdin (the default), at most 4 MiB.
   Write one JSONL {id, site, op, ...callResult} per line in input order. Missing ids are 1-based
   line numbers. A malformed line answers input without echoing its contents. Empty input is empty.
@@ -193,6 +198,7 @@ export const HELP: Readonly<Record<string, string>> = {
   be installed (pull one first). Writes answer input: "writes are not batched". --max-age, --changes,
   --changes-only and --watch apply to every item, as for call, and --min-interval as it does there.
   --timeout sets the wait for each item's answer, as for call, and overrides API_ANYTHING_TIMEOUT_MS.
+  --files-dir is where every item that answers a file saves it, as for call.
   Exit 0 if every item is ok, otherwise 1. Failures do not stop later items.`,
   result: `api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n] [--format json|csv|tsv|jsonl] [--out <file>] [--overwrite]
   Reads a kept answer locally, with no site request or spec change. offset is an item index.
@@ -315,7 +321,7 @@ export const HELP: Readonly<Record<string, string>> = {
   export --strict-scan warns of, to the warnings and, with --yes, to each op's outcome (borderline).
   --yes sends them, signed with this install's key; an op that needed a login or writes is reviewed
   before others get it.`,
-  mcp: `api-anything mcp [--allow-writes] [--sites a,b] [--wait <duration>] [--print-config [--pin]] [--no-learn]
+  mcp: `api-anything mcp [--allow-writes] [--sites a,b] [--files-dir <dir>] [--wait <duration>] [--print-config [--pin]] [--no-learn]
   Serves list_sites, find_sites, list_operations, call_operation, call_batch, get_result, get_job, site_status, login and learn_site over
   stdio MCP, and call_write_operation with --allow-writes. list_operations and call_operation pull a
   shared site an agent asks for, with its reads only: its writes need a human's api-anything pull. Its
@@ -326,6 +332,8 @@ export const HELP: Readonly<Record<string, string>> = {
   learns a read (as learn does); writes are learned here with add --write.
   --sites a,b     also serve each operation of these sites as a tool of its own (goodreads__searchBooks),
                   with its args' JSON Schema: no list_operations step first. Costs tokens per op
+  --files-dir <dir>  where reads that answer a file save it (or API_ANYTHING_FILES_DIR). No tool takes a
+                  directory; without one here, such a read answers the file's metadata only
   --wait          how long a call runs before it answers with a job, and how long get_job waits
                   (default 25s). A shorter one, such as 10s, suits a client whose tool calls time out
                   sooner: the job comes back in time, and the call keeps running
@@ -334,7 +342,7 @@ export const HELP: Readonly<Record<string, string>> = {
                   flags given, instead of serving
   --pin           with --print-config: the npx form pinned to this version (api-anything@<version>)
   --no-learn      hide learn_site`,
-  serve: `api-anything serve [--host 127.0.0.1] [--port 8787] [--allow-writes] [--sites a,b] [--no-learn] [--cors <origin>]... [--public-url <url>] [--max-concurrent 8] [--wait <duration>] [--print-config]
+  serve: `api-anything serve [--host 127.0.0.1] [--port 8787] [--allow-writes] [--sites a,b] [--files-dir <dir>] [--no-learn] [--cors <origin>]... [--public-url <url>] [--max-concurrent 8] [--wait <duration>] [--print-config]
   Serves the MCP tools over HTTP, for clients that cannot start a process (n8n, Make, Zapier, Dify,
   Postman, a custom GPT, any HTTP client): MCP over Streamable HTTP at /mcp, JSON endpoints under /v1
   that answer as the library's call() does (data as records), and an OpenAPI 3.1 document at
@@ -349,6 +357,8 @@ export const HELP: Readonly<Record<string, string>> = {
   --allow-writes  serve POST /v1/write/{site}/{op} and call_write_operation
   --sites a,b   MCP: each op of these sites as a tool of its own; OpenAPI: per-op paths for these
                 sites only (default every installed site, at most 300 paths)
+  --files-dir <dir>  where reads that answer a file save it, on this machine (or
+                API_ANYTHING_FILES_DIR). No request can name one
   --no-learn    hide POST /v1/learn and learn_site
   --cors        a browser origin allowed to call (https://app.example.com); repeat for more
   --public-url  the address a tunnel or proxy gives this server: its Host is accepted, and the
@@ -402,6 +412,7 @@ export const HELP: Readonly<Record<string, string>> = {
   --from <id> --from2 <id>   learn again from an earlier learn's captures, with no browser
   --fresh     learn the page even when a shared op answers for it (its data was not what you wanted)
   --pick-request <n>, --extract, --pick, --html, --embedded   choose the request and the recipe (see add)
+  --response-file  the answer is a file: data is its name and type, and call --files-dir saves it (see add)
   --steps <json>  UI steps after load, as add's ({param} filled): a click on "Show more" loads page 2
   --paging <param>[=<path>]  the list pages (see add). Without it, a list both runs load two pages of
               is learned with the paging they show; a cursor param is then the op's own, never in --args.

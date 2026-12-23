@@ -197,6 +197,13 @@ export function callResultSchema(dataSchema?: JsonSchema): JsonSchema {
 export function opDataSchema(op: Pick<Operation, "response" | "readOnly">): JsonSchema {
   if (!op.readOnly) return {};
   const r = op.response;
+  if (r.format === "file")
+    return {
+      type: "object",
+      description: "the file's metadata; path is where it was saved, when a files directory was named",
+      properties: { name: str, type: str, bytes: count, sha256: str, path: str },
+      required: ["name", "type", "bytes", "sha256"],
+    };
   const htmlItems = r.format === "html" && !!r.html && !r.extract;
   const list = htmlItems || (!!r.extract && hasWildcard(r.extract));
   const names = returnedFields(r);

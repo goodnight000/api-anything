@@ -15,6 +15,7 @@ import {
   walk,
 } from "./codec.js";
 import { isHtmlType } from "./extract.js";
+import { answersFile, fileCap } from "./files.js";
 import { matches } from "./match.js";
 import { CleartextRefused, hasRawZstd, refuseCleartext, siteFetch } from "./proxy.js";
 import { credentialName, SESSION_HEADER } from "./secrets.js";
@@ -32,8 +33,8 @@ import { badAddress, graphqlDocuments, writesGraphql } from "./vet.js";
  * more than this.
  *
  * 32 MiB stays the default: the bundled reads measure at most 2.07 MiB (google-flights logged out,
- * 2026-12-12; then amazon 1.37 MiB, wikipedia 0.76 MiB), but a read of a real file can answer with
- * tens of MB (issue #291), and the binary path is not here yet. A host that would rather bound the
+ * 2026-12-12; then amazon 1.37 MiB, wikipedia 0.76 MiB), but a read that answers a file can hold
+ * tens of MB (issue #291). A host that would rather bound the
  * memory one call may hold than accept that headroom sets `API_ANYTHING_MAX_BODY_BYTES`, in bytes.
  */
 export const DEFAULT_MAX_BODY_BYTES = 32 * 1024 * 1024;
@@ -69,8 +70,6 @@ export function sizeLabel(n: number): string {
   return Number.isInteger(mib) ? `${mib} MiB` : `${n} bytes`;
 }
 
-const CAP = sizeLabel(MAX_BODY_BYTES);
-
 /** How a reader raises the bound, as a refusal ends: naming the variable, and the most it may ask for. */
 export function capHint(cap = MAX_BODY_BYTES): string {
   return cap === DEFAULT_MAX_BODY_BYTES
@@ -79,6 +78,12 @@ export function capHint(cap = MAX_BODY_BYTES): string {
 }
 
 const CAP_HINT = capHint();
+
+/** The refusal of a body of `bytes` (or more) over `cap`. */
+export const bodyOver = (bytes: number, cap = MAX_BODY_BYTES) =>
+  new BodyTooLarge(
+    `the response is ${bytes} bytes, over the ${sizeLabel(cap)} cap on a response; refused before reading it all`,
+  );
 
 /**
  * An application guardrail for large URLs, which can hit request-line limits before a server can
@@ -99,6 +104,8 @@ export interface Sent {
   setCookies?: StoredCookie[];
   /** the body is the part of an event stream read before a bound: why it stopped (stream.ts) */
   truncated?: string;
+  /** a file read's answer that is the file (files.ts): its bytes, and `body` is empty */
+  bytes?: Uint8Array;
 }
 
 /** `jar` with each of `set` in place of the cookie of its name, domain and path, as a browser keeps them. */
@@ -831,9 +838,13 @@ export async function send(
       const streamed = isEventStream(type)
         ? await readStream(res, timeoutMs - (performance.now() - t0) - STREAM_MARGIN_MS).catch(failedRead)
         : undefined;
-      const raw = streamed?.raw ?? (await readCappedBody(res).catch(failedRead));
-      const text = decodeBody(streamed ? raw : unzstd(raw, res.headers.get("content-encoding"), hasRawZstd(res)), type);
+      const file = answersFile(op.response, res.status, type);
+      const cap = file ? fileCap(op.response, MAX_BODY_BYTES) : MAX_BODY_BYTES;
+      const raw = streamed?.raw ?? (await readCappedBody(res, cap).catch(failedRead));
+      const bytes = streamed ? raw : unzstd(raw, res.headers.get("content-encoding"), hasRawZstd(res), cap);
+      const text = file ? "" : decodeBody(bytes, type);
       return {
+        ...(file ? { bytes } : {}),
         ...(streamed?.truncated ? { truncated: streamed.truncated } : {}),
         status: res.status,
         headers: Object.fromEntries(res.headers),
@@ -910,17 +921,14 @@ function transportFailure(op: Operation, hop: RequestWithFileBody, e: unknown, a
 }
 
 /**
- * The body, refused once it passes `MAX_BODY_BYTES`: a declared length is checked before any of it is
+ * The body, refused once it passes `cap`: a declared length is checked before any of it is
  * read, and a streamed body stops at the cap. This is a byte bound, not a time one: the request's
  * timeout does not limit how much a host can send.
  */
-async function readCappedBody(res: Response): Promise<Uint8Array> {
-  const over = (bytes: number) =>
-    new BodyTooLarge(
-      `the response is ${bytes} bytes, over the ${CAP} cap on a response; refused before reading it all`,
-    );
+async function readCappedBody(res: Response, cap = MAX_BODY_BYTES): Promise<Uint8Array> {
+  const over = (bytes: number) => bodyOver(bytes, cap);
   const declared = Number(res.headers.get("content-length") ?? "");
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+  if (Number.isFinite(declared) && declared > cap) {
     // unread, the body would hold the connection open until the request's timeout
     await res.body?.cancel().catch(() => {});
     throw over(declared);
@@ -933,7 +941,7 @@ async function readCappedBody(res: Response): Promise<Uint8Array> {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > MAX_BODY_BYTES) {
+    if (total > cap) {
       await reader.cancel();
       throw over(total);
     }

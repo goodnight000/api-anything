@@ -40,6 +40,7 @@ import {
 import { acceptedConfirms, recordedConfirms } from "./confirm.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { capOutput, extract, tagsOf } from "./extract.js";
+import { bytesOf, isFileBody, isFileRead } from "./files.js";
 import {
   BodyTooLarge,
   buildRequest,
@@ -66,6 +67,7 @@ import {
   UUID,
   unplaced,
 } from "./learn.js";
+import { fileRequest } from "./learnfile.js";
 import { loginHint } from "./login.js";
 import { sendDerived } from "./lookup.js";
 
@@ -927,7 +929,14 @@ function saveCapture(
     softFrom: o.softFrom,
     ...(o.write ? { write: true } : {}),
     ...r,
-    exchanges: r.exchanges.map((ex) => ({ ...ex, request: withoutMultipartFileData(ex.request) })),
+    exchanges: r.exchanges.map((ex) => ({
+      ...ex,
+      request: withoutMultipartFileData(ex.request),
+      // the page's images and downloads too: a file's bytes, read as text, are of no use to learning
+      ...(ex.response && isFileBody(ex.response.contentType, ex.response.body)
+        ? { response: { ...ex.response, body: undefined } }
+        : {}),
+    })),
   };
   writeSealed(captureFile(id), JSON.stringify(file), captureLabel(id));
   pruneCaptures();
@@ -1079,7 +1088,8 @@ export interface AddInput {
   match?: Match;
   write?: boolean;
   description?: string;
-  response?: Partial<Pick<ResponseSpec, "format" | "extract" | "pick" | "html" | "embedded">>;
+  /** `format: "file"`: a read that answers a file, learned from the request answered with one (learnfile.ts) */
+  response?: Partial<Pick<ResponseSpec, "format" | "extract" | "pick" | "html" | "embedded" | "accept" | "maxBytes">>;
   /** header names a human confirmed are public constants: kept literal instead of session refs */
   public?: string[];
   /** learn from a saved capture instead of running the trigger; id = the request to learn */
@@ -1257,6 +1267,8 @@ function resolves(spec: ResponseSpec, answer: Exchange["response"]): boolean {
 function answerOf(op: Operation, r: Observed | undefined): string | undefined {
   if (!r) return undefined;
   const j = judged(op, r);
+  // a captured file has no bytes: two of one type are not one answer
+  if (isFileRead(op) && !bytesOf(j.data)) return undefined;
   if (j.class !== "ok" || j.data === undefined || j.data === null || (Array.isArray(j.data) && !j.data.length))
     return undefined;
   return JSON.stringify(j.data);
@@ -1316,16 +1328,29 @@ function previewOf(data: unknown): AddResult["preview"] {
 type Recipe = NonNullable<AddInput["response"]>;
 
 /** A learned response spec with the caller's recipe on top; an html or embedded recipe sets the format. */
-const withRecipe = (learned: ResponseSpec, r: Recipe): ResponseSpec => ({
-  ...learned,
-  ...r,
-  ...(r.html ? { format: "html" as const } : {}),
-  ...(r.embedded ? { format: "embedded" as const } : {}),
+const withRecipe = (learned: ResponseSpec, r: Recipe): ResponseSpec =>
+  r.format === "file"
+    ? fileRecipe(r)
+    : {
+        ...learned,
+        ...r,
+        ...(r.html ? { format: "html" as const } : {}),
+        ...(r.embedded ? { format: "embedded" as const } : {}),
+      };
+
+const fileRecipe = (r: Pick<Recipe, "accept" | "maxBytes">) => ({
+  format: "file" as const,
+  ...(r.accept ? { accept: r.accept } : {}),
+  ...(r.maxBytes !== undefined ? { maxBytes: r.maxBytes } : {}),
 });
 
 /** Learning's warnings, minus "the response is HTML: add a recipe" when one was given. */
 const recipeWarnings = (warnings: string[], r: Recipe) =>
-  warnings.filter((w) => !((r.html ?? r.embedded) && w.startsWith("response is HTML")));
+  warnings.filter(
+    (w) =>
+      !((r.html ?? r.embedded) && w.startsWith("response is HTML")) &&
+      !(r.format === "file" && w.startsWith("response is ")),
+  );
 
 /**
  * The end of every add: judge the op on the answer it was learned from (a preview, or a warning that
@@ -1420,6 +1445,8 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
     throw new Error(
       `${i.op} is a write: learning it again needs --write${i.from ? ", and a capture made with --write" : ""}`,
     );
+  if (i.write && i.response?.format === "file")
+    throw new Error("a write cannot answer with a file: only a read is learned as one");
   // before any browser run: a too-short or duplicate example would only fail after it
   if (ex1) checkExamples(ex1, "example", ex2);
   if (ex2) checkExamples(ex2, "example 2", ex1);
@@ -1518,8 +1545,14 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
   }
   const flags = i.response ?? {};
   const kept = prior?.response;
-  const r: Recipe =
-    kept && !Object.values(flags).some((x) => x !== undefined)
+  const plain = !Object.values(flags).some((x) => x !== undefined);
+  // a file read learned again keeps its limits, which no capture tells
+  const wasFile = old?.response.format === "file" ? fileRecipe(old.response) : undefined;
+  const asFile = flags.format === "file" || (plain && kept?.format === "file");
+  const file = asFile ? fileRequest(run1.exchanges, { id: i.from?.id, match: i.match, args: ex1 }) : undefined;
+  const r: Recipe = file
+    ? { ...fileRecipe({ accept: file.accept }), ...wasFile, ...flags, format: "file" }
+    : kept && plain
       ? { extract: kept.extract, pick: kept.pick, html: kept.html, embedded: kept.embedded }
       : flags;
   const spec: ResponseSpec = { format: r.html ? "html" : r.embedded ? "embedded" : "json", ...r };
@@ -1535,7 +1568,7 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
         cookies: (run2 ?? run1).cookies,
         storage: { ...run2?.storage, ...run1.storage },
         match: i.match,
-        id: i.from?.id,
+        id: file?.id ?? i.from?.id,
         name: i.op,
         trigger,
         readOnly: !i.write,
@@ -1595,7 +1628,7 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
     throw new NotARead(
       `request ${learned.exchange.id} (${learned.operation.request.method} ${learned.operation.request.url.split("?")[0]}) is not a read: ${notRead}`,
     );
-  const warnings = recipeWarnings(learned.warnings, r);
+  const warnings = [...(file?.warnings ?? []), ...recipeWarnings(learned.warnings, r)];
   if (stops.length)
     warnings.push(
       `the steps also sent ${stops.join(", ")}, stopped in the browser (nothing was sent): learned without ${stops.length > 1 ? "them" : "it"}`,
@@ -1733,6 +1766,11 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
     }
   }
 
+  if (isFileRead(operation) && operation.minTier === 3)
+    throw new Error(
+      `refusing to save ${operation.name}: ${learned.warnings.at(-1) ?? "its request differs between two loads of the page"}. It would need the site's own page (tier 3) for each call, which gives no file's bytes`,
+    );
+
   // The second run proves its args reach the request, not that the server reads them there. A cursor is
   // the site's answer to an earlier page, not a param to prove: another run's cursor sent with example 1's
   // args proves nothing, and its value must not reach the spec through a reason.
@@ -1769,7 +1807,16 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
   }
 
   const again = captures[0] ?? i.from?.capture.id;
-  const saved = saveOperation(i.site, operation, learned.exchange, warnings, session, again, page, examples);
+  const saved = saveOperation(
+    i.site,
+    operation,
+    file?.answer ?? learned.exchange,
+    warnings,
+    session,
+    again,
+    page,
+    examples,
+  );
   rememberTier(i.site, operation.name, undefined);
   return { ...saved, captures };
 }
@@ -2435,18 +2482,20 @@ export async function healOperation(
     ...(op.unproven ? { unproven: op.unproven } : {}),
     ...(op.publicOnly ? { publicOnly: op.publicOnly } : {}),
     minTier: Math.max(op.minTier, fresh.minTier) as Operation["minTier"],
-    response: {
-      ...fresh.response,
-      // the picked fields' learned types are the recipe's too: a candidate whose answer lacks one fails its replay
-      ...(pinned ? { shape: { ...fresh.response.shape, ...pinned } } : {}),
-      format: op.response.format,
-      extract: op.response.extract,
-      pick: op.response.pick,
-      html: op.response.html,
-      embedded: op.response.embedded,
-      ...(op.response.failureWhen ? { failureWhen: op.response.failureWhen } : {}),
-      ...(op.response.range ? { range: op.response.range } : {}),
-    },
+    response: isFileRead(op)
+      ? op.response
+      : {
+          ...fresh.response,
+          // the picked fields' learned types are the recipe's too: a candidate whose answer lacks one fails its replay
+          ...(pinned ? { shape: { ...fresh.response.shape, ...pinned } } : {}),
+          format: op.response.format,
+          extract: op.response.extract,
+          pick: op.response.pick,
+          html: op.response.html,
+          embedded: op.response.embedded,
+          ...(op.response.failureWhen ? { failureWhen: op.response.failureWhen } : {}),
+          ...(op.response.range ? { range: op.response.range } : {}),
+        },
   };
   const wrote = becameWrite(op, candidate);
   if (wrote) return { outcome: "failed", attempt: last, fallback, reason: `${wrote}; not saved` };

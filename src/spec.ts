@@ -156,7 +156,17 @@ const FailureCondition = z.discriminatedUnion("op", [
 ]);
 
 const ResponseFields = z.object({
-  format: z.enum(["json", "html", "embedded"]).default("json"),
+  /** "file": the answer is a file's bytes, never read as text (files.ts); reads only */
+  format: z.enum(["json", "html", "embedded", "file"]).default("json"),
+  /** file: the media types that are the file (`image/*` for any image); without it, anything but HTML and JSON */
+  accept: z
+    .array(
+      z.string().regex(/^(?:\*\/\*|[\w!#$&^.+-]+\/(?:\*|[\w!#$&^.+-]+))$/, "accept takes media types such as image/*"),
+    )
+    .min(1)
+    .optional(),
+  /** file: the most it may be, in bytes; the bound on any response body holds as well */
+  maxBytes: z.number().int().positive().optional(),
   contentType: z.string().optional(),
   xssiPrefix: z.string().optional(),
   /** Any matching condition in the whole decoded JSON makes the response a failure. */
@@ -190,10 +200,29 @@ const ResponseFields = z.object({
   range: RangeSchema.optional(),
 });
 
+/** What reads an answer's data out of it: a file has none of these. */
+const DATA_FIELDS = [
+  "xssiPrefix",
+  "failureWhen",
+  "extract",
+  "pick",
+  "shape",
+  "html",
+  "embedded",
+  "key",
+  "range",
+] as const;
+
 export const ResponseSchema = ResponseFields.refine(
   (r) => !r.failureWhen || r.format === "json" || (r.format === "embedded" && r.embedded !== undefined),
   { path: ["failureWhen"], message: "failureWhen requires a json response or an embedded recipe" },
-);
+)
+  .refine((r) => r.format === "file" || (r.accept === undefined && r.maxBytes === undefined), {
+    message: "accept and maxBytes need a file response",
+  })
+  .refine((r) => r.format !== "file" || DATA_FIELDS.every((k) => r[k] === undefined), {
+    message: `a file response is the file alone: it takes no ${DATA_FIELDS.join(", ")}`,
+  });
 
 export const ParamSchema = z
   .object({
@@ -356,6 +385,10 @@ export const OperationSchema = z
   .superRefine((op, ctx) => {
     if (op.readOnly && op.params.some((p) => p.type === "file"))
       ctx.addIssue({ code: "custom", message: "a read cannot carry a file param: file params are for writes" });
+    if (op.response.format === "file" && !op.readOnly)
+      ctx.addIssue({ code: "custom", message: "a write cannot answer with a file: a file response is for reads" });
+    if (op.response.format === "file" && op.paging)
+      ctx.addIssue({ code: "custom", message: "a file response has no pages: paging is for lists" });
   });
 
 /** The most a budget can say: an hour between requests, and one a second over the hour (store.ts keeps that many sends). */
