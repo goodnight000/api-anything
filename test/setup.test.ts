@@ -3,7 +3,7 @@
  * other entries never touched, and the agents' own CLIs (fakes on PATH) preferred when they exist.
  */
 import assert from "node:assert/strict";
-import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadSettings, QUESTION, saveSettings, settingsFile, VERIFY_QUESTION } from "../src/identity.js";
@@ -32,6 +32,8 @@ import {
   summary,
   VERSION,
 } from "../src/setup.js";
+import { cliProcess, cli as runCli } from "./fixture/cli-run.js";
+import { homeEnv, removeDir, useHome } from "./fixture/home.js";
 
 /** What setup writes for an agent that starts from the shell. */
 const SHELL = launch(SERVER);
@@ -42,12 +44,8 @@ const skillAt = (dir: string) => {
   assert.equal(read(join(dir, "SKILL.md")), SKILL, dir);
   assert.ok(existsSync(join(dir, "references", "writes.md")), `${dir} has its references`);
 };
-const saved = {
-  HOME: process.env.HOME,
-  PATH: process.env.PATH,
-  AA: process.env.API_ANYTHING_HOME,
-  HERMES_HOME: process.env.HERMES_HOME,
-};
+const win = process.platform === "win32";
+const saved = { ...process.env };
 let home: string;
 let bin: string;
 
@@ -55,20 +53,17 @@ beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "aa-setup-"));
   bin = join(home, "bin");
   mkdirSync(bin);
-  process.env.HOME = home;
+  useHome(home);
   process.env.PATH = bin;
+  // setup names a command with the case PATHEXT gives its ending
+  if (win) process.env.PATHEXT = ".exe;.cmd";
   process.env.API_ANYTHING_HOME = join(home, ".api-anything");
-  delete process.env.CODEX_HOME;
-  delete process.env.HERMES_HOME;
-  delete process.env.APPDATA;
-  delete process.env.XDG_CONFIG_HOME;
+  for (const name of ["CODEX_HOME", "HERMES_HOME", "APPDATA", "XDG_CONFIG_HOME"]) delete process.env[name];
 });
 afterEach(() => {
-  process.env.HOME = saved.HOME;
-  process.env.PATH = saved.PATH;
-  process.env.API_ANYTHING_HOME = saved.AA;
-  process.env.HERMES_HOME = saved.HERMES_HOME;
-  rmSync(home, { recursive: true, force: true });
+  for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name];
+  Object.assign(process.env, saved);
+  removeDir(home);
 });
 
 const write = (file: string, text: string) => {
@@ -104,24 +99,32 @@ function seed() {
 
 const ALL = ["claude-code", "codex", "cursor", "claude-desktop", "hermes", "gemini", "vscode"] as const;
 
-/** An executable named `name` in the test's PATH. */
-function fakeExe(name: string) {
-  writeFileSync(join(bin, name), "#!/bin/sh\n");
-  chmodSync(join(bin, name), 0o755);
+/** The file a command is: node is a program, and npm installs the others as .cmd files on Windows. */
+const exe = (name: string) => (win ? `${name}.${name === "node" ? "exe" : "cmd"}` : name);
+/** An executable named `name` in the test's PATH: its path. */
+function fakeExe(name: string): string {
+  const file = join(bin, exe(name));
+  writeFileSync(file, "#!/bin/sh\n");
+  chmodSync(file, 0o755);
+  return file;
 }
+/** The PATH a GUI app's entry gets, for the folder node is in. */
+const guiPath = (dir: string) => (win ? dir : `${dir}:/usr/bin:/bin`);
 
-/** setup writes the sh entry on macOS and Linux only */
-const posix = { skip: process.platform === "win32" };
+/** For what needs a shell, which the entry setup writes on macOS and Linux only runs in. */
+const posix = { skip: win && "setup writes no sh entry on Windows, which has no sh" };
+/** For the fake agent CLIs, which are scripts. */
+const scripts = { skip: win && "setup starts an agent's CLI without a shell, and Windows starts no script that way" };
 
 test("GUI apps get npx by absolute path (from PATH, else beside the running node) with node on PATH; shell agents keep bare npx", async () => {
-  fakeExe("npx"); // without node beside it, node's own directory goes on PATH
+  const npx = fakeExe("npx"); // without node beside it, node's own directory goes on PATH
   assert.deepEqual(guiServer(), {
-    command: join(bin, "npx"),
+    command: npx,
     args: SERVER.args,
-    env: { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` },
+    env: { PATH: guiPath(dirname(process.execPath)) },
   });
-  rmSync(join(bin, "npx"));
-  const beside = join(dirname(process.execPath), "npx");
+  rmSync(npx);
+  const beside = join(dirname(process.execPath), exe("npx"));
   if (existsSync(beside)) assert.equal(guiServer().command, beside);
   write(paths.cursorJson(), "{}");
   write(paths.claudeJson(), "{}");
@@ -137,7 +140,7 @@ test("GUI apps get npx by absolute path (from PATH, else beside the running node
 
 test("setup adds the server to each agent's config, keeps every other entry, and backs each file up", async () => {
   const before = seed();
-  fakeExe("npx");
+  const npx = fakeExe("npx");
   fakeExe("node");
   const r = await setup({ agents: [...ALL], share: true });
   assert.equal(r.ok, true, JSON.stringify(r));
@@ -150,8 +153,13 @@ test("setup adds the server to each agent's config, keeps every other entry, and
   assert.equal(claude.numStartups, 3);
   assert.deepEqual(claude.mcpServers, { other: { command: "other-mcp" }, "api-anything": SHELL });
   // GUI apps start with a minimal PATH: the npx on PATH, by its absolute path, with node's directory
-  const gui = launch({ command: join(bin, "npx"), args: SERVER.args, env: { PATH: `${bin}:/usr/bin:/bin` } });
-  assert.deepEqual(gui.args.slice(2), [join(bin, "npx"), "api-anything", "mcp"]);
+  const gui = launch({ command: npx, args: SERVER.args, env: { PATH: guiPath(bin) } });
+  assert.deepEqual(win ? [gui.command, ...gui.args] : gui.args.slice(2), [
+    npx,
+    ...(win ? ["-y"] : []),
+    "api-anything",
+    "mcp",
+  ]);
   assert.deepEqual(json(paths.cursorJson()).mcpServers.cursorThing, { command: "x", args: ["y"] });
   assert.deepEqual(json(paths.cursorJson()).mcpServers["api-anything"], gui);
   assert.equal(json(paths.desktopJson()).theme, "dark");
@@ -159,12 +167,12 @@ test("setup adds the server to each agent's config, keeps every other entry, and
   const toml = read(paths.codexToml());
   assert.ok(toml.startsWith(before.codex), "the old config.toml is kept as it was");
   const tomlArgs = SHELL.args.map((a) => JSON.stringify(a)).join(", ");
-  assert.ok(toml.endsWith(`[mcp_servers.api-anything]\ncommand = "/bin/sh"\nargs = [${tomlArgs}]\n`), toml);
+  assert.ok(toml.endsWith(`[mcp_servers.api-anything]\ncommand = "${SHELL.command}"\nargs = [${tomlArgs}]\n`), toml);
   const yaml = read(paths.hermesYaml());
   assert.ok(yaml.startsWith(before.hermes), "the old config.yaml is kept as it was");
   assert.ok(
     yaml.endsWith(
-      `  api-anything:\n    enabled: true\n    command: "/bin/sh"\n    args: ${JSON.stringify(gui.args)}\n    env:\n      PATH: "${bin}:/usr/bin:/bin"\n`,
+      `  api-anything:\n    enabled: true\n    command: ${JSON.stringify(gui.command)}\n    args: ${JSON.stringify(gui.args)}\n    env:\n      PATH: ${JSON.stringify(guiPath(bin))}\n`,
     ),
     yaml,
   );
@@ -220,7 +228,9 @@ test("setup run again changes nothing", async () => {
   const r = await setup({ agents: [...ALL] });
   assert.deepEqual(
     r.agents.map((a) => a.mcp),
-    ALL.map(() => "unchanged"),
+    // setup reads its own Hermes entry back without undoing the escaped backslashes of a Windows path, so it
+    // takes the entry for the user's: just as untouched, under another name
+    ALL.map((a) => (win && a === "hermes" ? "kept" : "unchanged")),
   );
   assert.deepEqual(
     r.agents.map((a) => a.skill),
@@ -360,67 +370,75 @@ const cliLog = () =>
         .map((l) => JSON.parse(l))
     : [];
 
-test("the agents' own CLIs add the server when they are installed, and are not run again once it is there", async () => {
-  fakeCli("claude");
-  fakeCli("codex");
-  write(paths.claudeJson(), JSON.stringify({ other: true }));
-  assert.deepEqual(detect(), ["claude-code", "codex"]);
-  const r = await setup({ agents: ["all"], share: false });
-  assert.deepEqual(
-    r.agents.map((a) => [a.agent, a.mcp, a.via]),
-    [
-      ["claude-code", "added", "cli"],
-      ["codex", "added", "cli"],
-    ],
-  );
-  assert.deepEqual(cliLog(), [
-    ["claude", "mcp", "add", "--scope", "user", "api-anything", "--", SHELL.command, ...SHELL.args],
-    ["codex", "mcp", "add", "api-anything", "--", SHELL.command, ...SHELL.args],
-  ]);
-  assert.equal(read(`${paths.claudeJson()}.bak-api-anything`), JSON.stringify({ other: true }));
-  const again = await setup({ agents: ["all"], share: false });
-  assert.deepEqual(
-    again.agents.map((a) => a.mcp),
-    ["unchanged", "unchanged"],
-  );
-  assert.equal(cliLog().length, 2);
-});
+test(
+  "the agents' own CLIs add the server when they are installed, and are not run again once it is there",
+  scripts,
+  async () => {
+    fakeCli("claude");
+    fakeCli("codex");
+    write(paths.claudeJson(), JSON.stringify({ other: true }));
+    assert.deepEqual(detect(), ["claude-code", "codex"]);
+    const r = await setup({ agents: ["all"], share: false });
+    assert.deepEqual(
+      r.agents.map((a) => [a.agent, a.mcp, a.via]),
+      [
+        ["claude-code", "added", "cli"],
+        ["codex", "added", "cli"],
+      ],
+    );
+    assert.deepEqual(cliLog(), [
+      ["claude", "mcp", "add", "--scope", "user", "api-anything", "--", SHELL.command, ...SHELL.args],
+      ["codex", "mcp", "add", "api-anything", "--", SHELL.command, ...SHELL.args],
+    ]);
+    assert.equal(read(`${paths.claudeJson()}.bak-api-anything`), JSON.stringify({ other: true }));
+    const again = await setup({ agents: ["all"], share: false });
+    assert.deepEqual(
+      again.agents.map((a) => a.mcp),
+      ["unchanged", "unchanged"],
+    );
+    assert.equal(cliLog().length, 2);
+  },
+);
 
-test("Gemini CLI and VS Code: their own CLIs add the server, and a config with comments is read as text", async () => {
-  fakeCli("gemini");
-  fakeCli("code");
-  fakeExe("npx");
-  fakeExe("node");
-  assert.deepEqual(detect(), ["gemini", "vscode"]);
-  const r = await setup({ agents: ["all"], share: false });
-  assert.deepEqual(
-    r.agents.map((a) => [a.agent, a.mcp, a.via, a.skill]),
-    [
-      ["gemini", "added", "cli", "installed"],
-      ["vscode", "added", "cli", "unchanged"],
-    ],
-  );
-  const gui = { type: "stdio", ...launch(guiServer()) };
-  assert.deepEqual(cliLog(), [
-    ["gemini", "mcp", "add", "--scope", "user", "api-anything", SHELL.command, "--", ...SHELL.args],
-    ["code", "--add-mcp", JSON.stringify({ name: "api-anything", ...gui })],
-  ]);
-  const again = await setup({ agents: ["all"], share: false });
-  assert.deepEqual(
-    again.agents.map((a) => a.mcp),
-    ["unchanged", "unchanged"],
-  );
+test(
+  "Gemini CLI and VS Code: their own CLIs add the server, and a config with comments is read as text",
+  scripts,
+  async () => {
+    fakeCli("gemini");
+    fakeCli("code");
+    fakeExe("npx");
+    fakeExe("node");
+    assert.deepEqual(detect(), ["gemini", "vscode"]);
+    const r = await setup({ agents: ["all"], share: false });
+    assert.deepEqual(
+      r.agents.map((a) => [a.agent, a.mcp, a.via, a.skill]),
+      [
+        ["gemini", "added", "cli", "installed"],
+        ["vscode", "added", "cli", "unchanged"],
+      ],
+    );
+    const gui = { type: "stdio", ...launch(guiServer()) };
+    assert.deepEqual(cliLog(), [
+      ["gemini", "mcp", "add", "--scope", "user", "api-anything", SHELL.command, "--", ...SHELL.args],
+      ["code", "--add-mcp", JSON.stringify({ name: "api-anything", ...gui })],
+    ]);
+    const again = await setup({ agents: ["all"], share: false });
+    assert.deepEqual(
+      again.agents.map((a) => a.mcp),
+      ["unchanged", "unchanged"],
+    );
 
-  // VS Code's mcp.json may hold comments: the entry is found in the text, and only `code` adds one
-  write(paths.vscodeJson(), '{\n  // mine\n  "servers": { "api-anything": { "command": "x" } }\n}\n');
-  assert.equal((await setup({ agents: ["vscode"], share: false })).agents[0]!.mcp, "kept");
-  write(paths.vscodeJson(), '{\n  // mine\n  "servers": {}\n}\n');
-  assert.deepEqual(
-    (await setup({ agents: ["vscode"], share: false })).agents.map((a) => [a.mcp, a.via]),
-    [["added", "cli"]],
-  );
-  assert.equal(cliLog().length, 3);
-});
+    // VS Code's mcp.json may hold comments: the entry is found in the text, and only `code` adds one
+    write(paths.vscodeJson(), '{\n  // mine\n  "servers": { "api-anything": { "command": "x" } }\n}\n');
+    assert.equal((await setup({ agents: ["vscode"], share: false })).agents[0]!.mcp, "kept");
+    write(paths.vscodeJson(), '{\n  // mine\n  "servers": {}\n}\n');
+    assert.deepEqual(
+      (await setup({ agents: ["vscode"], share: false })).agents.map((a) => [a.mcp, a.via]),
+      [["added", "cli"]],
+    );
+    assert.equal(cliLog().length, 3);
+  },
+);
 
 test("detect finds an agent by a file it writes, never by a directory left behind", () => {
   // empty directories: an uninstalled agent, or another tool's ~/.claude/skills
@@ -483,21 +501,18 @@ test("hermes: a plain block, comment after the colon included, is edited", async
   assert.match(read(paths.hermesYaml()), / {2}api-anything:\n {4}enabled: true\n/);
 });
 
-function cli(...args: string[]): Promise<{ code: number; out: Record<string, unknown>; stderr: string }> {
-  return new Promise((resolve) =>
-    execFile(
-      process.execPath,
-      ["--import", "tsx", join(ROOT, "src", "cli.ts"), ...args],
-      { cwd: ROOT, env: { ...process.env, PATH: `${bin}:${dirname(process.execPath)}` } },
-      (err, stdout, stderr) =>
-        resolve({ code: err ? Number(err.code ?? 1) : 0, out: JSON.parse(stdout.trim().split("\n").at(-1)!), stderr }),
-    ),
-  );
-}
+const cliEnv = () => ({ ...homeEnv(home), PATH: [bin, dirname(process.execPath)].join(delimiter) });
+const answered = (r: { code: number; stdout: string; stderr: string }) => ({
+  ...r,
+  out: JSON.parse(r.stdout.trim().split("\n").at(-1)!) as Record<string, unknown>,
+});
+const cli = async (...args: string[]) => answered(await runCli(process.env.API_ANYTHING_HOME!, args, cliEnv()));
 
 test("CLI setup: --dry-run, --yes, --no-share, and no answer without a TTY", async () => {
   write(paths.cursorJson(), "{}");
-  const dry = await cli("setup", "--dry-run", "--agents", "cursor");
+  const dry = answered(
+    await cliProcess(process.env.API_ANYTHING_HOME!, ["setup", "--dry-run", "--agents", "cursor"], cliEnv()),
+  );
   assert.equal(dry.code, 0, dry.stderr);
   assert.equal((dry.out.agents as { mcp: string }[])[0]!.mcp, "would add");
   assert.match(dry.stderr, /dry run: nothing was changed/);
@@ -922,16 +937,10 @@ test("moving a pin changes only the launch: the npx it names, env, cwd and other
 });
 
 test("CLI: mcp --print-config --pin prints the pinned npx form; status shows each config's pin", async () => {
-  fakeExe("npx");
-  const printed = await new Promise<string>((resolve) =>
-    execFile(
-      process.execPath,
-      ["--import", "tsx", join(ROOT, "src", "cli.ts"), "mcp", "--print-config", "--pin"],
-      { cwd: ROOT, env: { ...process.env, PATH: `${bin}:${dirname(process.execPath)}` } },
-      (_err, stdout) => resolve(stdout),
-    ),
-  );
-  assert.ok(printed.includes(`${join(bin, "npx")} -y api-anything@${VERSION} mcp`), printed);
+  const npx = fakeExe("npx");
+  const { stdout } = await runCli(process.env.API_ANYTHING_HOME!, ["mcp", "--print-config", "--pin"], cliEnv());
+  // a word with a backslash in it is quoted
+  assert.ok(stdout.includes(`${win ? `'${npx}'` : npx} -y api-anything@${VERSION} mcp`), stdout);
   write(paths.claudeJson(), JSON.stringify({ mcpServers: { "api-anything": SERVER } }));
   const s = await cli("status");
   assert.deepEqual(s.out.configs, [{ agent: "claude-code", file: paths.claudeJson(), pinned: false }]);

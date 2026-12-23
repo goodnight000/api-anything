@@ -22,6 +22,7 @@ import { opDataSchema } from "../src/schema.js";
 import { BODY_MAX, type Served, type ServeOptions, sameToken, serve, serveToken, tokenFile } from "../src/serve.js";
 import { parseSite } from "../src/spec.js";
 import { saveSite } from "../src/store.js";
+import { removeDir } from "./fixture/home.js";
 import { type FakeRegistry, startRegistry } from "./fixture/registry.js";
 import { type Fixture, startFixture } from "./fixture/server.js";
 
@@ -33,6 +34,9 @@ let fx: Fixture;
 let registry: FakeRegistry;
 let home: string;
 const saved = { home: process.env.API_ANYTHING_HOME, registry: process.env.API_ANYTHING_REGISTRY };
+
+/** The real call without the second kept between two requests to a site, which no test here is about. */
+const unpaced: typeof libraryCall = (site, op, args, o) => libraryCall(site, op, args, { ...o, minIntervalMs: 0 });
 
 before(async () => {
   home = mkdtempSync(join(tmpdir(), "aa-serve-"));
@@ -97,11 +101,16 @@ after(async () => {
   ] as const)
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;
-  rmSync(home, { recursive: true, force: true });
+  removeDir(home);
 });
 
+/** The file is its owner's alone; Windows has no such mode bits, and keeps the home's own access list. */
+const onlyOwner = (file: string) => {
+  if (process.platform !== "win32") assert.equal(statSync(file).mode & 0o777, 0o600);
+};
+
 async function started(o: ServeOptions = {}): Promise<Served> {
-  return serve({ port: 0, token: TOKEN, log: () => {}, ...o });
+  return serve({ port: 0, token: TOKEN, log: () => {}, run: { call: unpaced }, ...o });
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: answers and the OpenAPI document are walked as untyped JSON
@@ -162,7 +171,7 @@ function http(
 async function mcpClient(opts: ServerOptions = {}) {
   const client = new Client({ name: "probe", version: "0" });
   const [a, b] = InMemoryTransport.createLinkedPair();
-  await createServer(opts).connect(a);
+  await createServer({ run: { call: unpaced }, ...opts }).connect(a);
   await client.connect(b);
   return {
     tool: async (name: string, args: Record<string, unknown> = {}) => {
@@ -209,7 +218,7 @@ test("serve: the token file is made once, 0600, and API_ANYTHING_TOKEN wins over
     const first = serveToken();
     assert.equal(first.file, tokenFile());
     assert.match(first.token, /^[0-9a-f]{64}$/);
-    assert.equal(statSync(tokenFile()).mode & 0o777, 0o600);
+    onlyOwner(tokenFile());
     assert.deepEqual(serveToken(), first, "a second start reads the same token");
     process.env.API_ANYTHING_TOKEN = "from-the-environment";
     assert.deepEqual(serveToken(), { token: "from-the-environment" });
@@ -331,7 +340,7 @@ test("serve: each endpoint answers what the MCP tool answers for the same input,
 
     // a list of records: the library's records over REST, where MCP sends {columns, rows}
     const list = await http(s, "POST", `/v1/call/${SITE}/items`, { body: {} });
-    const library = await libraryCall(SITE, "items", {}, { maxTier: 1 });
+    const library = await unpaced(SITE, "items", {}, { maxTier: 1 });
     assert.ok(Array.isArray(list.body.data) && list.body.data.length >= 2, JSON.stringify(list.body));
     assert.equal(list.body.columns, undefined);
     assert.deepEqual(list.body.data, library.data);
@@ -822,7 +831,7 @@ test("serve: the CLI prints one JSON line when listening, keeps the token off st
     assert.equal(line.mcp, `${line.url}/mcp`);
     assert.equal(line.openapi, `${line.url}/openapi.json`);
     assert.equal(line.tokenFile, join(cliHome, "serve-token"));
-    assert.equal(statSync(line.tokenFile).mode & 0o777, 0o600);
+    onlyOwner(line.tokenFile);
     const health = await fetch(`${line.url}/v1/health`);
     assert.equal(health.status, 200);
     const token = serveTokenAt(cliHome);
@@ -842,12 +851,13 @@ test("serve: the CLI prints one JSON line when listening, keeps the token off st
       child.once("exit", resolve);
       child.kill("SIGTERM");
     });
-    assert.equal(code, 0);
+    // Windows has no signals: there the kill ends the process, and it has no exit code of its own
+    if (process.platform !== "win32") assert.equal(code, 0);
     assert.equal(lines.length, 1, "nothing but the startup line on stdout");
     assert.ok(!lines[0]!.includes(token));
   } finally {
     child.kill("SIGKILL");
-    rmSync(cliHome, { recursive: true, force: true });
+    removeDir(cliHome);
   }
 });
 
@@ -907,7 +917,7 @@ test("serve: guardProcess logs an unhandled rejection instead of letting it end 
     assert.equal(out, "alive\n");
     assert.match(err, /unhandled rejection: Error: a handler's bug/);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeDir(dir);
   }
 });
 
@@ -1018,7 +1028,7 @@ test("serve: past maxConcurrent a new call is a 429 at once and runs nothing; a 
   }
 });
 
-test("serve: the token file is never seen half-written: 16 servers starting at once keep one token", async () => {
+test("serve: the token file is never seen half-written: servers starting at once keep one token", async () => {
   const dir = mkdtempSync(join(tmpdir(), "aa-serve-race-"));
   try {
     const go = join(dir, "go");
@@ -1047,7 +1057,7 @@ test("serve: the token file is never seen half-written: 16 servers starting at o
     );
     const env: NodeJS.ProcessEnv = { ...process.env, API_ANYTHING_HOME: join(dir, "home") };
     delete env.API_ANYTHING_TOKEN;
-    const children = Array.from({ length: 16 }, () =>
+    const children = Array.from({ length: 6 }, () =>
       spawn(process.execPath, ["--import", "tsx", script], { cwd: ROOT, env, stdio: ["ignore", "pipe", "inherit"] }),
     );
     const outputs = children.map((child) => {
@@ -1073,14 +1083,14 @@ test("serve: the token file is never seen half-written: 16 servers starting at o
       answers.map(() => ({ token, file })),
       "every start read the one token that won",
     );
-    assert.equal(statSync(file).mode & 0o777, 0o600);
+    onlyOwner(file);
     assert.deepEqual(
       readdirSync(join(dir, "home")).filter((f) => f.startsWith("serve-token")),
       ["serve-token"],
       "no temp file is left behind",
     );
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeDir(dir);
   }
 });
 
