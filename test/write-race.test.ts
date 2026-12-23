@@ -10,8 +10,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { browserAvailable, closeBrowser } from "../src/browser.js";
-import { capturePage } from "../src/heal.js";
+import type { Route } from "playwright-core";
+import { browserAvailable, closeBrowser, openBrowser, routeAll } from "../src/browser.js";
+import { capturePage, profileDir } from "../src/heal.js";
 
 const skip = !browserAvailable() && !process.env.REQUIRE_BROWSER && "no Chromium browser";
 /** without the fix nearly every round sends one, but it is a race */
@@ -70,4 +71,42 @@ describe("two guarded runs at once", { skip }, () => {
       }
       assert.deepEqual(sent, [], "the server got what the guard stops");
     });
+
+  // Playwright turns a route on page by page, and fails when one of them closes meanwhile: about one ask in three here
+  test("a route goes in though another page closes meanwhile, and is there once", async () => {
+    const ctx = await openBrowser({ profileDir: profileDir() });
+    for (let i = 0; i < 40; i++) {
+      const page = await ctx.newPage();
+      const closed = new Promise((r) => setTimeout(() => r(page.close()), i % 4));
+      let asked = 0;
+      const count = (route: Route) => {
+        asked++;
+        return route.fulfill({ body: "" });
+      };
+      await routeAll(ctx, count);
+      await closed;
+      if (i % 10 === 0) {
+        const p = await ctx.newPage();
+        await p.goto(`${base}/item?id=routed${i}`);
+        await p.close();
+        assert.equal(asked, 1);
+      }
+      await ctx.unroute("**/*", count);
+    }
+  });
+
+  test("a guarded run that starts while other runs' pages close runs as if alone", async () => {
+    await closeBrowser();
+    sent = [];
+    const ids = Array.from({ length: 12 }, (_, i) => `c${i}`);
+    const runs = await Promise.all(
+      ids.map(async (id, i) => {
+        await new Promise((r) => setTimeout(r, i * 60));
+        return run("POST", id, true);
+      }),
+    );
+    for (const [i, id] of ids.entries())
+      assert.equal(runs[i]!.exchanges.find((e) => e.request.url.endsWith(`/item?id=${id}`))?.aborted, true, id);
+    assert.deepEqual(sent, []);
+  });
 });
