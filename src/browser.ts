@@ -998,28 +998,28 @@ const MATCH_GRACE_MS = 3000;
 const CHALLENGE_WAIT_MS = 15_000;
 
 type SocketGuard = (e: Exchange) => boolean;
-const socketGuards = new WeakMap<BrowserContext, { guards: Set<SocketGuard>; ready: Promise<void> }>();
+const socketGuards = new WeakMap<
+  BrowserContext,
+  { guards: Set<SocketGuard>; ask: () => Promise<void>; ready?: Promise<void> }
+>();
 
-/**
- * Drop WebSocket messages a page sends while `guard` says so, in every page of the context (a
- * popup's socket opens before a per-page route could be set). One context-wide route, installed
- * once; returns the function that removes this guard.
- * ponytail: a socket can't be traced to its page, so a concurrent run's sends are guarded too
- * while a write is being learned; that errs on the side of not sending.
- */
+// How long to wait before each new ask: a page of another run takes a while to close on a slow machine.
+const ASK_AGAIN_MS = [0, 50, 100, 200, 400, 800];
+
 /**
  * Asks a context that other runs use too for a route. Playwright turns one on page by page, and a page of
  * another run that closes meanwhile fails the ask, though the browser is as it was: it is asked again.
  */
 async function askAgain(add: () => Promise<unknown>, undo?: () => Promise<void>): Promise<void> {
-  for (let left = 4; ; left--)
+  for (const wait of [...ASK_AGAIN_MS, undefined])
     try {
       await add();
       return;
     } catch (e) {
       // Playwright keeps a route it could not turn on
       await undo?.().catch(() => {});
-      if (!left) throw e;
+      if (wait === undefined) throw e;
+      await sleep(wait);
     }
 }
 
@@ -1030,6 +1030,13 @@ export const routeAll = (ctx: BrowserContext, handler: Handler) =>
     () => ctx.unroute("**/*", handler),
   );
 
+/**
+ * Drop WebSocket messages a page sends while `guard` says so, in every page of the context (a
+ * popup's socket opens before a per-page route could be set). One context-wide route, installed
+ * once; returns the function that removes this guard.
+ * ponytail: a socket can't be traced to its page, so a concurrent run's sends are guarded too
+ * while a write is being learned; that errs on the side of not sending.
+ */
 async function guardSockets(ctx: BrowserContext, guard: SocketGuard): Promise<() => void> {
   let g = socketGuards.get(ctx);
   if (!g) {
@@ -1046,11 +1053,19 @@ async function guardSockets(ctx: BrowserContext, guard: SocketGuard): Promise<()
       });
     };
     // of two routes that match, Playwright calls one: asking again adds no second handler to a socket
-    g = { guards, ready: askAgain(() => ctx.routeWebSocket(/.*/, onSocket)) };
+    g = { guards, ask: () => askAgain(() => ctx.routeWebSocket(/.*/, onSocket)) };
     socketGuards.set(ctx, g);
   }
   g.guards.add(guard);
-  await g.ready;
+  const asked = (g.ready ??= g.ask());
+  try {
+    await asked;
+  } catch (e) {
+    // this run's guard goes with it, and the next run asks for the route itself
+    g.guards.delete(guard);
+    if (g.ready === asked) g.ready = undefined;
+    throw e;
+  }
   return () => g.guards.delete(guard);
 }
 

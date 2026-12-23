@@ -109,4 +109,38 @@ describe("two guarded runs at once", { skip }, () => {
       assert.equal(runs[i]!.exchanges.find((e) => e.request.url.endsWith(`/item?id=${id}`))?.aborted, true, id);
     assert.deepEqual(sent, []);
   });
+
+  // A page takes a while to close on a slow machine, and every ask for the socket route fails until it has
+  test("a socket guard that could not go in is asked for again: a little later, and by the next run", async () => {
+    sent = [];
+    /** a new browser, where asks fail as beside a closing page for `ms` from the first one */
+    const failing = async (ms: number) => {
+      await closeBrowser();
+      const ctx = await openBrowser({ profileDir: profileDir() });
+      const ask = ctx.routeWebSocket.bind(ctx);
+      let until = 0;
+      ctx.routeWebSocket = async (...args) => {
+        until ||= Date.now() + ms;
+        if (Date.now() < until)
+          throw new Error("browserContext.routeWebSocket: Target page, context or browser has been closed");
+        return ask(...args);
+      };
+      return () => {
+        until = 1;
+      };
+    };
+    const stopped = async (id: string) => {
+      const { exchanges } = await run("POST", id, true);
+      assert.equal(exchanges.find((e) => e.request.url.endsWith(`/item?id=${id}`))?.aborted, true, id);
+    };
+
+    await failing(300);
+    await stopped("later");
+
+    const recover = await failing(60_000);
+    await assert.rejects(run("POST", "never", true), /has been closed/);
+    recover();
+    await stopped("next");
+    assert.deepEqual(sent, []);
+  });
 });

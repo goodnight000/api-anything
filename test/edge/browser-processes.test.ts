@@ -82,6 +82,8 @@ function cli(
 
 /** A step that keeps a capture running, so a signal lands mid-capture. */
 const BUSY = JSON.stringify([{ action: "wait", ms: 20_000 }]);
+/** How long a capture may take to ask for its page: a new Windows machine's first ones took 23 to 33 s in all. */
+const STARTED_MS = process.platform === "win32" ? 60_000 : 15_000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until(fn: () => boolean, ms: number): Promise<boolean> {
@@ -180,9 +182,9 @@ describe("two processes sharing the Chrome profile; signals and zombies", {
     // a wait step keeps the capture busy (the SSE page alone no longer holds a capture open)
     const running = cli(home, ["capture", `${fx.url}/sse-page?name=sigkill`, "--steps", BUSY], {
       onSpawn: (p) => (pid = p),
-      killAfterMs: 30_000,
+      killAfterMs: STARTED_MS + 15_000,
     });
-    assert.ok(await until(() => fx.calls.includes("/sse-page?name=sigkill"), 15_000), "capture never started");
+    assert.ok(await until(() => fx.calls.includes("/sse-page?name=sigkill"), STARTED_MS), "capture never started");
     process.kill(pid, "SIGKILL");
     await running;
     assert.ok(await noChromes(home, 5000), "orphaned Chrome processes on the profile");
