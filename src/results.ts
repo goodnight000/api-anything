@@ -125,12 +125,21 @@ function files(): KeptFile[] {
 // a time ahead of now by as much was set by a clock that has since moved back
 const expired = (f: KeptFile, now: number) => Math.abs(now - f.at) >= RESULT_TTL_MS;
 
-/** Under the store's lock: removes what expired and the old store, and answers what is left, newest first. */
+/**
+ * Under the store's lock: removes the old store, what expired and the oldest past RESULT_BYTES, and
+ * answers what is left, newest first. Answers kept in plaintext are a third larger once they are sealed
+ * (`seals`), so the limit holds after that too; one that alone is over it goes, and makes no other go.
+ */
 function alive(now: number): KeptFile[] {
   rmSync(oldStore(), { force: true });
-  const all = files();
-  for (const f of all) if (expired(f, now)) rmSync(f.path, { force: true });
-  return all.filter((f) => !expired(f, now));
+  let bytes = 0;
+  return files().filter((f) => {
+    const fits = !expired(f, now) && f.bytes <= RESULT_BYTES;
+    if (fits) bytes += f.bytes;
+    const stays = fits && bytes <= RESULT_BYTES;
+    if (!stays) rmSync(f.path, { force: true });
+    return stays;
+  });
 }
 
 /** Under the store's lock: keeps one answer's JSON, then evicts the oldest past RESULT_LIMIT and RESULT_BYTES. */
@@ -257,15 +266,17 @@ function cursor(id: string, r: ReturnType<typeof slice>, view: ResultView): Resu
 
 /**
  * A call that keeps nothing still clears the store of what expired, and has plaintext answers sealed once
- * the home has a key. It opens no answer, and asks for the key only for a plaintext one: that question can
+ * the home has a key (which any command that asks for it does too, so the size is looked at each time).
+ * It opens no answer, and asks for the key only for a plaintext one: that question can
  * wait on the key store. No plaintext is written once a home has sealed, so the oldest file tells.
  */
 function tidy(now: number): void {
   const all = files();
   try {
-    if (existsSync(oldStore()) || all.some((f) => expired(f, now))) withLock(dir(), () => alive(now));
+    const over = all.reduce((sum, f) => sum + f.bytes, 0) > RESULT_BYTES;
+    if (over || existsSync(oldStore()) || all.some((f) => expired(f, now))) withLock(dir(), () => alive(now));
     const oldest = all.findLast((f) => !expired(f, now));
-    if (oldest && plain(oldest.path)) seals();
+    if (oldest && plain(oldest.path) && seals()) withLock(dir(), () => alive(now));
   } catch {
     // the next call tries again
   }

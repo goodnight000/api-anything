@@ -10,17 +10,20 @@ import { OMITTED } from "../src/secrets.js";
 import { lockWait, saveSession } from "../src/session.js";
 import type { Site } from "../src/spec.js";
 import {
+  alreadyPushed,
   appendHeal,
   beginWrite,
   clearCoolDown,
   clearStale,
   coolDown,
   cooling,
+  holdRecovery,
   lastHealAt,
   listResolved,
   listSites,
   loadSite,
   markStale,
+  recordPushed,
   registryDir,
   rememberedTier,
   rememberTier,
@@ -773,4 +776,27 @@ test("besideOrigins with triggerPages: allows filled URLs and segment prefixes, 
     false,
     JSON.stringify(found),
   );
+});
+
+test("the cookies an import put into Chrome are known as long as the hold a failed recovery sets (#399)", () => {
+  fresh();
+  const minute = 60_000;
+  const t = Date.now();
+  recordPushed("s", "print", t);
+  const why = { session: "p", class: "auth" as const, reason: "sign-in" };
+  // the recovery fails nine minutes after the login, and holds for ten
+  assert.ok(holdRecovery("s", "op", why, t, t + 9 * minute));
+  assert.equal(alreadyPushed("s", "print", t + 18 * minute), true);
+  assert.equal(alreadyPushed("s", "other", t + 18 * minute), false);
+  assert.equal(alreadyPushed("s", "print", t + 19 * minute + 1), false);
+
+  // the record runs out while the recovery that went by it is still running
+  recordPushed("late", "print", t);
+  const began = t + 10 * minute - 1000;
+  assert.ok(holdRecovery("late", "op", why, began, t + 10 * minute + 1000));
+  assert.equal(alreadyPushed("late", "print", t + 12 * minute), true);
+  // one that ran out before the call began says nothing about it
+  recordPushed("old", "print", t);
+  assert.ok(holdRecovery("old", "op", why, t + 11 * minute, t + 12 * minute));
+  assert.equal(alreadyPushed("old", "print", t + 12 * minute), false);
 });

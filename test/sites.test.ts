@@ -253,8 +253,8 @@ test("google-flights priceCalendar: the page's dates are cut to the caller's sta
   assert.ok(!o.slots.some((s) => s.param && s.at[0] === "header:x-goog-batchexecute-bgr"));
   assert.equal(o.minTier, 3);
   assert.deepEqual(o.response.range, { field: "date", from: "start", to: "end" });
-  // the trigger page has no date in its URL: the picker must show its own window, not a caller-anchored one
-  assert.ok(!o.trigger.url.includes("{start}"));
+  // the picker opens on the caller's month: with no date in the URL Google opens it six months ahead (#165)
+  assert.match(o.trigger.url, /on%20\{start\}%20one%20way/);
   assert.match(o.trigger.url, /\{origin\}/);
   assert.match(o.trigger.url, /\{destination\}/);
   assert.ok(
@@ -263,7 +263,7 @@ test("google-flights priceCalendar: the page's dates are cut to the caller's sta
     ),
   );
   // a second load settles the page before the picker's request: a fresh attached context answers error 13 otherwise
-  assert.ok(o.trigger.steps?.some((s) => s.action === "goto" && s.value?.includes("/travel/flights?")));
+  assert.ok(o.trigger.steps?.some((s) => s.action === "goto" && s.value === o.trigger.url));
   assert.ok(o.trigger.steps?.some((s) => s.action === "press" && s.value === "Escape"));
   const payload = [
     [null, [[1]], 0, "x", "y"],
