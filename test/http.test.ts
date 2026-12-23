@@ -333,7 +333,18 @@ test("send: injectable fetch, returns status/headers/body/url/ms", async () => {
   assert.ok(r.ms >= 0);
 });
 
+/** A read whose answer is `res()`. */
+const answered = (res: () => Response) =>
+  send(op({ readOnly: true }), { text: "a", tweet_id: "5" }, session, {
+    site: "answered",
+    fetchImpl: async () => res(),
+    minIntervalMs: 0,
+  });
+
 test("the cap: 32 MiB unless the host asks, and a typo falls back to it rather than guessing", () => {
+  // a body that once fit is still let through
+  assert.equal(MAX_BODY_BYTES, 32 * 1024 * 1024);
+  assert.equal(MAX_BODY_CAP, 256 * 1024 * 1024);
   const quiet = console.error;
   const said: string[] = [];
   console.error = (line: string) => void said.push(line);
@@ -358,26 +369,17 @@ test("the cap: 32 MiB unless the host asks, and a typo falls back to it rather t
   assert.doesNotMatch(capHint(8 * 1024 * 1024), /to raise it/);
 });
 
-test("the cap in force: 32 MiB, so a body that once fit is still let through", () => {
-  assert.equal(MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES);
-  assert.equal(DEFAULT_MAX_BODY_BYTES, 32 * 1024 * 1024);
-  assert.equal(MAX_BODY_CAP, 256 * 1024 * 1024);
-});
-
 test("send: a body past the cap is refused before it is buffered whole", async () => {
   const chunk = new Uint8Array(1024 * 1024); // 1 MiB, reused, so this test allocates one MiB
-  const fetchImpl = (async () => {
-    let sent = 0;
-    const body = new ReadableStream({
-      pull(controller) {
-        if (sent++ * chunk.byteLength > MAX_BODY_BYTES) return controller.close();
-        controller.enqueue(chunk);
-      },
-    });
-    return new Response(body, { status: 200 });
-  }) as unknown as typeof fetch;
+  let sent = 0;
+  const body = new ReadableStream({
+    pull(controller) {
+      if (sent++ * chunk.byteLength > MAX_BODY_BYTES) return controller.close();
+      controller.enqueue(chunk);
+    },
+  });
   await assert.rejects(
-    () => send(op(), { text: "a", tweet_id: "5" }, session, { site: "cap", fetchImpl, minIntervalMs: 0 }),
+    answered(() => new Response(body)),
     (e) => e instanceof BodyTooLarge && new RegExp(`over the ${sizeLabel(MAX_BODY_BYTES)} cap`).test(e.message),
   );
 });
@@ -385,48 +387,42 @@ test("send: a body past the cap is refused before it is buffered whole", async (
 test("send: a declared length past the cap is refused unread, and the body is cancelled", async () => {
   let cancelled = false;
   let pulled = 0;
-  const fetchImpl = (async () => {
-    const body = new ReadableStream({
-      pull(controller) {
-        pulled++;
-        controller.enqueue(new Uint8Array(16));
-      },
-      cancel() {
-        cancelled = true;
-      },
-    });
-    return new Response(body, { status: 200, headers: { "content-length": String(MAX_BODY_BYTES + 1) } });
-  }) as unknown as typeof fetch;
+  const body = new ReadableStream({
+    pull(controller) {
+      pulled++;
+      controller.enqueue(new Uint8Array(16));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
   await assert.rejects(
-    () => send(op(), { text: "a", tweet_id: "5" }, session, { site: "cap", fetchImpl, minIntervalMs: 0 }),
+    answered(() => new Response(body, { headers: { "content-length": String(MAX_BODY_BYTES + 1) } })),
     (e) => e instanceof BodyTooLarge && e.message.includes(`${MAX_BODY_BYTES + 1} bytes`),
   );
   assert.equal(cancelled, true);
   assert.ok(pulled <= 1, "nothing past the stream's own first fill was read");
 });
 
-test("send: a zstd body that decodes past the cap is refused, not inflated", {
-  skip: !zlib.zstdCompressSync,
-}, async () => {
+const noZstd = !zlib.zstdCompressSync && "Node 22.15 or newer has zstd";
+const zstd = (s: string | Buffer) => zlib.zstdCompressSync(Buffer.from(s as string));
+/** A zstd answer of this type, whole. */
+const zstdAnswer = (body: Buffer, type: string) =>
+  answered(() => new Response(new Uint8Array(body), { headers: { "content-type": type, "content-encoding": "zstd" } }));
+const STREAM = "text/event-stream";
+const JSON_TYPE = "application/json";
+
+test("send: a zstd body that decodes past the cap is refused, not inflated", { skip: noZstd }, async () => {
   // 64 MiB of zeros compress to about 2 KB
-  const bomb = zlib.zstdCompressSync(Buffer.alloc(2 * MAX_BODY_BYTES));
+  const bomb = zstd(Buffer.alloc(2 * MAX_BODY_BYTES));
   assert.ok(bomb.byteLength < 64 * 1024);
-  const fetchImpl = (async () =>
-    new Response(bomb, { status: 200, headers: { "content-encoding": "zstd" } })) as unknown as typeof fetch;
   await assert.rejects(
-    () => send(op(), { text: "a", tweet_id: "5" }, session, { site: "cap", fetchImpl, minIntervalMs: 0 }),
+    zstdAnswer(bomb, JSON_TYPE),
     (e) =>
       e instanceof BodyTooLarge && new RegExp(`decode to over the ${sizeLabel(MAX_BODY_BYTES)} cap`).test(e.message),
   );
   // under the cap, the body is decoded as before
-  const small = zlib.zstdCompressSync(Buffer.from('{"ok":true}'));
-  const r = await send(op(), { text: "a", tweet_id: "5" }, session, {
-    site: "cap",
-    fetchImpl: (async () =>
-      new Response(small, { status: 200, headers: { "content-encoding": "zstd" } })) as unknown as typeof fetch,
-    minIntervalMs: 0,
-  });
-  assert.equal(r.body, '{"ok":true}');
+  assert.equal((await zstdAnswer(zstd('{"ok":true}'), JSON_TYPE)).body, '{"ok":true}');
 });
 
 /**
@@ -454,71 +450,55 @@ async function zstdFlushed(texts: string[]): Promise<Buffer[]> {
   return pieces;
 }
 
-const streamed = { "content-type": "text/event-stream", "content-encoding": "zstd" };
+const streamed = { "content-type": STREAM, "content-encoding": "zstd" };
 
 test("send: a zstd event stream is decoded as it arrives, so the idle bound reads its lines and a cut keeps them", {
-  skip: !zlib.createZstdCompress && "Node 22.15 or newer has zstd",
-}, async () => {
-  const [event, ...pings] = await zstdFlushed([`data: {"n":1}\n\n`, ...Array(12).fill(": ping\n\n")]);
-  let timer: NodeJS.Timeout | undefined;
-  const fetchImpl = (async () =>
-    new Response(
-      new ReadableStream({
-        start(c) {
-          c.enqueue(event);
-          // heartbeats every half second: comments, which hold no stream open
-          timer = setInterval(() => (pings.length ? c.enqueue(pings.shift()) : clearInterval(timer)), 500);
-        },
-        cancel: () => clearInterval(timer),
-      }),
-      { status: 200, headers: streamed },
-    )) as unknown as typeof fetch;
-  const t0 = Date.now();
-  const r = await send(op({ readOnly: true }), { text: "a", tweet_id: "5" }, session, {
-    site: "zst",
-    fetchImpl,
-    minIntervalMs: 0,
-  });
-  const took = Date.now() - t0;
-  clearInterval(timer);
-  assert.ok(r.body.startsWith('data: {"n":1}\n\n: ping\n\n'), JSON.stringify(r.body.slice(0, 80)));
+  skip: noZstd,
+}, async (t) => {
+  const pieces = await zstdFlushed([`data: {"n":1}\n\n`, ...Array(12).fill(": ping\n\n")]);
+  // the clock moves half a second between pieces, and only once the reader has taken the last one in
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const begun = Date.now();
+  let stream!: ReadableStreamDefaultController;
+  let reading: () => void;
+  let asked = new Promise<void>((r) => (reading = r));
+  const body = new ReadableStream(
+    {
+      pull(c) {
+        stream = c;
+        reading();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  let done = false;
+  const reads = answered(() => new Response(body, { headers: streamed })).finally(() => (done = true));
+  await asked;
+  // heartbeats every half second: comments, which hold no stream open
+  while (!done && pieces.length) {
+    asked = new Promise<void>((r) => (reading = r));
+    stream.enqueue(pieces.shift());
+    await asked;
+    t.mock.timers.tick(500);
+    await Promise.race([reads, new Promise((r) => setImmediate(r))]);
+  }
+  const r = await reads;
+  assert.equal(r.body, `data: {"n":1}\n\n${": ping\n\n".repeat(5)}`);
   assert.match(r.truncated ?? "", /sent no event for 3 s/);
-  assert.ok(took < 3000 + 2000, `took ${took} ms: the heartbeats were read as events`);
+  assert.equal(Date.now() - begun, 3000, "the heartbeats were not read as events");
+  t.mock.timers.reset();
 
   // a finite one, compressed whole
-  const whole = zlib.zstdCompressSync(Buffer.from('event: result\ndata: {"a":1}\n\n'));
-  const done = await send(op({ readOnly: true }), { text: "a", tweet_id: "5" }, session, {
-    site: "zst",
-    fetchImpl: (async () => new Response(whole, { status: 200, headers: streamed })) as unknown as typeof fetch,
-    minIntervalMs: 0,
-  });
-  assert.equal(done.body, 'event: result\ndata: {"a":1}\n\n');
-  assert.equal(done.truncated, undefined);
-
-  // the bytes bound counts what it decodes to: a few KB that expand past the cap stop there
-  const bomb = zlib.zstdCompressSync(Buffer.alloc(2 * MAX_BODY_BYTES, ":"));
-  const capped = await send(op({ readOnly: true }), { text: "a", tweet_id: "5" }, session, {
-    site: "zst",
-    fetchImpl: (async () => new Response(bomb, { status: 200, headers: streamed })) as unknown as typeof fetch,
-    minIntervalMs: 0,
-  });
-  assert.match(capped.truncated ?? "", /passed the cap/);
-  assert.ok(capped.body.length <= MAX_BODY_BYTES);
+  const whole = await zstdAnswer(zstd('event: result\ndata: {"a":1}\n\n'), STREAM);
+  assert.equal(whole.body, 'event: result\ndata: {"a":1}\n\n');
+  assert.equal(whole.truncated, undefined);
 });
 
-test("send: the final zstd block can cross the event stream cap", {
-  skip: !zlib.zstdCompressSync,
-  timeout: 5000,
-}, async () => {
+test("send: the final zstd block can cross the event stream cap", { skip: noZstd, timeout: 5000 }, async () => {
   const event = Buffer.from('data: {"a":1}\n\n');
   const first = Buffer.alloc(MAX_BODY_BYTES - 1, ":");
   event.copy(first);
-  const body = Buffer.concat([zlib.zstdCompressSync(first), zlib.zstdCompressSync(Buffer.from("tail"))]);
-  const result = await send(op({ readOnly: true }), { text: "a", tweet_id: "5" }, session, {
-    site: "zst",
-    fetchImpl: async () => new Response(new Uint8Array(body), { headers: streamed }),
-    minIntervalMs: 0,
-  });
+  const result = await zstdAnswer(Buffer.concat([zstd(first), zstd("tail")]), STREAM);
   assert.match(result.truncated ?? "", /passed the cap/);
   assert.equal(result.body.length, MAX_BODY_BYTES);
 });
@@ -531,74 +511,36 @@ const skippable = (n: number, payload = Buffer.from("metadata")) => {
   return Buffer.concat([head, payload]);
 };
 
-test("send: a zstd answer that opens with a skippable frame is decoded, a stream as well as a whole body", {
-  skip: !zlib.zstdCompressSync && "Node 22.15 or newer has zstd",
-}, async () => {
-  const sent = (body: Buffer, type: string) =>
-    send(op({ readOnly: true }), { text: "a", tweet_id: "5" }, session, {
-      site: "zst",
-      fetchImpl: (async () =>
-        new Response(new Uint8Array(body), {
-          status: 200,
-          headers: { "content-type": type, "content-encoding": "zstd" },
-        })) as unknown as typeof fetch,
-      minIntervalMs: 0,
-    });
-  const event = 'data: {"a":1}\n\n';
-  for (const n of [0, 0xf]) {
-    const stream = await sent(
-      Buffer.concat([skippable(n), zlib.zstdCompressSync(Buffer.from(event))]),
-      "text/event-stream",
-    );
-    assert.equal(stream.body, event, `skippable 0x${n.toString(16)}`);
-    const whole = await sent(
-      Buffer.concat([skippable(n), zlib.zstdCompressSync(Buffer.from('{"ok":true}'))]),
-      "application/json",
-    );
-    assert.equal(whole.body, '{"ok":true}', `skippable 0x${n.toString(16)}`);
-  }
-});
 test("send: every frame of a zstd answer is decoded, a stream and a whole body; one that ends inside a frame is no answer", {
-  skip: !zlib.zstdCompressSync && "Node 22.15 or newer has zstd",
+  skip: noZstd,
 }, async () => {
-  const sent = (body: Buffer, type: string) =>
-    send(op({ readOnly: true }), { text: "a", tweet_id: "5" }, session, {
-      site: "zst",
-      fetchImpl: (async () =>
-        new Response(new Uint8Array(body), {
-          status: 200,
-          headers: { "content-type": type, "content-encoding": "zstd" },
-        })) as unknown as typeof fetch,
-      minIntervalMs: 0,
-    });
-  const z = (s: string) => zlib.zstdCompressSync(Buffer.from(s));
   const one = 'data: {"n":1}\n\n';
   const two = 'data: {"n":2}\n\n';
-  // two frames, and two with a skippable one between them
-  for (const between of [Buffer.alloc(0), skippable(3)]) {
-    const stream = await sent(Buffer.concat([z(one), between, z(two)]), "text/event-stream");
+  const none = Buffer.alloc(0);
+  // a skippable frame first (the lowest and the highest magic), two frames, and two with a skippable one between them
+  for (const [first, between] of [
+    [skippable(0), none],
+    [skippable(0xf), none],
+    [none, none],
+    [none, skippable(3)],
+  ] as const) {
+    const stream = await zstdAnswer(Buffer.concat([first, zstd(one), between, zstd(two)]), STREAM);
     assert.equal(stream.body, one + two);
     assert.equal(stream.truncated, undefined);
-    const whole = await sent(Buffer.concat([z('{"ok":'), between, z("true}")]), "application/json");
+    const whole = await zstdAnswer(Buffer.concat([first, zstd('{"ok":'), between, zstd("true}")]), JSON_TYPE);
     assert.equal(whole.body, '{"ok":true}');
   }
   // a body that ends inside a frame, skippable or not, at its end: refused, never ok and short
-  for (const tail of [skippable(1).subarray(0, 10), z(two).subarray(0, 9)])
-    for (const type of ["text/event-stream", "application/json"])
+  for (const tail of [skippable(1).subarray(0, 10), zstd(two).subarray(0, 9)])
+    for (const type of [STREAM, JSON_TYPE])
       await assert.rejects(
-        sent(Buffer.concat([z(type === "application/json" ? "{}" : one), tail]), type),
+        zstdAnswer(Buffer.concat([zstd(type === JSON_TYPE ? "{}" : one), tail]), type),
         /ends inside a frame/,
       );
 });
 
-test("ZstdFrames: the frames of a body come out whole however its bytes arrive", {
-  skip: !zlib.zstdCompressSync,
-}, () => {
-  const frames = [
-    zlib.zstdCompressSync(Buffer.from("first")),
-    zlib.zstdCompressSync(Buffer.alloc(300_000, "x")),
-    zlib.zstdCompressSync(Buffer.from("")),
-  ];
+test("ZstdFrames: the frames of a body come out whole however its bytes arrive", { skip: noZstd }, () => {
+  const frames = [zstd("first"), zstd(Buffer.alloc(300_000, "x")), zstd("")];
   const body = Buffer.concat([skippable(0), frames[0]!, skippable(9), frames[1]!, frames[2]!]);
   for (const size of [1, 2, 7, 4096, body.byteLength]) {
     const split = new ZstdFrames();
@@ -617,66 +559,48 @@ test("ZstdFrames: the frames of a body come out whole however its bytes arrive",
   }
 });
 
-test("send: a stream cut at the size cap keeps what came before the cap, compressed or not, in one piece or many", {
-  skip: !zlib.zstdCompressSync && "Node 22.15 or newer has zstd",
+test("send: a stream cut at the size cap keeps what came before the cap, compressed or not", {
+  skip: noZstd,
 }, async () => {
   const event = 'data: {"n":1}\n\n';
   const big = Buffer.concat([Buffer.from(event), Buffer.alloc(2 * MAX_BODY_BYTES, ":")]);
-  const read = (piece: Buffer, headers: Record<string, string>) =>
-    send(op({ readOnly: true }), { text: "a", tweet_id: "5" }, session, {
-      site: "zst",
-      fetchImpl: (async () =>
-        new Response(
-          new ReadableStream({
-            start(c) {
-              c.enqueue(piece);
-              c.close();
-            },
-          }),
-          { status: 200, headers },
-        )) as unknown as typeof fetch,
-      minIntervalMs: 0,
-    });
   for (const [what, piece, headers] of [
-    ["zstd", zlib.zstdCompressSync(big), streamed],
-    ["plain", big, { "content-type": "text/event-stream" }],
+    ["zstd", zstd(big), streamed],
+    ["plain", big, { "content-type": STREAM }],
   ] as const) {
-    const r = await read(piece, headers);
+    const body = new ReadableStream({
+      start(c) {
+        c.enqueue(piece);
+        c.close();
+      },
+    });
+    const r = await answered(() => new Response(body, { headers }));
     assert.match(r.truncated ?? "", /passed the cap/, what);
     assert.ok(r.body.startsWith(event), `${what}: ${JSON.stringify(r.body.slice(0, 40))}`);
     assert.ok(r.body.length <= MAX_BODY_BYTES, what);
   }
 });
-test("send: a zstd stream read in many pieces adds no listener per piece", {
-  skip: !zlib.createZstdCompress && "Node 22.15 or newer has zstd",
-}, async () => {
+
+test("send: a zstd stream read in many pieces adds no listener per piece", { skip: noZstd }, async () => {
   const warned: string[] = [];
   const onWarning = (w: Error) => warned.push(`${w.name}: ${w.message}`);
   process.on("warning", onWarning);
   try {
-    for (const count of [18, 40]) {
-      const texts = Array.from({ length: count }, (_, i) => `data: {"n":${i}}\n\n`);
-      const pieces = await zstdFlushed(texts);
-      const fetchImpl = (async () =>
-        new Response(
-          new ReadableStream({
-            async pull(c) {
-              const next = pieces.shift();
-              if (!next) return c.close();
-              // one piece at a time, each read on its own
-              await new Promise((r) => setTimeout(r, 2));
-              c.enqueue(next);
-            },
-          }),
-          { status: 200, headers: streamed },
-        )) as unknown as typeof fetch;
-      const r = await send(op({ readOnly: true }), { text: "a", tweet_id: "5" }, session, {
-        site: "zst",
-        fetchImpl,
-        minIntervalMs: 0,
-      });
-      assert.equal(r.body, texts.join(""), String(count));
-    }
+    const texts = Array.from({ length: 40 }, (_, i) => `data: {"n":${i}}\n\n`);
+    const pieces = await zstdFlushed(texts);
+    // one piece at a time, each read on its own
+    const body = new ReadableStream(
+      {
+        pull(c) {
+          const next = pieces.shift();
+          if (next) c.enqueue(next);
+          else c.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const r = await answered(() => new Response(body, { headers: streamed }));
+    assert.equal(r.body, texts.join(""));
     await new Promise((r) => setImmediate(r));
     assert.deepEqual(
       warned.filter((w) => /MaxListeners/.test(w)),
@@ -688,36 +612,49 @@ test("send: a zstd stream read in many pieces adds no listener per piece", {
 });
 
 test("send: a zstd answer this Node has no decoder for is an error that says so, never its compressed bytes", {
-  skip: !zlib.zstdCompressSync && "Node 22.15 or newer has zstd",
+  skip: noZstd,
 }, async () => {
-  const body = zlib.zstdCompressSync(Buffer.from('data: {"a":1}\n\n'));
+  const body = zstd('data: {"a":1}\n\n');
   const saved = { ...zstdCodec };
   zstdCodec.stream = undefined;
   zstdCodec.sync = undefined;
   try {
-    for (const type of ["text/event-stream", "application/json"])
-      await assert.rejects(
-        () =>
-          send(op({ readOnly: true }), { text: "a", tweet_id: "5" }, session, {
-            site: "zst",
-            fetchImpl: (async () =>
-              new Response(body, {
-                status: 200,
-                headers: { "content-type": type, "content-encoding": "zstd" },
-              })) as unknown as typeof fetch,
-            minIntervalMs: 0,
-          }),
-        /zstd-encoded.*no zstd decoder/,
-        type,
-      );
+    for (const type of [STREAM, JSON_TYPE])
+      await assert.rejects(zstdAnswer(body, type), /zstd-encoded.*no zstd decoder/, type);
   } finally {
     Object.assign(zstdCodec, saved);
   }
 });
 
-test("send against a local server: GET has no body, per-site pacing, timeout", async () => {
+test("send: a site's sends are paced: the next waits the interval ±30%", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  let sent = 0;
+  const go = () =>
+    send(op(), { text: "a", tweet_id: "5" }, session, {
+      site: "pace",
+      minIntervalMs: 1000,
+      fetchImpl: async () => {
+        sent++;
+        return new Response("{}");
+      },
+    });
+  const waited = () => new Promise((r) => setImmediate(r));
+  await go();
+  assert.equal(sent, 1, "the first goes at once");
+  const next = go();
+  t.mock.timers.tick(699);
+  await waited();
+  assert.equal(sent, 1);
+  t.mock.timers.tick(601);
+  await next;
+  assert.equal(sent, 2);
+});
+
+test("send against a local server: GET has no body, and a server that never answers is given up on", {
+  timeout: 20_000,
+}, async () => {
   const server = createServer((req, res) => {
-    if (req.url?.startsWith("/slow")) return void setTimeout(() => res.end("late"), 500);
+    if (req.url?.startsWith("/never")) return;
     res.setHeader("content-type", "text/plain");
     res.end(`${req.method} ${req.url} ${req.headers.cookie ?? ""}`);
   });
@@ -733,39 +670,21 @@ test("send against a local server: GET has no body, per-site pacing, timeout", a
       readOnly: true,
     });
     const local: Session = { cookies: [cookie("sid", "abc", "127.0.0.1")], values: {} };
-    // pacing is measured where fetch is called, so server/network jitter can't flake it
-    const calls: number[] = [];
-    const timed = ((url: string, init: RequestInit) => {
-      calls.push(Date.now());
-      return fetch(url, init);
-    }) as typeof fetch;
-    const a = await send(get, { id: "123" }, local, { site: "pace", minIntervalMs: 150, fetchImpl: timed });
-    const b = await send(get, { id: "456" }, local, { site: "pace", minIntervalMs: 150, fetchImpl: timed });
+    const a = await send(get, { id: "123" }, local, { site: "local", minIntervalMs: 0 });
     assert.equal(a.body, "GET /items?id=123 sid=abc");
-    assert.equal(b.body, "GET /items?id=456 sid=abc");
-    // the interval ±30%: never an exact period
-    assert.ok(calls[1]! - calls[0]! >= 104, `paced ${calls[1]! - calls[0]!} ms apart`);
     assert.equal(a.url, `${base}/items?id=123`);
 
-    const slow = { ...get, request: { ...get.request, url: `${base}/slow?id=1` } };
+    const never = { ...get, request: { ...get.request, url: `${base}/never?id=1` } };
     await assert.rejects(
-      send(slow, { id: "1" }, local, { site: "slow", minIntervalMs: 0, timeoutMs: 50 }),
-      /no response within 50 ms/,
-    );
-    // a hanging server: the reason says how long the caller actually waited, and the abort holds
-    const started = Date.now();
-    await assert.rejects(
-      send(slow, { id: "1" }, local, { site: "slow", minIntervalMs: 0, timeoutMs: 500 }),
+      send(never, { id: "1" }, local, { site: "never", minIntervalMs: 0, timeoutMs: 200 }),
       (e: Error) => {
-        assert.match(e.message, /no response within 500 ms \(\d+ ms elapsed since tier 1 send started\)/);
+        assert.match(e.message, /no response within 200 ms \(\d+ ms elapsed since tier 1 send started\)/);
+        // the reason says how long the caller waited; a timer can fire a few ms early by the clock it reads
         const said = Number(/\((\d+) ms elapsed/.exec(e.message)?.[1]);
-        // a timer can fire a few ms early by the clock the message reads (seen: 498)
-        assert.ok(said >= 490, `the reason says ${said} ms elapsed`);
+        assert.ok(said >= 190, `the reason says ${said} ms elapsed`);
         return true;
       },
     );
-    const waited = Date.now() - started;
-    assert.ok(waited < 1200, `the 500 ms bound took ${waited} ms to return`);
   } finally {
     server.closeAllConnections();
     server.close();

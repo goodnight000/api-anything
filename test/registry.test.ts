@@ -1599,15 +1599,16 @@ test("a heal by the next-page case keeps the record, on the healed version", asy
   assert.equal(loadRecord("page-heal").search?.hash, opHash(now));
 });
 
+const read = (name: string, path: string, more: Record<string, unknown> = {}) => ({
+  name,
+  readOnly: true,
+  request: { method: "GET", url: `https://news.example.com${path}`, headers: {} },
+  trigger: { url: "https://news.example.com/" },
+  match: { path },
+  ...more,
+});
+
 test("verify runs once more a version put back as it read it while its cases sent another, and records that run", async () => {
-  const read = (name: string, path: string, more: Record<string, unknown> = {}) => ({
-    name,
-    readOnly: true,
-    request: { method: "GET", url: `https://news.example.com${path}`, headers: {} },
-    trigger: { url: "https://news.example.com/" },
-    match: { path },
-    ...more,
-  });
   const a = parseSite({
     name: "aba",
     baseUrl: "https://news.example.com",
@@ -1636,8 +1637,7 @@ test("verify runs once more a version put back as it read it while its cases sen
   assert.match(plan("aba").errors.join("\n"), /target: example expects result, and answered empty/);
 });
 
-test("verify records nothing when an op's cases answered from different versions, twice", async () => {
-  // A ignores q and always answers a row, so its check fails; B filters
+test("answers from different versions, twice, are no record: none is written, and the one the op had is taken away", async () => {
   const read = (path: string) =>
     spec(
       { name: "mixed" },
@@ -1652,6 +1652,14 @@ test("verify records nothing when an op's cases answered from different versions
   const a = read("/a");
   const b = read("/b");
   saveSite(a);
+  // A filters at first: its check passes and it has a record
+  await verifySite("mixed", {
+    maxTier: 1,
+    minIntervalMs: 0,
+    fetchImpl: async (raw) => json(String(raw).endsWith("q=absent") ? [] : [{ title: "example" }]),
+  });
+  assert.deepEqual(plan("mixed").errors, []);
+  // then it ignores q and always answers a row, while another process swaps A and B
   const urls: string[] = [];
   let flips = Infinity;
   const fetchImpl = (async (raw: string | URL | Request) => {
@@ -1665,6 +1673,7 @@ test("verify records nothing when an op's cases answered from different versions
   const v = await verifySite("mixed", opts);
   assert.deepEqual(urls, ["/a?q=example", "/b?q=absent", "/a?q=example", "/b?q=absent"], "mixed: run once more");
   assert.equal(v.results.length, 2, "the last run's results");
+  assert.equal(loadSite("mixed")!.site.operations[0]!.request.url, a.operations[0]!.request.url);
   assert.equal(loadRecord("mixed").search, undefined, "mixed again: no version answered every case");
   assert.match(plan("mixed").errors.join("\n"), /search: its checks have not run on this version/);
 
@@ -1678,14 +1687,6 @@ test("verify records nothing when an op's cases answered from different versions
 });
 
 test("verify runs the cases of the version it records: a check another process saved meanwhile is run", async () => {
-  const read = (name: string, path: string, more: Record<string, unknown> = {}) => ({
-    name,
-    readOnly: true,
-    request: { method: "GET", url: `https://news.example.com${path}`, headers: {} },
-    trigger: { url: "https://news.example.com/" },
-    match: { path },
-    ...more,
-  });
   // search ignores q: A has only its example, B also a check that expects nothing for q=absent
   const search = {
     slots: [{ param: "q", at: ["query:q"] }],
@@ -1834,47 +1835,6 @@ test("a rate limit part way through verify keeps the failure its earlier cases s
   await verifySite("demo", opts);
   assert.deepEqual(sent, ["kittens", "zzzz"]);
   assert.match(plan("demo").errors.join("\n"), /search: example expects result, and answered empty/);
-});
-
-test("a verify that stays mixed takes away the record the op had", async () => {
-  const read = (path: string) =>
-    spec(
-      { name: "flip" },
-      {
-        request: { method: "GET", url: `https://news.example.com${path}?q=example`, headers: {} },
-        match: { path },
-        response: { format: "json" },
-        params: [{ name: "q", required: true, example: "example" }],
-        checks: [{ args: { q: "absent" }, expect: "empty" }],
-      },
-    );
-  const a = read("/a");
-  const b = read("/b");
-  saveSite(a);
-  // A filters at first: its check passes and it has a record
-  await verifySite("flip", {
-    maxTier: 1,
-    minIntervalMs: 0,
-    fetchImpl: (async (raw: string | URL | Request) =>
-      json(new URL(String(raw)).searchParams.get("q") === "absent" ? [] : [{ title: "example" }])) as typeof fetch,
-  });
-  assert.deepEqual(plan("flip").errors, []);
-  // then it stops filtering, while another process swaps A and B on every request, the rerun's too
-  const urls: string[] = [];
-  await verifySite("flip", {
-    maxTier: 1,
-    minIntervalMs: 0,
-    fetchImpl: (async (raw: string | URL | Request) => {
-      const u = new URL(String(raw));
-      urls.push(u.pathname + u.search);
-      saveSite(u.searchParams.get("q") === "example" ? b : a);
-      return json(u.pathname === "/b" && u.searchParams.get("q") === "absent" ? [] : [{ title: "example" }]);
-    }) as typeof fetch,
-  });
-  assert.deepEqual(urls, ["/a?q=example", "/b?q=absent", "/a?q=example", "/b?q=absent"]);
-  assert.equal(loadSite("flip")!.site.operations[0]!.request.url, a.operations[0]!.request.url);
-  assert.equal(loadRecord("flip").search, undefined);
-  assert.match(plan("flip").errors.join("\n"), /search: its checks have not run on this version/);
 });
 
 test("a check that passes as input, refused before anything is sent, is recorded", async () => {
@@ -2496,6 +2456,15 @@ test("pull carries health from old and new registries without putting the aggreg
   assert.equal(contradicted.successRate, 0.75);
 });
 
+const cliSearch = async (...query: string[]) => {
+  const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
+  const { stdout } = await promisify(execFile)(process.execPath, ["--import", "tsx", cli, "search", ...query], {
+    env: { ...process.env },
+    timeout: 30_000,
+  });
+  return JSON.parse(stdout);
+};
+
 test("CLI search prints partial coverage and keeps remote health beside installed metadata", async () => {
   const s = spec(
     { name: "recipe-fixture", description: "Recipe search" },
@@ -2511,12 +2480,8 @@ test("CLI search prints partial coverage and keeps remote health beside installe
     lastOkAt: "2026-10-30T12:00:00.000Z",
   };
   fake.matches = [remote];
-  const { stdout } = await promisify(execFile)(
-    process.execPath,
-    ["--import", "tsx", fileURLToPath(new URL("../src/cli.ts", import.meta.url)), "search", "vegetarian pasta recipes"],
-    { env: { ...process.env }, timeout: 30_000 },
-  );
-  const r = JSON.parse(stdout);
+  const r = await cliSearch("vegetarian pasta recipes");
+  assert.equal("notSent" in r, false);
   assert.equal(r.matches[0].installed, true);
   assert.deepEqual(r.matches[0].unmatched, ["vegetarian", "pasta"]);
   assert.equal(r.matches[0].operations[0].registry.successRate, 0.8);
@@ -2563,24 +2528,25 @@ const mcp = async (allowWrites = true) => {
   return { client, tool };
 };
 
+const booksWithWrite = parseSite({
+  ...books,
+  operations: [
+    ...books.operations,
+    {
+      name: "rate",
+      readOnly: false,
+      request: { method: "POST", url: "https://api.bookshelf.example.net/rate", headers: {}, body: '{"id":"1"}' },
+      slots: [{ param: "id", at: ["body", "json:/id"] }],
+      params: [{ name: "id" }],
+      trigger: { url: "https://www.bookshelf.example.net/" },
+      match: { host: "api.bookshelf.example.net", path: "/rate" },
+    },
+  ],
+});
+
 test("MCP: find_sites, then list_operations pulls the shared site, whose writes stay hidden until a human pulls it", async () => {
-  const shared = parseSite({
-    ...books,
-    operations: [
-      ...books.operations,
-      {
-        name: "rate",
-        readOnly: false,
-        request: { method: "POST", url: "https://api.bookshelf.example.net/rate", headers: {}, body: '{"id":"1"}' },
-        slots: [{ param: "id", at: ["body", "json:/id"] }],
-        params: [{ name: "id" }],
-        trigger: { url: "https://www.bookshelf.example.net/" },
-        match: { host: "api.bookshelf.example.net", path: "/rate" },
-      },
-    ],
-  });
   fake.matches = [found(books)];
-  share(shared);
+  share(booksWithWrite);
   const { client, tool } = await mcp();
   try {
     const f = await tool("find_sites", { query: "bookshelf ratings" });
@@ -2632,22 +2598,7 @@ test("MCP: find_sites, then list_operations pulls the shared site, whose writes 
 });
 
 test("MCP: call_operation on a site that is not installed pulls it for the agent, reads only", async () => {
-  const shared = parseSite({
-    ...books,
-    operations: [
-      ...books.operations,
-      {
-        name: "rate",
-        readOnly: false,
-        request: { method: "POST", url: "https://api.bookshelf.example.net/rate", headers: {}, body: '{"id":"1"}' },
-        slots: [{ param: "id", at: ["body", "json:/id"] }],
-        params: [{ name: "id" }],
-        trigger: { url: "https://www.bookshelf.example.net/" },
-        match: { host: "api.bookshelf.example.net", path: "/rate" },
-      },
-    ],
-  });
-  share(shared);
+  share(booksWithWrite);
   const { client, tool } = await mcp();
   try {
     const r = await tool("call_operation", { site: "bookshelf", op: "rate", args: { id: "2" } });
@@ -2695,24 +2646,16 @@ test("MCP find_sites and the CLI's search say when the registry was not sent all
     await client.close();
   }
   fake.received.length = 0;
-  const cli = async (...query: string[]) =>
-    JSON.parse(
-      (
-        await promisify(execFile)(
-          process.execPath,
-          ["--import", "tsx", fileURLToPath(new URL("../src/cli.ts", import.meta.url)), "search", ...query],
-          { env: { ...process.env }, timeout: 30_000 },
-        )
-      ).stdout,
-    );
-  const kept = await cli("admin:hunter2@192.168.1.5/x");
-  assert.match(kept.notSent, /^the shared catalog was not asked/);
-  assert.match(kept.next, /shared catalog was not asked all of the query/);
-  assert.match((await cli("vue.js", "components")).notSent, /^part of the query was not sent/);
-  assert.equal("notSent" in (await cli("components")), false);
+  const [keptCli, partCli] = await Promise.all([
+    cliSearch("admin:hunter2@192.168.1.5/x"),
+    cliSearch("vue.js", "components"),
+  ]);
+  assert.match(keptCli.notSent, /^the shared catalog was not asked/);
+  assert.match(keptCli.next, /shared catalog was not asked all of the query/);
+  assert.match(partCli.notSent, /^part of the query was not sent/);
   assert.deepEqual(
     fake.received.map((r) => r.path),
-    ["/v1/search?q=components&limit=5", "/v1/search?q=components&limit=5"],
+    ["/v1/search?q=components&limit=5"],
   );
 });
 

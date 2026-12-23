@@ -463,25 +463,6 @@ test("a call that keeps nothing never asks the key store about sealed answers, e
     rmSync(home, { recursive: true, force: true });
   }
 });
-test("a JSON fragment of a long answer is the same as one cut from all of it", () => {
-  const value = Array.from({ length: 400 }, (_, id) => ({ id, text: `quote " and \\ backslash ${id}` }));
-  const r = resultView(value, { maxChars: 256 });
-  assert.ok(r.resultId);
-  let json = "";
-  let more: ResultCursor | undefined = { resultId: r.resultId!, offset: 0, format: "json", maxChars: 300 };
-  let fragments = 0;
-  while (more) {
-    const next = getResult(more.resultId, more);
-    assert.equal(next.ok, true);
-    if (!next.ok) return;
-    assert.ok(JSON.stringify(next.data).length <= 300);
-    json += next.data as string;
-    more = next.more;
-    fragments++;
-  }
-  assert.ok(fragments > 10);
-  assert.deepEqual(JSON.parse(json), value);
-});
 
 test("an answer that cannot be opened is gone, and stops no new one: another key's, a damaged one", () => {
   const home = mkdtempSync(join(tmpdir(), "aa-results-rekey-"));
@@ -601,8 +582,9 @@ test("in a home that seals, the sealed store on disk fits the byte budget too", 
   }
 });
 
-test("JSON fragments recover oversized single items, objects, and strings without losing shortened tails", () => {
+test("JSON fragments recover a long array, oversized single items, objects, and strings without losing shortened tails", () => {
   for (const value of [
+    Array.from({ length: 400 }, (_, id) => ({ id, text: `quote " and \\ backslash ${id}` })),
     [{ id: 1, body: '"\\\n😀'.repeat(600) }, { id: 2 }],
     { large: "abcdef".repeat(600), tail: { important: true } },
     "abcdef".repeat(600),
@@ -610,8 +592,9 @@ test("JSON fragments recover oversized single items, objects, and strings withou
     '"'.repeat(600),
   ]) {
     const first = resultView(value, { maxChars: 256 });
-    assert.equal(first.more?.format, "json");
-    let more: ResultCursor | undefined = first.more;
+    // an array whose items fit goes on item by item; asked for as JSON, it comes in fragments like the rest
+    assert.equal(first.more?.format, Array.isArray(value) && value.length > 2 ? undefined : "json");
+    let more: ResultCursor | undefined = { resultId: first.resultId!, offset: 0, format: "json", maxChars: 256 };
     let serialized = "";
     while (more) {
       const r = getResult(more.resultId, more);
@@ -712,19 +695,21 @@ test("CLI call views and result retrieval work across separate processes", async
   );
   assert.equal(first.code, 0);
   assert.ok(first.data.resultId);
-  const next = await run(
-    "result",
-    String(first.data.resultId),
-    "--offset",
-    "1",
-    "--fields",
-    "id,name=details.label",
-    "--max-chars",
-    "2000",
-  );
+  const [next, missing] = await Promise.all([
+    run(
+      "result",
+      String(first.data.resultId),
+      "--offset",
+      "1",
+      "--fields",
+      "id,name=details.label",
+      "--max-chars",
+      "2000",
+    ),
+    run("result", "not-an-id"),
+  ]);
   assert.equal(next.code, 0);
   assert.deepEqual((next.data.data as unknown[])[0], { id: 2, name: "Label 2" });
   assert.equal(fx.calls.length, 1);
-  const missing = await run("result", "not-an-id");
   assert.equal(missing.code, 1);
 });

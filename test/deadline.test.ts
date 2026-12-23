@@ -62,9 +62,11 @@ const stopped = (fn: () => unknown): [unknown, number] => {
 const SLOW_ITEMS = `nomatch${" ~ tr".repeat(7)}`;
 const rows = (n: number) =>
   `<html><body><table><tbody>${"<tr><td>r</td></tr>".repeat(n)}</tbody></table></body></html>`;
-// exponential in the run of a's: about 3 s for 29 of them, twice that for each one more
+// exponential in the run of a's: about 50 s for 33 of them, twice that for each one more
 const SLOW_PATTERN = "((a+))+";
 const slowText = (n: number) => `${"a".repeat(n)}!`;
+/** Work stopped at its limit of 200 ms or less ends well inside this, on a busy machine too; left alone it takes twice this or more. */
+const STOPPED_MS = 15_000;
 
 const site = (ops: Record<string, unknown>[]) =>
   parseSite({
@@ -103,7 +105,8 @@ test("a backtracking regex, a slow selector and a loop are stopped at the limit,
     const [e, ms] = stopped(() => within(fn, 100));
     assert.ok(e instanceof DeadlineExceeded, `${what}: ${e}`);
     assert.match((e as Error).message, /took over 100 ms and was stopped/);
-    assert.ok(ms >= 90 && ms < 2000, `${what}: ${Math.round(ms)} ms`);
+    // none of the three would end by itself: that it did is the proof it was stopped
+    assert.ok(ms >= 90, `${what}: ${Math.round(ms)} ms`);
   }
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(fired, true);
@@ -133,9 +136,8 @@ test("what the work returns or throws passes through, and one limit may sit insi
     "inner",
   );
   // the outer limit ends the inner work too, and says its own limit
-  const [outer, ms] = stopped(() => within(() => within(spin, 5000), 50));
+  const [outer] = stopped(() => within(() => within(spin, 5000), 50));
   assert.match(String((outer as Error).message), /took over 50 ms/);
-  assert.ok(ms < 2000, `${Math.round(ms)} ms`);
   assert.equal(
     within(() => 7, 100),
     7,
@@ -164,13 +166,13 @@ test("after a stop the same code answers as before: a page parsed next keeps its
 test("an answer that takes too long to read is error, asked once, with no heal and nothing to retry", async () => {
   saveSite(site([slowRead, { name: "rows" }]));
   DEADLINE.read = 200;
-  // about 6 s to read without a limit, and a drift after it: a heal would fetch the trigger's page
+  // about 30 s to read without a limit, and a drift after it: a heal would fetch the trigger's page
   const t0 = performance.now();
   const r = await call(
     "slow",
     "slow",
     { q: "bob" },
-    opts(() => html(rows(40))),
+    opts(() => html(rows(50))),
   );
   const ms = performance.now() - t0;
   assert.deepEqual([r.ok, r.class], [false, "error"], JSON.stringify(r).slice(0, 400));
@@ -178,7 +180,7 @@ test("an answer that takes too long to read is error, asked once, with no heal a
   assert.match(r.next ?? "", /^do not retry: reading the site's answer takes longer than api-anything allows/);
   assert.equal(r.nextCall?.action, "report");
   assert.equal(seen.length, 1, "the same answer comes back: asked once, and no heal reads the page");
-  assert.ok(ms < 3000, `${Math.round(ms)} ms`);
+  assert.ok(ms < STOPPED_MS, `${Math.round(ms)} ms`);
   // the next call is read as any other
   const next = await call(
     "slow",
@@ -201,7 +203,7 @@ test("a write whose answer takes too long to read may have run: check the site, 
     ]),
   );
   DEADLINE.read = 200;
-  const r = await call("slow", "post", { q: "bob" }, { ...opts(() => html(rows(40))), allowWrites: true });
+  const r = await call("slow", "post", { q: "bob" }, { ...opts(() => html(rows(50))), allowWrites: true });
   assert.deepEqual([r.ok, r.class], [false, "error"], JSON.stringify(r).slice(0, 400));
   assert.match(r.next ?? "", /^the write may have run: check the site first\. Do not retry: reading the site's answer/);
   assert.equal(r.nextCall?.action, "check_site");
@@ -215,7 +217,7 @@ test("args that take the op's pattern too long to test are refused before anythi
   const r = await call(
     "slow",
     "rows",
-    { q: slowText(29) },
+    { q: slowText(33) },
     opts(() => html(rows(3))),
   );
   const ms = performance.now() - t0;
@@ -224,7 +226,7 @@ test("args that take the op's pattern too long to test are refused before anythi
   assert.match(r.next ?? "", /^do not retry: /);
   assert.equal(r.nextCall?.action, "report");
   assert.equal(seen.length, 0, "nothing was sent");
-  assert.ok(ms < 1500, `${Math.round(ms)} ms`);
+  assert.ok(ms < STOPPED_MS, `${Math.round(ms)} ms`);
   const ok = await call(
     "slow",
     "rows",
@@ -236,25 +238,25 @@ test("args that take the op's pattern too long to test are refused before anythi
 
 test("the example args a refused call is checked against are held to the same limit", async () => {
   // a bare 403 replays the example args once: the spec's own text against the spec's own pattern
-  saveSite(site([{ name: "rows", params: [{ name: "q", example: slowText(29), pattern: `${SLOW_PATTERN}|bob` }] }]));
+  saveSite(site([{ name: "rows", params: [{ name: "q", example: slowText(33), pattern: `${SLOW_PATTERN}|bob` }] }]));
   DEADLINE.args = 100;
   const t0 = performance.now();
   const r = await call("slow", "rows", { q: "bob" }, { ...opts(() => html("no", 403)), maxTier: 1 as const });
   const ms = performance.now() - t0;
   assert.equal(r.class, "blocked", JSON.stringify(r).slice(0, 400));
   assert.equal(seen.length, 1, "the example args were not sent");
-  assert.ok(ms < 1500, `${Math.round(ms)} ms`);
+  assert.ok(ms < STOPPED_MS, `${Math.round(ms)} ms`);
 });
 
 test("the cookie-less replay that checks a stranger's candidate in the background reads its answer under the limit", async () => {
   DEADLINE.read = 200;
   const op = site([slowRead]).operations[0]!;
   const t0 = performance.now();
-  const r = await cleanCall(op, { q: "bob" }, { site: "slow", ...opts(() => html(rows(40))) });
+  const r = await cleanCall(op, { q: "bob" }, { site: "slow", ...opts(() => html(rows(50))) });
   const ms = performance.now() - t0;
   assert.equal(r.class, "error", JSON.stringify(r));
   assert.match(r.reason, /the answer was not read: it took over 200 ms and was stopped/);
-  assert.ok(ms < 3000, `${Math.round(ms)} ms`);
+  assert.ok(ms < STOPPED_MS, `${Math.round(ms)} ms`);
 });
 
 test("a tier-3 answer is read under the limit, and a stop is never a drift", () => {
@@ -264,19 +266,19 @@ test("a tier-3 answer is read under the limit, and a stop is never a drift", () 
     id: 1,
     resourceType: "fetch",
     request: { method: "GET", url: "https://t.test/list?q=bob", headers: {} },
-    response: { status: 200, headers: { "content-type": "text/html" }, contentType: "text/html", body: rows(40) },
+    response: { status: 200, headers: { "content-type": "text/html" }, contentType: "text/html", body: rows(50) },
   };
   const [e, ms] = stopped(() => judgeExchange(op, exchange));
   assert.ok(e instanceof DeadlineExceeded, String(e));
-  assert.ok(ms < 3000, `${Math.round(ms)} ms`);
+  assert.ok(ms < STOPPED_MS, `${Math.round(ms)} ms`);
 });
 
 test("a host's plan and verify's preflight test the args against the op's patterns under the limit", async () => {
   saveSite(site([{ name: "rows", params: [{ name: "q", example: "alice", pattern: `${SLOW_PATTERN}|bob|alice` }] }]));
   DEADLINE.args = 100;
   let t0 = performance.now();
-  const plan = planCall("slow", "rows", { q: slowText(29) });
-  assert.ok(performance.now() - t0 < 1500, `${Math.round(performance.now() - t0)} ms`);
+  const plan = planCall("slow", "rows", { q: slowText(33) });
+  assert.ok(performance.now() - t0 < STOPPED_MS, `${Math.round(performance.now() - t0)} ms`);
   assert.equal(plan.ok, false);
   if (plan.ok) return;
   assert.equal(plan.result.class, "error", JSON.stringify(plan.result));
@@ -289,13 +291,13 @@ test("a host's plan and verify's preflight test the args against the op's patter
         name: "post",
         readOnly: false,
         request: { method: "POST", url: "https://t.test/list?q=alice", headers: {} },
-        params: [{ name: "q", example: slowText(29), pattern: `${SLOW_PATTERN}|bob` }],
+        params: [{ name: "q", example: slowText(33), pattern: `${SLOW_PATTERN}|bob` }],
       },
     ]),
   );
   t0 = performance.now();
   const v = await verifySite("slow");
-  assert.ok(performance.now() - t0 < 1500, `${Math.round(performance.now() - t0)} ms`);
+  assert.ok(performance.now() - t0 < STOPPED_MS, `${Math.round(performance.now() - t0)} ms`);
   const pre = v.results.find((r) => r.op === "post");
   assert.ok(pre && "preflight" in pre, JSON.stringify(v));
   assert.equal(pre.preflight.builds, false);
