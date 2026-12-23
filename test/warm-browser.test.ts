@@ -10,6 +10,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   addCookiesToProfile,
   browserAvailable,
@@ -23,13 +24,15 @@ import { claim } from "../src/lock.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-warm-"));
 process.env.API_ANYTHING_HOME = HOME;
-const ROOT = new URL("..", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+/** a source file as `import()` takes it: a path with a drive letter is no URL */
+const source = (file: string) => JSON.stringify(new URL(`../src/${file}`, import.meta.url).href);
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** A child of this process running `code` with src/browser.js in `b`, and each line it prints. */
 function child(code: string): { proc: ChildProcess; line: (want: string) => Promise<void> } {
-  const script = `const b = await import(${JSON.stringify(`${ROOT}src/browser.ts`)});
-const { claim } = await import(${JSON.stringify(`${ROOT}src/lock.ts`)});
+  const script = `const b = await import(${source("browser.ts")});
+const { claim } = await import(${source("lock.ts")});
 const say = (s) => process.stdout.write(s + "\\n");
 ${code}`;
   const proc = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
@@ -51,8 +54,9 @@ ${code}`;
 }
 const ended = (p: ChildProcess) =>
   p.exitCode !== null || p.signalCode !== null ? Promise.resolve() : new Promise((r) => p.once("exit", r));
-/** Chrome's own lock on a profile: a link that names its holder, so it is there even when it leads nowhere */
-const locked = (profile: string) => !!lstatSync(join(profile, "SingletonLock"), { throwIfNoEntry: false });
+/** Chrome's own lock on a profile: a link that names its holder, so it is there even when it leads nowhere; on Windows a file */
+const locked = (profile: string) =>
+  !!lstatSync(join(profile, process.platform === "win32" ? "lockfile" : "SingletonLock"), { throwIfNoEntry: false });
 
 describe("a browser kept open between calls", { skip: !browserAvailable() && "no Chromium browser installed" }, () => {
   let server: Server;
