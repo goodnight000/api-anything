@@ -3,6 +3,7 @@
  * time, and the only way to see the entry point, signals and what Node itself prints. `cli` runs the same
  * `main` in this process, a few milliseconds, for tests of what a command answers.
  */
+import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
@@ -90,4 +91,14 @@ export function cli(home: string, args: string[], env: Env = {}, stdin = ""): Pr
   });
   last = run.catch(() => {});
   return run;
+}
+
+/** Each command line answers in a process of its own as it does in this one, exit code and stderr included. */
+export async function sameAsStarted(home: string, lines: string[][]): Promise<void> {
+  for (let i = 0; i < lines.length; i += 4)
+    await Promise.all(
+      lines.slice(i, i + 4).map(async (args) => {
+        assert.deepEqual(await cliProcess(home, args), await cli(home, args), args.join(" ") || "(no args)");
+      }),
+    );
 }

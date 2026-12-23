@@ -8,16 +8,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { after, before, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
+import { idleWork } from "../src/background.js";
 import { judge } from "../src/classify.js";
 import { type CallResult, call as libraryCall } from "../src/execute.js";
 import { buildRequest } from "../src/http.js";
+import { saveSettings } from "../src/identity.js";
 import { asTable, createServer, createToolset, type ServerOptions } from "../src/mcp.js";
 import { MAX_OP_PATHS, openApiDocument, opResponseSchema } from "../src/openapi.js";
+import { queueReport, settle } from "../src/report.js";
 import { opDataSchema } from "../src/schema.js";
 import { BODY_MAX, type Served, type ServeOptions, sameToken, serve, serveToken, tokenFile } from "../src/serve.js";
 import { parseSite } from "../src/spec.js";
@@ -921,6 +925,32 @@ test("serve: guardProcess logs an unhandled rejection instead of letting it end 
   }
 });
 
+test("serve: a busy server only sends its queued reports; an idle one asks for a candidate to verify", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "aa-serve-idle-"));
+  process.env.API_ANYTHING_HOME = dir;
+  const at = new Date().toISOString();
+  saveSettings({ share: true, askedAt: at, verify: true, verifyAskedAt: at });
+  const from = registry.received.length;
+  const asked = (path: string) => registry.received.slice(from).filter((r) => r.path.startsWith(path)).length;
+  const until = async (done: () => boolean, what: string) => {
+    for (const end = Date.now() + 10_000; !done(); await sleep(5)) assert.ok(Date.now() < end, what);
+  };
+  let work = idleWork({ idleMs: 60_000, everyMs: 5 });
+  try {
+    queueReport({ hash: "a".repeat(64), outcome: "ok", tier: 1, ms: 5 });
+    await until(() => asked("/v1/reports") > 0, "the report was not sent");
+    await sleep(30);
+    assert.equal(asked("/v1/verify-jobs"), 0, "in use: nothing is verified");
+    work.stop();
+    work = idleWork({ idleMs: 0, everyMs: 5 });
+    await until(() => asked("/v1/verify-jobs") > 0, "idle, and it asked for nothing");
+  } finally {
+    work.stop();
+    await settle(1000);
+    process.env.API_ANYTHING_HOME = home;
+    removeDir(dir);
+  }
+});
 test("serve: an idle socket is closed after idleMs; the default is 120 s", async () => {
   const s = await started({ idleMs: 200 });
   try {
