@@ -22,7 +22,8 @@ const noChrome = !browserAvailable() && "no Chromium browser installed";
 async function capture(url: string, ...flags: string[]) {
   const home = mkdtempSync(join(tmpdir(), "aa-capture-"));
   try {
-    const r = await cliProcess(home, ["capture", url, ...flags]);
+    // Chrome on Windows looks for its own default profile below USERPROFILE, and takes no DevTools when it finds none
+    const r = await cliProcess(home, ["capture", url, ...flags], { USERPROFILE: process.env.USERPROFILE });
     assert.equal(r.code, 0, r.stdout + r.stderr);
     return JSON.parse(r.stdout);
   } finally {

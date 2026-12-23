@@ -655,7 +655,7 @@ test("MCP exposes call-level views and local get_result with table compression",
       op: "list",
       view: { fields: ["id", "body"], maxChars: 4000 },
     });
-    assert.ok(first.resultId);
+    assert.ok(first.resultId, JSON.stringify(first).slice(0, 600));
     const next = await tool("get_result", {
       resultId: first.resultId,
       fields: ["id", "name=details.label"],
