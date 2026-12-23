@@ -1222,11 +1222,13 @@ export async function streamTap(ctx: Pick<BrowserContext, "newCDPSession">, page
   };
   /**
    * A short stream can be over before the ask to follow it reaches a busy browser, which then refuses it.
-   * It still holds the body and has said how long it is, so one within the cap is read whole. True when it was.
+   * It still holds the body and has said how long it is, so one within the cap is read whole. True when it was:
+   * never one whose length was not said, that failed, or that its reader has let go of (`drop`) meanwhile.
    */
   const finished = async (requestId: string, s: Streaming) => {
     for (const end = Date.now() + 1000; !s.ended && Date.now() < end; ) await sleep(20);
-    if (!s.ended || s.failed || (s.size ?? 0) > MAX_BODY_BYTES) return false;
+    if (!s.ended || s.failed || s.size === undefined || s.size > MAX_BODY_BYTES) return false;
+    if (streams.get(requestId) !== s) return false;
     const r = await cdp.send("Network.getResponseBody", { requestId });
     add(requestId, r.base64Encoded ? r.body : Buffer.from(r.body).toString("base64"));
     return true;
