@@ -37,8 +37,8 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "prepare": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node build.mjs",
+    "prepare": "tsc -p tsconfig.build.json && node build.mjs",
     "cli": "tsx src/cli.ts",
     "test": "node --import tsx --test test/*.test.ts test/edge/*.test.ts registry/test/*.test.ts",
     "check": "tsc -p tsconfig.json",
@@ -74,6 +74,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@types/node": "^26.6.3",
+    "esbuild": "0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },
