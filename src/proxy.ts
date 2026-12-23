@@ -418,6 +418,11 @@ export async function siteFetch(input: string | URL | Request, init?: RequestIni
     const err = e as Error & { cause?: { code?: string; message?: string } };
     if (err.name === "TimeoutError" || err.name === "AbortError") throw e;
     const cause = err.cause ? `${err.cause.code ?? ""} ${err.cause.message ?? ""}`.trim() : "";
-    throw new Error(redactProxy(`fetch failed through the proxy ${shownProxy(proxy)}: ${cause || err.message}`, proxy));
+    throw new Error(
+      redactProxy(`fetch failed through the proxy ${shownProxy(proxy)}: ${cause || err.message}`, proxy),
+      {
+        cause: { code: err.cause?.code }, // the message is the proxy's, shown above without its credentials
+      },
+    );
   }
 }

@@ -24,7 +24,7 @@ import type { Match, Operation, Param, Request } from "./spec.js";
 import { reserveSend } from "./store.js";
 import { carriesField, isEventStream, STREAM_IDLE_MS, STREAM_MAX_MS, type StreamCut, streamCut } from "./stream.js";
 import type { FileArg, StoredCookie } from "./types.js";
-import { badAddress, graphqlDocuments, writesGraphql } from "./vet.js";
+import { badAddress, graphqlDocuments, notARead, writesGraphql } from "./vet.js";
 
 /**
  * The most of one tier-1 response body read from the network, and the most a zstd body this module
@@ -773,7 +773,23 @@ export function carriesSessionRefs(op: Operation, session: Session): boolean {
   return held && op.slots.some((s) => s.ref || (s.template !== undefined && templateRefs(s.template).length > 0));
 }
 
-/** Send the filled template. Redirects are followed by hand, each hop decided by `nextHop`. */
+/** A connection that ended before any answer: undici's own word for it, or the system's. */
+const wasReset = (e: unknown): boolean => {
+  const code = e instanceof Error && (e.cause as { code?: unknown } | undefined)?.code;
+  return code === "UND_ERR_SOCKET" || code === "ECONNRESET";
+};
+
+/** Whether asking `hop` a second time can change nothing: a read, whose own request (a redirect's too) is one. */
+const repeatable = (op: Operation, { method, url, headers, body, bodyBytes }: RequestWithFileBody): boolean =>
+  op.readOnly && !bodyBytes && !notARead({ request: { method, url, headers, body }, slots: [], params: [] });
+
+/**
+ * Send the filled template. Redirects are followed by hand, each hop decided by `nextHop`. A read whose
+ * connection is reset before an answer is asked once more on a new one, as a browser does: a site closes a
+ * connection kept for the next call after a few idle seconds, and a process that slept or was busy then has
+ * not heard of it yet. It is the same request, which most likely never arrived: it takes no second send slot,
+ * and the call's time limit runs on. A write is never asked again: it may have run.
+ */
 export async function send(
   op: Operation,
   args: Record<string, unknown>,
@@ -795,17 +811,26 @@ export async function send(
   let jar = session.cookies;
   const setCookies: StoredCookie[] = [];
   let redirected: boolean | undefined;
+  let askedAgain = false;
   const refs = carriesSessionRefs(op, session);
   refuseCleartext(hop.url, refs || !!hop.headers.cookie);
   try {
     for (let hops = 0; ; hops++) {
       const { url, bodyBytes, ...init } = hop;
-      const res = await (opts.fetchImpl ?? siteFetch)(url, {
-        ...init,
-        ...(bodyBytes ? { body: bodyBytes as unknown as BodyInit } : {}),
-        redirect: "manual",
-        signal,
-      }).catch((e: unknown) => transportFailure(op, hop, e, false, t0));
+      const ask = () =>
+        (opts.fetchImpl ?? siteFetch)(url, {
+          ...init,
+          ...(bodyBytes ? { body: bodyBytes as unknown as BodyInit } : {}),
+          redirect: "manual",
+          signal,
+        });
+      const res = await ask()
+        .catch((e: unknown) => {
+          if (askedAgain || !wasReset(e) || !repeatable(op, hop)) throw e;
+          askedAgain = true;
+          return ask();
+        })
+        .catch((e: unknown) => transportFailure(op, hop, e, false, t0));
       for (const line of res.headers.getSetCookie?.() ?? []) {
         const c = parseSetCookie(line, url);
         // a plain-http answer is whatever the network returned: it cannot touch a Secure cookie
@@ -895,7 +920,7 @@ function tlsFailure(code: unknown): string | undefined {
 function transportFailure(op: Operation, hop: RequestWithFileBody, e: unknown, answered: boolean, t0: number): never {
   if (!(e instanceof TypeError) || e.message !== (answered ? "terminated" : "fetch failed")) throw e;
   const code = (e.cause as { code?: unknown } | undefined)?.code;
-  const socket = code === "UND_ERR_SOCKET" || code === "ECONNRESET";
+  const socket = wasReset(e);
   const compression =
     typeof code === "string" &&
     (code === "Z_DATA_ERROR" || code === "Z_BUF_ERROR" || /^(?:ERR__ERROR_|ZSTD_error_)/.test(code));
