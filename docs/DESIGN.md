@@ -806,6 +806,54 @@ default or example. File writes run at tier 1 or 2 only; tier 3 is refused, sinc
 caller's bytes to disk for Chrome. A file body is sent once, never follows a redirect, and its
 digest, size and type join the duplicate check; the bytes are not logged, captured or kept.
 
+### Reads that answer a file
+
+A read may answer a PDF, an image or any other file: `response: {format: "file", accept?, maxBytes?}`
+(`files.ts`). `accept` lists the media types that are the file (`image/*` allowed); without it, any
+type but HTML and JSON is, the two a site also answers errors and sign-in pages with. `maxBytes` bounds
+it below the cap on any body. A file response has no recipe, shape or paging, and is never a write's.
+
+- **The answer.** `data` is `{name, type, bytes, sha256, path?}`: the metadata, never the content. The
+  bytes are held beside `data` in memory (`bytesOf`, a WeakMap keyed by it), so what keeps, compares,
+  logs or prints an answer (`results.json`, snapshots, `calls.jsonl`, MCP, REST) has no field to find
+  them in. With `changes`, two answers are compared by that metadata, the hash included and the path
+  left out. A cached answer (`maxAgeMs`) has no file, so a call with somewhere to put one asks the site.
+- **Where the bytes go** (`savefile.ts`). Only to a directory the caller named: `--files-dir` (or
+  `API_ANYTHING_FILES_DIR`) on `call` and `batch`, the same as a start flag of `mcp` and `serve`, and
+  `filesDir` in the library. No tool or endpoint takes it as an argument, so an agent cannot choose where
+  files go. Without one the call is still ok, with the metadata and a `next` that says how to get the
+  file. The library's `fileBytes: true` hands the bytes back as the result's `fileBytes`. A file is
+  written only for an ok answer, and never for a readback or with `changesOnly`. A directory that cannot
+  be used is an `error` before anything is sent.
+- **Writing it.** The name is the site's choice, so it is reduced to one plain name (`plainName`): the
+  last part of any path in Content-Disposition's `filename*` or `filename`, else of the address that
+  answered or was asked for when it has an extension, else the op's name. It keeps no control or
+  invisible character, none Windows refuses, no leading dot and no device name (`CON` becomes `_CON`),
+  and at most 120 bytes. The directory is resolved with `realpath`. The bytes go to a temporary name
+  there (mode 0600), which is then linked to the final one: that fails on any name in use, a dangling
+  link's too, so nothing is overwritten or written through, a taken name takes a number (`a-2.pdf`), and
+  the final name never holds part of a file. Where a file system has no hard links, the name is created
+  exclusively and the whole file renamed onto it.
+- **Judging it** (`judgeFile`). An accepted type with a 2xx is the file, and its bytes are never searched
+  for a wall's or a refusal's words. Any other status, and any HTML or JSON, is judged as it would be
+  where JSON was expected: sign-in, challenge, rate and consent rules hold. A 2xx that is none of those
+  and not of the file's type is `drift` with `missing`, so the example args tell a document the site does
+  not have (`input`) from an operation that moved. An empty body and a 206 are `error`; a file over
+  `maxBytes` or the cap is the same `error` as any body too large.
+- **Tiers.** 1 and 2 only. At tier 2 the page reads the body as bytes and hands it out in base64. A page's
+  fetch follows a redirect to another origin only where that origin allows it (CORS), so a file behind
+  one may need tier 1. A trigger run gives no file's bytes, so tier 3 is refused as for uploads, and a
+  wall at tier 2 ends the call with the step that clears it. Drift heals by rescan or recapture as for
+  any read, replayed at tier 1 or 2, and keeps `response` as it is.
+- **Learning.** `add` and `learn` take `--response-file` (`learn_site`: `responseFile`; `learnfile.ts`).
+  The request is the one picked, or the one that carries the most example values among those answered
+  with a type that is no text; a page or JSON counts only when it is sent as an attachment, and `accept`
+  then names its type. It is learned from the request the site was asked, never from a redirect's
+  target, which is often a temporary, signed address: picking that one learns the first, with a
+  warning. A viewer's `Range: bytes=` header is dropped. A saved capture leaves out the bodies of files.
+  An op that would need tier 3 is not saved. Learned again, an op keeps its `accept` and `maxBytes`.
+- **Sharing.** `vetShared` refuses a file response in any shared or pulled spec, a readback's included.
+
 ## Failure classifier (`classify.ts`)
 
 Every response is classified, never by status code alone:
@@ -990,7 +1038,7 @@ valid Retry-After, a future `X-RateLimit-Reset` in epoch seconds sets a site-wid
 reset when it is no more than an hour away. When both headers are valid, Retry-After sets the wait
 and the quota reset still identifies a site-wide hold. An active site-wide block takes precedence over an operation's
 rate limit. A `blocked` answer
-at every tier the op climbs to (3 for a read, 2 for a write), or a 451 at any tier, sets 10 minutes. A
+at every tier the op climbs to (3 for a read, 2 for a write or a read that answers a file), or a 451 at any tier, sets 10 minutes. A
 local `blocked` (a tier cap, no browser, an unconfirmed op) sets none. While it lasts, `call()`
 answers `rate` or `blocked` without sending anything, a write before its ledger records it
 (`write: "not_sent"`), with `cooling: true`, `retryAfterMs` counting down to its end and a `reason`
@@ -1044,7 +1092,7 @@ context to the registry and back (REGISTRY.md). `ops` and `list_operations` show
 |---|---|---|
 | 1 | Node `fetch` + domain/path-scoped cookie jar + session values; redirects followed by hand under the redirect policy below (cookies set on a hop ride on the next); Set-Cookie answers are merged into the jar; the body is decoded with its declared charset | default |
 | 2 | `fetch()` inside a real page on the site origin (real TLS, cookies, sec-fetch); redirects one hop at a time under the same policy | tier 1 `blocked`, or op `minTier: 2` |
-| 3 | run the trigger in the browser, capture the matched response | op `minTier: 3`, or after a heal fails for reads |
+| 3 | run the trigger in the browser, capture the matched response; never for an upload or a read that answers a file | op `minTier: 3`, or after a heal fails for reads |
 
 Each tier reads an event-stream answer to its end or to the bounds of Streamed answers (Response
 extraction), never longer, so a stream that never ends cannot hold a call or an MCP server: the
@@ -2130,7 +2178,8 @@ the two continuations are independent, and `hasMore` describes the site only.
 One JSON file per site: `{ name, displayName, baseUrl, description, pace?, aliases?, operations[] }`, zod-validated
 (`pace` is the site's budget, under Execution ladder; an op's `response.key` names what tells its
 items apart for `changes`, and the shared rules require it to be a path to one value in a field the
-recipe returns).
+recipe returns; `response.format` is `json`, `html`, `embedded` or, for a read, `file`, under Reads that
+answer a file).
 `aliases` lists the other registrable domains people know the site by, when that is not the domain of
 where its requests go: the bundled `imdb` calls `v3.sg.media-imdb.com` and lists `["imdb.com"]`. A
 search by domain or URL (`matchQuery`, the client's and the registry's) matches the site's own domains

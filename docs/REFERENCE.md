@@ -1096,6 +1096,40 @@ api-anything call photos create title=holiday --file photo=@/home/me/cat.png \
   and base64 `data` (with optional `name` and SHA-256 `digest`). The decoded limit is 512 KiB
   or the op's `maxBytes`, whichever is lower. A path is never accepted.
 
+### Reads that answer a file
+
+A read can answer a PDF, an image or another file. Learn it with `--response-file`, then name the
+directory its files go to:
+
+```sh
+api-anything add docs getAttachment --trigger "https://docs.example.com/view?file={file}" \
+  --example file=report-2025 --example2 file=report-2026 --response-file
+api-anything call docs getAttachment file=report-2025 --files-dir ~/Downloads
+```
+
+```json
+{"ok":true,"class":"ok","tier":1,"data":{"name":"report-2025.pdf","type":"application/pdf","bytes":48213,"sha256":"9f2c...","path":"/home/me/Downloads/report-2025.pdf"},"ms":412}
+```
+
+- `data` is always the metadata, never the bytes. Without `--files-dir` (or `API_ANYTHING_FILES_DIR`)
+  the call is still ok: there is no `path`, and `next` says how to get the file.
+- `mcp` and `serve` take `--files-dir <dir>` when they start. No tool or endpoint takes a directory, so
+  an agent cannot choose where files go. `batch` takes the flag too. In the library, pass `filesDir`, or
+  `fileBytes: true` to get the bytes back as the result's `fileBytes`.
+- The directory must exist. The file's name comes from the site, reduced to one plain name; a name
+  already taken gets a number (`report-2025-2.pdf`), and no file is ever overwritten. Files are readable
+  by you only (0600).
+- `--response-file` learns the request that was answered with a file and carries the example values.
+  Choose another with `--pick-request`. When the site redirects to a temporary address, the request
+  before the redirect is learned.
+- In the spec, `response` is `{"format": "file"}`, with optional `accept` (the types that are the file,
+  such as `["application/pdf", "image/*"]`; without it, anything but HTML and JSON) and `maxBytes`. The
+  cap on any body still holds (32 MiB; `API_ANYTHING_MAX_BODY_BYTES` raises it to at most 256 MiB).
+- A sign-in page, a challenge or an error page in place of the file fails the call as for any read, and
+  nothing is written.
+- These reads run at tiers 1 and 2 only, and cannot be shared: `publish` refuses one, and a pulled spec
+  that has one is refused.
+
 ### Write guards, in short
 
 - Nothing is sent without `--allow-writes` (MCP: `call_write_operation`, library: `allowWrites`).

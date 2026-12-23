@@ -35,6 +35,8 @@ To turn a site into an API (several operations, a write, or a read `learn_site` 
   certain result fields answer the question, pass `view.fields` to get just those fields.
 - `ok: true` with `data: []`: the site has no results. A field missing from one item comes with a
   `reason`: say it is missing rather than filling it in.
+- `data` with `sha256` and `path`: the read answered a file, saved at `path`. With no `path` it was not
+  saved, and `next` says what the user must set.
 - `healed: true`: the op was repaired during the call. Tell the user in one line what changed
   (`heal.changes`).
 - `shared.shared: true`: tell the user in one line what went to the catalog, and under which name.

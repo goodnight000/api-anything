@@ -43,6 +43,7 @@ holds the evidence behind it, including the api-anything bugs that must not come
 | `src/search.ts`, `src/domain.ts` | pure pieces the registry service shares: an op's summary, the index entry, query scoring; host to site |
 | `src/graph.ts`, `src/context.ts` | `find_context` and `context`: a graph of the installed specs (sites, ops, args, returned fields), ranked for a question within a text budget; `graph.ts` is pure, `context.ts` caches it in `graph.json` (docs/CONTEXT.md) |
 | `src/identity.ts` | the install's Ed25519 key, signed request headers, and `settings.json` (whether to share) |
+| `src/files.ts`, `src/savefile.ts`, `src/learnfile.ts` | reads that answer a file: which answers are one, its name and metadata (pure, the Worker bundles it); saving the bytes in the caller's directory; the captured request to learn one from |
 | `src/schema.ts` | JSON Schemas of the answers: a call's result, an op's data, each MCP tool's `outputSchema`; permissive, since a mismatch breaks the call |
 | `src/clientgen.ts` | `client`: generate a typed TypeScript module from a site's read contracts, delegating execution to `call()` |
 | `src/clean.ts` | a call with no cookies or session values, over plain HTTP: whether an op is public |

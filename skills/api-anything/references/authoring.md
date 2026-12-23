@@ -46,6 +46,7 @@ api-anything add site search --trigger "https://site.com/search?q={q}" \
 - For a picker or radio group, `--enum` lists the site's whole set, never only the example's.
 - When `add` took the wrong request, `add --from <captureId> --pick-request <id>`. To fix a recipe,
   add again `--from` the same capture with new recipe flags: no browser.
+- When the answer is a file (a PDF, an image, a download), add it with `--response-file` and no recipe.
 - Read `warnings` and check `preview`: it is what a call returns.
 - Learn paging only when the user needs more than one page.
 

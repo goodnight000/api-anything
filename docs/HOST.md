@@ -175,7 +175,8 @@ If re-planning itself fails, its original input/error/blocked result is returned
 reason and recovery step, rather than an approval-mismatch message.
 
 The only call options are `allowWrites`, `maxTier`, `timeoutMs`, `fetchImpl`, `minIntervalMs`,
-`view`, `maxAgeMs`, `changes`, `changesOnly` and `watch`. `view` (`fields`, `maxChars`) shapes only the answer
+`view`, `maxAgeMs`, `changes`, `changesOnly` and `watch`; for a read that answers a file,
+`filesDir` (where it is saved) or `fileBytes` (its bytes back in the result). `view` (`fields`, `maxChars`) shapes only the answer
 after extraction, never the request, so it is not part of the plan or its approval. `maxAgeMs`,
 `changes`, `changesOnly` and `watch` work on reads only, as for `call` (DESIGN.md, "Watching"): a cached answer
 sends nothing, so it needs no approval beyond the plan's, and is only ever served to the session it
