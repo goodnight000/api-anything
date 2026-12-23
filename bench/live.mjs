@@ -13,8 +13,8 @@ export const ALLOW = {
   rating: 0.1,
   // YouTube cuts counts short on the page (1,236,252 is shown as 1.2M), so views may differ by 10%
   views: 0.1,
-  // a fare may differ from the key's by 3 dollars
-  fare: 3,
+  // Google showed the same flight at $118 and $123 a minute apart, so a fare may differ by 5 dollars
+  fare: 5,
   // ranking differs between two visits: a result the key has in its first `sure` places must be considered,
   // one down to `possible` may be, and one further down is not a first result
   "maps-1": { sure: 16, possible: 24 },
@@ -69,24 +69,30 @@ const READ = {
         reviews: count(r.stars.match(/([\d,]+) Reviews?/i)?.[1]),
       }));
   },
+  // YouTube doesn't show every new visitor the same videos, so this key is what several of them saw: three on the
+  // plain results page and three with its "Videos" filter on
   "youtube-1": async (page) => {
-    await open(
-      page,
-      "https://www.youtube.com/results?search_query=how+to+fold+a+fitted+sheet",
-      "ytd-search ytd-video-renderer",
-    );
-    await page.waitForTimeout(2000);
-    const read = () =>
-      page.locator("ytd-search ytd-video-renderer").evaluateAll((cards) =>
-        cards.map((card) => ({
-          title: card.querySelector("#video-title")?.textContent.trim(),
-          channel: card.querySelector("ytd-channel-name a")?.textContent.trim(),
-          views: card.querySelector("#metadata-line span")?.textContent.trim(),
-          short: !!card.querySelector('a[href^="/shorts/"]'),
-        })),
-      );
-    const rows = await rowsOf(read, () => page.mouse.wheel(0, 6000), page, 24);
-    return rows.filter((r) => !r.short).map(({ short: _, ...r }) => ({ ...r, views: count(r.views) }));
+    const visit = async (filter) => {
+      const visitor = await page.context().browser().newContext(VISITOR);
+      const tab = await visitor.newPage();
+      const url = `https://www.youtube.com/results?search_query=how+to+fold+a+fitted+sheet${filter}`;
+      await open(tab, url, "ytd-search ytd-video-renderer");
+      await tab.waitForTimeout(2000);
+      const read = () =>
+        tab.locator("ytd-search ytd-video-renderer").evaluateAll((cards) =>
+          cards.map((card) => ({
+            title: card.querySelector("#video-title")?.textContent.trim(),
+            channel: card.querySelector("ytd-channel-name a")?.textContent.trim(),
+            views: card.querySelector("#metadata-line span")?.textContent.trim(),
+            short: !!card.querySelector('a[href^="/shorts/"]'),
+          })),
+        );
+      const rows = await rowsOf(read, () => tab.mouse.wheel(0, 6000), tab, 24);
+      await visitor.close();
+      return rows.filter((r) => !r.short).map(({ short: _, ...r }) => ({ ...r, views: count(r.views) }));
+    };
+    const videos = "&sp=EgIQAQ%253D%253D";
+    return Promise.all(["", "", "", videos, videos, videos].map(visit));
   },
   "flights-5": async (page) => {
     const rows = [];
@@ -100,7 +106,15 @@ const READ = {
         '[aria-label*=" US dollars"][aria-label*="Leaves "]',
       );
       // the page holds every result from the start, those under "View more flights" too
-      const seen = await labels.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+      const read = () => labels.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+      const seen = await read();
+      // its "Cheapest" tab can hold a lower fare than the list it opens with
+      const cheapest = page.getByRole("tab", { name: /Cheapest/ });
+      if (await cheapest.count()) {
+        await cheapest.click();
+        await page.waitForTimeout(5000);
+        seen.push(...(await read()));
+      }
       const flights = [...new Set(seen)].flatMap((label) => {
         const m = label.match(
           /From ([\d,]+) US dollars\.\s*Nonstop flight with (.+?)\.\s*Leaves San Francisco.+? at (\d+):(\d+)\s*([AP])M on .+?John F\. Kennedy/s,
@@ -117,10 +131,12 @@ const READ = {
   },
 };
 
+const VISITOR = { viewport: { width: 1280, height: 800 }, locale: "en-US" };
+
 export async function readKey(task) {
   const browser = await chromium.launch({ channel: "chrome", headless: false });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "en-US" });
+    const page = await browser.newPage(VISITOR);
     const startedAt = new Date().toISOString();
     const rows = await READ[task](page);
     return { task, startedAt, endedAt: new Date().toISOString(), rows };
@@ -221,7 +237,8 @@ export function grade(task, answer, keys) {
           same: (r, k) => words(r?.title) === words(k.title) && words(r?.channel) === words(k.channel),
           numbers: (r, k) => near(r.views, k.views, ALLOW.views),
         });
-  const reasons = task === "flights-5" ? [gradeFlights(rows, keys)] : keys.map(against);
+  const lists = task === "youtube-1" ? keys.flatMap((key) => key.rows.map((rows) => ({ rows }))) : keys;
+  const reasons = task === "flights-5" ? [gradeFlights(rows, keys)] : [...new Set(lists.map(against))];
   const correct = reasons.includes(null);
   return { correct, why: correct ? "matches the key" : reasons.join(" | "), onlyJson };
 }

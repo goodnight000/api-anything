@@ -191,25 +191,28 @@ const spread = (xs) => {
 };
 
 function summarise(dir) {
-  const keys = read("keys.jsonl").filter((k) => k.rows);
-  const trials = read("trials.jsonl").map((t) => {
-    const end = Date.parse(t.at) + t.wallMs;
-    // the last key read before the answer and the first one after it
-    const mine = keys.filter((k) => k.task === t.task);
-    const around = [
-      mine.filter((k) => Date.parse(k.endedAt) <= end).at(-1),
-      mine.find((k) => Date.parse(k.endedAt) > end),
-    ].filter(Boolean);
-    const failed = t.code !== 0 || t.isError || t.stopped;
-    const { correct, why, onlyJson } = failed
-      ? { correct: false, why: `no answer: ${t.stopped ?? t.subtype ?? t.code}` }
-      : grade(t.task, t.answer, around);
-    return { ...t, correct, why, onlyJson, keys: around.map((k) => k.endedAt) };
-  });
+  const counted = (row) => row.phase === "counted";
+  const keys = read("keys.jsonl").filter((k) => counted(k) && k.rows);
+  const trials = read("trials.jsonl")
+    .filter(counted)
+    .map((t) => {
+      const end = Date.parse(t.at) + t.wallMs;
+      // the last key read before the answer and the first one after it
+      const mine = keys.filter((k) => k.task === t.task);
+      const around = [
+        mine.filter((k) => Date.parse(k.endedAt) <= end).at(-1),
+        mine.find((k) => Date.parse(k.endedAt) > end),
+      ].filter(Boolean);
+      const failed = t.code !== 0 || t.isError || t.stopped;
+      const { correct, why, onlyJson } = failed
+        ? { correct: false, why: `no answer: ${t.stopped ?? t.subtype ?? t.code}` }
+        : grade(t.task, t.answer, around);
+      return { ...t, correct, why, onlyJson, keys: around.map((k) => k.endedAt) };
+    });
   const table = [];
   for (const task of ["maps-1", "flights-5", "youtube-1"])
     for (const side of SIDES) {
-      const ts = trials.filter((t) => t.phase === "counted" && t.task === task && t.side === side);
+      const ts = trials.filter((t) => t.task === task && t.side === side);
       const of = (field) => spread(ts.map((t) => t[field]));
       table.push({
         task,
@@ -227,7 +230,7 @@ function summarise(dir) {
         costUsd: of("costUsd"),
       });
     }
-  const first = trials.find((t) => t.phase === "counted") ?? trials[0];
+  const first = trials[0];
   const environment = {
     cpu: `${cpus()[0].model}, ${cpus().length} threads`,
     memoryGb: Math.round(totalmem() / 2 ** 30),
@@ -245,7 +248,7 @@ function summarise(dir) {
   const prompts = Object.fromEntries(LIVE.map((t) => [t, TASKS[t]]));
   save("summary.json", { environment, allowances: ALLOW, prompts, table });
   save("trials.json", trials);
-  save("keys.json", read("keys.jsonl"));
+  save("keys.json", read("keys.jsonl").filter(counted));
   save("events.json", { walls: read("walls.jsonl"), skipped: read("skipped.jsonl"), claudeRuns: read("runs.jsonl") });
   const n = (x) => (x === null ? "-" : Math.round(x).toLocaleString("en-US"));
   const s = (x) => (x === null ? "-" : x.toFixed(1));
