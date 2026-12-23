@@ -10,7 +10,7 @@ Details behind the [README](../README.md). The design and its reasons are in
 - [Read batches and stdin](#read-batches-and-stdin)
 - [Logging in](#logging-in)
 - [Finding operations and checking health](#finding-operations-and-checking-health)
-- [Result views and local continuation](#result-views-and-local-continuation)
+- [Result views and local continuation](#result-views-and-local-continuation), and [rows as csv, tsv or jsonl](#rows-as-csv-tsv-or-jsonl---format-and---out)
 - [MCP server](#mcp-server)
 - [Safety and terms of service](#safety-and-terms-of-service)
 - [What leaves your machine](#what-leaves-your-machine)
@@ -816,6 +816,42 @@ answer says it is unavailable instead of returning a continuation. An answer who
 opened (sealed with a key you have since changed, or damaged) is gone like an expired one, and new answers
 are kept as before.
 
+### Rows as csv, tsv or jsonl: `--format` and `--out`
+
+`call` and `result` can write an answer's rows for a spreadsheet, a database or a script:
+
+```sh
+api-anything call hacker-news search query=sqlite --fields title,url,points --out stories.csv
+api-anything call hacker-news search query=sqlite --format jsonl | head -3
+api-anything result <resultId> --out stories.tsv
+```
+
+- `--format csv|tsv|jsonl` prints the rows alone on stdout. `--out <file>` writes them to a file and
+  prints one line of JSON: `{ok, class, path, format, rows, bytes, tier}`. Without `--format`, the
+  file's ending says the format: `.csv`, `.tsv`, `.jsonl` or `.json`. A `.json` file holds the
+  answer's `data` as it is.
+- **Rows** are the answer's records: a list of objects, or the one list of objects inside the answer
+  (`list` in the summary, or a note on stderr, names it; the fields beside it are not written). An object
+  with no list in it is one row. Any other answer (a single value, a list of plain values, two lists)
+  is refused as csv or tsv, exit 1. Name the list or the fields to keep with `--fields`, or use jsonl:
+  it writes a list one item per line, and any other answer as one line.
+- **Columns** are every key the rows have, in the order first seen, or `--fields` in the order given.
+  A missing or null value is an empty cell. A nested value is compact JSON in its cell.
+- csv follows RFC 4180: a comma between cells, CRLF line ends, and quotes around a cell that holds a
+  comma, a quote or a line break. tsv uses tabs and LF line ends, with the same quoting. Both are UTF-8.
+- **Cells that could run as formulas.** The text comes from websites, and a spreadsheet runs a cell
+  that starts with `=`, `+`, `-` or `@`. In csv and tsv such a text cell, or column name, gets an
+  apostrophe in front. Spaces before the sign, and its full-width form, count too. Numbers, and text
+  that is a number such as `-12.50`, are left alone. jsonl and json are exact.
+- **An export is complete.** The output cap does not apply, and `--max-chars` cuts nothing. When the
+  site gave one page of a longer list, the summary has `nextPage` and `hasMore`; when an event stream
+  was read up to a limit, it has `truncated`. Without `--out`, stderr says so.
+- **A file that exists** is replaced only with `--force`, and is checked before anything is sent. The
+  file is written under a temporary name beside it, then renamed, with 0600 permissions. With `--out`,
+  `call --force` replaces the file and does not send during a cool-down.
+- A failed call prints its usual JSON and exit code, and writes no file.
+- Writes, `--dry`, `--changes`, `--changes-only`, `--watch` and `result --offset` are refused with an
+  export. `result --format json` without `--out` reads JSON fragments, as above.
 ## MCP server
 
 `api-anything mcp` serves these tools over stdio:

@@ -19,6 +19,23 @@ stories to the run's summary page:
 Copy it to `.github/workflows/` in your repository. The other half of that example is a `jq` line that
 turns the JSON into a list.
 
+## Keep the rows as a file
+
+`--out` writes the rows as csv, tsv, jsonl or json, so a workflow needs no `jq` step to turn the answer
+into a table:
+
+```yaml
+- run: |
+    npx -y api-anything call hacker-news searchByDate "query=$QUERY" type=story \
+      --fields title,url,created_at --max-tier 1 --out stories.csv
+- uses: actions/upload-artifact@v4
+  with:
+    name: stories
+    path: stories.csv
+```
+
+A failed call writes no file and exits non-zero, so the upload step does not run. The formats are in
+[REFERENCE.md](REFERENCE.md#rows-as-csv-tsv-or-jsonl---format-and---out).
 ## Things to know
 
 - **Node 22.13 or newer.** `setup-node` with `node-version: 22` installs a recent 22.

@@ -127,7 +127,7 @@ export const HELP: Readonly<Record<string, string>> = {
   so nothing shows the server reads those params (publish refuses the op until it does).
   An op whose captured response is a bot challenge, a sign-in page, a rate limit or a server failure
   is not saved.`,
-  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry]
+  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry] [--format csv|tsv|jsonl] [--out <file>]
   Calls an operation: {ok, class, data, tier, healed?, heal?, ms, next?}; a failure also says retry
   (safe, after_wait, after_fix, no), retryAfterMs and nextCall, and a write says write (not_sent,
   not_applied, accepted, may_have_applied, applied: its readback found it). A paged read says
@@ -139,6 +139,15 @@ export const HELP: Readonly<Record<string, string>> = {
   --max-chars n    data budget, 256 to 200000 JSON characters (default 20000)
   A cut answer has resultId, more and truncation: what was kept against the total and the cap, with
   no sentence to parse; retrieve the rest locally with api-anything result, not nextPage.
+  --format csv|tsv|jsonl  a read: print the answer's rows alone, all of them (--max-chars cuts none).
+                    Rows are a list of objects, or the one list inside the answer; columns are every
+                    key, or --fields in order; a nested value is JSON in its cell. In csv and tsv, text
+                    that starts with = + - or @ and is not a number gets an apostrophe in front, so no
+                    spreadsheet runs it; jsonl is exact
+  --out <file>      write the rows to a file (0600) and print one line about it: path, format, rows,
+                    bytes. Without --format, the name says it: .csv, .tsv, .jsonl or .json. A failed
+                    call writes nothing. A file that exists is replaced only with --force, which beside
+                    --out means that and does not send during a cool-down
   --max-age <d>    a read: answer from the last ok answer kept for the same args when it is at most
                     this old (30s, 10m, 2h, 1d), sending nothing: cached, ageMs. Kept only for calls
                     with --max-age or --changes, in ~/.api-anything/snapshots (0600, 30 days unused)
@@ -176,11 +185,12 @@ export const HELP: Readonly<Record<string, string>> = {
   --changes-only and --watch apply to every item, as for call, and --min-interval as it does there.
   --timeout sets the wait for each item's answer, as for call, and overrides API_ANYTHING_TIMEOUT_MS.
   Exit 0 if every item is ok, otherwise 1. Failures do not stop later items.`,
-  result: `api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n] [--format json]
+  result: `api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n] [--format json|csv|tsv|jsonl] [--out <file>] [--force]
   Reads a kept answer locally, with no site request or spec change. offset is an item index.
   Use the fields/maxChars/format in more to continue the same view. fields uses call's pick paths.
   With --format json, data is a serialized-JSON fragment and offset counts characters: concatenate
   fragments and JSON.parse once complete. This recovers oversized single items and objects.
+  --format csv, tsv or jsonl, or --out <file>, writes the whole kept answer's rows, as call does.
   Answers expire after 15 minutes, or sooner when 20 newer answers displace them.`,
   verify: `api-anything verify [site ...] [--user] [--strict]
   Calls every read operation with its stored example args and its checks, healing as needed (a stale
@@ -402,7 +412,7 @@ export const usage = (version: string) =>
   api-anything add <site> <op> (--trigger <url-template> | --har <file>) --example k=v [--example2 k=v] [--write]
   api-anything call <site> <op> [k=v ...] [--file name=@path] [--allow-writes]
   api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200]
-  api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n]
+  api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n] [--format csv|tsv|jsonl] [--out <file>]
   api-anything inspect <captureId> [<requestId>]
   api-anything context "<words | domain | url>" [--budget n] [--site s]
   api-anything search <words|domain> | pull <site> | publish <site> [--yes]

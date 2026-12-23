@@ -31,6 +31,7 @@ import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { describeOperation } from "./describe.js";
 import type { CallOptions, CallResult, Tier } from "./execute.js";
 import { capOutput, extract, getPath, innerJson, isHtmlType, pick, returnedFields, splitPick } from "./extract.js";
+import { ExportError, type ExportPlan, planExport, render, writeExport } from "./format.js";
 import { HarError, parseHar } from "./har.js";
 import type { CaptureFile } from "./heal.js";
 import type { Candidate } from "./learn.js";
@@ -1060,16 +1061,50 @@ async function callView(v: Parsed["v"]): Promise<ResultView> {
   return view;
 }
 
+/** An ok answer as --format and --out ask for it: a file and one line of JSON about it, or the rows alone on stdout. */
+function exported(plan: ExportPlan, r: Partial<CallResult>, fields?: string[]): number {
+  const { text, rows, list } = render(r.data, plan.format, fields);
+  if (plan.out === undefined) {
+    process.stdout.write(text);
+    if (list !== undefined)
+      process.stderr.write(`note: the rows are the list at ${JSON.stringify(list)} in the answer\n`);
+    if (r.truncated) process.stderr.write(`warning: these are not all the rows: ${r.truncated}\n`);
+    if (r.hasMore)
+      process.stderr.write(`note: this is one page; the site has more, from nextPage ${JSON.stringify(r.nextPage)}\n`);
+    return 0;
+  }
+  writeExport(plan.out, text, plan.force);
+  out({
+    ok: true,
+    class: r.class,
+    path: plan.out,
+    format: plan.format,
+    rows,
+    bytes: Buffer.byteLength(text),
+    ...(r.tier ? { tier: r.tier } : {}),
+    ...(list !== undefined ? { list } : {}),
+    ...(r.cached ? { cached: true, ageMs: r.ageMs } : {}),
+    ...(r.truncated ? { truncated: r.truncated } : {}),
+    ...(r.nextPage !== undefined ? { nextPage: r.nextPage } : {}),
+    ...(r.hasMore !== undefined ? { hasMore: r.hasMore } : {}),
+  });
+  return 0;
+}
+
 async function cmdResult({ v, pos }: Parsed): Promise<number> {
   if (pos.length !== 1) throw new Fail("expected <resultId>", "api-anything result --help");
-  if (v.format !== undefined && v.format !== "json")
-    throw new Fail("--format must be json", "api-anything result --help");
+  const plan = planExport(v, "result");
+  if (plan && v.offset !== undefined)
+    throw new Fail("an export holds the whole kept answer: --offset does not go with it", "leave --offset off");
+  const view = await callView(v);
   const { getResult } = await import("./results.js");
   const r = getResult(pos[0]!, {
-    ...(await callView(v)),
+    ...view,
+    ...(plan ? { whole: true } : {}),
     ...(v.offset !== undefined ? { offset: Number(v.offset) } : {}),
-    ...(v.format === "json" ? { format: "json" as const } : {}),
+    ...(v.format === "json" && !plan ? { format: "json" as const } : {}),
   });
+  if (plan && r.ok) return exported(plan, r, view.fields);
   out(r);
   if (!r.ok) process.stderr.write("next: check the resultId and continuation; expired results cannot be recovered\n");
   return r.ok ? 0 : 1;
@@ -1180,6 +1215,13 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
   const timeoutMs = callTimeout(v, "call");
   const view = await callView(v);
   const watch = watchOptions(v, "call");
+  const plan = planExport(v, "call");
+  const beside = plan && (["dry", "changes", "changes-only", "watch"] as const).filter((f) => v[f] !== undefined);
+  if (beside?.length)
+    throw new Fail(
+      `--${beside.join(", --")} does not go with --format or --out: an export is the answer's rows`,
+      "run the call without --format and --out for it",
+    );
   let base: Record<string, unknown> = {};
   if (v.json) {
     if (v.json === "-") {
@@ -1236,6 +1278,11 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     out({ ok: true, dry: true, request: safe, ...(pulled ? { pulled: site } : {}) });
     return 0;
   }
+  if (plan && writes(site, name))
+    throw new Fail(
+      `--format and --out are for reads, and ${name} is a write: nothing was sent`,
+      "leave them off: a write's result says what it did",
+    );
   const maxTier = v["max-tier"] ? (Number(v["max-tier"]) as Tier) : undefined;
   const { call } = await load(import("./execute.js"));
   const r = await call(site, name, args, {
@@ -1245,16 +1292,28 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     maxTier,
     minIntervalMs: every,
     timeoutMs,
-    ignoreCoolDown: v.force,
+    // beside --out, --force answers for the file alone: replacing one is no reason to send in a cool-down
+    ignoreCoolDown: v.force && !plan?.out,
     view,
+    ...(plan ? { whole: true } : {}),
     ...(Object.keys(files).length ? { files } : {}),
     ...watch,
   });
-  out(pulled ? { ...r, pulled: site } : r);
+  if (!plan || !r.ok) out(pulled ? { ...r, pulled: site } : r);
   if (r.heal) process.stderr.write(healNote(site, name, r.heal));
   if (r.warning) process.stderr.write(`warning: ${r.warning}\n`);
+  if (plan && r.ok) return exported(plan, r, view.fields);
   if (!r.ok) process.stderr.write(`next: ${r.next}\n`);
   return r.ok ? 0 : 1;
+}
+
+/** Whether the op is an installed write; a site or op that is not there is the call's to answer. */
+function writes(site: string, name: string): boolean {
+  try {
+    return loadSite(site)?.site.operations.find((o) => o.name === name)?.readOnly === false;
+  } catch {
+    return false;
+  }
 }
 
 /** A heal, for the human at the terminal: how, what changed, and how to take it back. */
@@ -2191,9 +2250,11 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "changes",
       "changes-only",
       "watch",
+      "format",
+      "out",
     ],
   },
-  result: { run: cmdResult, flags: ["offset", "fields", "max-chars", "format"] },
+  result: { run: cmdResult, flags: ["offset", "fields", "max-chars", "format", "out", "force"] },
   verify: { run: cmdVerify, flags: ["user", "strict"] },
   check: { run: cmdCheck, flags: ["expect", "purpose"] },
   readback: { run: cmdReadback, flags: ["find"] },
@@ -2342,7 +2403,8 @@ export async function main(argv: string[], cliEntry: string): Promise<void> {
       ((m && e instanceof m.CaptureUnavailable) ||
       e instanceof SealError ||
       e instanceof LockBusy ||
-      e instanceof AttachError
+      e instanceof AttachError ||
+      e instanceof ExportError
         ? (e as { next: string }).next
         : undefined) ??
       (m && e instanceof m.ProfileInUse

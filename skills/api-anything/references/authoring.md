@@ -61,5 +61,6 @@ api-anything add site search --trigger "https://site.com/search?q={q}" \
 
 ## 5. Report
 
-A table of `op | inputs | returns | checked with`, and what isn't covered. `api-anything publish
+A table of `op | inputs | returns | checked with`, and what isn't covered. When the user wants the
+data as a file, `api-anything call ... --out rows.csv` (or .tsv, .jsonl, .json) writes every row. `api-anything publish
 <site> <op>` previews what sharing would send; send it with `--yes` only on the user's yes.

@@ -1881,6 +1881,24 @@ not the initial shortened preview. This recovers oversized strings, objects, and
 without a new site request. Changing the projection in JSON-fragment mode requires restarting
 at offset 0. Missing, expired, or evicted ids fail locally and never rerun the call.
 
+**Exports** (`format.ts`; CLI `call` and `result` with `--format csv|tsv|jsonl` or `--out <file>`). A
+cap that saves an agent tokens would lose rows from a file, so an export takes the projected answer with
+no cap (`CallOptions.whole`, `GetResultOptions.whole`, both internal: neither MCP nor a host offers
+them), and `--max-chars` does not cut it. What the answer itself lacks is said: `nextPage` and
+`hasMore` for one page of a list, `truncated` for a stream read to a bound. A kept answer carries these
+three (`limits` in `results.json`), so `result` says them too. Rows are a list of objects, the one list
+of objects inside the answer, or an object with no list in it. Two lists, a list of plain values or a
+scalar are refused rather than guessed at, since a wrong guess is a file that looks right. The `next`
+names `--fields` and jsonl and never the site's own keys, which are in `error`. Columns are the union of
+keys in first-seen order, or the view's fields. csv is RFC 4180. A text cell or a column name that
+starts with `=`, `+`, `-` or `@` and is not a number gets an apostrophe in csv and tsv, because the text
+is a website's and a spreadsheet would run it; jsonl and json are exact. Every flag and the target are
+checked before anything is sent, so an existing file costs no request. The file is written 0600 under a
+temporary name beside the target. It is then put in place with a hard link, which fails when another
+process made the file meanwhile, or with a rename under `--force`. `--force` on `call` also means "send
+during a cool-down". With `--out` it means only the file: replacing one must not also send past a rate
+limit. An export of a write is refused before it is sent: a refused shape or a full disk after the
+send would read as a failed write and invite a second one.
 ### Streamed answers (`stream.ts`)
 
 An answer that arrives as server-sent events (`text/event-stream`: an `EventSource`, or a `fetch` or
@@ -3058,7 +3076,7 @@ independent alternative.
     and `alternatives` URLs are shown the same way, and so are the request URLs and bodies `inspect`
     shows (keeping its `--example` values). None is `data`, which stays the site's answer
   - `add <site> <op> --trigger <url-template> --example k=v [--example2 k=v] [--match ...] [--pick ...] [--paging ...] [--write]`
-  - `call <site> <op> [k=v ...] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--allow-writes] [--again] [--idempotency-key <k>] [--force]` (`--force`: send through a cool-down; success clears the applicable holds; `--max-age` and `--changes`: see Watching, under Response extraction)
+  - `call <site> <op> [k=v ...] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--allow-writes] [--again] [--idempotency-key <k>] [--force] [--format csv|tsv|jsonl] [--out <file>]` (`--force`: send through a cool-down; success clears the applicable holds; `--max-age` and `--changes`: see Watching, and `--format` and `--out`: see Exports, both under Response extraction)
     accepts `--json -` for an args object on stdin (at most 4 MiB); positional `k=v` overrides its keys.
   - `batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3]`
     reads JSONL `{id?, site, op, args?}` from the file or stdin (the default). `batch.ts`'s

@@ -67,6 +67,7 @@ import { CleartextRefused, refuseCleartext } from "./proxy.js";
 import {
   projectView,
   type ResultCursor,
+  type ResultSlice,
   type ResultView,
   resultView,
   type Truncation,
@@ -203,6 +204,8 @@ export interface CallOptions {
    * as `api-anything heal` does. The stored template is still sent first; only the guard is skipped
    */
   ignoreStale?: boolean;
+  /** @internal the CLI's exports (`--format`, `--out`): the projected answer with no cap, so nothing is kept for later */
+  whole?: boolean;
 }
 
 export type { WriteStatus };
@@ -1795,7 +1798,13 @@ function shape(
     const { data: _data, ...rest } = out;
     return { ...rest, ...(changes ? { changes } : {}) };
   }
-  const viewed = resultView(out.data, opts.view, undefined, opts.callOnly);
+  const viewed: ResultSlice = opts.whole
+    ? { data: projectView(out.data, opts.view) }
+    : resultView(out.data, opts.view, undefined, opts.callOnly, {
+        truncated: out.truncated,
+        nextPage: out.nextPage,
+        hasMore: out.hasMore,
+      });
   if (viewed.truncated && out.nextPage !== undefined)
     viewed.truncated += `; nextPage starts after the last item of this page, cut or not${opts.callOnly ? "" : "; more stays on this page"}`;
   // a stream read to a bound (out.truncated) and the view's cap each say what they cut
