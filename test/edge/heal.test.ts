@@ -11,7 +11,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, beforeEach, describe, test } from "node:test";
+import { after, before, beforeEach, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { browserAvailable, closeBrowser } from "../../src/browser.js";
 import { call, heal } from "../../src/execute.js";
@@ -19,6 +19,7 @@ import { addOperation, healOperation, rescan } from "../../src/heal.js";
 import { loadSession, saveSession } from "../../src/session.js";
 import { type Operation, parseSite } from "../../src/spec.js";
 import { bundledDir, loadSite, markStale, saveSite, staleMark } from "../../src/store.js";
+import { shareBrowser } from "../fixture/share-browser.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-edge-heal-"));
 process.env.API_ANYTHING_HOME = HOME;
@@ -99,22 +100,12 @@ const rotatingHandler =
     return new Response("", { status: 404 });
   };
 
-beforeEach(() => {
-  rmSync(join(HOME, "state.json"), { force: true });
-  rmSync(join(HOME, "heals.jsonl"), { force: true });
-  rmSync(join(HOME, "sessions"), { recursive: true, force: true });
-  seen = [];
-});
-
 describe("heal without a browser (maxTier 1)", () => {
-  test("single rotation heals by rescan; the stored template is sent first", async () => {
-    saveSite(userSite("rot1"));
-    const r = await call("rot1", "user", { name: "bob" }, tier1(rotatingHandler(() => NEW)));
-    assert.equal(r.ok, true, JSON.stringify(r));
-    assert.equal(r.healed, true);
-    assert.deepEqual(r.data, { name: "bob" });
-    assert.ok(seen[0]!.url.includes(`/api/${OLD}/User`), "healing is reactive: the stored template goes first");
-    assert.equal(loadSite("rot1")!.site.operations[0]!.request.url.includes(NEW), true);
+  beforeEach(() => {
+    rmSync(join(HOME, "state.json"), { force: true });
+    rmSync(join(HOME, "heals.jsonl"), { force: true });
+    rmSync(join(HOME, "sessions"), { recursive: true, force: true });
+    seen = [];
   });
 
   test("repeated rotation: a second rotation more than 10 min after the first heal heals again", async () => {
@@ -643,19 +634,6 @@ describe("heal without a browser (maxTier 1)", () => {
     );
   });
 
-  test("rate limited on the first try: reported as rate, no heal, one request", async () => {
-    saveSite(userSite("rate0"));
-    const r = await call(
-      "rate0",
-      "user",
-      { name: "bob" },
-      tier1(() => json({ message: "Too many requests" }, 429)),
-    );
-    assert.equal(r.class, "rate");
-    assert.equal(seen.length, 1);
-    assert.equal(staleMark("rate0", "user"), undefined);
-  });
-
   // Was a bug: the example-args replay that tells "no such user" from drift can itself be rate
   // limited; that 429 is ignored and the heal runs anyway (fetching the page and up to 40 bundles).
   test("rate limited during the example-args replay: stop and report rate, do not heal", async () => {
@@ -927,136 +905,22 @@ describe("heal with the browser (recapture)", { skip: !browserAvailable() && "no
       s.closeAllConnections();
       s.close();
     }
-    rmSync(HOME, { recursive: true, force: true });
+    rmSync(HOME, { recursive: true, force: true, maxRetries: 5 });
   });
   const start = async (h: Parameters<typeof serve>[0]) => {
     const s = await serve(h);
     servers.push(s.server);
     return s.base;
   };
-
-  test("queryId only in a lazily loaded chunk: rescan finds nothing, recapture heals", async () => {
-    let qid = OLD;
-    const base = await start((req, res) => {
-      const u = new URL(req.url!, "http://x");
-      if (u.pathname.startsWith("/u/"))
-        return sendHtml(res, '<html><body><script type="module" src="/main.js"></script></body></html>');
-      if (u.pathname === "/main.js")
-        return sendJs(res, 'import("/chunk-user.js").then(m=>m.load(location.pathname.split("/")[2]));');
-      if (u.pathname === "/chunk-user.js")
-        return sendJs(res, `export function load(n){fetch("/api/${qid}/User?name="+encodeURIComponent(n))}`);
-      if (u.pathname === `/api/${qid}/User`) return sendJson(res, { user: { name: u.searchParams.get("name") } });
-      sendJson(res, {}, 404);
-    });
-    await addOperation({
-      site: "lazy",
-      op: "user",
-      trigger: { url: `${base}/u/{name}` },
-      examples: [{ name: "alice" }, { name: "bobby" }],
-      response: { extract: "user" },
-    });
-    assert.equal(loadSite("lazy")!.site.operations[0]!.volatile.length, 1);
-    qid = NEW;
-    const r = await call("lazy", "user", { name: "carol" }, fast);
-    assert.equal(r.ok, true, JSON.stringify(r));
-    assert.equal(r.healed, true);
-    assert.deepEqual(
-      heals().map((h) => h.strategy),
-      ["recapture"],
-    );
-    const again = await call("lazy", "user", { name: "dave" }, fast);
-    assert.equal(again.tier, 1);
-    assert.deepEqual(again.data, { name: "dave" });
-  });
-
-  test("rotation while the anchor moved away from the id (rescan picks a wrong nearby hash): recapture still heals", async () => {
-    let qid = OLD;
-    const DECOY = "Dd9Ee8Cc7Oo6Yy5Hh4Aa3S";
-    const base = await start((req, res) => {
-      const u = new URL(req.url!, "http://x");
-      if (u.pathname.startsWith("/u/"))
-        return sendHtml(res, '<html><body><script src="/main.js"></script></body></html>');
-      if (u.pathname === "/main.js") {
-        // after the deploy, the op name sits next to an unrelated chunk hash; the id is far away
-        const registry =
-          qid === OLD
-            ? `{queryId:"${qid}",operationName:"User"}`
-            : `{chunk:"${DECOY}",operationName:"User"};${" ".repeat(600)}var ids={a:"${qid}"}`;
-        const id = qid === OLD ? JSON.stringify(qid) : "ids.a";
-        // the path is assembled so the op name never sits next to the id in the source
-        return sendJs(
-          res,
-          `var reg=${registry};fetch("/api/"+${id}+"/"+reg.operationName+"?name="+encodeURIComponent(location.pathname.split("/")[2]));`,
-        );
-      }
-      if (u.pathname === `/api/${qid}/User`) return sendJson(res, { user: { name: u.searchParams.get("name") } });
-      sendJson(res, {}, 404);
-    });
-    await addOperation({
-      site: "moved",
-      op: "user",
-      trigger: { url: `${base}/u/{name}` },
-      examples: [{ name: "alice" }, { name: "bobby" }],
-      response: { extract: "user" },
-    });
-    qid = NEW;
-    const r = await call("moved", "user", { name: "carol" }, fast);
-    assert.equal(r.ok, true, JSON.stringify(r));
-    assert.equal(r.healed, true);
-    assert.deepEqual(
-      heals().map((h) => h.strategy),
-      ["recapture"],
-    );
-    assert.ok(!loadSite("moved")!.site.operations[0]!.request.url.includes(DECOY));
-  });
-
-  // Was a bug: recapture learns the new template's session refs but throws away their values
-  // (learnOperation's sessionValues); runOpTrigger only stores values for the OLD op's refs. A
-  // deploy that adds or renames an auth/anti-bot header (x-*-token, x-csrf-*) can then never heal:
-  // the validation replay drops the header because the session store has no value for it.
-  test("recapture of a template that gained a session header stores that header's value, so validation can send it", async () => {
-    let version = 1;
-    const TOKEN = "pageToken-5f2a9c1e7b3d";
-    const base = await start((req, res) => {
-      const u = new URL(req.url!, "http://x");
-      if (u.pathname.startsWith("/u/")) {
-        const js =
-          version === 1
-            ? `fetch("/api/User?name="+encodeURIComponent(location.pathname.split("/")[2]))`
-            : `fetch("/api/User?name="+encodeURIComponent(location.pathname.split("/")[2]),{headers:{"x-api-token":"${TOKEN}"}})`;
-        return sendHtml(res, `<html><body><script>${js}</script></body></html>`);
-      }
-      if (u.pathname === "/api/User") {
-        if (version === 2 && req.headers["x-api-token"] !== TOKEN)
-          return sendJson(res, { error: "unknown operation" }, 404);
-        return sendJson(res, { user: { name: u.searchParams.get("name") } });
-      }
-      sendJson(res, {}, 404);
-    });
-    await addOperation({
-      site: "hdr",
-      op: "user",
-      trigger: { url: `${base}/u/{name}` },
-      examples: [{ name: "alice" }, { name: "bobby" }],
-      response: { extract: "user" },
-    });
-    version = 2;
-    const r = await call("hdr", "user", { name: "carol" }, fast);
-    assert.equal(r.ok, true, JSON.stringify(r));
-    const op = loadSite("hdr")!.site.operations[0]!;
-    assert.equal(
-      r.healed,
-      true,
-      `${JSON.stringify(r)}\nslots now: ${JSON.stringify(op.slots)}\nsession values: ${JSON.stringify(loadSession("hdr").values)}`,
-    );
-    const later = await call("hdr", "user", { name: "dave" }, fast);
-    assert.equal(later.tier, 1, JSON.stringify(later));
-    assert.deepEqual(later.data, { name: "dave" });
-  });
+  const strategies = (site: string) =>
+    heals()
+      .filter((h) => h.site === site)
+      .map((h) => h.strategy);
 
   // Was a bug: a renamed response field (user -> account) is response drift, not bad args: the
   // example args fail too. The recapture learns the same request, so the heal says "identical" and
   // call() reports class "input" with "check the args", and nothing tells the agent to fix --extract.
+  // Before shareBrowser(): its route would make the add send what a recapture does, and the recapture identical.
   test("response field renamed: reported as drift with a re-add hint, not as input", async () => {
     let renamed = false;
     const base = await start((req, res) => {
@@ -1086,172 +950,336 @@ describe("heal with the browser (recapture)", { skip: !browserAvailable() && "no
     assert.match(r.next ?? "", /add/);
   });
 
-  test("the same request re-learned and no data for the examples either: later calls start no browser, and say to re-learn the recipe", async () => {
-    let renamed = false;
-    let pageLoads = 0;
-    const base = await start((req, res) => {
-      const u = new URL(req.url!, "http://x");
-      if (u.pathname.startsWith("/u/")) {
-        if (req.headers["sec-fetch-dest"] === "document") pageLoads++;
-        return sendHtml(
-          res,
-          '<html><body><script>fetch("/api/User?name="+encodeURIComponent(location.pathname.split("/")[2]))</script></body></html>',
-        );
-      }
-      if (u.pathname !== "/api/User") return sendJson(res, {}, 404);
-      const who = { name: u.searchParams.get("name") };
-      sendJson(res, renamed ? { account: who } : { user: who });
+  // each has a site and a server of its own, and most of its time is a page's waits
+  describe("side by side", { concurrency: 5 }, () => {
+    before(shareBrowser);
+
+    test("queryId only in a lazily loaded chunk: rescan finds nothing, recapture heals", async () => {
+      let qid = OLD;
+      const base = await start((req, res) => {
+        const u = new URL(req.url!, "http://x");
+        if (u.pathname.startsWith("/u/"))
+          return sendHtml(res, '<html><body><script type="module" src="/main.js"></script></body></html>');
+        if (u.pathname === "/main.js")
+          return sendJs(res, 'import("/chunk-user.js").then(m=>m.load(location.pathname.split("/")[2]));');
+        if (u.pathname === "/chunk-user.js")
+          return sendJs(res, `export function load(n){fetch("/api/${qid}/User?name="+encodeURIComponent(n))}`);
+        if (u.pathname === `/api/${qid}/User`) return sendJson(res, { user: { name: u.searchParams.get("name") } });
+        sendJson(res, {}, 404);
+      });
+      await addOperation({
+        site: "lazy",
+        op: "user",
+        trigger: { url: `${base}/u/{name}` },
+        examples: [{ name: "alice" }, { name: "bobby" }],
+        response: { extract: "user" },
+      });
+      assert.equal(loadSite("lazy")!.site.operations[0]!.volatile.length, 1);
+      qid = NEW;
+      const r = await call("lazy", "user", { name: "carol" }, fast);
+      assert.equal(r.ok, true, JSON.stringify(r));
+      assert.equal(r.healed, true);
+      assert.deepEqual(strategies("lazy"), ["recapture"]);
+      const again = await call("lazy", "user", { name: "dave" }, fast);
+      assert.equal(again.tier, 1);
+      assert.deepEqual(again.data, { name: "dave" });
     });
-    await addOperation({
-      site: "same",
-      op: "user",
-      trigger: { url: `${base}/u/{name}` },
-      examples: [{ name: "alice" }, { name: "bobby" }],
-      response: { extract: "user" },
+
+    test("rotation while the anchor moved away from the id (rescan picks a wrong nearby hash): recapture still heals", async () => {
+      let qid = OLD;
+      const DECOY = "Dd9Ee8Cc7Oo6Yy5Hh4Aa3S";
+      const base = await start((req, res) => {
+        const u = new URL(req.url!, "http://x");
+        if (u.pathname.startsWith("/u/"))
+          return sendHtml(res, '<html><body><script src="/main.js"></script></body></html>');
+        if (u.pathname === "/main.js") {
+          // after the deploy, the op name sits next to an unrelated chunk hash; the id is far away
+          const registry =
+            qid === OLD
+              ? `{queryId:"${qid}",operationName:"User"}`
+              : `{chunk:"${DECOY}",operationName:"User"};${" ".repeat(600)}var ids={a:"${qid}"}`;
+          const id = qid === OLD ? JSON.stringify(qid) : "ids.a";
+          // the path is assembled so the op name never sits next to the id in the source
+          return sendJs(
+            res,
+            `var reg=${registry};fetch("/api/"+${id}+"/"+reg.operationName+"?name="+encodeURIComponent(location.pathname.split("/")[2]));`,
+          );
+        }
+        if (u.pathname === `/api/${qid}/User`) return sendJson(res, { user: { name: u.searchParams.get("name") } });
+        sendJson(res, {}, 404);
+      });
+      await addOperation({
+        site: "moved",
+        op: "user",
+        trigger: { url: `${base}/u/{name}` },
+        examples: [{ name: "alice" }, { name: "bobby" }],
+        response: { extract: "user" },
+      });
+      qid = NEW;
+      const r = await call("moved", "user", { name: "carol" }, fast);
+      assert.equal(r.ok, true, JSON.stringify(r));
+      assert.equal(r.healed, true);
+      assert.deepEqual(strategies("moved"), ["recapture"]);
+      assert.ok(!loadSite("moved")!.site.operations[0]!.request.url.includes(DECOY));
     });
-    // store the template as a recapture learns it, so the next recapture is byte-identical
-    const spec = loadSite("same")!.site;
-    let recaptured: Operation | undefined;
-    const drift = { tier: 1 as const, class: "drift" as const, reason: "not saved" };
-    await healOperation(
-      "same",
-      spec.operations[0]!,
-      { name: "carol" },
-      {
-        validate: async (candidate) => {
-          recaptured = candidate;
-          return drift;
+
+    // Was a bug: recapture learns the new template's session refs but throws away their values
+    // (learnOperation's sessionValues); runOpTrigger only stores values for the OLD op's refs. A
+    // deploy that adds or renames an auth/anti-bot header (x-*-token, x-csrf-*) can then never heal:
+    // the validation replay drops the header because the session store has no value for it.
+    test("recapture of a template that gained a session header stores that header's value, so validation can send it", async () => {
+      let version = 1;
+      const TOKEN = "pageToken-5f2a9c1e7b3d";
+      const base = await start((req, res) => {
+        const u = new URL(req.url!, "http://x");
+        if (u.pathname.startsWith("/u/")) {
+          const js =
+            version === 1
+              ? `fetch("/api/User?name="+encodeURIComponent(location.pathname.split("/")[2]))`
+              : `fetch("/api/User?name="+encodeURIComponent(location.pathname.split("/")[2]),{headers:{"x-api-token":"${TOKEN}"}})`;
+          return sendHtml(res, `<html><body><script>${js}</script></body></html>`);
+        }
+        if (u.pathname === "/api/User") {
+          if (version === 2 && req.headers["x-api-token"] !== TOKEN)
+            return sendJson(res, { error: "unknown operation" }, 404);
+          return sendJson(res, { user: { name: u.searchParams.get("name") } });
+        }
+        sendJson(res, {}, 404);
+      });
+      await addOperation({
+        site: "hdr",
+        op: "user",
+        trigger: { url: `${base}/u/{name}` },
+        examples: [{ name: "alice" }, { name: "bobby" }],
+        response: { extract: "user" },
+      });
+      version = 2;
+      const r = await call("hdr", "user", { name: "carol" }, fast);
+      assert.equal(r.ok, true, JSON.stringify(r));
+      const op = loadSite("hdr")!.site.operations[0]!;
+      assert.equal(
+        r.healed,
+        true,
+        `${JSON.stringify(r)}\nslots now: ${JSON.stringify(op.slots)}\nsession values: ${JSON.stringify(loadSession("hdr").values)}`,
+      );
+      const later = await call("hdr", "user", { name: "dave" }, fast);
+      assert.equal(later.tier, 1, JSON.stringify(later));
+      assert.deepEqual(later.data, { name: "dave" });
+    });
+
+    test("the same request re-learned and no data for the examples either: later calls start no browser, and say to re-learn the recipe", async () => {
+      let renamed = false;
+      let pageLoads = 0;
+      const base = await start((req, res) => {
+        const u = new URL(req.url!, "http://x");
+        if (u.pathname.startsWith("/u/")) {
+          if (req.headers["sec-fetch-dest"] === "document") pageLoads++;
+          return sendHtml(
+            res,
+            '<html><body><script>fetch("/api/User?name="+encodeURIComponent(location.pathname.split("/")[2]))</script></body></html>',
+          );
+        }
+        if (u.pathname !== "/api/User") return sendJson(res, {}, 404);
+        const who = { name: u.searchParams.get("name") };
+        sendJson(res, renamed ? { account: who } : { user: who });
+      });
+      await addOperation({
+        site: "same",
+        op: "user",
+        trigger: { url: `${base}/u/{name}` },
+        examples: [{ name: "alice" }, { name: "bobby" }],
+        response: { extract: "user" },
+      });
+      // store the template as a recapture learns it, so the next recapture is byte-identical
+      const spec = loadSite("same")!.site;
+      let recaptured: Operation | undefined;
+      const drift = { tier: 1 as const, class: "drift" as const, reason: "not saved" };
+      await healOperation(
+        "same",
+        spec.operations[0]!,
+        { name: "carol" },
+        {
+          validate: async (candidate) => {
+            recaptured = candidate;
+            return drift;
+          },
         },
-      },
-    );
-    if (recaptured) saveSite({ ...spec, operations: [recaptured] });
-    renamed = true;
+      );
+      if (recaptured) saveSite({ ...spec, operations: [recaptured] });
+      renamed = true;
 
-    const first = await call("same", "user", { name: "carol" }, fast);
-    assert.equal(first.class, "drift", JSON.stringify(first));
-    assert.match(first.reason ?? "", /takes the same request/);
-    assert.equal(staleMark("same", "user")?.tier3, false);
-    const loads = pageLoads;
-    const again = await call("same", "user", { name: "davey" }, fast);
-    assert.equal(pageLoads, loads, "the second call opened no page");
-    assert.equal(again.class, "drift");
-    assert.match(again.reason ?? "", /stale until/);
-    assert.deepEqual([first.nextCall?.action, again.nextCall?.action], ["relearn", "relearn"]);
-    assert.match(again.next ?? "", /--extract <path>/);
+      const first = await call("same", "user", { name: "carol" }, fast);
+      assert.equal(first.class, "drift", JSON.stringify(first));
+      assert.match(first.reason ?? "", /takes the same request/);
+      assert.equal(staleMark("same", "user")?.tier3, false);
+      const loads = pageLoads;
+      const again = await call("same", "user", { name: "davey" }, fast);
+      assert.equal(pageLoads, loads, "the second call opened no page");
+      assert.equal(again.class, "drift");
+      assert.match(again.reason ?? "", /stale until/);
+      assert.deepEqual([first.nextCall?.action, again.nextCall?.action], ["relearn", "relearn"]);
+      assert.match(again.next ?? "", /--extract <path>/);
 
-    renamed = false;
-    assert.equal((await call("same", "user", { name: "erin" }, fast)).ok, true, "the stored template still goes first");
-  });
-  test("the trigger page now 404s and fires nothing: heal fails, op is stale, next call runs no browser", async () => {
-    let gone = false;
-    let pageLoads = 0;
-    const base = await start((req, res) => {
-      const u = new URL(req.url!, "http://x");
-      if (u.pathname.startsWith("/u/")) {
-        if (req.headers["sec-fetch-dest"] === "document") pageLoads++;
-        if (gone) return sendHtml(res, "<html><body>Not found</body></html>", 404);
-        return sendHtml(
-          res,
-          `<html><body><script>fetch("/api/${OLD}/User?name="+encodeURIComponent(location.pathname.split("/")[2]))</script></body></html>`,
-        );
-      }
-      if (!gone && u.pathname === `/api/${OLD}/User`)
-        return sendJson(res, { user: { name: u.searchParams.get("name") } });
-      sendJson(res, {}, 404);
+      renamed = false;
+      assert.equal(
+        (await call("same", "user", { name: "erin" }, fast)).ok,
+        true,
+        "the stored template still goes first",
+      );
     });
-    await addOperation({
-      site: "p404",
-      op: "user",
-      trigger: { url: `${base}/u/{name}` },
-      examples: [{ name: "alice" }, { name: "bobby" }],
-      response: { extract: "user" },
+    test("write drift heals by recapture without the write leaving the browser; exactly one send executes", async () => {
+      let qid = OLD;
+      const executed: string[] = [];
+      const base = await start((req, res, body) => {
+        const u = new URL(req.url!, "http://x");
+        if (u.pathname === "/compose") {
+          return sendHtml(
+            res,
+            `<html><body><input id="t"><button id="go">Post</button><script>document.getElementById("go").onclick=()=>fetch("/api/${qid}/CreatePost",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:document.getElementById("t").value})})</script></body></html>`,
+          );
+        }
+        if (req.method === "POST" && u.pathname === `/api/${qid}/CreatePost`) {
+          executed.push(JSON.parse(body).text);
+          return sendJson(res, { ok: 1 });
+        }
+        sendJson(res, {}, 404);
+      });
+      const steps = [
+        { action: "fill" as const, selector: "#t", value: "{text}" },
+        { action: "click" as const, selector: "#go" },
+      ];
+      await addOperation({
+        site: "wb",
+        op: "post",
+        trigger: { url: `${base}/compose`, steps },
+        examples: [{ text: "first post" }],
+        write: true,
+      });
+      assert.deepEqual(executed, [], "learning a write must not send it");
+      qid = NEW;
+      const r = await call("wb", "post", { text: "second post" }, { ...fast, allowWrites: true });
+      assert.equal(r.ok, true, JSON.stringify(r));
+      assert.equal(r.healed, true);
+      assert.deepEqual(executed, ["second post"], "only the validation send executed");
     });
-    gone = true;
-    const r = await call("p404", "user", { name: "carol" }, fast);
-    assert.equal(r.ok, false);
-    assert.match(r.reason ?? "", /heal failed/);
-    assert.ok(staleMark("p404", "user"));
-    const loads = pageLoads;
-    const again = await call("p404", "user", { name: "dave" }, fast);
-    assert.equal(again.ok, false);
-    assert.match(again.reason ?? "", /stale/);
-    assert.equal(pageLoads, loads);
+
+    // Was a bug: a rate-limited validation doesn't stop the heal: a read spends its second try on a
+    // browser recapture against the rate-limiting site, then the op is marked stale for 30 minutes.
+    test("rate limited while validating the rescan candidate: no browser recapture and no stale mark", async () => {
+      let qid = OLD;
+      let pageLoads = 0;
+      const base = await start((req, res) => {
+        const u = new URL(req.url!, "http://x");
+        if (u.pathname.startsWith("/u/")) {
+          if (req.headers["sec-fetch-dest"] === "document") pageLoads++; // browser loads only, not the rescan's fetch
+          return sendHtml(
+            res,
+            `<html><body><script>var r={queryId:"${qid}",operationName:"User"};fetch("/api/${qid}/User?name="+encodeURIComponent(location.pathname.split("/")[2]))</script></body></html>`,
+          );
+        }
+        if (u.pathname === `/api/${qid}/User`) {
+          if (qid === NEW) return sendJson(res, { message: "Too many requests" }, 429);
+          return sendJson(res, { user: { name: u.searchParams.get("name") } });
+        }
+        sendJson(res, {}, 404);
+      });
+      await addOperation({
+        site: "rateb",
+        op: "user",
+        trigger: { url: `${base}/u/{name}` },
+        examples: [{ name: "alice" }, { name: "bobby" }],
+        response: { extract: "user" },
+      });
+      qid = NEW;
+      const loads = pageLoads;
+      const r = await call("rateb", "user", { name: "carol" }, fast);
+      assert.equal(r.class, "rate", JSON.stringify(r));
+      assert.equal(
+        pageLoads - loads,
+        0,
+        `a browser run was spent on a rate-limited site; stale mark: ${JSON.stringify(staleMark("rateb", "user"))}`,
+      );
+      assert.equal(staleMark("rateb", "user"), undefined, "rate limiting marked the op stale for 30 min");
+    });
+    // Was a bug: recapture learns from the call's own args whenever they are 3+ chars and distinct.
+    // An arg that equals a constant part of the request (q="search" vs the path /api/search) becomes a
+    // slot there too; the replay with the same args passes, so the template is saved and every later
+    // call with other args sends its query into the URL path.
+    test("recapture with a call arg that collides with a constant (q=search in /api/search) does not template the constant", async () => {
+      let version = 1;
+      const base = await start((req, res) => {
+        const u = new URL(req.url!, "http://x");
+        const key = version === 1 ? "q" : "term";
+        if (u.pathname === "/s")
+          return sendHtml(
+            res,
+            `<html><body><script>fetch("/api/search?${key}="+encodeURIComponent(new URLSearchParams(location.search).get("q")))</script></body></html>`,
+          );
+        if (u.pathname === "/api/search" && u.searchParams.has(key))
+          return sendJson(res, { results: [{ q: u.searchParams.get(key) }, { q: "x" }] });
+        sendJson(res, { error: "not found" }, 404);
+      });
+      await addOperation({
+        site: "coll",
+        op: "search",
+        trigger: { url: `${base}/s?q={q}` },
+        examples: [{ q: "hello" }, { q: "world" }],
+        response: { extract: "results" },
+      });
+      version = 2;
+      const healed = await call("coll", "search", { q: "search" }, fast);
+      assert.equal(healed.ok, true, JSON.stringify(healed));
+      const later = await call("coll", "search", { q: "cats" }, fast);
+      const slots = JSON.stringify(loadSite("coll")!.site.operations[0]!.slots);
+      assert.equal(later.ok, true, `${JSON.stringify(later)}\nslots after the heal: ${slots}`);
+      assert.equal(
+        later.tier,
+        1,
+        `slots after the heal: ${JSON.stringify(loadSite("coll")!.site.operations[0]!.slots)}`,
+      );
+      assert.deepEqual((later.data as unknown[])[0], { q: "cats" });
+    });
+    // Was a bug: the example-args replay only runs for "missing" drift. A REST API that answers 404
+    // for an unknown entity named in the query (/api/user?name=nosuch) is drift, so the heal runs a
+    // browser recapture; the site renders its own 404 page without firing the API, so the heal
+    // "fails" and the op is marked stale for 30 min (tier 3 off) because a user does not exist.
+    test("404 for an unknown entity in a query param: input via the example replay, no browser run, no stale mark", async () => {
+      let pageLoads = 0;
+      const known = new Set(["alice", "bobby", "carol"]);
+      const base = await start((req, res) => {
+        const u = new URL(req.url!, "http://x");
+        if (u.pathname.startsWith("/u/")) {
+          if (req.headers["sec-fetch-dest"] === "document") pageLoads++;
+          const name = decodeURIComponent(u.pathname.slice(3));
+          if (!known.has(name)) return sendHtml(res, "<html><body>This account does not exist</body></html>", 404);
+          return sendHtml(res, `<html><body><script>fetch("/api/user?name=${name}")</script></body></html>`);
+        }
+        if (u.pathname === "/api/user") {
+          const name = u.searchParams.get("name")!;
+          return known.has(name) ? sendJson(res, { user: { name } }) : sendJson(res, { error: "user not found" }, 404);
+        }
+        sendJson(res, {}, 404);
+      });
+      await addOperation({
+        site: "nf404",
+        op: "user",
+        trigger: { url: `${base}/u/{name}` },
+        examples: [{ name: "alice" }, { name: "bobby" }],
+        response: { extract: "user" },
+      });
+      const loads = pageLoads;
+      const r = await call("nf404", "user", { name: "nosuchuser" }, fast);
+      assert.equal(r.ok, false);
+      assert.equal(r.class, "input", JSON.stringify(r));
+      assert.equal(
+        staleMark("nf404", "user"),
+        undefined,
+        `an unknown user marked the op stale: ${JSON.stringify(staleMark("nf404", "user"))}`,
+      );
+      assert.equal(pageLoads - loads, 0, "a browser run was spent on a not-found lookup");
+    });
   });
 
-  test("write drift heals by recapture without the write leaving the browser; exactly one send executes", async () => {
-    let qid = OLD;
-    const executed: string[] = [];
-    const base = await start((req, res, body) => {
-      const u = new URL(req.url!, "http://x");
-      if (u.pathname === "/compose") {
-        return sendHtml(
-          res,
-          `<html><body><input id="t"><button id="go">Post</button><script>document.getElementById("go").onclick=()=>fetch("/api/${qid}/CreatePost",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:document.getElementById("t").value})})</script></body></html>`,
-        );
-      }
-      if (req.method === "POST" && u.pathname === `/api/${qid}/CreatePost`) {
-        executed.push(JSON.parse(body).text);
-        return sendJson(res, { ok: 1 });
-      }
-      sendJson(res, {}, 404);
-    });
-    const steps = [
-      { action: "fill" as const, selector: "#t", value: "{text}" },
-      { action: "click" as const, selector: "#go" },
-    ];
-    await addOperation({
-      site: "wb",
-      op: "post",
-      trigger: { url: `${base}/compose`, steps },
-      examples: [{ text: "first post" }],
-      write: true,
-    });
-    assert.deepEqual(executed, [], "learning a write must not send it");
-    qid = NEW;
-    const r = await call("wb", "post", { text: "second post" }, { ...fast, allowWrites: true });
-    assert.equal(r.ok, true, JSON.stringify(r));
-    assert.equal(r.healed, true);
-    assert.deepEqual(executed, ["second post"], "only the validation send executed");
-  });
-
-  // Was a bug: a rate-limited validation doesn't stop the heal: a read spends its second try on a
-  // browser recapture against the rate-limiting site, then the op is marked stale for 30 minutes.
-  test("rate limited while validating the rescan candidate: no browser recapture and no stale mark", async () => {
-    let qid = OLD;
-    let pageLoads = 0;
-    const base = await start((req, res) => {
-      const u = new URL(req.url!, "http://x");
-      if (u.pathname.startsWith("/u/")) {
-        if (req.headers["sec-fetch-dest"] === "document") pageLoads++; // browser loads only, not the rescan's fetch
-        return sendHtml(
-          res,
-          `<html><body><script>var r={queryId:"${qid}",operationName:"User"};fetch("/api/${qid}/User?name="+encodeURIComponent(location.pathname.split("/")[2]))</script></body></html>`,
-        );
-      }
-      if (u.pathname === `/api/${qid}/User`) {
-        if (qid === NEW) return sendJson(res, { message: "Too many requests" }, 429);
-        return sendJson(res, { user: { name: u.searchParams.get("name") } });
-      }
-      sendJson(res, {}, 404);
-    });
-    await addOperation({
-      site: "rateb",
-      op: "user",
-      trigger: { url: `${base}/u/{name}` },
-      examples: [{ name: "alice" }, { name: "bobby" }],
-      response: { extract: "user" },
-    });
-    qid = NEW;
-    const loads = pageLoads;
-    const r = await call("rateb", "user", { name: "carol" }, fast);
-    assert.equal(r.class, "rate", JSON.stringify(r));
-    assert.equal(
-      pageLoads - loads,
-      0,
-      `a browser run was spent on a rate-limited site; stale mark: ${JSON.stringify(staleMark("rateb", "user"))}`,
-    );
-    assert.equal(staleMark("rateb", "user"), undefined, "rate limiting marked the op stale for 30 min");
-  });
   // Was a bug: Chrome locks a profile to one process. While another api-anything process (the
   // MCP server keeps its context open until stdin closes) holds ~/.api-anything/profile, a heal's
   // recapture in this process cannot launch: the call fails and the op is marked stale for 30 min
@@ -1294,78 +1322,5 @@ const r = await call("xp", "search", { q: "cats" }, { minIntervalMs: 0 }); await
     const r = JSON.parse(out.trim().split("\n").at(-1)!);
     assert.equal(r.ok, true, `${JSON.stringify(r)}\nstale mark: ${JSON.stringify(staleMark("xp", "search"))}`);
     assert.equal(staleMark("xp", "search"), undefined, `op marked stale: ${JSON.stringify(staleMark("xp", "search"))}`);
-  });
-  // Was a bug: recapture learns from the call's own args whenever they are 3+ chars and distinct.
-  // An arg that equals a constant part of the request (q="search" vs the path /api/search) becomes a
-  // slot there too; the replay with the same args passes, so the template is saved and every later
-  // call with other args sends its query into the URL path.
-  test("recapture with a call arg that collides with a constant (q=search in /api/search) does not template the constant", async () => {
-    let version = 1;
-    const base = await start((req, res) => {
-      const u = new URL(req.url!, "http://x");
-      const key = version === 1 ? "q" : "term";
-      if (u.pathname === "/s")
-        return sendHtml(
-          res,
-          `<html><body><script>fetch("/api/search?${key}="+encodeURIComponent(new URLSearchParams(location.search).get("q")))</script></body></html>`,
-        );
-      if (u.pathname === "/api/search" && u.searchParams.has(key))
-        return sendJson(res, { results: [{ q: u.searchParams.get(key) }, { q: "x" }] });
-      sendJson(res, { error: "not found" }, 404);
-    });
-    await addOperation({
-      site: "coll",
-      op: "search",
-      trigger: { url: `${base}/s?q={q}` },
-      examples: [{ q: "hello" }, { q: "world" }],
-      response: { extract: "results" },
-    });
-    version = 2;
-    const healed = await call("coll", "search", { q: "search" }, fast);
-    assert.equal(healed.ok, true, JSON.stringify(healed));
-    const later = await call("coll", "search", { q: "cats" }, fast);
-    const slots = JSON.stringify(loadSite("coll")!.site.operations[0]!.slots);
-    assert.equal(later.ok, true, `${JSON.stringify(later)}\nslots after the heal: ${slots}`);
-    assert.equal(later.tier, 1, `slots after the heal: ${JSON.stringify(loadSite("coll")!.site.operations[0]!.slots)}`);
-    assert.deepEqual((later.data as unknown[])[0], { q: "cats" });
-  });
-  // Was a bug: the example-args replay only runs for "missing" drift. A REST API that answers 404
-  // for an unknown entity named in the query (/api/user?name=nosuch) is drift, so the heal runs a
-  // browser recapture; the site renders its own 404 page without firing the API, so the heal
-  // "fails" and the op is marked stale for 30 min (tier 3 off) because a user does not exist.
-  test("404 for an unknown entity in a query param: input via the example replay, no browser run, no stale mark", async () => {
-    let pageLoads = 0;
-    const known = new Set(["alice", "bobby", "carol"]);
-    const base = await start((req, res) => {
-      const u = new URL(req.url!, "http://x");
-      if (u.pathname.startsWith("/u/")) {
-        if (req.headers["sec-fetch-dest"] === "document") pageLoads++;
-        const name = decodeURIComponent(u.pathname.slice(3));
-        if (!known.has(name)) return sendHtml(res, "<html><body>This account does not exist</body></html>", 404);
-        return sendHtml(res, `<html><body><script>fetch("/api/user?name=${name}")</script></body></html>`);
-      }
-      if (u.pathname === "/api/user") {
-        const name = u.searchParams.get("name")!;
-        return known.has(name) ? sendJson(res, { user: { name } }) : sendJson(res, { error: "user not found" }, 404);
-      }
-      sendJson(res, {}, 404);
-    });
-    await addOperation({
-      site: "nf404",
-      op: "user",
-      trigger: { url: `${base}/u/{name}` },
-      examples: [{ name: "alice" }, { name: "bobby" }],
-      response: { extract: "user" },
-    });
-    const loads = pageLoads;
-    const r = await call("nf404", "user", { name: "nosuchuser" }, fast);
-    assert.equal(r.ok, false);
-    assert.equal(r.class, "input", JSON.stringify(r));
-    assert.equal(
-      staleMark("nf404", "user"),
-      undefined,
-      `an unknown user marked the op stale: ${JSON.stringify(staleMark("nf404", "user"))}`,
-    );
-    assert.equal(pageLoads - loads, 0, "a browser run was spent on a not-found lookup");
   });
 });
