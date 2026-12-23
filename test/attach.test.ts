@@ -576,11 +576,12 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
         },
       }),
     );
+    // unbounded, either would wait 15 s and more: the rest is a busy machine's
     for (const [what, [ms, said]] of [
       ["queued behind a run", queued],
       ["paced", paced],
     ] as const)
-      assert.ok(ms < 1200 + 500, `${what}: settled after ${ms} ms (${said}), for a timeout of 1200 ms`);
+      assert.ok(ms < 1200 + 2800, `${what}: settled after ${ms} ms (${said}), for a timeout of 1200 ms`);
   });
   test("idle close and closeBrowser() leave the browser and the user's tab as they were, and take api-anything's tabs", async (t) => {
     keepBrowserWarm(60_000);

@@ -46,6 +46,7 @@ api-anything add site search --trigger "https://site.com/search?q={q}" \
 - For a picker or radio group, `--enum` lists the site's whole set, never only the example's.
 - When `add` took the wrong request, `add --from <captureId> --pick-request <id>`. To fix a recipe,
   add again `--from` the same capture with new recipe flags: no browser.
+- When the answer is a file (a PDF, an image, a download), add it with `--response-file` and no recipe.
 - Read `warnings` and check `preview`: it is what a call returns.
 - Learn paging only when the user needs more than one page.
 
@@ -58,8 +59,11 @@ api-anything add site search --trigger "https://site.com/search?q={q}" \
 3. `api-anything verify site`. A failure means the op or the check is wrong; change the check only
    when the site's own page answers those args the other way. Follow an `inconclusive` case's
    `next`, then verify again.
+4. When a call is slow or its `reason` is not enough, `call ... --trace` (MCP `trace: true`) lists each
+   attempt it made and why.
 
 ## 5. Report
 
-A table of `op | inputs | returns | checked with`, and what isn't covered. `api-anything publish
+A table of `op | inputs | returns | checked with`, and what isn't covered. When the user wants the
+data as a file, `api-anything call ... --out rows.csv` (or .tsv, .jsonl, .json) writes every row. `api-anything publish
 <site> <op>` previews what sharing would send; send it with `--yes` only on the user's yes.

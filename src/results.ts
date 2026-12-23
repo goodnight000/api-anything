@@ -34,6 +34,15 @@ export interface ResultSlice {
 export interface GetResultOptions extends ResultView {
   offset?: number;
   format?: "json";
+  /** @internal the CLI's exports: the whole projected answer, with what the call said of its limits */
+  whole?: boolean;
+}
+
+/** What a call said of an answer the site or a bound cut short: kept with it, for an export to repeat. */
+export interface AnswerLimits {
+  truncated?: string;
+  nextPage?: string | number;
+  hasMore?: boolean;
 }
 
 export const RESULT_TTL_MS = 15 * 60_000;
@@ -44,6 +53,7 @@ export const MAX_RESULT_CHARS = 200_000;
 interface Kept {
   expiresAt: number;
   data: unknown;
+  limits?: AnswerLimits;
 }
 
 /**
@@ -261,7 +271,13 @@ function tidy(now: number): void {
   }
 }
 /** Call only after classification, extraction, and any write readback have finished. */
-export function resultView(value: unknown, view: ResultView = {}, now = Date.now(), callOnly = false): ResultSlice {
+export function resultView(
+  value: unknown,
+  view: ResultView = {},
+  now = Date.now(),
+  callOnly = false,
+  limits?: AnswerLimits,
+): ResultSlice {
   const r = slice(project(value, view.fields), view, callOnly ? HOST_HINT : undefined);
   const { next: _next, format: _format, ...out } = r;
   // Nothing continues a call-only answer, so none is kept for it.
@@ -273,7 +289,7 @@ export function resultView(value: unknown, view: ResultView = {}, now = Date.now
   try {
     const sealed = seals();
     const id = randomUUID();
-    const json = JSON.stringify({ expiresAt: now + RESULT_TTL_MS, data: value } satisfies Kept);
+    const json = JSON.stringify({ expiresAt: now + RESULT_TTL_MS, data: value, limits } satisfies Kept);
     if (Buffer.byteLength(json) > jsonBudget(sealed)) throw new Error(`the answer is over ${RESULT_BYTES} bytes`);
     withLock(dir(), () => keep(id, json, sealed, now));
     return cursor(id, r, view);
@@ -290,7 +306,7 @@ export function getResult(
   id: string,
   opts: GetResultOptions = {},
   now = Date.now(),
-): ({ ok: true; class: "ok" } & ResultSlice) | { ok: false; class: "input" | "error"; reason: string } {
+): ({ ok: true; class: "ok" } & ResultSlice & AnswerLimits) | { ok: false; class: "input" | "error"; reason: string } {
   const problem = viewProblem(opts);
   if (problem) return { ok: false, class: "input", reason: problem };
   if (!Number.isSafeInteger(opts.offset ?? 0) || (opts.offset ?? 0) < 0)
@@ -305,6 +321,7 @@ export function getResult(
       const found = read(id, now);
       if (!found) return { ok: false, class: "input", reason: "result not found, expired, or evicted" };
       const value = project(found.data, opts.fields);
+      if (opts.whole) return { ok: true, class: "ok", data: value, ...found.limits };
       if (!Array.isArray(value) && opts.format !== "json" && (opts.offset ?? 0) !== 0)
         return {
           ok: false,

@@ -17,6 +17,7 @@ holds the evidence behind it, including the api-anything bugs that must not come
 | `src/outline.ts` | a compact summary of a captured response, for choosing a request and a recipe |
 | `src/classify.ts` | response -> ok/drift/auth/rate/blocked/input/error; `judge` also extracts |
 | `src/extract.ts` | parse, extract, pick, cap |
+| `src/format.ts` | `--format` and `--out`: an answer's rows as csv, tsv, jsonl or json, the formula guard, and the file they go to |
 | `src/stream.ts` | server-sent event streams: the bounds every read of one keeps to, and their decoding into a list of events |
 | `src/deadline.ts` | the time limit on reading an answer and on testing a call's args: synchronous work stopped from outside (Node's `vm` timeout); Node only, so no module the registry Worker bundles imports it |
 | `src/http.ts` | tier 1: fill the template, send with Node fetch |
@@ -25,6 +26,7 @@ holds the evidence behind it, including the api-anything bugs that must not come
 | `src/proxy.ts` | `API_ANYTHING_PROXY`: site traffic through an outbound proxy, the same rules for tier 1 (`siteFetch`) and Chrome; catalog traffic never |
 | `src/heal.ts` | add, rescan, recapture, tier-3 trigger runs, captures |
 | `src/execute.ts` | `call()`: the tier ladder, classifier actions, heal guards, write rules |
+| `src/trace.ts` | `trace`: the attempts of a call's log as its result shows them, redacted, addresses cut to origin and path |
 | `src/wall.ts` | what a walled call is told, from what it may carry (`bareCall`, `wallStep`, `coolStep`): call, cool-down and status alike |
 | `src/seal.ts` | AES-256-GCM sealing of session and capture files; the data key from the OS store or `API_ANYTHING_KEY`; the no-key fallback |
 | `src/lock.ts` | the cross-process lock beside a file: an exclusive SQLite transaction the OS releases when its holder dies; `LockBusy`; `claim`, a hold across async work |
@@ -39,14 +41,17 @@ holds the evidence behind it, including the api-anything bugs that must not come
 | `src/snapshots.ts`, `src/changes.ts`, `src/budget.ts` | a read's cache entry and watchers' baselines (keyed by args and session, never naming either); what changed between two answers; a site's request budget |
 | `src/registry-api.ts` | the wire contract with the registry service: endpoints' types, request signing, version hashing |
 | `src/search.ts`, `src/domain.ts` | pure pieces the registry service shares: an op's summary, the index entry, query scoring; host to site |
+| `src/url-match.ts` | a page's address to the installed reads whose `trigger.url` it is, with their args; pure, and never a regex made from the address |
 | `src/graph.ts`, `src/context.ts` | `find_context` and `context`: a graph of the installed specs (sites, ops, args, returned fields), ranked for a question within a text budget; `graph.ts` is pure, `context.ts` caches it in `graph.json` (docs/CONTEXT.md) |
 | `src/identity.ts` | the install's Ed25519 key, signed request headers, and `settings.json` (whether to share) |
+| `src/files.ts`, `src/savefile.ts`, `src/learnfile.ts` | reads that answer a file: which answers are one, its name and metadata (pure, the Worker bundles it); saving the bytes in the caller's directory; the captured request to learn one from |
 | `src/schema.ts` | JSON Schemas of the answers: a call's result, an op's data, each MCP tool's `outputSchema`; permissive, since a mismatch breaks the call |
 | `src/clientgen.ts` | `client`: generate a typed TypeScript module from a site's read contracts, delegating execution to `call()` |
 | `src/clean.ts` | a call with no cookies or session values, over plain HTTP: whether an op is public |
 | `src/learnsite.ts` | `learn_site`: add's two runs with the user's args, the pick from the outline, a holdout call, a clean replay, then share |
 | `src/setup.ts` | `setup`: connect the MCP server and the skill to each agent, the key, the one question |
 | `src/skill.ts` | the skill folder's copies: install, the stamp, and refreshing an untouched older copy |
+| `src/sessions.ts` | `sessions`: each stored sign-in, its source and its end, names only; the expired and expiring problems `status` adds |
 | `src/login.ts`, `src/import.ts` | sign in by importing the everyday browser's cookies; re-import on `auth` |
 | `src/cli.ts`, `src/cli-main.ts`, `src/cli-help.ts`, `src/mcp.ts`, `src/mcp-learn.ts`, `src/index.ts`, `src/host.ts`, `src/version.ts` | entry points (thin CLI dispatcher + lazy command implementation and help), package version; `mcp-learn.ts` is the MCP `learn_site` tool; `host.ts` is `api-anything/host`, call-only (docs/HOST.md) |
 | `src/profile-state.ts`, `src/sqlite.ts`, `src/quiet.ts` | whether api-anything's own Chrome profile may hold a site's sign-in: a cookie name not known to be anonymous, offline; node:sqlite loaded without its warning; dropping one named warning of Node's or undici's |

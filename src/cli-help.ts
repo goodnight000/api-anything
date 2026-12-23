@@ -41,6 +41,13 @@ export const HELP: Readonly<Record<string, string>> = {
   pages stored there (localStorage, IndexedDB); "cookies-cleared" means the storage could not be
   cleared, as why says. With API_ANYTHING_CDP_SESSIONS=user the attached browser is yours and is left
   as it is: browser says it keeps its own sign-in, which calls of your own specs still use.`,
+  sessions: `api-anything sessions [site]
+  Lists each stored session, from local files only: site, loggedIn, source (the browser and profile it
+  was imported from, window or file; none when no login is on record), signInCookies (names, never
+  values), expiresAt (when the earliest of them expires; absent when none says) and updatedAt.
+  problem is session_expired, or session_expiring within 3 days of the end, with the next that renews
+  it; status says the same for sites whose operations need a sign-in. A session file that cannot be
+  opened is an entry with error and next. Nothing is sent.`,
   capture: `api-anything capture <url> [--steps <json>] [--soft-from <url>] [--example k=v]... [--write] [--limit n] [--outline]
   Loads the page in the browser and lists the requests it made, noise filtered and ranked (requests carrying
   the --example values first). Saves everything as a capture id for: add --from <id> --pick-request <n>,
@@ -101,6 +108,8 @@ export const HELP: Readonly<Record<string, string>> = {
                   "all:<css>[@attr]" returns every match as a list (genres, tags); "empty":"<css>" names the
                   element a page with no results shows instead of the list, so such a page answers []
   --embedded <regex>  JSON inside the page: group 1 marks where the JSON value starts; then --extract
+  --response-file  the answer is a file (a PDF, an image): learns the request answered with one that carries the
+                  example values (or --pick-request's), with no recipe. call saves it under --files-dir
   --public <name,...>  a header, or a credential-like field such as api_key, whose value is the same for every
                   visitor (a web app's bearer): kept literal unless the value is in a cookie or the page's
                   storage. A per-session field (token, csrf) stays a reference. Only when it is not the user's
@@ -127,7 +136,11 @@ export const HELP: Readonly<Record<string, string>> = {
   so nothing shows the server reads those params (publish refuses the op until it does).
   An op whose captured response is a bot challenge, a sign-in page, a rate limit or a server failure
   is not saved.`,
-  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry]
+  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry] [--format csv|tsv|jsonl] [--out <file>] [--overwrite] [--trace]
+       api-anything call <url> [k=v ...] [the same flags]
+  With a page's address, calls the one read on this machine whose page it is, with the args it holds
+  (k=v adds to them or replaces them); resolved says which. When several reads share the page, or none
+  has it, nothing is called: it prints the candidates, as resolve does, and exits 1.
   Calls an operation: {ok, class, data, tier, healed?, heal?, ms, next?}; a failure also says retry
   (safe, after_wait, after_fix, no), retryAfterMs and nextCall, and a write says write (not_sent,
   not_applied, accepted, may_have_applied, applied: its readback found it). A paged read says
@@ -139,6 +152,17 @@ export const HELP: Readonly<Record<string, string>> = {
   --max-chars n    data budget, 256 to 200000 JSON characters (default 20000)
   A cut answer has resultId, more and truncation: what was kept against the total and the cap, with
   no sentence to parse; retrieve the rest locally with api-anything result, not nextPage.
+  --format csv|tsv|jsonl  a read: print the answer's rows alone, all of them (--max-chars cuts none).
+                    Rows are a list of objects, or the one list inside the answer; columns are every
+                    key, or --fields in order; a nested value is JSON in its cell. In csv and tsv, text
+                    that starts with = + - or @ and is not a number gets an apostrophe in front, so no
+                    spreadsheet runs it; jsonl is exact
+  --out <file>      write the rows to a file (0600) and print one line about it: path, format, rows,
+                    bytes. Without --format, the name says it: .csv, .tsv, .jsonl or .json. A failed
+                    call writes nothing. A file that exists is replaced only with --overwrite
+  --trace           add trace: each attempt the call made (tier, class, status, contentType, reason, ms,
+                    step: retry, plain, example, recovery or heal, and at tier 3 the page it ended on),
+                    to see why it was slow or failed. Redacted as reason is; changes nothing else
   --max-age <d>    a read: answer from the last ok answer kept for the same args when it is at most
                     this old (30s, 10m, 2h, 1d), sending nothing: cached, ageMs. Kept only for calls
                     with --max-age or --changes, in ~/.api-anything/snapshots (0600, 30 days unused)
@@ -158,6 +182,9 @@ export const HELP: Readonly<Record<string, string>> = {
   --file name=@path  a write's file param: reads the file only when --files-dir (or
                     API_ANYTHING_FILES_DIR) names the directory it may come from; there is no default.
                     The real path must stay inside it. Sends the bytes once, at tier 1 or 2.
+  --files-dir <dir>  also where a read that answers a file saves it: data is {name, type, bytes, sha256,
+                    path}, never the bytes. Without a directory there is no path, and next says so. A taken
+                    name gets a number; nothing is overwritten
   --again          send a write refused as a duplicate (the same args within 10 minutes, and the
                     first may have gone through): only when the user checked the site
   --idempotency-key <k>  on the first call: a repeat of the write with the same key returns that
@@ -166,7 +193,13 @@ export const HELP: Readonly<Record<string, string>> = {
                     Retry-After (at most 30 minutes), or 3 minutes with no timing. A block at
                     every tier waits 10 minutes. A successful force clears the waits it bypassed.
                     A login clears all waits for the site`,
-  batch: `api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>]
+  resolve: `api-anything resolve <url>
+  Finds the operations on this machine whose page an address is, with the args it holds: a pasted
+  https://arxiv.org/abs/1706.03762 is arxiv getPaper id=1706.03762. Prints candidates {site, op,
+  description, args, command}, the closest first; run the command of the one you want. Reads only.
+  Nothing is sent. An arg that looks like a credential is not printed, and redacted names it. Exit 1
+  when no read has the address as its page.`,
+  batch: `api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--files-dir <dir>]
   Read JSONL {id?, site, op, args?} from a file or stdin (the default), at most 4 MiB.
   Write one JSONL {id, site, op, ...callResult} per line in input order. Missing ids are 1-based
   line numbers. A malformed line answers input without echoing its contents. Empty input is empty.
@@ -175,12 +208,14 @@ export const HELP: Readonly<Record<string, string>> = {
   be installed (pull one first). Writes answer input: "writes are not batched". --max-age, --changes,
   --changes-only and --watch apply to every item, as for call, and --min-interval as it does there.
   --timeout sets the wait for each item's answer, as for call, and overrides API_ANYTHING_TIMEOUT_MS.
+  --files-dir is where every item that answers a file saves it, as for call.
   Exit 0 if every item is ok, otherwise 1. Failures do not stop later items.`,
-  result: `api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n] [--format json]
+  result: `api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n] [--format json|csv|tsv|jsonl] [--out <file>] [--overwrite]
   Reads a kept answer locally, with no site request or spec change. offset is an item index.
   Use the fields/maxChars/format in more to continue the same view. fields uses call's pick paths.
   With --format json, data is a serialized-JSON fragment and offset counts characters: concatenate
   fragments and JSON.parse once complete. This recovers oversized single items and objects.
+  --format csv, tsv or jsonl, or --out <file>, writes the whole kept answer's rows, as call does.
   Answers expire after 15 minutes, or sooner when 20 newer answers displace them.`,
   verify: `api-anything verify [site ...] [--user] [--strict]
   Calls every read operation with its stored example args and its checks, healing as needed (a stale
@@ -236,7 +271,8 @@ export const HELP: Readonly<Record<string, string>> = {
   its last heal, its last verify outcome, its writes of the last 24 h by what each did, and from the
   call log (calls.jsonl, 30 days kept) the calls of the last 24 h and 7 days: count, ok rate, tiers,
   heals, median ms, and the last call's class. degraded: the last 24 h ran at a higher tier, or with
-  an ok rate 20 points lower, than the 6 days before. problems lists each one with its next step.
+  an ok rate 20 points lower, than the 6 days before. problems lists each one with its next step,
+  session_expired and session_expiring among them: a stored sign-in the site's operations need.
   Without a site: every site with something on record here.`,
   stats: `api-anything stats [--days n] [--card]
   What this machine's calls did, from the local call log only (nothing is sent): calls, okRate, sent
@@ -295,7 +331,7 @@ export const HELP: Readonly<Record<string, string>> = {
   export --strict-scan warns of, to the warnings and, with --yes, to each op's outcome (borderline).
   --yes sends them, signed with this install's key; an op that needed a login or writes is reviewed
   before others get it.`,
-  mcp: `api-anything mcp [--allow-writes] [--sites a,b] [--wait <duration>] [--print-config [--pin]] [--no-learn]
+  mcp: `api-anything mcp [--allow-writes] [--sites a,b] [--files-dir <dir>] [--wait <duration>] [--print-config [--pin]] [--no-learn]
   Serves list_sites, find_sites, list_operations, call_operation, call_batch, get_result, get_job, site_status, login and learn_site over
   stdio MCP, and call_write_operation with --allow-writes. list_operations and call_operation pull a
   shared site an agent asks for, with its reads only: its writes need a human's api-anything pull. Its
@@ -306,6 +342,8 @@ export const HELP: Readonly<Record<string, string>> = {
   learns a read (as learn does); writes are learned here with add --write.
   --sites a,b     also serve each operation of these sites as a tool of its own (goodreads__searchBooks),
                   with its args' JSON Schema: no list_operations step first. Costs tokens per op
+  --files-dir <dir>  where reads that answer a file save it (or API_ANYTHING_FILES_DIR). No tool takes a
+                  directory; without one here, such a read answers the file's metadata only
   --wait          how long a call runs before it answers with a job, and how long get_job waits
                   (default 25s). A shorter one, such as 10s, suits a client whose tool calls time out
                   sooner: the job comes back in time, and the call keeps running
@@ -314,7 +352,7 @@ export const HELP: Readonly<Record<string, string>> = {
                   flags given, instead of serving
   --pin           with --print-config: the npx form pinned to this version (api-anything@<version>)
   --no-learn      hide learn_site`,
-  serve: `api-anything serve [--host 127.0.0.1] [--port 8787] [--allow-writes] [--sites a,b] [--no-learn] [--cors <origin>]... [--public-url <url>] [--max-concurrent 8] [--wait <duration>] [--print-config]
+  serve: `api-anything serve [--host 127.0.0.1] [--port 8787] [--allow-writes] [--sites a,b] [--files-dir <dir>] [--no-learn] [--cors <origin>]... [--public-url <url>] [--max-concurrent 8] [--wait <duration>] [--print-config]
   Serves the MCP tools over HTTP, for clients that cannot start a process (n8n, Make, Zapier, Dify,
   Postman, a custom GPT, any HTTP client): MCP over Streamable HTTP at /mcp, JSON endpoints under /v1
   that answer as the library's call() does (data as records), and an OpenAPI 3.1 document at
@@ -329,6 +367,8 @@ export const HELP: Readonly<Record<string, string>> = {
   --allow-writes  serve POST /v1/write/{site}/{op} and call_write_operation
   --sites a,b   MCP: each op of these sites as a tool of its own; OpenAPI: per-op paths for these
                 sites only (default every installed site, at most 300 paths)
+  --files-dir <dir>  where reads that answer a file save it, on this machine (or
+                API_ANYTHING_FILES_DIR). No request can name one
   --no-learn    hide POST /v1/learn and learn_site
   --cors        a browser origin allowed to call (https://app.example.com); repeat for more
   --public-url  the address a tunnel or proxy gives this server: its Host is accepted, and the
@@ -382,6 +422,7 @@ export const HELP: Readonly<Record<string, string>> = {
   --from <id> --from2 <id>   learn again from an earlier learn's captures, with no browser
   --fresh     learn the page even when a shared op answers for it (its data was not what you wanted)
   --pick-request <n>, --extract, --pick, --html, --embedded   choose the request and the recipe (see add)
+  --response-file  the answer is a file: data is its name and type, and call --files-dir saves it (see add)
   --steps <json>  UI steps after load, as add's ({param} filled): a click on "Show more" loads page 2
   --paging <param>[=<path>]  the list pages (see add). Without it, a list both runs load two pages of
               is learned with the paging they show; a cursor param is then the op's own, never in --args.
@@ -397,12 +438,13 @@ export const usage = (version: string) =>
   api-anything setup [--agents claude-code,...] [--yes | --no-share] [--verify] [--local-only] [--pin] [--dry-run]
   api-anything learn <url-template> --args k=v --args2 k=v --args3 k=v
   api-anything login <site|url> [--profile ... | --window | --cookies <file>]
-  api-anything logout <site>
+  api-anything logout <site> | sessions [site]
   api-anything capture <url> [--steps ...]
   api-anything add <site> <op> (--trigger <url-template> | --har <file>) --example k=v [--example2 k=v] [--write]
   api-anything call <site> <op> [k=v ...] [--file name=@path] [--allow-writes]
+  api-anything resolve <url> | call <url>
   api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200]
-  api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n]
+  api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n] [--format csv|tsv|jsonl] [--out <file>]
   api-anything inspect <captureId> [<requestId>]
   api-anything context "<words | domain | url>" [--budget n] [--site s]
   api-anything search <words|domain> | pull <site> | publish <site> [--yes]

@@ -10,7 +10,7 @@ Details behind the [README](../README.md). The design and its reasons are in
 - [Read batches and stdin](#read-batches-and-stdin)
 - [Logging in](#logging-in)
 - [Finding operations and checking health](#finding-operations-and-checking-health)
-- [Result views and local continuation](#result-views-and-local-continuation)
+- [Result views and local continuation](#result-views-and-local-continuation), and [rows as csv, tsv or jsonl](#rows-as-csv-tsv-or-jsonl---format-and---out)
 - [MCP server](#mcp-server)
 - [Safety and terms of service](#safety-and-terms-of-service)
 - [What leaves your machine](#what-leaves-your-machine)
@@ -24,6 +24,7 @@ Details behind the [README](../README.md). The design and its reasons are in
 api-anything sites                                   # the sites you can call
 api-anything ops goodreads                           # params, returns and caveats
 api-anything call goodreads searchBooks q=piranesi   # JSON out; a failure exits nonzero
+api-anything call https://arxiv.org/abs/2401.12345   # the read whose page this is
 api-anything call google-flights search origin=SFO destination=NYC date=2026-12-01 --max-tier 1
 api-anything call goodreads getBook bookId=50202953 --dry   # the request, credentials redacted
 api-anything client goodreads --lang ts --out goodreads.ts  # typed reads that call through api-anything
@@ -66,6 +67,29 @@ Every call answers in fields, so an agent or a script can act without parsing pr
 `tier` says how the call went: 1 is one plain HTTP request, with no browser. A failure also says
 why (`reason`) and what to do next (`next`).
 
+### Why a call was slow or failed: `trace`
+
+`call ... --trace`, `call(site, op, args, {trace: true})` and MCP `call_operation {..., trace: true}` add
+`trace` to the result: one entry for each attempt the call made, in order, at most the last 20.
+
+```json
+[{"tier":1,"class":"blocked","status":403,"contentType":"text/html","reason":"Cloudflare challenge page (HTTP 403)","ms":84},
+ {"tier":1,"step":"plain","class":"blocked","status":403,"contentType":"text/html","reason":"Cloudflare challenge page (HTTP 403)","ms":1020},
+ {"tier":2,"class":"blocked","status":403,"contentType":"text/html","reason":"Cloudflare challenge page (HTTP 403)","ms":1490},
+ {"tier":3,"class":"ok","status":200,"contentType":"application/json","ms":812,"page":"https://shop.example/search"}]
+```
+
+- `step` says why an attempt was made when it was not the first at its tier: `retry` (the same request
+  again), `plain` (tier 1 without the browser's identity headers), `example` (the op's own example args, to
+  tell wrong args from a changed site), `recovery` (after an `auth` answer, or the site's own page in
+  place of a stale operation) or `heal` (a repaired version of the operation).
+- `ms` includes the wait for the site's next send slot. `reason` is there for failures. `page` is where
+  a tier 3 run ended.
+- Values are redacted as they are in `reason`, and every address is cut to its origin and path.
+- It is off by default, changes nothing the call does, and is kept in no log or kept answer. A call that
+  sent nothing (refused args, a cool-down, a `--max-age` answer) has an empty `trace`. The page run of a
+  heal and a write's readback are not in it.
+- With `--out` it is in the summary line; with `--format` alone it is printed on stderr.
 ## Finding operations and checking health
 
 `api-anything search <words | domain | url>` and MCP `find_sites {query}` search the registry and
@@ -110,10 +134,54 @@ or `API_ANYTHING_LOCAL_ONLY=1`) the registry is never asked: search answers from
 with a `localOnly` note saying so, and `pull`, `publish` and a call of a site this machine lacks say
 it is local-only and how to turn that off.
 
-`find_sites.nextCall` is a complete discovery call: `list_operations {site}` for a match, so the
+For words or a domain, `find_sites.nextCall` is a complete discovery call: `list_operations {site}` for a match, so the
 agent reads notes before calling, or `list_sites {}` when nothing matched. An interface-only match
 has no next call. `learn_site` still needs a page template and examples supplied by the agent.
 
+### From a pasted address
+
+A page's address is often the whole question. `resolve` finds the operations on this machine whose
+page it is, with the args it holds:
+
+```sh
+$ api-anything resolve https://arxiv.org/abs/2401.12345
+{"ok":true,"candidates":[{"site":"arxiv","op":"getPaper","description":"Read a paper abstract page and its bibliographic metadata.",
+ "args":{"id":"2401.12345"},"command":"api-anything call arxiv getPaper id=2401.12345"}],"next":"run its command"}
+
+$ api-anything call https://arxiv.org/abs/2401.12345 --fields title
+```
+
+`call <url>` takes `call`'s flags, and `k=v` args that add to or replace those the address holds. It
+calls the operation when exactly one read has that page, and the answer's `resolved` says which.
+When several do, or none does, it calls nothing, prints `candidates` and exits 1. `resolve` exits 1
+only when none does.
+
+- An address is matched with each installed read's page template (`trigger.url`): the host, with or
+  without `www.` and by the site's `aliases`; every literal path segment and query param; and the
+  values, which must pass their params' own checks. `http`, `https` or no scheme, a trailing slash,
+  other query params and the fragment make no difference (a hash route such as `#/invoices/7` is
+  part of the page).
+- Path segments at the end can be missing when their params have a default: `reddit.com/r/rust` is
+  `reddit.listPosts`. A param takes several segments (`docs/Web/API/fetch`) when it is named `path`
+  or its example holds a slash.
+- Several reads can share a page: a GitHub repository's is both `getRepo` and `getLanguages`. All are
+  given, the most specific template first. Writes are never among them.
+- A read whose page does not hold a required arg (a search typed into a box) is not found this way.
+- Over MCP, `find_context` and `find_sites` with an address as the query add the same `candidates`, at
+  most 5, and a `nextCall` for `call_operation` when there is exactly one.
+- The matching sends nothing. `find_sites` still asks the registry about the address's registrable
+  domain, and nothing else of it. An arg that looks like a credential is shown as `[redacted]`, and the
+  candidate's `redacted` names it.
+
+In the library, `matchUrl(address, sites)` returns `{site, op, description, args}` for each:
+
+```js
+import { call, listSites, loadSite, matchUrl } from "api-anything";
+
+const sites = listSites().map((name) => loadSite(name).site);
+const [read] = matchUrl("https://arxiv.org/abs/2401.12345", sites);
+if (read) console.log(await call(read.site, read.op, read.args));
+```
 ## Creating an operation from captured traffic
 
 Suppose you want Hacker News search as an operation. Start by seeing which requests the page makes:
@@ -509,7 +577,9 @@ nothing and needs no browser. Output is one line of JSON:
   `API_ANYTHING_KEY`), `settings` (`settings.json` cannot be read, so this install is local-only until
   it is fixed or replaced), `login` (the site's session has no browser sign-in on record while one
   for its host is saved under the host's name, from a login run before the site was added: `next`
-  names the login that records it for the site), `review` (this install's upload of the op is held for
+  names the login that records it for the site), `session_expired` and `session_expiring` (the stored
+  sign-in of a site whose operations need one has expired, or ends within 3 days; see
+  [`sessions`](#stored-sign-ins-api-anything-sessions-site)), `review` (this install's upload of the op is held for
   review, served only to this install; the op's `review` gives its version and the causes by category,
   and `next` the step there is, most often none but waiting for a maintainer). `next` is phrased as a
   call's `next`;
@@ -718,6 +788,31 @@ In short:
 - **A write learned while signed in** isn't sent while the session has no live login cookie.
 - Live cookie and session values are replaced by `[redacted]` in every `reason` and `next`.
 
+### Stored sign-ins: `api-anything sessions [site]`
+
+`sessions` lists each stored session, so you can see which sign-ins are about to end before a call fails:
+
+```json
+{"ok":true,"sessions":[{"site":"linkedin","loggedIn":true,"source":"chrome:Profile 1","profile":"Chrome/Profile 1","signInCookies":["li_at"],"expiresAt":"2026-12-25T08:00:00.000Z","updatedAt":"2026-12-20T09:12:44.120Z","problem":"session_expiring","next":"to renew it before it ends, ask the user to sign in to the site in Chrome profile \"Work\" if it is signed out there, then run: api-anything login linkedin"}]}
+```
+
+- `source` is the browser and profile the cookies came from (`profile` is the same as `--profile` takes
+  it), `window` or `file`. It is absent when no login is on record: a call can store the cookies a site
+  gives every visitor.
+- `signInCookies` holds names only. They are chosen as "What counts as signed in" says above. `missing`
+  names those the spec's `loginCookies` lists that the session holds no live cookie of.
+- `expiresAt` is when the earliest of them expires, absent when none of them has a date. A site can end a
+  sign-in sooner than its cookie says.
+- `problem` is `session_expired`, or `session_expiring` when the sign-in ends within 3 days, with the
+  `next` that renews it. A site whose spec needs a sign-in also counts as expired when a login is on
+  record and no sign-in cookie is left.
+- A session file that cannot be opened, for example because its key store is not on this machine, is one
+  entry with `error` and `next`.
+
+It reads local files only and sends nothing. No cookie value, session value or page address is shown. It
+changes nothing, except that the first run with a key finishes sealing older files, as every command
+does. `site` takes what `login` takes; a site with no stored session is an error. `status` and the MCP
+`site_status` report the same two problems for sites whose operations need a sign-in.
 ## Read batches and stdin
 
 `call --json -` reads one args object from stdin (at most 4 MiB). Positional `k=v` arguments
@@ -816,6 +911,41 @@ answer says it is unavailable instead of returning a continuation. An answer who
 opened (sealed with a key you have since changed, or damaged) is gone like an expired one, and new answers
 are kept as before.
 
+### Rows as csv, tsv or jsonl: `--format` and `--out`
+
+`call` and `result` can write an answer's rows for a spreadsheet, a database or a script:
+
+```sh
+api-anything call hacker-news search query=sqlite --fields title,url,points --out stories.csv
+api-anything call hacker-news search query=sqlite --format jsonl | head -3
+api-anything result <resultId> --out stories.tsv
+```
+
+- `--format csv|tsv|jsonl` prints the rows alone on stdout. `--out <file>` writes them to a file and
+  prints one line of JSON: `{ok, class, path, format, rows, bytes, tier}`. Without `--format`, the
+  file's ending says the format: `.csv`, `.tsv`, `.jsonl` or `.json`. A `.json` file holds the
+  answer's `data` as it is.
+- **Rows** are the answer's records: a list of objects, or the one list of objects inside the answer
+  (`list` in the summary, or a note on stderr, names it; the fields beside it are not written). An object
+  with no list in it is one row. Any other answer (a single value, a list of plain values, two lists)
+  is refused as csv or tsv, exit 1. Name the list or the fields to keep with `--fields`, or use jsonl:
+  it writes a list one item per line, and any other answer as one line.
+- **Columns** are every key the rows have, in the order first seen, or `--fields` in the order given.
+  A missing or null value is an empty cell. A nested value is compact JSON in its cell.
+- csv follows RFC 4180: a comma between cells, CRLF line ends, and quotes around a cell that holds a
+  comma, a quote or a line break. tsv uses tabs and LF line ends, with the same quoting. Both are UTF-8.
+- **Cells that could run as formulas.** The text comes from websites, and a spreadsheet runs a cell
+  that starts with `=`, `+`, `-` or `@`. In csv and tsv such a text cell, or column name, gets an
+  apostrophe in front. Spaces before the sign, and its full-width form, count too. Numbers, and text
+  that is a number such as `-12.50`, are left alone. jsonl and json are exact.
+- **An export is complete.** The output cap does not apply, and `--max-chars` cuts nothing. When the
+  site gave one page of a longer list, the summary has `nextPage` and `hasMore`; when an event stream
+  was read up to a limit, it has `truncated`. Without `--out`, stderr says so.
+- **A file that exists** is replaced only with `--overwrite`, and is checked before anything is sent. The
+  file is written under a temporary name beside it, then renamed, with 0600 permissions.
+- A failed call prints its usual JSON and exit code, and writes no file.
+- Writes, `--dry`, `--changes`, `--changes-only`, `--watch` and `result --offset` are refused with an
+  export. `result --format json` without `--out` reads JSON fragments, as above.
 ## MCP server
 
 `api-anything mcp` serves these tools over stdio:
@@ -824,7 +954,7 @@ are kept as before.
 |---|---|---|
 | `list_sites` | the sites, with how many operations each has | read-only |
 | `list_operations` | a site's operations: args (`inputSchema`), output shape/type hints (`output`), field names (`returns`), operation `links`, paging and readback, and the site's notes; optional `prepare` builds a linked call without executing it | read-only |
-| `call_operation` | call a read; a write op is refused and nothing is sent; optional `maxTier` 1..3, as the CLI's `--max-tier` | read-only, idempotent |
+| `call_operation` | call a read; a write op is refused and nothing is sent; optional `maxTier` 1..3, as the CLI's `--max-tier`, and `trace`, as its `--trace` | read-only, idempotent |
 | `call_batch` | up to 20 read items, optional `concurrency` 1..4; `{ok, results}` in input order, writes rejected | read-only, idempotent |
 | `call_write_operation` | call a write, with `again` and `idempotencyKey`; only with `--allow-writes` | destructive, not idempotent |
 | `get_job` | wait up to 25 s for a pending call's result | read-only |
@@ -1010,6 +1140,40 @@ api-anything call photos create title=holiday --file photo=@/home/me/cat.png \
   declare `io.modelcontextprotocol/files`. The object has `id`, `mimeType`, `size` in bytes,
   and base64 `data` (with optional `name` and SHA-256 `digest`). The decoded limit is 512 KiB
   or the op's `maxBytes`, whichever is lower. A path is never accepted.
+
+### Reads that answer a file
+
+A read can answer a PDF, an image or another file. Learn it with `--response-file`, then name the
+directory its files go to:
+
+```sh
+api-anything add docs getAttachment --trigger "https://docs.example.com/view?file={file}" \
+  --example file=report-2025 --example2 file=report-2026 --response-file
+api-anything call docs getAttachment file=report-2025 --files-dir ~/Downloads
+```
+
+```json
+{"ok":true,"class":"ok","tier":1,"data":{"name":"report-2025.pdf","type":"application/pdf","bytes":48213,"sha256":"9f2c...","path":"/home/me/Downloads/report-2025.pdf"},"ms":412}
+```
+
+- `data` is always the metadata, never the bytes. Without `--files-dir` (or `API_ANYTHING_FILES_DIR`)
+  the call is still ok: there is no `path`, and `next` says how to get the file.
+- `mcp` and `serve` take `--files-dir <dir>` when they start. No tool or endpoint takes a directory, so
+  an agent cannot choose where files go. `batch` takes the flag too. In the library, pass `filesDir`, or
+  `fileBytes: true` to get the bytes back as the result's `fileBytes`.
+- The directory must exist. The file's name comes from the site, reduced to one plain name; a name
+  already taken gets a number (`report-2025-2.pdf`), and no file is ever overwritten. Files are readable
+  by you only (0600).
+- `--response-file` learns the request that was answered with a file and carries the example values.
+  Choose another with `--pick-request`. When the site redirects to a temporary address, the request
+  before the redirect is learned.
+- In the spec, `response` is `{"format": "file"}`, with optional `accept` (the types that are the file,
+  such as `["application/pdf", "image/*"]`; without it, anything but HTML and JSON) and `maxBytes`. The
+  cap on any body still holds (32 MiB; `API_ANYTHING_MAX_BODY_BYTES` raises it to at most 256 MiB).
+- A sign-in page, a challenge or an error page in place of the file fails the call as for any read, and
+  nothing is written.
+- These reads run at tiers 1 and 2 only, and cannot be shared: `publish` refuses one, and a pulled spec
+  that has one is refused.
 
 ### Write guards, in short
 

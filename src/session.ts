@@ -247,7 +247,7 @@ export function saveSession(
   return recorded;
 }
 
-const expired = (c: StoredCookie, now: number) => c.expires > 0 && c.expires * 1000 <= now;
+export const expired = (c: StoredCookie, now: number) => c.expires > 0 && c.expires * 1000 <= now;
 
 /** When each site was last logged out (ms since the epoch): site names and times, nothing of a session. */
 const logoutsFile = () => join(home(), "logouts.json");

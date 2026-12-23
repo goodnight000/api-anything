@@ -27,10 +27,12 @@ import type { BatchItem } from "./batch.js";
 import { parseDuration, sitePace } from "./budget.js";
 import { botWall, consentReason, emptyResults, htmlFinds, loginPath, signInForm } from "./classify.js";
 import { HELP, usage } from "./cli-help.js";
+import { asText } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { describeOperation } from "./describe.js";
 import type { CallOptions, CallResult, Tier } from "./execute.js";
 import { capOutput, extract, getPath, innerJson, isHtmlType, pick, returnedFields, splitPick } from "./extract.js";
+import { ExportError, type ExportPlan, planExport, render, writeExport } from "./format.js";
 import { HarError, parseHar } from "./har.js";
 import type { CaptureFile } from "./heal.js";
 import type { Candidate } from "./learn.js";
@@ -227,12 +229,14 @@ const OPTIONS = {
   "max-tier": { type: "string" },
   file: { type: "string", multiple: true },
   "files-dir": { type: "string" },
+  "response-file": { type: "boolean" },
   dry: { type: "boolean" },
   limit: { type: "string" },
   budget: { type: "string" },
   out: { type: "string" },
   url: { type: "string" },
   force: { type: "boolean" },
+  overwrite: { type: "boolean" },
   yes: { type: "boolean" },
   user: { type: "boolean" },
   strict: { type: "boolean" },
@@ -275,6 +279,7 @@ const OPTIONS = {
   wait: { type: "string" },
   days: { type: "string" },
   card: { type: "boolean" },
+  trace: { type: "boolean" },
 } as const;
 
 /** What a command gets: the flags, the positionals after the command name, and the parsed --steps. */
@@ -432,6 +437,19 @@ async function cmdLogout({ pos }: Parsed): Promise<number> {
     ...(r.why ? { why: r.why } : {}),
     ...(r.browser ? { browser: r.browser } : {}),
   });
+  return 0;
+}
+
+async function cmdSessions({ pos }: Parsed): Promise<number> {
+  const { sessions } = await load(import("./sessions.js"));
+  const found = sessions(pos[0]);
+  // the argument may be an address: its query is not repeated
+  if (pos[0] !== undefined && !found.length)
+    throw new Fail(
+      "no stored session for that site",
+      "api-anything sessions lists the stored ones; api-anything login <site> signs in",
+    );
+  out({ ok: true, sessions: found });
   return 0;
 }
 
@@ -836,6 +854,11 @@ async function cmdAdd({ v, pos, steps }: Parsed): Promise<number> {
       "--write needs a capture made with --write; a HAR records requests after they were sent",
       "learn a write with api-anything add --trigger <url> --write",
     );
+  if (v["response-file"]) {
+    if (v.write)
+      throw new Fail("--response-file is for reads: a write cannot answer with a file", "api-anything add --help");
+    noRecipe(v, "add");
+  }
   const har = v.har ? loadHar(v.har, admitted) : undefined;
   if (har && !v.trigger && !har.url)
     throw new Fail(
@@ -887,6 +910,7 @@ async function cmdAdd({ v, pos, steps }: Parsed): Promise<number> {
     readsOnly: har !== undefined,
     description: v.description,
     response: {
+      ...(v["response-file"] ? { format: "file" as const } : {}),
       ...(v.extract ? { extract: v.extract } : {}),
       ...(v.pick ? { pick: splitPick(v.pick) } : {}),
       ...(html ? { html } : {}),
@@ -938,9 +962,37 @@ async function cmdAdd({ v, pos, steps }: Parsed): Promise<number> {
     warnings: r.warnings,
     ...(r.captures.length ? { captures: r.captures } : {}),
     saved: r.path,
-    next: `api-anything call ${site} ${op.name} ${op.params.map((p) => `${p.name}=...`).join(" ")}`.trim(),
+    next: [
+      `api-anything call ${site} ${op.name}`,
+      ...op.params.map((p) => `${p.name}=...`),
+      ...(op.response.format === "file" ? ["--files-dir <dir>"] : []),
+    ].join(" "),
   });
   return 0;
+}
+
+/** --response-file learns the file as it is: a recipe or paging beside it would read data out of it. */
+function noRecipe(v: Parsed["v"], command: string): void {
+  const given = (["extract", "pick", "html", "embedded", "paging"] as const).filter((k) => v[k] !== undefined);
+  if (given.length)
+    throw new Fail(
+      `--response-file takes no ${given.map((k) => `--${k}`).join(", ")}: the answer is the file itself`,
+      `api-anything ${command} --help`,
+    );
+}
+
+/** The directory files are saved in and uploads read from: --files-dir, else API_ANYTHING_FILES_DIR; no default. */
+const filesDirOf = (v: Parsed["v"]): string | undefined =>
+  v["files-dir"] ?? (process.env.API_ANYTHING_FILES_DIR || undefined);
+
+/** `filesDirOf` for a server: a --files-dir that cannot be used is said at its start, not at the first call. */
+async function serverFilesDir(v: Parsed["v"]): Promise<string | undefined> {
+  if (v["files-dir"] === undefined) return filesDirOf(v);
+  try {
+    return (await import("./savefile.js")).filesDirectory(v["files-dir"]);
+  } catch (e) {
+    throw new Fail((e as Error).message, "pass --files-dir a directory that exists");
+  }
 }
 
 /** Bound input bytes before parsing; a JSON parser's error may quote a credential from stdin. */
@@ -987,6 +1039,7 @@ async function cmdBatch({ v, pos }: Parsed): Promise<number> {
     maxTier: v["max-tier"] ? (Number(v["max-tier"]) as Tier) : undefined,
     minIntervalMs: minInterval(v, "batch"),
     timeoutMs,
+    filesDir: filesDirOf(v),
     ...watchOptions(v, "batch"),
   })) {
     if (!out(r)) await new Promise<void>((resolve) => process.stdout.once("drain", resolve));
@@ -1060,16 +1113,52 @@ async function callView(v: Parsed["v"]): Promise<ResultView> {
   return view;
 }
 
+/** An ok answer as --format and --out ask for it: a file and one line of JSON about it, or the rows alone on stdout. */
+function exported(plan: ExportPlan, r: Partial<CallResult>, fields?: string[]): number {
+  const { text, rows, list } = render(r.data, plan.format, fields);
+  if (plan.out === undefined) {
+    process.stdout.write(text);
+    if (list !== undefined)
+      process.stderr.write(`note: the rows are the list at ${JSON.stringify(list)} in the answer\n`);
+    if (r.truncated) process.stderr.write(`warning: these are not all the rows: ${r.truncated}\n`);
+    if (r.hasMore)
+      process.stderr.write(`note: this is one page; the site has more, from nextPage ${JSON.stringify(r.nextPage)}\n`);
+    if (r.trace) process.stderr.write(`trace: ${JSON.stringify(r.trace)}\n`);
+    return 0;
+  }
+  writeExport(plan.out, text, plan.overwrite);
+  out({
+    ok: true,
+    class: r.class,
+    path: plan.out,
+    format: plan.format,
+    rows,
+    bytes: Buffer.byteLength(text),
+    ...(r.tier ? { tier: r.tier } : {}),
+    ...(list !== undefined ? { list } : {}),
+    ...(r.cached ? { cached: true, ageMs: r.ageMs } : {}),
+    ...(r.truncated ? { truncated: r.truncated } : {}),
+    ...(r.nextPage !== undefined ? { nextPage: r.nextPage } : {}),
+    ...(r.hasMore !== undefined ? { hasMore: r.hasMore } : {}),
+    ...(r.trace ? { trace: r.trace } : {}),
+  });
+  return 0;
+}
+
 async function cmdResult({ v, pos }: Parsed): Promise<number> {
   if (pos.length !== 1) throw new Fail("expected <resultId>", "api-anything result --help");
-  if (v.format !== undefined && v.format !== "json")
-    throw new Fail("--format must be json", "api-anything result --help");
+  const plan = planExport(v, "result");
+  if (plan && v.offset !== undefined)
+    throw new Fail("an export holds the whole kept answer: --offset does not go with it", "leave --offset off");
+  const view = await callView(v);
   const { getResult } = await import("./results.js");
   const r = getResult(pos[0]!, {
-    ...(await callView(v)),
+    ...view,
+    ...(plan ? { whole: true } : {}),
     ...(v.offset !== undefined ? { offset: Number(v.offset) } : {}),
-    ...(v.format === "json" ? { format: "json" as const } : {}),
+    ...(v.format === "json" && !plan ? { format: "json" as const } : {}),
   });
+  if (plan && r.ok) return exported(plan, r, view.fields);
   out(r);
   if (!r.ok) process.stderr.write("next: check the resultId and continuation; expired results cannot be recovered\n");
   return r.ok ? 0 : 1;
@@ -1098,7 +1187,7 @@ function cliFiles(v: Parsed["v"]): Record<string, FileArg> {
     throw new Fail("--file needs --allow-writes", "only pass it if the user asked for this upload");
   if (process.platform !== "linux")
     throw new Fail("cannot verify upload descriptors on this platform", "use the library or inline file input instead");
-  const dir = v["files-dir"] ?? process.env.API_ANYTHING_FILES_DIR;
+  const dir = filesDirOf(v);
   if (!dir)
     throw new Fail(
       "--file needs --files-dir (or API_ANYTHING_FILES_DIR)",
@@ -1171,8 +1260,64 @@ function cliFiles(v: Parsed["v"]): Record<string, FileArg> {
   return files;
 }
 
+/** A word as a shell reads it back: bare when it is plain, quoted otherwise. */
+const word = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : sh(s));
+
+/** This machine's reads whose page `address` is, as printed (`command` runs one), and the only one there is. */
+async function readsAt(address: string) {
+  const { addressOf, matchUrl, shownMatch } = await import("./url-match.js");
+  const u = addressOf(address);
+  if (!u) throw new Fail("not a page's address", "pass a full one, such as https://arxiv.org/abs/1706.03762");
+  const matches = matchUrl(
+    address,
+    listResolved().flatMap((l) => ("resolved" in l ? [l.resolved.site] : [])),
+  );
+  if (!matches.length) {
+    const { domainOf } = await import("./search.js");
+    const domain = domainOf(u.hostname);
+    const learn = "api-anything learn learns the page (--help shows how)";
+    throw new Fail(
+      "no read on this machine has this address as its page",
+      domain
+        ? `api-anything search ${word(domain)} finds the operations of that site, shared ones too; else ${learn}`
+        : learn,
+      { candidates: [] },
+    );
+  }
+  const candidates = matches.map(shownMatch).map((m) => ({
+    ...m,
+    command: ["api-anything", "call", m.site, m.op, ...Object.entries(m.args).map(([k, v]) => `${k}=${asText(v)}`)]
+      .map(word)
+      .join(" "),
+  }));
+  const hidden = candidates.some((c) => c.redacted)
+    ? "; put a redacted arg's value back in from the address first"
+    : "";
+  return { candidates, hidden, only: matches.length === 1 ? matches[0] : undefined };
+}
+
+/** The installed reads a page's address is, each with its ready call. Nothing is sent. */
+async function cmdResolve({ pos }: Parsed): Promise<number> {
+  if (!pos[0]) throw new Fail("missing <url>", "api-anything resolve https://arxiv.org/abs/1706.03762");
+  const { candidates, hidden, only } = await readsAt(pos[0]);
+  out({
+    ok: true,
+    candidates,
+    next: `${only ? "run its command" : "choose the one whose description fits, and run its command"}${hidden}`,
+  });
+  return 0;
+}
+
 async function cmdCall({ v, pos }: Parsed): Promise<number> {
-  const [site, name, ...rest] = pos;
+  // a page's address in place of <site> <op>: a site name holds no slash
+  const at = pos[0]?.includes("/") ? await readsAt(pos[0]) : undefined;
+  if (at && !at.only)
+    throw new Fail(
+      `${at.candidates.length} reads have this address as their page`,
+      `choose the one whose description fits, and run its command${at.hidden}`,
+      { candidates: at.candidates },
+    );
+  const [site, name, ...rest] = at?.only ? [at.only.site, at.only.op, ...pos.slice(1)] : pos;
   if (!site || !name) throw new Fail("missing <site> <op>", "api-anything call --help");
   if (v["max-tier"] !== undefined && !/^[123]$/.test(v["max-tier"]))
     throw new Fail(`--max-tier must be 1, 2 or 3, got "${v["max-tier"]}"`, "pass --max-tier 1, 2 or 3");
@@ -1180,6 +1325,13 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
   const timeoutMs = callTimeout(v, "call");
   const view = await callView(v);
   const watch = watchOptions(v, "call");
+  const plan = planExport(v, "call");
+  const beside = plan && (["dry", "changes", "changes-only", "watch"] as const).filter((f) => v[f] !== undefined);
+  if (beside?.length)
+    throw new Fail(
+      `--${beside.join(", --")} does not go with --format or --out: an export is the answer's rows`,
+      "run the call without --format and --out for it",
+    );
   let base: Record<string, unknown> = {};
   if (v.json) {
     if (v.json === "-") {
@@ -1191,8 +1343,9 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
       }
     } else base = json(v.json, z.record(z.string(), z.unknown()), "json") ?? {};
   }
-  const args = { ...base, ...kv(rest) };
+  const args = { ...at?.only?.args, ...base, ...kv(rest) };
   const files = cliFiles(v);
+  const resolved = at ? { resolved: { site, op: name } } : {};
   // A shared site this machine lacks is fetched first, as MCP does: an agent with a shell finds it by name.
   // It is marked as an agent's pull, so MCP keeps its writes hidden until a human runs pull.
   let pulled = false;
@@ -1233,13 +1386,19 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     } catch {
       throw new Fail("the preview could not be safely redacted", "nothing was sent; tell the user");
     }
-    out({ ok: true, dry: true, request: safe, ...(pulled ? { pulled: site } : {}) });
+    out({ ok: true, dry: true, request: safe, ...(pulled ? { pulled: site } : {}), ...resolved });
     return 0;
   }
+  if (plan && writes(site, name))
+    throw new Fail(
+      `--format and --out are for reads, and ${name} is a write: nothing was sent`,
+      "leave them off: a write's result says what it did",
+    );
   const maxTier = v["max-tier"] ? (Number(v["max-tier"]) as Tier) : undefined;
   const { call } = await load(import("./execute.js"));
   const r = await call(site, name, args, {
-    allowWrites: v["allow-writes"],
+    // an address names a read: were its name a write's too, or come to be one, that is refused
+    allowWrites: !at && v["allow-writes"],
     again: v.again,
     idempotencyKey: v["idempotency-key"],
     maxTier,
@@ -1247,14 +1406,27 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     timeoutMs,
     ignoreCoolDown: v.force,
     view,
+    ...(plan ? { whole: true } : {}),
+    ...(v.trace ? { trace: true } : {}),
     ...(Object.keys(files).length ? { files } : {}),
+    filesDir: filesDirOf(v),
     ...watch,
   });
-  out(pulled ? { ...r, pulled: site } : r);
+  if (!plan || !r.ok) out({ ...r, ...(pulled ? { pulled: site } : {}), ...resolved });
   if (r.heal) process.stderr.write(healNote(site, name, r.heal));
   if (r.warning) process.stderr.write(`warning: ${r.warning}\n`);
+  if (plan && r.ok) return exported(plan, r, view.fields);
   if (!r.ok) process.stderr.write(`next: ${r.next}\n`);
   return r.ok ? 0 : 1;
+}
+
+/** Whether the op is an installed write; a site or op that is not there is the call's to answer. */
+function writes(site: string, name: string): boolean {
+  try {
+    return loadSite(site)?.site.operations.find((o) => o.name === name)?.readOnly === false;
+  } catch {
+    return false;
+  }
 }
 
 /** A heal, for the human at the terminal: how, what changed, and how to take it back. */
@@ -1942,6 +2114,7 @@ async function cmdLearn({ v, pos, steps }: Parsed): Promise<number> {
   if (!trigger) throw new Fail("missing <trigger>", "api-anything learn --help");
   if ((v.from === undefined) !== (v.from2 === undefined))
     throw new Fail("--from and --from2 go together: the two captures of an earlier learn", "api-anything learn --help");
+  if (v["response-file"]) noRecipe(v, "learn");
   const [{ learnSite }, { askYesNo }] = await Promise.all([load(import("./learnsite.js")), load(import("./setup.js"))]);
   const r = await learnSite(
     {
@@ -1957,6 +2130,7 @@ async function cmdLearn({ v, pos, steps }: Parsed): Promise<number> {
       ...(v.pick ? { pick: splitPick(v.pick) } : {}),
       ...(v.html ? { html: json(v.html, HtmlRecipeSchema, "html") } : {}),
       ...(v.embedded ? { embedded: v.embedded } : {}),
+      ...(v["response-file"] ? { responseFile: true } : {}),
       ...(v.from && v.from2 ? { captures: [v.from, v.from2] as [string, string] } : {}),
       ...(v.fresh ? { fresh: true } : {}),
       ...(v.write ? { write: true } : {}),
@@ -1990,10 +2164,12 @@ async function cmdMcp({ v }: Parsed): Promise<number> {
     .filter(Boolean);
   for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "api-anything sites lists them");
   const waitMs = waitOf(v, "mcp");
+  const filesDir = await serverFilesDir(v);
   if (v["print-config"]) {
     const flags = [
       ...(v["allow-writes"] ? ["--allow-writes"] : []),
       ...(sites.length ? ["--sites", sites.join(",")] : []),
+      ...(filesDir !== undefined ? ["--files-dir", filesDir] : []),
       ...(v.wait !== undefined ? ["--wait", v.wait] : []),
       ...(v["no-learn"] ? ["--no-learn"] : []),
     ];
@@ -2009,7 +2185,7 @@ async function cmdMcp({ v }: Parsed): Promise<number> {
   }
   if (v.pin) throw new Fail("--pin goes with --print-config", "api-anything mcp --print-config --pin");
   const { serveStdio } = await load(import("./mcp.js"));
-  await serveStdio({ allowWrites: v["allow-writes"], sites, ...(waitMs !== undefined ? { waitMs } : {}) });
+  await serveStdio({ allowWrites: v["allow-writes"], sites, filesDir, ...(waitMs !== undefined ? { waitMs } : {}) });
   return -1; // keep serving
 }
 
@@ -2031,6 +2207,7 @@ async function cmdServe({ v }: Parsed): Promise<number> {
   if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1)
     throw new Fail(`--max-concurrent ${v["max-concurrent"]}: not a count`, "a whole number, at least 1");
   const waitMs = waitOf(v, "serve");
+  const filesDir = await serverFilesDir(v);
   const cors = (v.cors ?? [])
     .flatMap((c) => c.split(","))
     .map((c) => c.trim())
@@ -2053,6 +2230,7 @@ async function cmdServe({ v }: Parsed): Promise<number> {
     port,
     allowWrites: v["allow-writes"],
     sites,
+    filesDir,
     cors,
     token,
     maxConcurrent,
@@ -2128,6 +2306,7 @@ type Flag = keyof typeof OPTIONS;
 const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; flags: Flag[] }> = {
   login: { run: cmdLogin, flags: ["profile", "window", "cookies", "site"] },
   logout: { run: cmdLogout, flags: [] },
+  sessions: { run: cmdSessions, flags: [] },
   capture: { run: cmdCapture, flags: ["steps", "soft-from", "example", "write", "limit", "outline"] },
   inspect: { run: cmdInspect, flags: ["path", "extract", "pick", "html", "embedded", "outline", "example"] },
   add: {
@@ -2147,6 +2326,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "pick",
       "html",
       "embedded",
+      "response-file",
       "public",
       "write",
       "description",
@@ -2166,6 +2346,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "max-age",
       "min-interval",
       "timeout",
+      "files-dir",
       "changes",
       "changes-only",
       "watch",
@@ -2191,9 +2372,14 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "changes",
       "changes-only",
       "watch",
+      "format",
+      "out",
+      "overwrite",
+      "trace",
     ],
   },
-  result: { run: cmdResult, flags: ["offset", "fields", "max-chars", "format"] },
+  resolve: { run: cmdResolve, flags: [] },
+  result: { run: cmdResult, flags: ["offset", "fields", "max-chars", "format", "out", "overwrite"] },
   verify: { run: cmdVerify, flags: ["user", "strict"] },
   check: { run: cmdCheck, flags: ["expect", "purpose"] },
   readback: { run: cmdReadback, flags: ["find"] },
@@ -2211,7 +2397,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
   interface: { run: cmdInterface, flags: [] },
   pull: { run: cmdPull, flags: [] },
   publish: { run: cmdPublish, flags: ["yes", "strict-scan"] },
-  mcp: { run: cmdMcp, flags: ["allow-writes", "sites", "wait", "print-config", "no-learn", "pin"] },
+  mcp: { run: cmdMcp, flags: ["allow-writes", "sites", "files-dir", "wait", "print-config", "no-learn", "pin"] },
   serve: {
     run: cmdServe,
     flags: [
@@ -2219,6 +2405,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "port",
       "allow-writes",
       "sites",
+      "files-dir",
       "no-learn",
       "cors",
       "public-url",
@@ -2256,6 +2443,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "pick",
       "html",
       "embedded",
+      "response-file",
       "from",
       "from2",
       "fresh",
@@ -2342,7 +2530,8 @@ export async function main(argv: string[], cliEntry: string): Promise<void> {
       ((m && e instanceof m.CaptureUnavailable) ||
       e instanceof SealError ||
       e instanceof LockBusy ||
-      e instanceof AttachError
+      e instanceof AttachError ||
+      e instanceof ExportError
         ? (e as { next: string }).next
         : undefined) ??
       (m && e instanceof m.ProfileInUse

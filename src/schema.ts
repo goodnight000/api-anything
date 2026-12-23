@@ -19,6 +19,7 @@ import type { NextAction, NextCall, Retry, Tier } from "./execute.js";
 import { hasWildcard, pickEntry, returnedFields } from "./extract.js";
 import type { Operation } from "./spec.js";
 import type { WriteStatus } from "./store.js";
+import type { TraceEntry, TraceStep } from "./trace.js";
 
 export type JsonSchema = Record<string, unknown>;
 
@@ -124,6 +125,19 @@ const MORE = object(
   ["resultId", "offset"],
 );
 
+/** With the trace option: one entry per attempt. */
+const traceFields: Record<keyof TraceEntry, JsonSchema> = {
+  tier: TIER,
+  step: oneOf(every<TraceStep>()(["retry", "plain", "example", "recovery", "heal"])),
+  class: CLASS,
+  status: count,
+  contentType: str,
+  reason: str,
+  ms: num,
+  page: str,
+};
+const TRACE: JsonSchema = { type: "array", items: object(traceFields) };
+
 /**
  * A call's result (`call()`'s CallResult; over MCP also a pending job's answer and a tool's own
  * failure, `{ok: false, error, next}`), with `data` unconstrained. Only `ok` is required. One
@@ -154,6 +168,7 @@ export const CALL_RESULT_SCHEMA: JsonSchema = object(
     server: bool,
     cooling: bool,
     wall: oneOf(["consent"]),
+    trace: TRACE,
     job: str,
     error: str,
   },
@@ -182,6 +197,13 @@ export function callResultSchema(dataSchema?: JsonSchema): JsonSchema {
 export function opDataSchema(op: Pick<Operation, "response" | "readOnly">): JsonSchema {
   if (!op.readOnly) return {};
   const r = op.response;
+  if (r.format === "file")
+    return {
+      type: "object",
+      description: "the file's metadata; path is where it was saved, when a files directory was named",
+      properties: { name: str, type: str, bytes: count, sha256: str, path: str },
+      required: ["name", "type", "bytes", "sha256"],
+    };
   const htmlItems = r.format === "html" && !!r.html && !r.extract;
   const list = htmlItems || (!!r.extract && hasWildcard(r.extract));
   const names = returnedFields(r);
@@ -282,6 +304,12 @@ export function listOperationsSchema(): JsonSchema {
   });
 }
 
+/** An address's reads on this machine, the closest first; `redacted` names args that are not repeated. */
+const CANDIDATES: JsonSchema = {
+  type: "array",
+  items: object({ site: str, op: str, description: str, args: anyObject, redacted: strings }),
+};
+
 /** find_sites: matches, best first. */
 export function findSitesSchema(): JsonSchema {
   const match = object({
@@ -297,6 +325,7 @@ export function findSitesSchema(): JsonSchema {
     unmatched: strings,
   });
   return object({
+    candidates: CANDIDATES,
     matches: { type: "array", items: match },
     related: { type: "array", items: object({ site: str, domain: str, displayName: str, installed: bool, note: str }) },
     registryError: str,
@@ -316,6 +345,7 @@ export function findContextSchema(): JsonSchema {
   return object({
     ok: bool,
     query: str,
+    candidates: CANDIDATES,
     text: str,
     sites: objects,
     also: objects,

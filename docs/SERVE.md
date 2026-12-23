@@ -32,6 +32,7 @@ goes to stderr. A program that starts the server reads the first stdout line for
 | `--port` | `8787` | `0` picks a free port |
 | `--allow-writes` | off | adds `POST /v1/write/{site}/{op}` and the MCP `call_write_operation` |
 | `--sites a,b` | every installed site | MCP: each op of these sites is also a tool of its own. OpenAPI: per-op paths for these sites only |
+| `--files-dir <dir>` | none | where reads that answer a file save it, on this machine (or `API_ANYTHING_FILES_DIR`); no request can name one |
 | `--no-learn` | | hides `POST /v1/learn` and `learn_site` |
 | `--cors <origin>` | none | a browser origin allowed to call; repeat the flag for more |
 | `--public-url <url>` | | the address a tunnel or proxy gives the server (see below) |
@@ -60,7 +61,8 @@ The token is never printed to stdout. To change it, delete the file and restart 
 
 Every body is JSON in and JSON out (`content-type: application/json`). A call answers the same
 result as the library's `call()`: `data` is a list of records when the op returns a list, never
-MCP's `{columns, rows}` table. Otherwise an answer is the MCP tool's for the same input, with one
+MCP's `{columns, rows}` table. A read that answers a file has its `{name, type, bytes, sha256, path?}`
+in `data`, never its bytes; `path` is on the server's machine. Otherwise an answer is the MCP tool's for the same input, with one
 field added, `nextRequest` (below). The answers use MCP's names: a `next` hint says
 `call get_job` or `list_operations`, and `nextCall.tool` names a tool. The table gives the
 endpoint for each tool.

@@ -806,6 +806,54 @@ default or example. File writes run at tier 1 or 2 only; tier 3 is refused, sinc
 caller's bytes to disk for Chrome. A file body is sent once, never follows a redirect, and its
 digest, size and type join the duplicate check; the bytes are not logged, captured or kept.
 
+### Reads that answer a file
+
+A read may answer a PDF, an image or any other file: `response: {format: "file", accept?, maxBytes?}`
+(`files.ts`). `accept` lists the media types that are the file (`image/*` allowed); without it, any
+type but HTML and JSON is, the two a site also answers errors and sign-in pages with. `maxBytes` bounds
+it below the cap on any body. A file response has no recipe, shape or paging, and is never a write's.
+
+- **The answer.** `data` is `{name, type, bytes, sha256, path?}`: the metadata, never the content. The
+  bytes are held beside `data` in memory (`bytesOf`, a WeakMap keyed by it), so what keeps, compares,
+  logs or prints an answer (`results.json`, snapshots, `calls.jsonl`, MCP, REST) has no field to find
+  them in. With `changes`, two answers are compared by that metadata, the hash included and the path
+  left out. A cached answer (`maxAgeMs`) has no file, so a call with somewhere to put one asks the site.
+- **Where the bytes go** (`savefile.ts`). Only to a directory the caller named: `--files-dir` (or
+  `API_ANYTHING_FILES_DIR`) on `call` and `batch`, the same as a start flag of `mcp` and `serve`, and
+  `filesDir` in the library. No tool or endpoint takes it as an argument, so an agent cannot choose where
+  files go. Without one the call is still ok, with the metadata and a `next` that says how to get the
+  file. The library's `fileBytes: true` hands the bytes back as the result's `fileBytes`. A file is
+  written only for an ok answer, and never for a readback or with `changesOnly`. A directory that cannot
+  be used is an `error` before anything is sent.
+- **Writing it.** The name is the site's choice, so it is reduced to one plain name (`plainName`): the
+  last part of any path in Content-Disposition's `filename*` or `filename`, else of the address that
+  answered or was asked for when it has an extension, else the op's name. It keeps no control or
+  invisible character, none Windows refuses, no leading dot and no device name (`CON` becomes `_CON`),
+  and at most 120 bytes. The directory is resolved with `realpath`. The bytes go to a temporary name
+  there (mode 0600), which is then linked to the final one: that fails on any name in use, a dangling
+  link's too, so nothing is overwritten or written through, a taken name takes a number (`a-2.pdf`), and
+  the final name never holds part of a file. Where a file system has no hard links, the name is created
+  exclusively and the whole file renamed onto it.
+- **Judging it** (`judgeFile`). An accepted type with a 2xx is the file, and its bytes are never searched
+  for a wall's or a refusal's words. Any other status, and any HTML or JSON, is judged as it would be
+  where JSON was expected: sign-in, challenge, rate and consent rules hold. A 2xx that is none of those
+  and not of the file's type is `drift` with `missing`, so the example args tell a document the site does
+  not have (`input`) from an operation that moved. An empty body and a 206 are `error`; a file over
+  `maxBytes` or the cap is the same `error` as any body too large.
+- **Tiers.** 1 and 2 only. At tier 2 the page reads the body as bytes and hands it out in base64. A page's
+  fetch follows a redirect to another origin only where that origin allows it (CORS), so a file behind
+  one may need tier 1. A trigger run gives no file's bytes, so tier 3 is refused as for uploads, and a
+  wall at tier 2 ends the call with the step that clears it. Drift heals by rescan or recapture as for
+  any read, replayed at tier 1 or 2, and keeps `response` as it is.
+- **Learning.** `add` and `learn` take `--response-file` (`learn_site`: `responseFile`; `learnfile.ts`).
+  The request is the one picked, or the one that carries the most example values among those answered
+  with a type that is no text; a page or JSON counts only when it is sent as an attachment, and `accept`
+  then names its type. It is learned from the request the site was asked, never from a redirect's
+  target, which is often a temporary, signed address: picking that one learns the first, with a
+  warning. A viewer's `Range: bytes=` header is dropped. A saved capture leaves out the bodies of files.
+  An op that would need tier 3 is not saved. Learned again, an op keeps its `accept` and `maxBytes`.
+- **Sharing.** `vetShared` refuses a file response in any shared or pulled spec, a readback's included.
+
 ## Failure classifier (`classify.ts`)
 
 Every response is classified, never by status code alone:
@@ -990,7 +1038,7 @@ valid Retry-After, a future `X-RateLimit-Reset` in epoch seconds sets a site-wid
 reset when it is no more than an hour away. When both headers are valid, Retry-After sets the wait
 and the quota reset still identifies a site-wide hold. An active site-wide block takes precedence over an operation's
 rate limit. A `blocked` answer
-at every tier the op climbs to (3 for a read, 2 for a write), or a 451 at any tier, sets 10 minutes. A
+at every tier the op climbs to (3 for a read, 2 for a write or a read that answers a file), or a 451 at any tier, sets 10 minutes. A
 local `blocked` (a tier cap, no browser, an unconfirmed op) sets none. While it lasts, `call()`
 answers `rate` or `blocked` without sending anything, a write before its ledger records it
 (`write: "not_sent"`), with `cooling: true`, `retryAfterMs` counting down to its end and a `reason`
@@ -1044,7 +1092,7 @@ context to the registry and back (REGISTRY.md). `ops` and `list_operations` show
 |---|---|---|
 | 1 | Node `fetch` + domain/path-scoped cookie jar + session values; redirects followed by hand under the redirect policy below (cookies set on a hop ride on the next); Set-Cookie answers are merged into the jar; the body is decoded with its declared charset | default |
 | 2 | `fetch()` inside a real page on the site origin (real TLS, cookies, sec-fetch); redirects one hop at a time under the same policy | tier 1 `blocked`, or op `minTier: 2` |
-| 3 | run the trigger in the browser, capture the matched response | op `minTier: 3`, or after a heal fails for reads |
+| 3 | run the trigger in the browser, capture the matched response; never for an upload or a read that answers a file | op `minTier: 3`, or after a heal fails for reads |
 
 Each tier reads an event-stream answer to its end or to the bounds of Streamed answers (Response
 extraction), never longer, so a stream that never ends cannot hold a call or an MCP server: the
@@ -1247,7 +1295,8 @@ an ok rate 20 points lower (3 calls in each window at least: fewer say nothing).
 carries `next`, phrased as a call's is. A read remembered above its own `minTier` is called once
 with `--max-tier` at that tier. That needs no new mechanism: an answer at the op's own tier already
 forgets the escalation. It also carries `storage`, whether credential files are sealed here, and a
-`plaintext` problem for each session file left unsealed with no key ("Sealed files").
+`plaintext` problem for each session file left unsealed with no key ("Sealed files"), and
+`session_expired` or `session_expiring` for a sign-in the site's ops need (`sessions`, under Logging in).
 At tier 2 `timeoutMs` sets one deadline at the start of the page fetch, before opening Chrome:
 the browser's start, session seeding, pacing, the first load of the origin page, every hop of the
 fetch, and the wait and second fetch after the page navigated all draw on it. A transient
@@ -1881,6 +1930,22 @@ not the initial shortened preview. This recovers oversized strings, objects, and
 without a new site request. Changing the projection in JSON-fragment mode requires restarting
 at offset 0. Missing, expired, or evicted ids fail locally and never rerun the call.
 
+**Exports** (`format.ts`; CLI `call` and `result` with `--format csv|tsv|jsonl` or `--out <file>`). A
+cap that saves an agent tokens would lose rows from a file, so an export takes the projected answer with
+no cap (`CallOptions.whole`, `GetResultOptions.whole`, both internal: neither MCP nor a host offers
+them), and `--max-chars` does not cut it. What the answer itself lacks is said: `nextPage` and
+`hasMore` for one page of a list, `truncated` for a stream read to a bound. A kept answer carries these
+three (`limits`, beside the kept answer), so `result` says them too. Rows are a list of objects, the one list
+of objects inside the answer, or an object with no list in it. Two lists, a list of plain values or a
+scalar are refused rather than guessed at, since a wrong guess is a file that looks right. The `next`
+names `--fields` and jsonl and never the site's own keys, which are in `error`. Columns are the union of
+keys in first-seen order, or the view's fields. csv is RFC 4180. A text cell or a column name that
+starts with `=`, `+`, `-` or `@` and is not a number gets an apostrophe in csv and tsv, because the text
+is a website's and a spreadsheet would run it; jsonl and json are exact. Every flag and the target are
+checked before anything is sent, so an existing file costs no request. The file is written 0600 under a
+temporary name beside the target. It is then put in place with a hard link, which fails when another
+process made the file meanwhile, or with a rename under `--overwrite`. An export of a write is refused before it is sent: a refused shape or a full disk after the
+send would read as a failed write and invite a second one.
 ### Streamed answers (`stream.ts`)
 
 An answer that arrives as server-sent events (`text/event-stream`: an `EventSource`, or a `fetch` or
@@ -2113,7 +2178,8 @@ the two continuations are independent, and `hasMore` describes the site only.
 One JSON file per site: `{ name, displayName, baseUrl, description, pace?, aliases?, operations[] }`, zod-validated
 (`pace` is the site's budget, under Execution ladder; an op's `response.key` names what tells its
 items apart for `changes`, and the shared rules require it to be a path to one value in a field the
-recipe returns).
+recipe returns; `response.format` is `json`, `html`, `embedded` or, for a read, `file`, under Reads that
+answer a file).
 `aliases` lists the other registrable domains people know the site by, when that is not the domain of
 where its requests go: the bundled `imdb` calls `v3.sg.media-imdb.com` and lists `["imdb.com"]`. A
 search by domain or URL (`matchQuery`, the client's and the registry's) matches the site's own domains
@@ -2911,6 +2977,16 @@ or whose literal (outside `{param}`s) is random-looking; add's save and `export`
   duplicate guard records the write, so a call that sends nothing leaves nothing for a repeat to be
   held back by. Nothing sent means the send-once rule is untouched. This check ignores `guestCookies` (see above), so a guest's write still
   reaches the server, whose 401 or 403 is retried as any write's is.
+- **`sessions [site]`** (`sessions.ts`) lists the stored sessions from their files: `loggedIn`, `source`,
+  the sign-in cookies' names, the earliest `expiresAt` among them and `updatedAt`. It uses the rules a
+  login is judged by (`signInCookies`, `loggedIn`, guest names aside, `loginCookies` alone when pinned).
+  `problem` is `session_expired` or, within 3 days of the end, `session_expiring`, each with a `next` by
+  the session's source. A save drops expired cookies, so a login on record with no live sign-in cookie
+  is also expired when the spec pins `loginCookies` or has an op learned signed in. `status` and
+  `site_status` add both as problems for sites with an op learned signed in (`sessionProblems`). There
+  is no MCP tool of its own: an agent reads `site_status`, and the list is for a person. It sends
+  nothing and saves nothing, a file that cannot be opened is one entry with its reason, and cookie
+  names are the only part of a session it prints.
 - **`logout <site|url>`** takes what `login` takes: a site or session file of that very name first
   (the names `status` and a seal error list), else the site `login` would name for that domain or URL;
   a name that is neither is an error, never a success. It deletes the session file (it reads no sealed
@@ -3043,7 +3119,7 @@ independent alternative.
 ## Agent interface
 
 - **CLI** `api-anything`:
-  - `login <site|url> [--profile "Chrome/Profile 1"] [--window] [--cookies <file>]`, `logout <site>`
+  - `login <site|url> [--profile "Chrome/Profile 1"] [--window] [--cookies <file>]`, `logout <site>`, `sessions [site]`
   - `capture <url> [--steps ...] [--interactive]` prints a compact, noise-filtered list of candidate
     requests with ids. Its `next` recommends the learn step, unless the page is a bot challenge, a
     sign-in page, or an HTTP error that is itself the best candidate (an erroring document that loaded
@@ -3058,7 +3134,7 @@ independent alternative.
     and `alternatives` URLs are shown the same way, and so are the request URLs and bodies `inspect`
     shows (keeping its `--example` values). None is `data`, which stays the site's answer
   - `add <site> <op> --trigger <url-template> --example k=v [--example2 k=v] [--match ...] [--pick ...] [--paging ...] [--write]`
-  - `call <site> <op> [k=v ...] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--allow-writes] [--again] [--idempotency-key <k>] [--force]` (`--force`: send through a cool-down; success clears the applicable holds; `--max-age` and `--changes`: see Watching, under Response extraction)
+  - `call <site> <op> [k=v ...] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--allow-writes] [--again] [--idempotency-key <k>] [--force] [--format csv|tsv|jsonl] [--out <file>] [--overwrite] [--trace]` (`--force`: send through a cool-down; success clears the applicable holds; `--max-age` and `--changes`: see Watching, and `--format` and `--out`: see Exports, both under Response extraction)
     accepts `--json -` for an args object on stdin (at most 4 MiB); positional `k=v` overrides its keys.
   - `batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3]`
     reads JSONL `{id?, site, op, args?}` from the file or stdin (the default). `batch.ts`'s
@@ -3127,6 +3203,8 @@ independent alternative.
   - `context "<words | domain | url>" [--budget n] [--site s]` turns a task into a ranked, budgeted
     map of this machine's sites and ops, from the same graph `find_context` uses. It is the one-call
     CLI entry before `ops` and `call`; on a miss, `search` still asks the shared catalog.
+  - `resolve <url>` prints the installed reads whose page an address is, each with its ready `command`;
+    `call <url>` calls it when there is exactly one (see A pasted address)
   - `sites`, `ops <site>` (params with their description and format, `returns` where the recipe names them: the keys a result item
     can carry, read from the op's `pick`, else from an HTML recipe's fields when no `extract` reshapes its
     items, so it cannot disagree with the recipe; a key the site leaves out is absent, and the site's notes: `<site>.md` beside its
@@ -3184,6 +3262,40 @@ independent alternative.
     the same step for a
     program. `test/execute.test.ts` checks the fields over every class, a read and a write, and
     what was sent.
+  - **Trace** (`trace.ts`; CLI `call --trace`, library and MCP `call_operation` `trace: true`): the
+    attempts in the call's own `log`, the list a write's status is read from: `tier`, `class`, `status`,
+    media type, `reason`, `ms`, `step` (`retry`, `plain`, `example`, `recovery`, `heal`) and, at tier 3,
+    the final page. A `retry` or a `recovery` of the main ladder is told by the class of the ladder's
+    earlier attempt at that tier; every other attempt names its step where it is made. An entry is made
+    only when asked for. It is redacted as a `reason` is, once against the session as it was at the
+    attempt and again at the end against all the call captured, and every address in it is cut to its
+    origin and path, since a query can hold a token no session knows. It is added to the result after the
+    call log, the ledger, the report and the kept answers are written, so none of them holds it. Over MCP
+    a traced call is a job of its own, so it does not join an identical call that has no trace.
+- **A pasted address** (`url-match.ts`): `resolve <url>`, `call <url>`, and the `candidates` of
+  `find_context` and `find_sites` read an address back through the installed specs' `trigger.url`
+  templates, so a pasted page needs no reading by the agent. `matchUrl(address, sites)` is pure: no file,
+  no network. Host (`www.` dropped; an alias stands for the registrable domain of `baseUrl`, so
+  `www.imdb.com` never becomes an API host), literal segments and literal query params must match, other
+  query params and the fragment do not count, and a template whose fragment is a route (`#/invoices/{id}`)
+  is matched on it too. The address is untrusted text, so no regex is made from it: segments are compared
+  by string search, in time linear in its length. The args then go through `requestArgs`, the check a
+  call makes, under its deadline (`DEADLINE.args`). A check stopped twice (a busy machine can stop one
+  that is fast) ends its own site's matches and no other's.
+  - Percent-encoding is decoded once. An encoded slash stays in its value. A plain one ends it, except
+    for a param the spec shows takes slashes (named `path`, or an example, default or passing check with
+    one), and only when the template has a single such param, so there is one way to read it. Text two
+    holes could share out in two ways (`a-b-c` as `{x}-{y}`) is no match. Trailing path params may be
+    missing when the call has a default for them.
+  - Every read that fits is returned, ranked by its template: literal segments, then literal query
+    params, then segments with literal text beside a param. Nothing is picked from several: `call` prints
+    them and exits 1, and MCP gives no `nextCall`. Writes are skipped before anything is compared.
+  - The address stays on the machine. The registry is asked what it was before, the registrable domain
+    (`registryQuery`), and the MCP answers repeat the address without its user name, query and fragment
+    (`shownQuery`). A credential-shaped arg (`credentialArgs`) is shown as `[redacted]` and named in
+    `redacted`, with no `nextCall`, which would send that text.
+  - 14 of the bundled reads cannot be found by their page, since it does not hold a required arg
+    (`test/url-match.test.ts` lists them, and resolves every other one from its example).
 - **MCP server** (`api-anything mcp`) with fixed meta-tools: `find_context`, `list_sites`, `find_sites`, `list_operations`,
   `call_operation`, `call_batch`, `get_result` (local result views, above), `get_job`, `site_status`
   (`status`, see the call log), `login` (so an agent can fix an `auth` failure itself) and `learn_site`
@@ -3524,7 +3636,7 @@ independent alternative.
   and the call options `maxTier`, `timeoutMs`, `fetchImpl`, `maxAgeMs`, `changes`, `changesOnly`, `watch`. Invalid bounds or too many items throw
   before any call; invalid items fail individually. Breaking iteration starts no further calls
   and waits for those already running to finish.
-- Library: `call`, `describeOperation(siteSpec, op)`, `prepareLink(siteSpec, sourceOp, item, link,
+- Library: `call`, `matchUrl(address, siteSpecs)`, `describeOperation(siteSpec, op)`, `prepareLink(siteSpec, sourceOp, item, link,
   extraArgs?)`, and the existing safe registry reads `search(query)` and `pull(site)`.
   The description builder is shared with MCP's input schema; the link helper returns complete
   `{site, op, args}` without executing, validating/coercing values, or granting permission for a

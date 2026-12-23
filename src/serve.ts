@@ -47,7 +47,7 @@ export const MAX_CONCURRENT = 8;
 /** A socket that sends and receives nothing this long is closed (an MCP event stream excepted). */
 const IDLE_MS = 120_000;
 
-export interface ServeOptions extends Pick<ServerOptions, "allowWrites" | "sites" | "waitMs" | "run"> {
+export interface ServeOptions extends Pick<ServerOptions, "allowWrites" | "sites" | "filesDir" | "waitMs" | "run"> {
   /** calls running at once; one more is answered 429 at once. Default MAX_CONCURRENT */
   maxConcurrent?: number;
   /** how long an idle socket stays open; default 120 s */
@@ -338,6 +338,7 @@ export async function serve(o: ServeOptions = {}): Promise<Served> {
   const serverOptions: ServerOptions = {
     allowWrites,
     sites: o.sites ?? [],
+    ...(o.filesDir !== undefined ? { filesDir: o.filesDir } : {}),
     waitMs,
     jobs,
     permits,

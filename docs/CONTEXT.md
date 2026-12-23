@@ -98,6 +98,8 @@ for a single clear op, call it with the named args (a write only when the server
 `call_write_operation`, and never as a `nextCall`: `next` names it with its warning); when the query
 named a site but no particular op, call `list_operations` to
 choose; when nothing matched, use `find_sites` and then `learn_site`.
+When the query is a page's address, `candidates` lists the reads whose page it is, with their args, and
+`next` and `nextCall` are about them.
 Use `site` to confine a question to a site the user already named; other sites then move to `also`
 instead of disappearing.
 

@@ -893,6 +893,8 @@ export function vetShared(site: Site, notes?: string): Vetted {
       if (p.type === "file")
         errors.push(at(`param ${JSON.stringify(p.name)} is a file: a shared spec cannot carry one`));
     }
+    // Nor does it write bytes a stranger's operation chose to the caller's disk.
+    if (op.response.format === "file") errors.push(at("answers with a file: a shared spec cannot carry one"));
     // The match is what a trigger run lets through as the op's own request: one naming no request lets every one through.
     if (!op.match.host && !op.match.path && !op.match.operationName)
       errors.push(at("its match names no host, path or operationName"));

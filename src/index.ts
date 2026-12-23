@@ -43,3 +43,4 @@ export {
 } from "./spec.js";
 export { exportSite, listSites, loadSite, saveSite } from "./store.js";
 export type { CaptureResult, Exchange, StoredCookie, TriggerStep } from "./types.js";
+export { matchUrl, type UrlMatch } from "./url-match.js";

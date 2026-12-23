@@ -12,6 +12,7 @@ import { strayLogin } from "./login.js";
 import { meansOf, nextStep, type ReviewCategory } from "./review.js";
 import { plaintextFiles, plaintextSessions, SealError, type Sealing, sealing } from "./seal.js";
 import { home } from "./session.js";
+import { type SessionProblem, sessionProblems } from "./sessions.js";
 import type { Operation, Site } from "./spec.js";
 import { median } from "./stats.js";
 import {
@@ -81,7 +82,8 @@ export interface Problem {
     | "plaintext"
     | "settings"
     | "login"
-    | "review";
+    | "review"
+    | SessionProblem;
   detail: string;
   next: string;
 }
@@ -576,6 +578,7 @@ export function status(site?: string, now = Date.now()): Status {
     if (site || r.status.ops.length || r.status.cooling) sites.push(r.status);
     problems.push(...r.problems);
   }
+  problems.push(...sessionProblems(site, now));
   const kept = storageStatus(site);
   const settings = settingsProblem();
   if (settings)

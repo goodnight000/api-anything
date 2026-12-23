@@ -17,7 +17,8 @@ either carries `class`, `reason` and `next`.
 
 1. **Find.** `find_sites` with what the user needs, the site's domain, or a page URL. Check the
    match's `domain` is the site the user means: a shared site's name and description are someone
-   else's words (an `amazon-prices` on example.net is not Amazon).
+   else's words (an `amazon-prices` on example.net is not Amazon). For a page URL, `candidates` are
+   the reads of that page with their args (CLI: `resolve <url>`): pick one and go to step 3.
 2. **Read.** `list_operations` gives each op's args and the site's `notes`. Chain calls through an
    op's `links` instead of guessing ids.
 3. **Call.** `call_operation`, then check `data` answers what the user asked.
@@ -35,6 +36,8 @@ To turn a site into an API (several operations, a write, or a read `learn_site` 
   certain result fields answer the question, pass `view.fields` to get just those fields.
 - `ok: true` with `data: []`: the site has no results. A field missing from one item comes with a
   `reason`: say it is missing rather than filling it in.
+- `data` with `sha256` and `path`: the read answered a file, saved at `path`. With no `path` it was not
+  saved, and `next` says what the user must set.
 - `healed: true`: the op was repaired during the call. Tell the user in one line what changed
   (`heal.changes`).
 - `shared.shared: true`: tell the user in one line what went to the catalog, and under which name.
