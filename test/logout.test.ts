@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { addCookiesToProfile, browserAvailable, closeBrowser, profileCookies, runTrigger } from "../src/browser.js";
 import { CaptureUnavailable, loadCapture, profileDir } from "../src/heal.js";
 import { logout, resolveLoginTarget } from "../src/login.js";
@@ -13,6 +11,7 @@ import { loadSession, saveSession, sessionFile, writePrivate } from "../src/sess
 import { parseSite } from "../src/spec.js";
 import { saveSite } from "../src/store.js";
 import type { StoredCookie } from "../src/types.js";
+import { cliProcess, cli as runCli } from "./fixture/cli-run.js";
 import { startFixture } from "./fixture/server.js";
 
 const home = mkdtempSync(join(tmpdir(), "aa-logout-"));
@@ -150,7 +149,6 @@ test("logout says when the profile kept the site's cookies", async () => {
 });
 
 test("logout never answers none for a site whose domain it cannot know: a sign-in in the profile is kept, with a next", async () => {
-  const root = fileURLToPath(new URL("..", import.meta.url));
   // an unreadable spec: the name `linkedin` is no domain, and the cookie is on linkedin.com
   await apart(async (own) => {
     writePrivate(join(own, "sites/linkedin.json"), "{ not JSON");
@@ -163,14 +161,7 @@ test("logout never answers none for a site whose domain it cannot know: a sign-i
     assert.ok(!existsSync(sessionFile("linkedin")));
     // the CLI: exit 1, and the next is the one that works here, not "run it where a browser is found"
     saveSession("linkedin", { cookies: [], values: {} });
-    const out = await new Promise<{ code: number; stderr: string }>((resolve) =>
-      execFile(
-        process.execPath,
-        ["--import", "tsx", join(root, "src", "cli.ts"), "logout", "linkedin"],
-        { cwd: root, env: process.env },
-        (err, _stdout, stderr) => resolve({ code: err ? Number(err.code ?? 1) : 0, stderr }),
-      ),
-    );
+    const out = await runCli(own, ["logout", "linkedin"]);
     assert.equal(out.code, 1);
     assert.match(out.stderr, /next: .*api-anything logout <domain>/);
     // by the domain, the same profile is read for that domain
@@ -191,20 +182,11 @@ test("logout never answers none for a site whose domain it cannot know: a sign-i
 });
 
 test("the CLI's logout names the site it logged out, and exits 1 with a next when the profile kept the cookies or the name is no site", () =>
-  apart(async () => {
-    const root = fileURLToPath(new URL("..", import.meta.url));
-    const cli = (...args: string[]) =>
-      new Promise<{ code: number; out: Record<string, unknown>; stderr: string }>((resolve) =>
-        execFile(
-          process.execPath,
-          ["--import", "tsx", join(root, "src", "cli.ts"), ...args],
-          { cwd: root, env: process.env },
-          (err, stdout, stderr) =>
-            resolve({ code: err ? Number(err.code ?? 1) : 0, out: JSON.parse(stdout || "{}"), stderr }),
-        ),
-      );
+  apart(async (own) => {
+    const said = (r: { code: number; stdout: string; stderr: string }) => ({ ...r, out: JSON.parse(r.stdout) });
+    const cli = async (...args: string[]) => said(await runCli(own, args));
     saveSession("dummy.test", { cookies: [cookie(".dummy.test")], values: {} });
-    const done = await cli("logout", "www.dummy.test");
+    const done = said(await cliProcess(own, ["logout", "www.dummy.test"]));
     assert.equal(done.code, 0, done.stderr);
     assert.deepEqual(done.out, { ok: true, site: "dummy.test", loggedOut: true, session: true, profile: "none" });
 

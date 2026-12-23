@@ -1,12 +1,10 @@
 /** `trace`: each attempt a call made, redacted as its reason is, and no difference to the call itself. */
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { browserAvailable, closeBrowser } from "../src/browser.js";
@@ -17,10 +15,10 @@ import { loadSession, saveSession } from "../src/session.js";
 import { parseSite } from "../src/spec.js";
 import { saveSite } from "../src/store.js";
 import { traceEntry, traceOf } from "../src/trace.js";
+import { cli } from "./fixture/cli-run.js";
 import { type Fixture, startFixture } from "./fixture/server.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "aa-trace-"));
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
 process.env.API_ANYTHING_HOME = HOME;
 
 const OLD = "Aa1Bb2Cc3Dd4Ee5Ff6Gg7H";
@@ -343,7 +341,8 @@ describe("a call that climbs from tier 1 to 3", { skip: !browserAvailable() && "
     forget();
     const client = new Client({ name: "probe", version: "0" });
     const [a, b] = InMemoryTransport.createLinkedPair();
-    await createServer().connect(a);
+    const unpaced: typeof call = (site, op, args, o) => call(site, op, args, { ...o, minIntervalMs: 0 });
+    await createServer({ run: { call: unpaced } }).connect(a);
     await client.connect(b);
     try {
       const tools = (await client.listTools()).tools;
@@ -362,16 +361,9 @@ describe("a call that climbs from tier 1 to 3", { skip: !browserAvailable() && "
   });
 
   test("the CLI prints it in the result, and beside an export", async () => {
-    await closeBrowser(); // this process's hold on the profile
     const run = (...args: string[]) =>
-      new Promise<{ code: number; stdout: string; stderr: string }>((done) =>
-        execFile(
-          process.execPath,
-          ["--import", "tsx", join(ROOT, "src", "cli.ts"), "call", "climb", "list", "q=cups", "--trace", ...args],
-          { cwd: ROOT, env: { ...process.env, API_ANYTHING_HOME: HOME } },
-          (err, stdout, stderr) => done({ code: err ? Number(err.code ?? 1) : 0, stdout, stderr }),
-        ),
-      );
+      cli(HOME, ["call", "climb", "list", "q=cups", "--trace", "--min-interval", "0", ...args]);
+
     forget();
     const r = await run("--max-tier", "1");
     assert.deepEqual(steps(JSON.parse(r.stdout)), [
