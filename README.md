@@ -11,7 +11,7 @@
 [![CI](https://github.com/goodnight000/api-anything/actions/workflows/ci.yml/badge.svg)](https://github.com/goodnight000/api-anything/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3987e5)](LICENSE)
 
-[Why not curl](#why-not-just-curl-the-page) · [What it does](#what-you-can-do-with-it) · [Connect your agent](#connect-your-agent) · [Sites](#sites-that-work-out-of-the-box) · [Teach it a site](#teach-it-a-new-site) · [Speed](#compared-with-driving-a-browser) · [Safety](#safety) · [Docs](#docs) · [Website](https://apianything.sh)
+[Why not curl](#why-not-just-curl-the-page) · [What it does](#what-you-can-do-with-it) · [Connect your agent](#connect-your-agent) · [Sites](#sites-that-work-out-of-the-box) · [Teach it a site](#teach-it-a-new-site) · [Or a browser?](#compared-with-driving-a-browser) · [Safety](#safety) · [Docs](#docs) · [Website](https://apianything.sh)
 
 </div>
 
@@ -175,9 +175,17 @@ installs check them before they go live. [Learning, step by step](docs/QUICKSTAR
 ## Compared with driving a browser
 
 A browser agent can use any page, so it is the more general tool. API Anything is for the reads you
-repeat: it skips the page.
+repeat. It asks for the data the page would have asked for, and skips the page.
 
-<!-- race -->
+| | Agent driving a browser | Agent with API Anything |
+|---|---|---|
+| A site it has never seen | Works | Has to learn the read first, which takes two page loads |
+| A read it knows | Opens the page, waits, reads it | One call, usually without a browser |
+| What the agent reads | The page, or what it picks out of it | The fields it asked for |
+| Clicking and typing its way through a site | Yes | No |
+| Writes | Whatever the page allows | Off until you allow them, and never sent to learn them |
+
+[Earlier measurements, with their methods](bench/README.md)
 
 ## Sites you are signed in to
 
