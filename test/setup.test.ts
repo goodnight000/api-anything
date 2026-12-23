@@ -989,6 +989,33 @@ test("Windows: a CLI that is a .cmd is not started, and an entry with npx.CMD is
     assert.ok(json(file).mcpServers["api-anything"].args.includes(`api-anything@${VERSION}`), file);
 });
 
+test(
+  "Windows: an entry in a config with comments is kept, though the agent's .cmd cannot be started",
+  posix,
+  async () => {
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    process.env.PATHEXT = ".EXE;.CMD";
+    writeFileSync(join(bin, "code.CMD"), "");
+    chmodSync(join(bin, "code.CMD"), 0o755);
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+    try {
+      const text = '{\n  // mine\n  "servers": { "api-anything": { "command": "x" } }\n}\n';
+      write(paths.vscodeJson(), text);
+      assert.equal((await setup({ agents: ["vscode"], share: false })).agents[0]!.mcp, "kept");
+      assert.equal(read(paths.vscodeJson()), text);
+    } finally {
+      Object.defineProperty(process, "platform", platform);
+    }
+  },
+);
+
+test("on a system that tells cases apart, NPX is the user's own program", posix, async () => {
+  const mine = { command: "/opt/tools/NPX", args: ["-y", "api-anything", "mcp"] };
+  write(paths.cursorJson(), JSON.stringify({ mcpServers: { "api-anything": mine } }));
+  assert.equal((await setup({ agents: ["cursor"], share: false })).agents[0]!.mcp, "kept");
+  assert.deepEqual(json(paths.cursorJson()).mcpServers["api-anything"], mine);
+});
+
 test("the command holds nothing a client would expand or have to escape", posix, () => {
   const script = launch(SERVER).args[1]!;
   assert.ok(!script.includes("${"), "Claude Code, Cursor, VS Code and Hermes expand a braced name");

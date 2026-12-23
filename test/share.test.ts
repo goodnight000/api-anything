@@ -951,8 +951,10 @@ test("reports are never sent with sharing off, and never hold a call or the exit
   fake.hang = true;
   const r = await call("demo", "search", { q: "x" }, { maxTier: 1, minIntervalMs: 0, fetchImpl });
   assert.equal(r.ok, true);
-  await settle(300);
-  // a registry that does not answer is given up on: the report on its way is stopped, not left to its 20 s timeout
+  // a registry that does not answer is given up on, well before the report's own 10 s
+  const gaveUp = await Promise.race([settle(300).then(() => true), new Promise((r) => setTimeout(r, 5000, false))]);
+  assert.equal(gaveUp, true, "settle waited for a registry that hangs");
+  // and the report on its way is stopped, so it does not hold the process open until its timeout
   for (let i = 0; i < 100 && !fake.abandoned; i++) await new Promise((r) => setTimeout(r, 20));
   assert.equal(fake.abandoned, 1);
   fake.hang = false;

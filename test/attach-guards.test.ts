@@ -22,6 +22,7 @@ import { lockPath } from "../src/lock.js";
 import { updateSite } from "../src/store.js";
 import { type EdgeFixture, startEdgeFixture } from "./edge/browser-surface.fixture.js";
 import { type Fixture, startFixture } from "./fixture/server.js";
+import { stuckPageKeepsItsGuard } from "./fixture/stuck-page.js";
 import {
   freePort,
   sleep,
@@ -170,6 +171,25 @@ describe("guarded runs in an attached browser", { skip: !BIN && "no Chromium bro
     // control: a run that learns no write lets the popup's message out
     await capturePage({ url: `${edge.url}/chat-popup`, steps: popup });
     assert.equal(edge.wsMessages(), 1);
+  });
+
+  test("a page that will neither empty nor close keeps the socket guard until it is really gone", () =>
+    stuckPageKeepsItsGuard(edge));
+
+  test("a stylesheet the guard allows that is redirected to a write is stopped at the redirect", async () => {
+    const before = votes().length;
+    const seen = edge.calls.length;
+    const r = await capturePage({
+      url: `${edge.url}/vote-page`,
+      steps: [{ action: "click", selector: "#hop" }],
+      write: true,
+    });
+    assert.ok(edge.calls.slice(seen).includes("/safe.css"), "the stylesheet itself was allowed");
+    assert.deepEqual(votes().slice(before), [], "the redirect carried the request to the write");
+    assert.deepEqual(
+      r.exchanges.filter((e) => e.request.url.endsWith("/api/vote?how=hop")).map((e) => [e.aborted, e.resourceType]),
+      [[true, "stylesheet"]],
+    );
   });
 
   test("no service worker is registered in api-anything's context, so none sends a write past the guard", async () => {

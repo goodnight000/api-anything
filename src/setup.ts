@@ -78,7 +78,10 @@ function ownEntry(e: Current | undefined): { npx: string; pkg: string; pin?: str
   const viaSh = e.command === SH && flag === "-c" && args.shift() === SCRIPT;
   const npx = viaSh ? args.shift() : flag === "-y" ? e.command : undefined;
   const [pkg, mcp, ...rest] = args;
-  if (typeof npx !== "string" || !/^npx(\.cmd)?$/i.test(basename(npx))) return undefined;
+  // Windows finds npx.cmd as npx.CMD; elsewhere another case is another program
+  if (typeof npx !== "string") return undefined;
+  const file = process.platform === "win32" ? basename(npx).toLowerCase() : basename(npx);
+  if (file !== "npx" && file !== "npx.cmd") return undefined;
   if (typeof pkg !== "string" || mcp !== "mcp" || rest.length) return undefined;
   // a pin is a whole version: a tag (`@next`) or a range is a choice setup never wrote
   const m = /^api-anything(?:@(\d+\.\d+\.\d+(?:-[\w.-]+)?))?$/.exec(pkg);
@@ -346,9 +349,10 @@ function cliOrJson(
   try {
     cur = entryIn(readJsonFile(file), key);
   } catch (e) {
-    if (!startable(cli.cmd)) throw e;
+    if (!onPath(cli.cmd)) throw e;
     // a config with comments is only read as text: a pin in it is the user's to move
     if (readFileSync(file, "utf8").includes(`"${NAME}"`)) return { agent, mcp: "kept", file };
+    if (!startable(cli.cmd)) throw e;
     return viaCli(agent, file, cli.cmd, cli.args, w);
   }
   if (!cur && startable(cli.cmd)) return viaCli(agent, file, cli.cmd, cli.args, w);

@@ -592,9 +592,13 @@ test("JSON fragments recover a long array, oversized single items, objects, and 
     '"'.repeat(600),
   ]) {
     const first = resultView(value, { maxChars: 256 });
-    // an array whose items fit goes on item by item; asked for as JSON, it comes in fragments like the rest
-    assert.equal(first.more?.format, Array.isArray(value) && value.length > 2 ? undefined : "json");
-    let more: ResultCursor | undefined = { resultId: first.resultId!, offset: 0, format: "json", maxChars: 256 };
+    // an array whose items fit goes on item by item; asked for as JSON, it comes in fragments like the rest,
+    // which go on from the cursor the answer gave
+    const byItem = Array.isArray(value) && value.length > 2;
+    assert.equal(first.more?.format, byItem ? undefined : "json");
+    let more: ResultCursor | undefined = byItem
+      ? { resultId: first.resultId!, offset: 0, format: "json", maxChars: 256 }
+      : first.more;
     let serialized = "";
     while (more) {
       const r = getResult(more.resultId, more);

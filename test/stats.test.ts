@@ -144,6 +144,32 @@ test("the CLI prints the JSON, or the card with --card, and refuses a window the
   }
 });
 
+test("stats counts a log of 400 interleaved calls in full", () => {
+  const day = (i: number) => (i % 25) * DAY + i * 1000;
+  seed(
+    Array.from({ length: 400 }, (_, i) => ({
+      ago: day(i),
+      site: `s-${i % 4}`,
+      op: `o-${i % 3}`,
+      class: i % 13 === 0 ? ("error" as const) : ("ok" as const),
+      ...(i % 6 === 0 ? {} : { tier: i % 10 === 0 ? (2 as const) : (1 as const) }),
+      ms: 5 + ((i * 37) % 400),
+      ...(i % 50 === 0 ? { healed: true } : {}),
+      ...(i % 70 === 0 ? { write: "accepted" as const } : {}),
+    })),
+  );
+  const s = stats(30, NOW);
+  assert.equal(s.calls, 400);
+  assert.deepEqual(s.topSites, [
+    { site: "s-0", calls: 100, okRate: 0.92 },
+    { site: "s-1", calls: 100, okRate: 0.92 },
+    { site: "s-2", calls: 100, okRate: 0.92 },
+    { site: "s-3", calls: 100, okRate: 0.93 },
+  ]);
+  // every sixth has no tier (67), and of the 40 at tier 2 those are 14
+  assert.deepEqual([s.sent, s.tiers, s.sites, s.ops, s.heals, s.writes], [333, { "1": 307, "2": 26 }, 4, 12, 8, 6]);
+});
+
 test("median: the middle value, two middles averaged and rounded, none for no values", () => {
   assert.equal(median([]), undefined);
   assert.equal(median([3, 1, 2]), 2);
