@@ -2702,7 +2702,11 @@ shared rules), calls it with the job's args through `cleanCall` with `publicOnly
 addresses only, every hop, as above), never with the user's sessions, and reports the outcome. A
 candidate with `minTier` above 1 is skipped: plain HTTP would fail it whether it works or not, and the
 report would count against it. The calls go from the user's IP address, which the verification question says.
-At most 20 a day (`~/.api-anything/verify-jobs.json`); a round stops when the client goes away.
+At most 20 a day (`~/.api-anything/verify-jobs.json`), checked before the registry is asked; a round stops
+when the client goes away. The same file holds when to ask next (`nextAsk`), set 15 minutes ahead under its
+lock before the request and cleared after a round that ran a job, or was cut short: so an empty or failed
+answer, or one with no job this install can run, is not asked for again meanwhile, and servers idle side by
+side ask once between them.
 
 **Recorded answers (`test/fixture/sites/<site>.json`).** CI cannot reach the sites, so for every
 bundled op it can, it keeps an answer trimmed to what the recipe reads: `{op, args, status,

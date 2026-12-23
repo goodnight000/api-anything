@@ -502,7 +502,8 @@ can promote a version, but they cannot replace one callers already rely on.
 Background verification makes the long tail move: an MCP server whose user said yes to sharing and to
 verification (setup's second question, `verify` in settings) and is idle for a minute asks
 `GET /v1/verify-jobs` for candidates and calls each with its published examples, plain HTTP only, no
-cookies, at most 20 a day, and reports the outcome. The calls go from the user's machine and IP address,
+cookies, at most 20 a day, and reports the outcome. After an answer with nothing to run, no server of that
+home asks again for 15 minutes. The calls go from the user's machine and IP address,
 only over https to a host under a public suffix that resolves to no private, loopback, link-local, CGNAT
 or unique-local address, every redirect hop included. A job is a candidate that:
 

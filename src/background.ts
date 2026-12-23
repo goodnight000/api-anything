@@ -3,7 +3,7 @@
  * registry for candidates this install has not reported, calls each with its published args over plain
  * HTTP with no cookies and no session values (clean.ts), only to public addresses, and reports the
  * outcome. Only with `verify` on in settings.json (its own answer, after a yes to sharing). At most 20 a
- * day. A candidate that needs the browser (minTier above 1) is skipped: plain HTTP
+ * day, and after a round with nothing to run no server of the home asks for 15 minutes. A candidate that needs the browser (minTier above 1) is skipped: plain HTTP
  * would fail it whether it works or not.
  */
 import { createHash } from "node:crypto";
@@ -20,24 +20,48 @@ import { cooling } from "./store.js";
 import { vetShared } from "./vet.js";
 
 export const DAILY_JOBS = 20;
+/** How long this home's servers leave the registry alone after an answer with nothing to run, or none. */
+const ASK_EVERY_MS = 15 * 60_000;
 const capFile = () => join(home(), "verify-jobs.json");
 
-/** Count one job against today's cap; false when today's are spent. */
-function spend(now: Date): boolean {
+/** Today's count of jobs run, and when this home's servers may ask for more (ms since the epoch). */
+interface Cap {
+  day?: string;
+  count?: number;
+  nextAsk?: number;
+}
+
+/** Read and rewrite the cap under its lock; `fn` gets today's count, and answers what to write, if anything. */
+function updateCap(now: Date, fn: (c: { count: number; nextAsk: number }) => Partial<Cap> | undefined): boolean {
   const day = now.toISOString().slice(0, 10);
   return withLock(capFile(), () => {
-    let c: { day?: string; count?: number };
+    let c: Cap;
     try {
-      c = readJson<{ day?: string; count?: number }>(capFile(), {});
+      c = readJson<Cap>(capFile(), {});
     } catch {
       c = {};
     }
-    const count = c.day === day ? (c.count ?? 0) : 0;
-    if (count >= DAILY_JOBS) return false;
-    writePrivate(capFile(), JSON.stringify({ day, count: count + 1 }));
-    return true;
+    const today = { count: c.day === day ? (c.count ?? 0) : 0, nextAsk: c.nextAsk ?? 0 };
+    const next = fn(today);
+    if (next) writePrivate(capFile(), JSON.stringify({ day, ...today, ...next }));
+    return !!next;
   });
 }
+
+/** Count one job against today's cap; false when today's are spent. */
+const spend = (now: Date) => updateCap(now, ({ count }) => (count < DAILY_JOBS ? { count: count + 1 } : undefined));
+
+/**
+ * Whether to ask the registry for jobs now: some of today's cap is left, and no server of this home asked
+ * within `everyMs`. The next ask is put off before this one goes, so servers idle together ask once.
+ */
+const mayAsk = (now: Date, everyMs: number) =>
+  updateCap(now, ({ count, nextAsk }) => {
+    const wait = nextAsk - now.getTime();
+    // a wait longer than the interval was set by a clock that has since moved back
+    if (count >= DAILY_JOBS || (wait > 0 && wait <= everyMs)) return undefined;
+    return { nextAsk: now.getTime() + everyMs };
+  });
 
 /**
  * The candidate a job names: the job's own copy when it hashes to the job's hash, else the version the
@@ -66,15 +90,19 @@ async function candidate(
   return { site: name, op: site.operations[0]! };
 }
 
-/** One round: the jobs the registry has for this install, today's cap allowing. Never throws. */
+/**
+ * One round: the jobs the registry has for this install, today's cap allowing. `askEveryMs`: how long
+ * every server of this home waits after a round that ran none (default: no wait). Never throws.
+ */
 export async function verifyCandidates(
-  o: { fetchImpl?: typeof fetch; signal?: AbortSignal; now?: Date; minIntervalMs?: number } = {},
+  o: { fetchImpl?: typeof fetch; signal?: AbortSignal; now?: Date; minIntervalMs?: number; askEveryMs?: number } = {},
 ): Promise<number> {
   // its own setting: sharing alone never sends this install's network to call other people's ops
   const s = loadSettings();
   if (!s.share || !s.verify || localOnly()) return 0;
   let ran = 0;
   try {
+    if (!mayAsk(o.now ?? new Date(), o.askEveryMs ?? 0)) return 0;
     const { jobs } = await registryRequest<{ jobs?: VerifyJob[] }>(`/v1/verify-jobs?limit=${DAILY_JOBS}`, {
       signed: true,
       signal: o.signal,
@@ -100,7 +128,13 @@ export async function verifyCandidates(
       if (outcome) queueReport({ hash: job.hash, outcome, tier: 1, ms: r.ms });
     }
   } catch {
-    // the registry could not be reached: the next idle minute asks again
+    // the registry could not be reached, or the home cannot be written: a later round asks again
+  }
+  try {
+    // there may be more where these came from, and a round cut short says nothing: no wait
+    if (o.askEveryMs && (ran || o.signal?.aborted)) updateCap(o.now ?? new Date(), () => ({ nextAsk: 0 }));
+  } catch {
+    // the wait stands
   }
   await flushReports(o.signal).catch(() => undefined);
   return ran;
@@ -130,7 +164,7 @@ export function idleWork(o: { idleMs?: number; everyMs?: number } = {}): { touch
     if (busy) return;
     if (Date.now() - last < idleMs) return void flushReports(stopper.signal).catch(() => undefined);
     busy = true;
-    void verifyCandidates({ signal: stopper.signal })
+    void verifyCandidates({ signal: stopper.signal, askEveryMs: ASK_EVERY_MS })
       .then(async () => {
         if (claimsDue()) await (await import("./share.js")).answerClaims(undefined, stopper.signal);
       })
