@@ -56,8 +56,11 @@ jobs:
       - run: npm ci
       # The browser tests drive the runner's installed Google Chrome; login opens a visible window.
       # REQUIRE_BROWSER=1 fails the run when no browser is found, where the browser tests would skip.
-      # Most of a browser test is waiting, so more files run at once than the runner has cores.
-      - run: xvfb-run -a npm test -- --test-concurrency=6 --test-shard=${{ matrix.shard }}/4
+      # Most of a browser test is waiting, so more files run at once than the runner has cores. Node reads
+      # its options only before the files, so `npm test -- --test-shard` would run every file in every shard.
+      - run: >-
+          xvfb-run -a node --import tsx --test --test-concurrency=6 --test-shard=${{ matrix.shard }}/4
+          "test/*.test.ts" "test/edge/*.test.ts" "registry/test/*.test.ts"
         env:
           REQUIRE_BROWSER: "1"
 
@@ -78,7 +81,9 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: npm test -- --test-shard=${{ matrix.shard }}/3
+      - run: >-
+          node --import tsx --test --test-shard=${{ matrix.shard }}/3
+          "test/*.test.ts" "test/edge/*.test.ts" "registry/test/*.test.ts"
       - run: npm run smoke:pack
         if: ${{ !cancelled() && matrix.shard == 1 }}
 
