@@ -58,20 +58,21 @@ jobs:
     needs: publish
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Wait until npm serves the published version
+        # it took over 6 minutes for 0.9.0 and 0.10.0
         run: |
           version=$(node -p 'require("./package.json").version')
           want=$(node -p 'require("./package.json").mcpName')
-          for _ in $(seq 1 30); do
+          for _ in $(seq 1 90); do
             if [ "$(npm view "api-anything@$version" mcpName 2>/dev/null)" = "$want" ]; then exit 0; fi
             sleep 10
           done
-          echo "::error::npm does not serve api-anything@$version with mcpName $want after 5 minutes"
+          echo "::error::npm does not serve api-anything@$version with mcpName $want after 15 minutes"
           exit 1
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Download mcp-publisher, verified by its Sigstore bundle
