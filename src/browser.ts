@@ -1514,12 +1514,13 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     if (o.intercept && !theirs.has(ctx)) {
       const c = ctx;
       const passOn = (route: Route) => route.fallback();
-      await c.route("**/*", passOn);
       const end = uncarry;
       uncarry = () => {
         end();
         void c.unroute("**/*", passOn).catch(() => {});
       };
+      // Playwright keeps a route it could not turn on: its removal is ready before it is asked for
+      await c.route("**/*", passOn);
     }
     page = await openTab(ctx);
   } catch (e) {
