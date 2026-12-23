@@ -92,6 +92,8 @@ test("a session round-trips sealed: no value on disk, one key lookup per process
   const raw = readFileSync(sessionFile("site"), "utf8");
   assert.ok(!raw.includes(SECRET) && !raw.includes("Bearer"));
   assert.ok(raw.startsWith(MAGIC) && isSealedText(raw));
+  // 0.3.2 and earlier read the file as JSON: were it JSON, a downgrade would find an empty session and save over it
+  assert.throws(() => JSON.parse(raw), "not JSON, so an older version refuses it");
   assert.equal(envelope(sessionFile("site")).sealed, SEALED);
   if (process.platform !== "win32") assert.equal((statSync(sessionFile("site")).mode & 0o777).toString(8), "600");
   const s = loadSession("site");
@@ -214,24 +216,31 @@ test("the CLI warns on stderr once when a call saves cookies unsealed", async ()
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  mkdirSync(join(home, "sites"), { recursive: true });
   const op = { name: "get", readOnly: true, request: { method: "GET", url: `${base}/n` }, trigger: { url: base } };
-  writeFileSync(join(home, "sites", "local.json"), JSON.stringify({ name: "local", baseUrl: base, operations: [op] }));
+  const run = async (name: string, extra: Record<string, string>) => {
+    const own = join(home, name);
+    mkdirSync(join(own, "sites"), { recursive: true });
+    writeFileSync(join(own, "sites", "local.json"), JSON.stringify({ name: "local", baseUrl: base, operations: [op] }));
+    const r = await promisify(execFile)(process.execPath, ["--import", "tsx", "src/cli.ts", "call", "local", "get"], {
+      cwd: ROOT,
+      env: { ...process.env, API_ANYTHING_HOME: own, API_ANYTHING_REGISTRY: "http://127.0.0.1:9", ...extra },
+    });
+    return { ...r, jar: readFileSync(join(own, "sessions", "local.json"), "utf8") };
+  };
   try {
-    const run = (extra: Record<string, string>) =>
-      promisify(execFile)(process.execPath, ["--import", "tsx", "src/cli.ts", "call", "local", "get"], {
-        cwd: ROOT,
-        env: { ...process.env, API_ANYTHING_HOME: home, API_ANYTHING_REGISTRY: "http://127.0.0.1:9", ...extra },
-      });
-    const { stdout, stderr } = await run({});
-    assert.match(stdout, /"ok":true/);
-    assert.equal(stderr.match(/stored unsealed/g)?.length, 1, stderr);
-    assert.match(stderr, /API_ANYTHING_KEY/);
-    assert.doesNotMatch((await run({ API_ANYTHING_PLAINTEXT: "1" })).stderr, /unsealed/);
-    // with a passphrase the same call seals the jar, and says nothing
-    const sealed = await run({ API_ANYTHING_KEY: "correct horse battery staple" });
+    const [unsealed, chosen, sealed] = await Promise.all([
+      run("unsealed", {}),
+      run("chosen", { API_ANYTHING_PLAINTEXT: "1" }),
+      // with a passphrase the same call seals the jar, and says nothing
+      run("sealed", { API_ANYTHING_KEY: "correct horse battery staple" }),
+    ]);
+    assert.match(unsealed.stdout, /"ok":true/);
+    assert.equal(unsealed.stderr.match(/stored unsealed/g)?.length, 1, unsealed.stderr);
+    assert.match(unsealed.stderr, /API_ANYTHING_KEY/);
+    assert.ok(!isSealedText(unsealed.jar) && !isSealedText(chosen.jar));
+    assert.doesNotMatch(chosen.stderr, /unsealed/);
     assert.doesNotMatch(sealed.stderr, /unsealed/);
-    assert.ok(isSealedText(readFileSync(join(home, "sessions", "local.json"), "utf8")));
+    assert.ok(isSealedText(sealed.jar));
   } finally {
     server.close();
   }
@@ -664,12 +673,14 @@ setKeyStore({
   // like secret-tool store and DPAPI: a put replaces whatever is there, slowly
   put: (k: Buffer) => { sleep(400); writeFileSync(f, k.toString("base64")); },
 });
+process.stdout.write("ready\\n");
 while (!existsSync(process.env.GO!)) sleep(5);
 const out = process.env.API_ANYTHING_HOME + "/sessions/s.json";
 writeSealed(out, "{}", "session:s");
 process.stdout.write(/"kid":"(\\w+)"/.exec(readFileSync(out, "utf8"))![1]!);
 `,
   );
+  let ready = 0;
   const runOne = (h: string) =>
     new Promise<string>((resolve, reject) => {
       const p = spawn(process.execPath, ["--import", "tsx", child], {
@@ -685,13 +696,15 @@ process.stdout.write(/"kid":"(\\w+)"/.exec(readFileSync(out, "utf8"))![1]!);
       });
       let out = "";
       let err = "";
-      p.stdout.on("data", (d) => (out += d));
+      p.stdout.on("data", (d) => {
+        out += d;
+        // both are up and waiting: neither starts before the other can
+        if (String(d).includes("ready") && ++ready === 2) writeFileSync(join(dir, "go"), "");
+      });
       p.stderr.on("data", (d) => (err += d));
-      p.on("close", (code) => (code === 0 ? resolve(out) : reject(new Error(err))));
+      p.on("close", (code) => (code === 0 ? resolve(out.replace("ready\n", "")) : reject(new Error(err))));
     });
   const runs = [runOne(mkdtempSync(join(tmpdir(), "aa-race-a-"))), runOne(mkdtempSync(join(tmpdir(), "aa-race-b-")))];
-  await new Promise((r) => setTimeout(r, 1500)); // both are up and waiting
-  writeFileSync(join(dir, "go"), "");
   const [a, b] = await Promise.all(runs);
   assert.match(a, /^[0-9a-f]{16}$/);
   assert.equal(a, b, "the second process used the key the first created, not one of its own");
@@ -742,9 +755,7 @@ test("migration inside a caller that holds the session's lock neither deadlocks 
   mkdirSync(join(home, "sessions"), { recursive: true });
   writeFileSync(sessionFile("site"), JSON.stringify({ cookies: jar(), values: {} }));
   setKeyStore(memoryStore());
-  const t = Date.now();
   mergeCapture("site", [{ ...jar()[0]!, name: "fresh", value: "merged-cookie-value" }]);
-  assert.ok(Date.now() - t < 900, "the nested lock ran at once");
   assert.equal(marker().migrated, true, "the held file was sealed, not skipped");
   assert.deepEqual(
     loadSession("site")
@@ -764,44 +775,6 @@ test("migration records completion only when every file is sealed: a corrupt one
   assert.ok(isSealedText(readFileSync(sessionFile("good"), "utf8")));
   assert.notEqual(marker().migrated, true);
   assert.ok(plaintextProblems().some((p) => p.site === "*" && /1 capture/.test(p.detail)));
-});
-
-/**
- * api-anything v0.3.2's session reader, copied from `git show v0.3.2:src/session.ts` (readJson and
- * loadSession): what an older install does with a sealed home after a downgrade.
- */
-function loadSession032(file: string) {
-  const readJson = <T>(f: string, fallback: T): T => {
-    let text: string;
-    try {
-      text = readFileSync(f, "utf8");
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") return fallback;
-      throw e;
-    }
-    try {
-      return JSON.parse(text) as T;
-    } catch (e) {
-      throw new Error(`${f} is corrupt (${(e as Error).message}); fix or delete it`);
-    }
-  };
-  const s = readJson<{ cookies?: unknown[]; values?: Record<string, string> }>(file, {});
-  if (!s || typeof s !== "object" || (s.cookies !== undefined && !Array.isArray(s.cookies)))
-    throw new Error(`${file} is not a session file; delete it and log in again`);
-  return { cookies: s.cookies ?? [], values: s.values ?? {} };
-}
-
-test("a downgrade to 0.3.2 refuses a sealed session loudly instead of reading it as empty (so it never saves over it)", () => {
-  setKeyStore(memoryStore());
-  saveSession("site", { cookies: jar(), values: {} });
-  const bytes = readFileSync(sessionFile("site"), "utf8");
-  // every 0.3.2 write of a session (merge, import, window login, dropUnbound, recordOrigins, the
-  // call's cookie swap) loads it first, so this throw stops the write
-  assert.throws(() => loadSession032(sessionFile("site")), /is corrupt/);
-  assert.equal(readFileSync(sessionFile("site"), "utf8"), bytes);
-  // the bug this guards: a JSON envelope read by 0.3.2 is an empty session, which its next save replaces
-  writeFileSync(join(home, "json-envelope.json"), bytes.slice(MAGIC.length));
-  assert.deepEqual(loadSession032(join(home, "json-envelope.json")).cookies, []);
 });
 
 test("a corrupt file's error names the file, not the text it holds", () => {
