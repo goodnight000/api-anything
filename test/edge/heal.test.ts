@@ -917,6 +917,39 @@ describe("heal with the browser (recapture)", { skip: !browserAvailable() && "no
       .filter((h) => h.site === site)
       .map((h) => h.strategy);
 
+  // Was a bug: a renamed response field (user -> account) is response drift, not bad args: the
+  // example args fail too. The recapture learns the same request, so the heal says "identical" and
+  // call() reports class "input" with "check the args", and nothing tells the agent to fix --extract.
+  // Before shareBrowser(): its route would make the add send what a recapture does, and the recapture identical.
+  test("response field renamed: reported as drift with a re-add hint, not as input", async () => {
+    let renamed = false;
+    const base = await start((req, res) => {
+      const u = new URL(req.url!, "http://x");
+      if (u.pathname.startsWith("/u/"))
+        return sendHtml(
+          res,
+          '<html><body><script>fetch("/api/User?name="+encodeURIComponent(location.pathname.split("/")[2]))</script></body></html>',
+        );
+      if (u.pathname === "/api/User") {
+        const who = { name: u.searchParams.get("name"), followers: 3 };
+        return sendJson(res, renamed ? { account: who } : { user: who });
+      }
+      sendJson(res, {}, 404);
+    });
+    await addOperation({
+      site: "ren",
+      op: "user",
+      trigger: { url: `${base}/u/{name}` },
+      examples: [{ name: "alice" }, { name: "bobby" }],
+      response: { extract: "user" },
+    });
+    renamed = true;
+    const r = await call("ren", "user", { name: "carol" }, fast);
+    assert.equal(r.ok, false);
+    assert.notEqual(r.class, "input", `field rename reported as bad args: ${JSON.stringify(r)}`);
+    assert.match(r.next ?? "", /add/);
+  });
+
   // each has a site and a server of its own, and most of its time is a page's waits
   describe("side by side", { concurrency: 5 }, () => {
     before(shareBrowser);
@@ -1032,38 +1065,6 @@ describe("heal with the browser (recapture)", { skip: !browserAvailable() && "no
       const later = await call("hdr", "user", { name: "dave" }, fast);
       assert.equal(later.tier, 1, JSON.stringify(later));
       assert.deepEqual(later.data, { name: "dave" });
-    });
-
-    // Was a bug: a renamed response field (user -> account) is response drift, not bad args: the
-    // example args fail too. The recapture learns the same request, so the heal says "identical" and
-    // call() reports class "input" with "check the args", and nothing tells the agent to fix --extract.
-    test("response field renamed: reported as drift with a re-add hint, not as input", async () => {
-      let renamed = false;
-      const base = await start((req, res) => {
-        const u = new URL(req.url!, "http://x");
-        if (u.pathname.startsWith("/u/"))
-          return sendHtml(
-            res,
-            '<html><body><script>fetch("/api/User?name="+encodeURIComponent(location.pathname.split("/")[2]))</script></body></html>',
-          );
-        if (u.pathname === "/api/User") {
-          const who = { name: u.searchParams.get("name"), followers: 3 };
-          return sendJson(res, renamed ? { account: who } : { user: who });
-        }
-        sendJson(res, {}, 404);
-      });
-      await addOperation({
-        site: "ren",
-        op: "user",
-        trigger: { url: `${base}/u/{name}` },
-        examples: [{ name: "alice" }, { name: "bobby" }],
-        response: { extract: "user" },
-      });
-      renamed = true;
-      const r = await call("ren", "user", { name: "carol" }, fast);
-      assert.equal(r.ok, false);
-      assert.notEqual(r.class, "input", `field rename reported as bad args: ${JSON.stringify(r)}`);
-      assert.match(r.next ?? "", /add/);
     });
 
     test("the same request re-learned and no data for the examples either: later calls start no browser, and say to re-learn the recipe", async () => {
