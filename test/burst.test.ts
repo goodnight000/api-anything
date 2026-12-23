@@ -95,9 +95,13 @@ describe("which calls burst", () => {
     httpOnly: true,
   });
 
-  /** when each of `n` calls in a row was sent, from the first */
+  /**
+   * When each of `n` calls in a row was sent, from before the first call: its slot is no sooner, and a slow
+   * machine can hold up the first request after its slot, so the gap between two arrivals says nothing.
+   */
   async function sent(n: number, name: string, opts: CallOptions = {}): Promise<number[]> {
     const at: number[] = [];
+    const began = performance.now();
     const fetchImpl = (async () => {
       at.push(performance.now());
       return new Response('{"a":1}', { headers: { "content-type": "application/json" } });
@@ -106,7 +110,7 @@ describe("which calls burst", () => {
       const r = await call("burst", name, {}, { fetchImpl, maxTier: 1, allowWrites: true, again: true, ...opts });
       assert.equal(r.ok, true, JSON.stringify(r));
     }
-    return at.map((t) => t - at[0]!);
+    return at.map((t) => t - began);
   }
   const site = () =>
     saveSite({
@@ -126,7 +130,7 @@ describe("which calls burst", () => {
     site();
     saveSession("burst", { cookies: [cookie("visitor", "abcdefgh12345678")], values: {} });
     const at = await sent(4, "read");
-    assert.ok(at[3]! < quick, `the fourth went after ${at[3]} ms`);
+    assert.ok(at[3]! - at[0]! < quick, `the fourth went ${at[3]! - at[0]!} ms after the first`);
   });
 
   for (const [why, name, opts, session] of [
