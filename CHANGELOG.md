@@ -7,7 +7,7 @@ and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELE
 
 ### Fixed
 
-- A learning run could fail with "Target page, context or browser has been closed" because another run's page was slow to close, and then every later run failed the same way until the browser closed. It now waits and asks again, and one failure is no longer kept.
+- A learning run could fail with "Target page, context or browser has been closed" because another run's page closed as it started, and then every later run failed the same way until the browser closed. Such a run now takes a new browser, after the other runs in the old one have ended (#412).
 
 ## 0.10.0, 2026-12-23
 
