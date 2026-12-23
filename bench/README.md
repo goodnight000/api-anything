@@ -96,6 +96,11 @@ login path asked for, GraphQL codes, a lookup that rotates the session, a batch'
 bot challenge); it takes the same `--repo`. `cli-cold-first-call` gives each process a fresh home, while
 `cli-cold-localhost` reuses one, so it includes the site's pacing between processes.
 
+`node bench/browser.mjs` measures what browser-tier calls cost the machine: CPU seconds and peak memory of
+the whole process tree, Chrome's own processes included, which no timer inside Node sees. It is Linux only (each
+scenario runs in a cgroup of its own), uses a localhost site, and takes the same `--repo`; `--rounds 3` reports
+medians. Calls are 5 s apart, as an agent's are, so it shows whether a browser is started again for each.
+
 `node --import tsx bench/import.mjs` measures a pinned import from disposable synthetic browser
 databases. Both scripts assert their results and use no real accounts or live websites. See
 [the audit](../docs/PERFORMANCE-AUDIT.md) for the before/after protocol and measured limits.

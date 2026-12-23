@@ -15,7 +15,7 @@ import { z } from "zod";
 import { AttachError, attached, userSessions } from "./attach.js";
 import { idleWork } from "./background.js";
 import { BATCH_CONCURRENCY, BatchItemSchema, callReads } from "./batch.js";
-import { closeBrowser, ProfileInUse } from "./browser.js";
+import { closeBrowser, keepBrowserWarm, ProfileInUse } from "./browser.js";
 import { type ContextAnswer, contextOf } from "./context.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { describeOperation, inputSchema } from "./describe.js";
@@ -82,6 +82,9 @@ const LOGIN_HINTS = { readOnlyHint: false, destructiveHint: false, idempotentHin
 
 /** Under most clients' ~60 s tool-call timeout, with room for get_job's own wait after it. */
 const WAIT_MS = 25_000;
+/** How long a server that was told to stop waits for the calls it is running, and has in all before it exits. */
+const DRAIN_MS = 3_000;
+const END_MS = 7_000;
 /** A sign-in window nobody closes is closed after this, so it does not hold the browser profile forever. */
 const WINDOW_MS = 10 * 60_000;
 const viewSchema = z.object({
@@ -1472,8 +1475,10 @@ export async function serveStdio(opts: ServerOptions = {}): Promise<void> {
   // A stdio server answers calls for hours: keep its site connections warm. Not awaited, so startup
   // does not wait for undici and a call that arrives first simply uses Node's own fetch.
   void armSitePool();
+  keepBrowserWarm();
   const transport = new StdioServerTransport();
-  await createServer(opts).connect(transport);
+  const jobs = opts.jobs ?? new Jobs<Reply>(opts.waitMs ?? WAIT_MS);
+  await createServer({ ...opts, jobs }).connect(transport);
   // every message in or out is activity: background verification waits for a quiet minute
   const idle = idleWork();
   const handle = transport.onmessage;
@@ -1486,11 +1491,21 @@ export async function serveStdio(opts: ServerOptions = {}): Promise<void> {
     idle.touch();
     return send(message);
   };
-  // An open Chrome keeps the process alive after the client goes away.
-  process.stdin.once("end", () => {
+  // An open Chrome keeps the process alive after the client goes away, and one killed with the process can
+  // lose the cookies it had not written yet: it is closed first, however the client ends the server, and
+  // after the calls in flight, whose answers (a write's most of all) are still worth having.
+  let ending = false;
+  const end = () => {
+    if (ending) return;
+    ending = true;
     idle.stop();
-    void settle(1500)
+    setTimeout(() => process.exit(0), END_MS).unref();
+    void jobs
+      .idle(DRAIN_MS)
+      .then(() => settle(1500))
       .then(closeBrowser)
       .finally(() => process.exit(0));
-  });
+  };
+  process.stdin.once("end", end);
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.once(signal, end);
 }

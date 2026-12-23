@@ -159,7 +159,8 @@ the page fills it itself. What a call does can still change the plan:
   profile fail closed to `signedIn: true`. So `callPlanned` closes the browser its call started as
   soon as no other call in the process uses it, and waits for it to exit before returning: the next
   plan reads a released, flushed profile. While calls overlap, the browser stays up, and a plan made
-  meanwhile is signed in until the last of them returns.
+  meanwhile is signed in until the last of them returns. An MCP server or `serve` on the same home keeps
+  its own browser for up to two minutes after a call, and plans made here meanwhile are signed in too.
 
 `callPlanned` re-plans synchronously before `call()`. A fresh plan that differs from the approved
 one in any field (the fingerprint, the shown request or trigger, `signedIn`) returns
