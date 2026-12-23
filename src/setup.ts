@@ -78,7 +78,7 @@ function ownEntry(e: Current | undefined): { npx: string; pkg: string; pin?: str
   const viaSh = e.command === SH && flag === "-c" && args.shift() === SCRIPT;
   const npx = viaSh ? args.shift() : flag === "-y" ? e.command : undefined;
   const [pkg, mcp, ...rest] = args;
-  if (typeof npx !== "string" || !/^npx(\.cmd)?$/.test(basename(npx))) return undefined;
+  if (typeof npx !== "string" || !/^npx(\.cmd)?$/i.test(basename(npx))) return undefined;
   if (typeof pkg !== "string" || mcp !== "mcp" || rest.length) return undefined;
   // a pin is a whole version: a tag (`@next`) or a range is a choice setup never wrote
   const m = /^api-anything(?:@(\d+\.\d+\.\d+(?:-[\w.-]+)?))?$/.exec(pkg);
@@ -346,14 +346,20 @@ function cliOrJson(
   try {
     cur = entryIn(readJsonFile(file), key);
   } catch (e) {
-    if (!onPath(cli.cmd)) throw e;
+    if (!startable(cli.cmd)) throw e;
     // a config with comments is only read as text: a pin in it is the user's to move
     if (readFileSync(file, "utf8").includes(`"${NAME}"`)) return { agent, mcp: "kept", file };
     return viaCli(agent, file, cli.cmd, cli.args, w);
   }
-  if (!cur && onPath(cli.cmd)) return viaCli(agent, file, cli.cmd, cli.args, w);
+  if (!cur && startable(cli.cmd)) return viaCli(agent, file, cli.cmd, cli.args, w);
   return jsonServer(agent, file, w, entry, key);
 }
+
+/**
+ * Whether an agent's own CLI is here and setup can start it. Node starts a Windows .cmd or .bat only
+ * through a shell, whose quoting an entry's JSON does not survive: the agent's file is written instead.
+ */
+const startable = (cmd: string) => /^(?!.*\.(?:cmd|bat)$)./i.test(onPath(cmd) ?? "");
 
 /** Runs an agent's own `mcp add`, after backing up the file it edits. */
 function viaCli(agent: Agent, file: string, cmd: string, args: string[], w: Write): AgentResult {
@@ -444,7 +450,8 @@ function codexServer(w: Write): AgentResult {
       ...(saved ? { backup: saved } : {}),
     };
   }
-  if (onPath("codex")) return viaCli("codex", file, "codex", ["mcp", "add", NAME, "--", want.command, ...want.args], w);
+  if (startable("codex"))
+    return viaCli("codex", file, "codex", ["mcp", "add", NAME, "--", want.command, ...want.args], w);
   if (w.dryRun) return { agent: "codex", mcp: "would add", via: "file", file };
   const saved = backup(file);
   mkdirSync(dirname(file), { recursive: true });
@@ -457,7 +464,7 @@ function claudeCodeServer(w: Write): AgentResult {
   const file = paths.claudeJson();
   const cur = entryIn(readJsonFile(file));
   const want = launch(serverEntry(w.pin));
-  if (!cur && onPath("claude"))
+  if (!cur && startable("claude"))
     return viaCli(
       "claude-code",
       file,
@@ -488,14 +495,17 @@ function hermesEntry(text: string): { command?: string; args?: unknown } | undef
   if (!span) return undefined;
   const entryBody = text.slice(span.start, span.end);
   const value = (k: string) => new RegExp(`^    ${k}:\\s*(.+?)\\s*$`, "m").exec(entryBody)?.[1];
+  // as setup writes them first: a quoted Windows path is JSON too, with its backslashes doubled
   const parse = (v: string | undefined) => {
-    const un = v?.replace(/^["']|["']$/g, "");
-    if (un === undefined) return undefined;
-    try {
-      return JSON.parse(un);
-    } catch {
-      return un;
-    }
+    if (v === undefined) return undefined;
+    const un = v.replace(/^["']|["']$/g, "");
+    for (const text of [v, un])
+      try {
+        return JSON.parse(text);
+      } catch {
+        /* not JSON */
+      }
+    return un;
   };
   // only whether env holds a PATH matters (`change`); an inline map is not looked into, nor touched
   const env = /^ {4}env:[ \t]*(.*?)\s*$/m.exec(entryBody);

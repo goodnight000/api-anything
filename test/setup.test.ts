@@ -230,7 +230,7 @@ test("setup run again changes nothing", async () => {
     r.agents.map((a) => a.mcp),
     // setup reads its own Hermes entry back without undoing the escaped backslashes of a Windows path, so it
     // takes the entry for the user's: just as untouched, under another name
-    ALL.map((a) => (win && a === "hermes" ? "kept" : "unchanged")),
+    ALL.map(() => "unchanged"),
   );
   assert.deepEqual(
     r.agents.map((a) => a.skill),
@@ -957,6 +957,36 @@ test("Windows, which has no sh, keeps the plain npx entry", posix, () => {
     Object.defineProperty(process, "platform", platform);
   }
   assert.equal(launch(SERVER).command, "/bin/sh");
+});
+
+test("Windows: a CLI that is a .cmd is not started, and an entry with npx.CMD is setup's own", posix, async () => {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  process.env.PATHEXT = ".EXE;.CMD";
+  for (const name of ["claude", "codex", "gemini"]) {
+    const file = join(bin, `${name}.CMD`);
+    writeFileSync(file, `#!/bin/sh\necho ran >> ${join(home, "ran")}\n`);
+    chmodSync(file, 0o755);
+  }
+  const old = { command: join(bin, "npx.CMD"), args: ["-y", "api-anything@0.7.0", "mcp"] };
+  write(paths.cursorJson(), JSON.stringify({ mcpServers: { "api-anything": old } }));
+  Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+  try {
+    const r = await setup({ agents: ["claude-code", "codex", "gemini", "cursor"], pin: true, share: false });
+    assert.deepEqual(
+      r.agents.map((a) => [a.agent, a.mcp, a.via]),
+      [
+        ["claude-code", "added", "file"],
+        ["codex", "added", "file"],
+        ["gemini", "added", "file"],
+        ["cursor", "updated", "file"],
+      ],
+    );
+  } finally {
+    Object.defineProperty(process, "platform", platform);
+  }
+  assert.equal(existsSync(join(home, "ran")), false);
+  for (const file of [paths.claudeJson(), paths.geminiJson(), paths.cursorJson()])
+    assert.ok(json(file).mcpServers["api-anything"].args.includes(`api-anything@${VERSION}`), file);
 });
 
 test("the command holds nothing a client would expand or have to escape", posix, () => {
