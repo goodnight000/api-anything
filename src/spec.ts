@@ -1,5 +1,5 @@
 /** Site spec schema: one JSON file per site, zod-validated. Unknown fields are stripped. */
-import { z } from "zod";
+import * as z from "zod";
 import { parsePath } from "./extract.js";
 
 /** A step through decoded request layers; see codec.ts. */
@@ -450,7 +450,9 @@ export type Site = z.infer<typeof SiteSchema>;
 export const readbackName = (rb: Readback) => ("op" in rb ? rb.op : rb.read.name);
 
 export function parseSite(input: unknown): Site {
-  const r = SiteSchema.safeParse(input);
+  // zod would generate and compile a parser per object schema first: half the cost of the one spec a CLI
+  // call reads, and no gain over a server's whole catalog
+  const r = SiteSchema.safeParse(input, { jitless: true });
   if (!r.success) throw new Error(`invalid site spec:\n${z.prettifyError(r.error)}`);
   return r.data;
 }

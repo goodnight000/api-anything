@@ -9,10 +9,13 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { gzipSync } from "node:zlib";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SKILL = "skills/api-anything/SKILL.md";
@@ -37,6 +40,11 @@ export function packProblems(files: string[]): string[] {
     "dist/index.d.ts",
     "dist/host.js",
     "dist/host.d.ts",
+    // loaded after the start, by these names (build.mjs)
+    "dist/cli-main.js",
+    "dist/mcp.js",
+    "dist/undici.js",
+    "dist/LICENSES.txt",
     "src/host.ts",
     "src/execute.ts",
     SKILL,
@@ -60,10 +68,30 @@ const npm = (args: string[], cwd: string) =>
 const cliCommand = (cli: string, args: string[]): [string, string[]] =>
   process.platform === "win32" ? [process.execPath, [cli, ...args]] : [cli, args];
 
-/** The installed `serve` starts, answers its health check and its OpenAPI document, and stops on SIGTERM. */
-async function smokeServe(cli: string, cwd: string, env: NodeJS.ProcessEnv): Promise<void> {
-  const own = { ...env };
+/**
+ * The installed `serve` starts, answers its health check, its OpenAPI document and a call of a site on this
+ * machine (which loads the HTTP client), and stops on SIGTERM.
+ */
+async function smokeServe(cli: string, cwd: string, env: NodeJS.ProcessEnv & { API_ANYTHING_HOME: string }) {
+  const own: NodeJS.ProcessEnv = { ...env, API_ANYTHING_PLAINTEXT: "1", API_ANYTHING_LOCAL_ONLY: "1" };
   delete own.API_ANYTHING_TOKEN; // the token file is what this checks
+  const site = createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "application/json", "content-encoding": "gzip" });
+    res.end(gzipSync('{"n":7}'));
+  });
+  await once(site.listen(0, "127.0.0.1"), "listening");
+  const baseUrl = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
+  mkdirSync(join(env.API_ANYTHING_HOME, "sites"), { recursive: true });
+  const operation = {
+    name: "n",
+    readOnly: true,
+    request: { method: "GET", url: `${baseUrl}/n` },
+    trigger: { url: baseUrl },
+  };
+  writeFileSync(
+    join(env.API_ANYTHING_HOME, "sites", "smoke.json"),
+    JSON.stringify({ name: "smoke", baseUrl, operations: [operation] }),
+  );
   const child = spawn(...cliCommand(cli, ["serve", "--port", "0", "--no-learn"]), {
     cwd,
     env: own,
@@ -80,6 +108,12 @@ async function smokeServe(cli: string, cwd: string, env: NodeJS.ProcessEnv): Pro
       openapi: string;
     };
     assert.equal(doc.openapi, "3.1.0", "serve's OpenAPI document");
+    const called = await fetch(`${url}/v1/call/smoke/n`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: "{}",
+    });
+    assert.deepEqual(((await called.json()) as { data: unknown }).data, { n: 7 }, "serve's call of a site");
     const exited = once(child, "exit");
     child.kill("SIGTERM");
     const [code, signal] = await exited;
@@ -87,6 +121,7 @@ async function smokeServe(cli: string, cwd: string, env: NodeJS.ProcessEnv): Pro
     else assert.equal(code, 0, "serve stops on SIGTERM");
   } finally {
     child.kill("SIGKILL");
+    site.close();
   }
 }
 
@@ -126,11 +161,15 @@ async function smoke(): Promise<void> {
     assert.ok(ops.operations.length > 0, "ops reads a bundled spec");
     const lib = run(
       process.execPath,
-      ["--input-type=module", "-e", 'const m = await import("api-anything"); console.log(typeof m.call)'],
+      [
+        "--input-type=module",
+        "-e",
+        'const m = await import("api-anything"); console.log(typeof m.call, typeof m.createServer().connect)',
+      ],
       app,
       env,
     );
-    assert.equal(lib.trim(), "function", "the library entry loads");
+    assert.equal(lib.trim(), "function function", "the library entry loads, and the MCP server from it");
     assert.ok(existsSync(join(app, "node_modules", "api-anything", SKILL)), `${SKILL} is installed`);
     await smokeServe(cli, app, env);
     console.log(

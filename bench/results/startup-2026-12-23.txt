@@ -1,0 +1,90 @@
+Startup, 2026-12-23. Linux, 32 threads, shared machine. Each line: median, first quartile and minimum of user + system CPU of
+the whole process (wait4), then median wall time and peak resident memory. Variants alternate within each round.
+base: 0.9.0 (2ce70132). source: its changes in src/ only, not bundled. new: those and the bundle.
+All three installed from npm pack tarballs. API_ANYTHING_LOCAL_ONLY=1, API_ANYTHING_PLAINTEXT=1, a warm compile cache per variant.
+mcp: `mcp` with an empty stdin. mcplist: initialize, tools/list, then stdin closed. libcall: import, one call, shutdown.
+
+node scenario    variant       cpu ms     q1    min    wall  rss MB  exit   (n=21, load 71)
+22   node        base            22.6   19.6   17.1    25.9    39.5  [0]
+22   node        source          22.1   19.6   15.2    27.7    39.5  [0]
+22   node        new             21.8   19.6   15.3    24.1    39.5  [0]
+22   --version   base            29.7   24.1   20.1    35.9    42.8  [0]
+22   --version   source          27.5   25.4   22.1    32.4    42.8  [0]
+22   --version   new             31.3   27.0   23.4    38.7    42.8  [0]
+22   call        base           320.1  292.3  245.4   314.1    95.3  [0]
+22   call        source         262.9  249.7  178.7   234.0    87.3  [0]
+22   call        new            160.1  141.8  119.4   164.6    76.8  [0]
+22   mcp         base           255.8  235.5  193.1   256.0    88.0  [0]
+22   mcp         source         253.1  231.4  192.2   233.0    88.6  [0]
+22   mcp         new            121.6  114.5   94.4   118.6    72.1  [0]
+22   mcplist     base           302.7  276.2  234.5   284.7    90.1  [0]
+22   mcplist     source         290.1  276.1  250.0   266.3    91.2  [0]
+22   mcplist     new            149.6  139.8  116.7   159.1    72.9  [0]
+22   import      base           307.1  293.5  231.5   277.1    82.5  [0]
+22   import      source         168.3  158.3  129.8   173.2    70.1  [0]
+22   import      new            100.2   90.9   70.6   100.2    60.2  [0]
+22   libcall     base           449.8  433.0  359.4   400.6    98.5  [0]
+22   libcall     source         265.8  251.5  230.2   259.0    82.1  [0]
+22   libcall     new            183.4  172.4  129.8   196.3    75.0  [0]
+24   node        base            24.1   22.8   19.6    26.5    44.4  [0]
+24   node        source          24.4   22.1   19.9    25.2    44.3  [0]
+24   node        new             23.3   21.8   19.2    24.6    43.7  [0]
+24   --version   base            32.1   30.7   23.8    38.7    47.9  [0]
+24   --version   source          29.3   28.0   24.0    32.4    48.0  [0]
+24   --version   new             33.3   28.7   24.8    35.7    48.0  [0]
+24   call        base           297.1  282.3  266.5   291.5   100.6  [0]
+24   call        source         234.0  226.9  204.6   225.6    94.6  [0]
+24   call        new            177.2  156.4  143.3   171.0    86.1  [0]
+24   mcp         base           239.9  223.4  205.6   241.0    97.4  [0]
+24   mcp         source         221.8  210.4  175.7   227.1    94.9  [0]
+24   mcp         new            134.2  124.4  100.6   128.1    79.6  [0]
+24   mcplist     base           290.1  284.4  242.0   280.5    98.4  [0]
+24   mcplist     source         274.0  256.7  224.9   258.1    96.5  [0]
+24   mcplist     new            151.0  143.6  130.2   146.0    81.4  [0]
+24   import      base           308.6  283.7  214.0   271.1    93.1  [0]
+24   import      source         183.3  166.7  131.5   166.0    76.3  [0]
+24   import      new            121.9  115.6   85.6   124.4    68.2  [0]
+24   libcall     base           420.2  404.2  350.5   457.0   103.9  [0]
+24   libcall     source         270.2  249.6  236.1   263.0    90.5  [0]
+24   libcall     new            178.5  167.6  150.4   181.8    81.8  [0]
+25   node        base            22.2   21.3   15.8    27.5    42.5  [0]
+25   node        source          22.8   21.5   19.0    25.8    42.5  [0]
+25   node        new             21.7   20.2   18.2    26.3    42.2  [0]
+25   --version   base            30.7   29.1   21.3    35.2    46.0  [0]
+25   --version   source          29.2   27.0   21.6    32.9    46.0  [0]
+25   --version   new             30.6   28.1   23.9    32.6    46.0  [0]
+25   call        base           318.7  301.1  245.6   271.1   103.1  [0]
+25   call        source         251.2  240.4  204.4   215.1    91.7  [0]
+25   call        new            159.0  154.5  122.7   157.1    82.3  [0]
+25   mcp         base           281.8  255.7  203.3   242.2    97.0  [0]
+25   mcp         source         268.0  249.8  221.1   244.8    95.9  [0]
+25   mcp         new            125.3  119.4  102.4   126.2    77.4  [0]
+25   mcplist     base           319.7  308.2  257.2   289.6    99.1  [0]
+25   mcplist     source         313.2  269.2  239.3   232.1    96.8  [0]
+25   mcplist     new            143.5  135.7  122.5   145.8    78.5  [0]
+25   import      base           337.2  323.8  272.2   297.0    93.9  [0]
+25   import      source         181.3  173.4  132.6   150.5    76.4  [0]
+25   import      new            112.3  106.1   80.6   109.6    65.6  [0]
+25   libcall     base           434.7  410.8  315.2   421.1   102.1  [0]
+25   libcall     source         257.8  242.2  195.6   274.9    88.8  [0]
+25   libcall     new            185.6  164.6  140.6   186.9    79.7  [0]
+
+An op that reads an HTML page, and runs with Node's compile cache off (as the first run after an install):
+
+node scenario    variant       cpu ms     q1    min    wall  rss MB  exit   (n=15, load 69)
+25   html        base           331.1  314.5  280.6   236.3   103.5  [0]
+25   html        new            182.0  166.1  143.6   157.3    84.1  [0]
+node scenario    variant       cpu ms     q1    min    wall  rss MB  exit   (n=15, load 65)
+25   call        base-nocache   402.3  344.0  298.5   332.9    98.4  [0]
+25   call        new-nocache    209.8  196.5  172.0   194.4    79.9  [0]
+25   mcp         base-nocache   335.2  311.5  255.7   272.5    94.2  [0]
+25   mcp         new-nocache    170.6  160.5  127.0   155.4    74.9  [0]
+
+Idle MCP server, 5 s after its start (tools listed, no call made):
+
+node 22  base    rss   90.8 MB   pss   67.1 MB   (n=15)
+node 22  new     rss   74.8 MB   pss   51.2 MB   (n=15)
+node 24  base    rss   98.8 MB   pss   72.4 MB   (n=15)
+node 24  new     rss   82.0 MB   pss   55.8 MB   (n=15)
+node 25  base    rss   98.8 MB   pss   52.6 MB   (n=15)
+node 25  new     rss   79.5 MB   pss   33.6 MB   (n=15)
