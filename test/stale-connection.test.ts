@@ -62,6 +62,80 @@ test("a read on a connection the site has closed is asked again on a new one, an
   assert.notEqual(got[2]!.split(":")[0], first);
 });
 
+test("not on another kept connection, which may be as dead", async () => {
+  answers = 1;
+  // two kept connections, both with their one answer behind them
+  await Promise.all([call("stale", "list", {}, opts), call("stale", "list", {}, opts)]);
+  await new Promise((done) => setTimeout(done, 100));
+  assert.equal(new Set(got.map((g) => g.split(":")[0])).size, 2);
+  const r = await call("stale", "list", {}, opts);
+  assert.equal(r.ok, true, JSON.stringify(r));
+});
+
+test("a read that a redirect turned into a write is not", async () => {
+  answers = 0;
+  let sent: string[] = [];
+  const fetchImpl = (async (url: string) => {
+    sent.push(new URL(url).pathname + new URL(url).search);
+    if (sent.length === 1) return new Response(null, { status: 302, headers: { location: "/save?_method=PATCH" } });
+    throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
+  }) as typeof fetch;
+  assert.equal((await call("stale", "list", {}, { ...opts, fetchImpl })).ok, false);
+  assert.deepEqual(sent, ["/list", "/save?_method=PATCH"]);
+  // and the same redirect to a read is
+  sent = [];
+  const toRead = (async (url: string) => {
+    sent.push(new URL(url).pathname);
+    if (sent.length === 1) return new Response(null, { status: 302, headers: { location: "/list2" } });
+    if (sent.length === 2) throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
+    return new Response('{"items":[{}]}', { headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  assert.equal((await call("stale", "list", {}, { ...opts, fetchImpl: toRead })).ok, true);
+  assert.deepEqual(sent, ["/list", "/list2", "/list2"]);
+});
+
+test("the second ask waits for no slot and spends no more of a budget", async () => {
+  let n = 0;
+  const fetchImpl = (async () => {
+    if (n++ === 0) throw new TypeError("fetch failed", { cause: { code: "UND_ERR_SOCKET" } });
+    return new Response('{"items":[{}]}', { headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  process.env.API_ANYTHING_PACE = "stale:perHour=1,stale:interval=1h";
+  try {
+    const r = await call("stale", "list", {}, { maxTier: 1, fetchImpl });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(n, 2);
+    assert.equal((await call("stale", "list", {}, { maxTier: 1, fetchImpl })).budget, true);
+    assert.equal(n, 2);
+  } finally {
+    delete process.env.API_ANYTHING_PACE;
+  }
+});
+
+test("a read through a proxy is asked again too", async () => {
+  let n = 0;
+  const proxy = createServer((socket) => {
+    socket.on("error", () => {});
+    socket.on("data", () => {
+      if (++n === 1) return void socket.resetAndDestroy();
+      socket.write('HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 14\r\n\r\n{"items":[{}]}');
+    });
+  });
+  await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
+  process.env.API_ANYTHING_PROXY = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+  process.env.API_ANYTHING_NO_PROXY = "<-loopback>";
+  try {
+    const r = await call("stale", "list", {}, opts);
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(n, 2);
+    assert.deepEqual(got, [], "nothing went around the proxy");
+  } finally {
+    delete process.env.API_ANYTHING_PROXY;
+    delete process.env.API_ANYTHING_NO_PROXY;
+    proxy.close();
+  }
+});
+
 test("once more, not on and on: a site that resets every connection is told so", async () => {
   answers = 0;
   const r = await call("stale", "list", {}, opts);

@@ -17,14 +17,14 @@ import {
 import { isHtmlType } from "./extract.js";
 import { answersFile, fileCap } from "./files.js";
 import { matches } from "./match.js";
-import { CleartextRefused, hasRawZstd, refuseCleartext, siteFetch } from "./proxy.js";
+import { CleartextRefused, hasRawZstd, refuseCleartext, renewSitePool, siteFetch } from "./proxy.js";
 import { credentialName, SESSION_HEADER } from "./secrets.js";
 import { cookieHeaderFor, cookieValue, insecureSet, parseSetCookie, type Session } from "./session.js";
 import type { Match, Operation, Param, Request } from "./spec.js";
 import { reserveSend } from "./store.js";
 import { carriesField, isEventStream, STREAM_IDLE_MS, STREAM_MAX_MS, type StreamCut, streamCut } from "./stream.js";
 import type { FileArg, StoredCookie } from "./types.js";
-import { badAddress, graphqlDocuments, writesGraphql } from "./vet.js";
+import { badAddress, graphqlDocuments, notARead, writesGraphql } from "./vet.js";
 
 /**
  * The most of one tier-1 response body read from the network, and the most a zstd body this module
@@ -775,15 +775,20 @@ export function carriesSessionRefs(op: Operation, session: Session): boolean {
 
 /** A connection that ended before any answer: undici's own word for it, or the system's. */
 const wasReset = (e: unknown): boolean => {
-  const code = e instanceof TypeError && (e.cause as { code?: unknown } | undefined)?.code;
+  const code = e instanceof Error && (e.cause as { code?: unknown } | undefined)?.code;
   return code === "UND_ERR_SOCKET" || code === "ECONNRESET";
 };
 
+/** Whether asking `hop` a second time can change nothing: a read, whose own request (a redirect's too) is one. */
+const repeatable = (op: Operation, { method, url, headers, body, bodyBytes }: RequestWithFileBody): boolean =>
+  op.readOnly && !bodyBytes && !notARead({ request: { method, url, headers, body }, slots: [], params: [] });
+
 /**
  * Send the filled template. Redirects are followed by hand, each hop decided by `nextHop`. A read whose
- * connection is reset before an answer is asked once more, as a browser does: a site closes a connection
- * kept for the next call after a few idle seconds, and a process that slept or was busy then has not heard
- * of it yet. A write never is: it may have run.
+ * connection is reset before an answer is asked once more on a new one, as a browser does: a site closes a
+ * connection kept for the next call after a few idle seconds, and a process that slept or was busy then has
+ * not heard of it yet. It is the same request, which most likely never arrived: it takes no second send slot,
+ * and the call's time limit runs on. A write is never asked again: it may have run.
  */
 export async function send(
   op: Operation,
@@ -820,11 +825,10 @@ export async function send(
           signal,
         });
       const res = await ask()
-        .catch(async (e: unknown) => {
-          if (!op.readOnly || askedAgain || !wasReset(e)) throw e;
+        .catch((e: unknown) => {
+          if (askedAgain || !wasReset(e) || !repeatable(op, hop)) throw e;
           askedAgain = true;
-          // a request like any other: it takes a send slot, and counts against the site's budget
-          await pace(opts.site, opts.minIntervalMs, opts.budget, opts.burst);
+          renewSitePool();
           return ask();
         })
         .catch((e: unknown) => transportFailure(op, hop, e, false, t0));
