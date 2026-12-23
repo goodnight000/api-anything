@@ -1935,7 +1935,7 @@ cap that saves an agent tokens would lose rows from a file, so an export takes t
 no cap (`CallOptions.whole`, `GetResultOptions.whole`, both internal: neither MCP nor a host offers
 them), and `--max-chars` does not cut it. What the answer itself lacks is said: `nextPage` and
 `hasMore` for one page of a list, `truncated` for a stream read to a bound. A kept answer carries these
-three (`limits` in `results.json`), so `result` says them too. Rows are a list of objects, the one list
+three (`limits`, beside the kept answer), so `result` says them too. Rows are a list of objects, the one list
 of objects inside the answer, or an object with no list in it. Two lists, a list of plain values or a
 scalar are refused rather than guessed at, since a wrong guess is a file that looks right. The `next`
 names `--fields` and jsonl and never the site's own keys, which are in `error`. Columns are the union of
