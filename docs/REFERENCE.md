@@ -844,7 +844,7 @@ its older ids are gone and new answers are kept again.
 - Each answer is JSON text, and the same object as `structuredContent`.
 - `--print-config` prints how to add the server to Claude Code, Codex, Gemini CLI, VS Code, Cursor,
   Claude Desktop and Hermes, with absolute paths. With `--pin` it prints the npx form pinned to this
-  version (`npx -y api-anything@<version> mcp`), as `setup --pin` writes it. Client timeouts and fixes
+  version (`npx -y api-anything@<version> mcp`). Client timeouts and fixes
   for common problems are in [QUICKSTART.md](QUICKSTART.md#client-timeouts).
 - `api-anything serve` serves the same tools over HTTP: MCP over Streamable HTTP at `/mcp`, JSON
   endpoints under `/v1` that answer as the library's `call()` does (data as records, plus a

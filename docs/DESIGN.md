@@ -3121,16 +3121,23 @@ independent alternative.
     `would ask` with what each offered agent would get, `none`). An agent following INSTALL.md
     names itself and asks the user before adding another. Then the sharing questions (see Sharing
     specs) and `localOnly`; the summary says plainly which of sharing, verification and local-only
-    is on. Entries run `npx -y api-anything mcp`, unpinned: an exact pin leaves most installs on old
+    is on. Entries run the newest release, unpinned: an exact pin leaves most installs on old
     versions (docs/INTEGRATIONS.md, "An old global install wins"), and releases carry npm provenance
-    from trusted publishing. `--pin` writes `api-anything@<this version>` into every entry it writes
+    from trusted publishing. An entry is the plain npx one (`npx -y api-anything mcp`) put through
+    `launch`: on macOS and Linux a fixed `/bin/sh -c` script that has npx print the program's path,
+    then `exec`s it, as npm otherwise stays the server's parent for the whole session. npx's path, the
+    package and `mcp` are arguments of the script, never part of its text, so nothing is escaped, and the
+    text holds nothing a client expands (docs/CLIENTS.md, "What `setup` writes"). Windows, the
+    plugin manifests and `mcp --print-config` keep the plain form. `--pin` writes
+    `api-anything@<this version>` into every entry it writes
     (the shell entry, the GUI-app entry, Hermes's, Codex's TOML, and the agents' own `mcp add`), and
-    moves the pin of an entry that is setup's own npx form (`npxEntry`: npx, then `-y`,
-    `api-anything[@version]`, `mcp`, nothing else); any other entry stays the user's. A move changes
-    only the package argument (`repin`): the command, `env` (a user's `API_ANYTHING_HOME` or
-    `API_ANYTHING_LOCAL_ONLY`), `cwd` and every other field stay, and the GUI entry's `PATH` is added
-    only to an entry with none. Without `--pin`
-    a pinned entry is kept as it is. `mcp --print-config --pin` prints the pinned form, and `status`
+    moves the pin of an entry that is setup's own (`ownEntry`: either form, with
+    `api-anything[@version]`, `mcp`, nothing else); any other entry stays the user's. With or without
+    `--pin`, a plain npx entry of setup's own is moved to `launch`'s form, its pin kept. An update changes
+    only the command and args (`change`), and keeps the npx they name: `env` (a user's
+    `API_ANYTHING_HOME` or `API_ANYTHING_LOCAL_ONLY`), `cwd` and every other field stay, and the GUI
+    entry's `PATH` is added only to an entry with none. Without `--pin`
+    a pinned entry keeps its pin. `mcp --print-config --pin` prints the pinned form, and `status`
     (no site) adds `configs`: each agent config with an api-anything entry and its pin (`false` for
     unpinned, `custom` for an entry setup did not write).
   - All output is JSON-first, compact, and ends with a `next` hint on failure.

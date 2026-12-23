@@ -1,8 +1,8 @@
 # Client configs
 
 The MCP server is one command: `npx -y api-anything mcp`. `npx -y api-anything setup` writes the entry
-for the clients it finds (see [QUICKSTART.md](QUICKSTART.md#setup)). This page is for adding it by
-hand, or to a client `setup` doesn't cover. Every client below needs Node 22.13 or newer.
+for the clients it finds (see [QUICKSTART.md](QUICKSTART.md#setup)), in [a form of its own](#what-setup-writes).
+This page is for adding it by hand, or to a client `setup` doesn't cover. Every client below needs Node 22.13 or newer.
 
 The entry is the same shape almost everywhere:
 
@@ -123,6 +123,35 @@ Gemini CLI can also install it as an extension, which adds the MCP server and th
 ```sh
 gemini extensions install https://github.com/goodnight000/api-anything
 ```
+
+## What `setup` writes
+
+On macOS and Linux, `setup` doesn't write the plain `npx` command. npm stays running as the server's
+parent for the whole session, once per agent session, and holds about as much memory as the server itself.
+So the entry has a small shell command look the program up with npx, then turn into it:
+
+```json
+{
+  "command": "/bin/sh",
+  "args": ["-c", "aa_bin=$(cd / && \"$0\" -y -p \"$1\" -c ...); ...; exec \"$aa_bin\" \"$@\"", "npx", "api-anything", "mcp"]
+}
+```
+
+- It still runs the newest release at each start, or the version `--pin` names (`api-anything@<version>`
+  in place of `api-anything`).
+- The client's child process is the server, so signals and the end of stdin reach it directly, and
+  nothing npx prints gets into the protocol. If npx finds nothing, the last line in the client's log says
+  what to run.
+- npx looks from `/`, so a copy of api-anything in the project the agent has open, or an older global
+  install, is not used. A project's `.npmrc` isn't read either; yours in your home folder is.
+- For Cursor, Claude Desktop, VS Code and Hermes, `"npx"` is an absolute path, and `env.PATH` has node's directory.
+- Flags go after `"mcp"`, as in the plain entry. An entry you change this way is yours: `setup` leaves it alone.
+
+Run `npx -y api-anything setup` again to move an entry an older `setup` wrote to this form. It keeps your
+`env`, a pin and every other field, and backs the file up first; `--dry-run` shows what would change.
+
+Windows has no `sh`, so `setup` writes the plain `npx` command there. The commands and buttons on this page
+use it too, since it is short enough to paste and works on every system.
 
 ## Other options
 

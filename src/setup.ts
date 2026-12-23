@@ -2,8 +2,8 @@
  * `api-anything setup`: connect the MCP server to the agents the user chose (and the skill where the
  * agent takes skills), check for a browser, make the install's key, and ask the questions
  * (docs/REGISTRY.md, "Setup"). Other entries in an agent's config are never changed: a file is backed up
- * before it is edited, and an api-anything entry that is already there is left as it is, except that
- * `--pin` moves the version of an entry setup wrote.
+ * before it is edited, and an api-anything entry that is already there is left as it is, except one setup
+ * wrote: it is moved to the present form of the command, and `--pin` moves its version.
  */
 import { execFileSync } from "node:child_process";
 import { accessSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -34,25 +34,54 @@ export interface Entry {
 }
 const NAME = "api-anything";
 
-/** The npx entry, unpinned (`npx` fetches the newest release at each start) or pinned to this version. */
+/** The plain npx entry, unpinned (`npx` fetches the newest release at each start) or pinned to this version. */
 export const serverEntry = (pin = false): Entry => ({
   command: "npx",
   args: ["-y", pin ? `${NAME}@${VERSION}` : NAME, "mcp"],
 });
-/** The entry for agents that start from the user's shell (Claude Code, Codex) and so find npx on PATH. */
+/** The one the plugin manifests carry; `launch` turns it into what setup writes. */
 export const SERVER: Entry = serverEntry();
 
+const SH = "/bin/sh";
 /**
- * Whether an entry is the npx one setup writes, pinned or not: only such an entry may have its pin
- * moved. Anything else (a global install, a checkout, extra flags) is the user's own.
+ * Has npx ($0) find or fetch the package ($1), then becomes the server: npm would otherwise stay as its
+ * parent for the whole session. From `/`, since npx prefers a copy in the project it runs in. Of npx's
+ * output only the program's path is taken.
+ *
+ * It must hold no `${`, which Claude Code, Cursor, VS Code and Hermes expand in an entry, and no name
+ * likely to be in the environment, as Gemini CLI expands `$name` too. No single quote: Codex then keeps
+ * it on one line. The case pattern's opening parenthesis is for macOS's bash 3.2, which misreads `$(...)`
+ * without it. A changed script no longer matches the entries already written: keep the old one for `ownEntry`.
  */
-function npxEntry(e: { command?: unknown; args?: unknown } | undefined): { pin?: string } | undefined {
-  if (!e || typeof e.command !== "string" || !Array.isArray(e.args)) return undefined;
-  if (!/^npx(\.cmd)?$/.test(basename(e.command))) return undefined;
-  const [y, pkg, mcp, ...rest] = e.args as unknown[];
-  if (y !== "-y" || mcp !== "mcp" || rest.length || typeof pkg !== "string") return undefined;
+const SCRIPT = [
+  'aa_bin=$(cd / && "$0" -y -p "$1" -c "command -v api-anything" </dev/null |',
+  'while IFS= read -r aa_line; do case $aa_line in (/*/api-anything) printf %s "$aa_line";; esac; done);',
+  '[ -n "$aa_bin" ] || { echo "api-anything: the MCP server did not start: npx could not find or download $1.',
+  'It needs Node.js 22.13 or newer and a network connection. To see why, run in a terminal: npx -y $1 --version" >&2; exit 1; };',
+  'shift; exec "$aa_bin" "$@"',
+].join(" ");
+
+/** What setup writes for a plain npx entry: the same server with no npm process beside it. Windows has no sh. */
+export const launch = (e: Entry): Entry =>
+  process.platform === "win32"
+    ? e
+    : { ...e, command: SH, args: ["-c", SCRIPT, e.command, ...e.args.filter((a) => a !== "-y")] };
+
+/**
+ * The npx and the package of an entry setup wrote, in either form (`launch`, or the plain npx one of
+ * 0.8.1 and earlier), pinned or not: only such an entry may be changed. Anything else (a global install, a
+ * checkout, extra flags) is the user's own.
+ */
+function ownEntry(e: Current | undefined): { npx: string; pkg: string; pin?: string } | undefined {
+  if (!e || !Array.isArray(e.args)) return undefined;
+  const [flag, ...args] = e.args as unknown[];
+  const viaSh = e.command === SH && flag === "-c" && args.shift() === SCRIPT;
+  const npx = viaSh ? args.shift() : flag === "-y" ? e.command : undefined;
+  const [pkg, mcp, ...rest] = args;
+  if (typeof npx !== "string" || !/^npx(\.cmd)?$/.test(basename(npx))) return undefined;
+  if (typeof pkg !== "string" || mcp !== "mcp" || rest.length) return undefined;
   const m = /^api-anything(?:@([\w.+-]+))?$/.exec(pkg);
-  return m ? (m[1] ? { pin: m[1] } : {}) : undefined;
+  return m ? { npx, pkg, ...(m[1] ? { pin: m[1] } : {}) } : undefined;
 }
 
 export const AGENTS = ["claude-code", "codex", "cursor", "claude-desktop", "hermes", "gemini", "vscode"] as const;
@@ -141,8 +170,8 @@ export function detect(): Agent[] {
 }
 
 /**
- * `added`: connected now. `unchanged`: already exactly this. `updated`: setup's npx entry, its pin moved
- * (`--pin`). `kept`: another api-anything entry is there, left as it is. `printed`: the config can't be
+ * `added`: connected now. `unchanged`: already exactly this. `updated`: setup's own entry, moved to the
+ * present form of the command or, with `--pin`, to this version. `kept`: another api-anything entry is there, left as it is. `printed`: the config can't be
  * edited, the entry is printed for a person to add.
  */
 type Status = "added" | "unchanged" | "updated" | "kept" | "would add" | "would update" | "printed" | "failed";
@@ -172,7 +201,7 @@ export interface AgentResult {
 }
 
 /**
- * The entry for a GUI app (Cursor, Claude Desktop, VS Code). It starts with a minimal PATH, where npx from nvm or
+ * The plain npx entry for a GUI app (Cursor, Claude Desktop, VS Code). It starts with a minimal PATH, where npx from nvm or
  * Homebrew is not found: so the npx setup would run, by its absolute path, with node's directory on PATH
  * (npx is a node script).
  */
@@ -192,23 +221,25 @@ const same = (e: { command?: unknown; args?: unknown } | undefined, want: Entry 
   !!e && e.command === want.command && JSON.stringify(e.args ?? []) === JSON.stringify(want.args);
 
 /** Its pin, for a result: what the config holds. */
-const pinnedOf = (e: { command?: unknown; args?: unknown } | undefined) => {
-  const pin = npxEntry(e)?.pin;
+const pinnedOf = (e: Current | undefined) => {
+  const pin = ownEntry(e)?.pin;
   return pin ? { pinned: pin } : {};
 };
 
 type Current = { command?: unknown; args?: unknown; env?: unknown };
 
 /**
- * What moving the pin of setup's own npx entry changes: the package argument, and PATH (the GUI entry's)
- * only when the entry has none. The command, the rest of env (API_ANYTHING_HOME, API_ANYTHING_LOCAL_ONLY)
- * and every other field are the user's: an agent's CLI, or the user, may have put them there.
+ * What an update of setup's own entry changes: the launch, with the npx it names and, without `--pin`, the
+ * package it names; and PATH (the GUI entry's) only when the entry has none. The rest of env
+ * (API_ANYTHING_HOME, API_ANYTHING_LOCAL_ONLY) and every other field are the user's: an agent's CLI, or
+ * the user, may have put them there.
  */
-function repin(cur: Current, want: Entry): { args?: string[]; path?: string } {
-  const args = cur.args as string[];
+function change(cur: Current, want: Entry, w: Write): { run?: Entry; path?: string } {
+  const { npx, pkg } = ownEntry(cur)!;
+  const run = launch({ command: npx, args: ["-y", w.pin ? ownEntry(want)!.pkg : pkg, "mcp"] });
   const env = cur.env as Record<string, unknown> | undefined;
   return {
-    ...(args[1] !== want.args[1] ? { args: args.map((a, i) => (i === 1 ? want.args[1]! : a)) } : {}),
+    ...(same(cur, run) ? {} : { run }),
     ...(want.env?.PATH !== undefined && (!env || typeof env !== "object" || env.PATH === undefined)
       ? { path: want.env.PATH }
       : {}),
@@ -216,14 +247,16 @@ function repin(cur: Current, want: Entry): { args?: string[]; path?: string } {
 }
 
 /**
- * What to do with the entry already in a config: leave it (`unchanged`, `kept`), or, under `--pin`, move
- * the pin of setup's own npx entry to this version (`update`). Undefined: there is none, add one.
+ * What to do with the entry already in a config: leave it (`unchanged`, `kept`), or `update` setup's own:
+ * from the plain npx form to `launch`'s, and, under `--pin`, to this version. Undefined: there is none, add one.
  */
 function existing(cur: Current | undefined, want: Entry, w: Write): "unchanged" | "kept" | "update" | undefined {
   if (!cur) return undefined;
   if (same(cur, want)) return "unchanged";
-  if (!w.pin || !npxEntry(cur)) return "kept";
-  return Object.keys(repin(cur, want)).length ? "update" : "unchanged";
+  if (!ownEntry(cur)) return "kept";
+  const { run, path } = change(cur, want, w);
+  if (run || (w.pin && path)) return "update";
+  return w.pin ? "unchanged" : "kept";
 }
 
 /** The result for an entry left as it is. */
@@ -267,7 +300,7 @@ function jsonServer(
   agent: Agent,
   file: string,
   w: Write,
-  entry: Entry & { type?: string } = serverEntry(w.pin),
+  entry: Entry & { type?: string } = launch(serverEntry(w.pin)),
   key = "mcpServers",
 ): AgentResult {
   const cfg = readJsonFile(file);
@@ -280,9 +313,9 @@ function jsonServer(
   mkdirSync(dirname(file), { recursive: true });
   let next: Current = entry;
   if (cur) {
-    const r = repin(cur, entry);
+    const { run, path } = change(cur, entry, w);
     const env = cur.env && typeof cur.env === "object" ? (cur.env as Record<string, unknown>) : {};
-    next = { ...cur, ...(r.args ? { args: r.args } : {}), ...(r.path ? { env: { ...env, PATH: r.path } } : {}) };
+    next = { ...cur, ...run, ...(path ? { env: { ...env, PATH: path } } : {}) };
   }
   writeFileSync(file, `${JSON.stringify({ ...cfg, [key]: { ...servers, [NAME]: next } }, null, 2)}\n`);
   return {
@@ -357,9 +390,12 @@ function codexEntry(text: string): { command?: string; args?: string[] } | undef
   if (!t) return undefined;
   const body = text.slice(t.start, t.end);
   const value = (k: string) => new RegExp(`^\\s*${k}\\s*=\\s*(.+?)\\s*$`, "m").exec(body)?.[1];
+  // `codex mcp add` writes a string that holds double quotes as a literal '...' one
+  const literals = (v: string) =>
+    v.replace(/"(?:\\.|[^"\\])*"|'([^']*)'/g, (s, lit?: string) => (lit === undefined ? s : JSON.stringify(lit)));
   const parse = (v: string | undefined) => {
     try {
-      return v === undefined ? undefined : JSON.parse(v);
+      return v === undefined ? undefined : JSON.parse(literals(v));
     } catch {
       return v;
     }
@@ -367,7 +403,7 @@ function codexEntry(text: string): { command?: string; args?: string[] } | undef
   return { command: parse(value("command")), args: parse(value("args")) };
 }
 
-const tomlArgs = (args: string[]) => JSON.stringify(args).replaceAll(",", ", ");
+const tomlArgs = (args: string[]) => `[${args.map((a) => JSON.stringify(a)).join(", ")}]`;
 
 /** Replaces the `key: value` (YAML) or `key = value` (TOML) line of each key in `body`, the rest as it was. */
 const setLines = (body: string, sep: ":" | "=", values: Record<string, string>) =>
@@ -383,7 +419,7 @@ const setLines = (body: string, sep: ":" | "=", values: Record<string, string>) 
 function codexServer(w: Write): AgentResult {
   const file = paths.codexToml();
   const text = existsSync(file) ? readFileSync(file, "utf8") : "";
-  const want = serverEntry(w.pin);
+  const want = launch(serverEntry(w.pin));
   const cur = codexEntry(text);
   const how = existing(cur, want, w);
   if (cur && how !== "update") return left("codex", file, cur, how!);
@@ -391,15 +427,19 @@ function codexServer(w: Write): AgentResult {
     if (w.dryRun) return { agent: "codex", mcp: "would update", via: "file", file };
     const saved = backup(file);
     const t = codexTable(text)!;
-    // the args line only: the command, env and every other key of the table stay
-    const body = setLines(text.slice(t.start, t.end), "=", { args: tomlArgs(repin(cur, want).args!) });
+    const run = change(cur, want, w).run!;
+    // these two lines only: env and every other key of the table stay
+    const body = setLines(text.slice(t.start, t.end), "=", {
+      command: JSON.stringify(run.command),
+      args: tomlArgs(run.args),
+    });
     writeFileSync(file, text.slice(0, t.start) + body + text.slice(t.end));
     return {
       agent: "codex",
       mcp: "updated",
       via: "file",
       file,
-      ...pinnedOf(want),
+      ...pinnedOf(run),
       ...(saved ? { backup: saved } : {}),
     };
   }
@@ -415,7 +455,7 @@ function codexServer(w: Write): AgentResult {
 function claudeCodeServer(w: Write): AgentResult {
   const file = paths.claudeJson();
   const cur = entryIn(readJsonFile(file));
-  const want = serverEntry(w.pin);
+  const want = launch(serverEntry(w.pin));
   if (!cur && onPath("claude"))
     return viaCli(
       "claude-code",
@@ -456,7 +496,7 @@ function hermesEntry(text: string): { command?: string; args?: unknown } | undef
       return un;
     }
   };
-  // only whether env holds a PATH matters (`repin`); an inline map is not looked into, nor touched
+  // only whether env holds a PATH matters (`change`); an inline map is not looked into, nor touched
   const env = /^ {4}env:[ \t]*(.*?)\s*$/m.exec(entryBody);
   const inline = !!env?.[1] && !env[1].startsWith("#");
   return {
@@ -515,7 +555,7 @@ function hermesEntryLines(e: Entry): string[] {
 function hermesServer(w: Write): AgentResult {
   const file = paths.hermesYaml();
   const text = existsSync(file) ? readFileSync(file, "utf8") : "";
-  const entry = guiServer(w.pin);
+  const entry = launch(guiServer(w.pin));
   const cur = hermesEntry(text);
   const how = existing(cur, entry, w);
   if (cur && how !== "update") return left("hermes", file, cur, how!);
@@ -523,17 +563,17 @@ function hermesServer(w: Write): AgentResult {
     if (w.dryRun) return { agent: "hermes", mcp: "would update", via: "file", file };
     const saved = backup(file);
     const span = hermesSpan(text)!;
-    const r = repin(cur, entry);
+    const { run, path } = change(cur, entry, w);
     let body = text.slice(span.start, span.end);
-    if (r.args) body = setLines(body, ":", { args: JSON.stringify(r.args) });
-    if (r.path) body = withYamlPath(body, r.path);
+    if (run) body = setLines(body, ":", { command: JSON.stringify(run.command), args: JSON.stringify(run.args) });
+    if (path) body = withYamlPath(body, path);
     writeFileSync(file, text.slice(0, span.start) + body + text.slice(span.end));
     return {
       agent: "hermes",
       mcp: "updated",
       via: "file",
       file,
-      ...pinnedOf(r.args ? { ...cur, args: r.args } : cur),
+      ...pinnedOf(run ?? cur),
       ...(saved ? { backup: saved } : {}),
     };
   }
@@ -558,16 +598,17 @@ function hermesServer(w: Write): AgentResult {
 }
 
 function server(agent: Agent, w: Write): AgentResult {
-  const shell = serverEntry(w.pin);
+  const shell = launch(serverEntry(w.pin));
+  const gui = launch(guiServer(w.pin));
   switch (agent) {
     case "claude-code":
       return claudeCodeServer(w);
     case "codex":
       return codexServer(w);
     case "cursor":
-      return jsonServer("cursor", paths.cursorJson(), w, guiServer(w.pin));
+      return jsonServer("cursor", paths.cursorJson(), w, gui);
     case "claude-desktop":
-      return jsonServer("claude-desktop", paths.desktopJson(), w, guiServer(w.pin));
+      return jsonServer("claude-desktop", paths.desktopJson(), w, gui);
     case "hermes":
       return hermesServer(w);
     case "gemini":
@@ -581,7 +622,7 @@ function server(agent: Agent, w: Write): AgentResult {
         w,
       );
     case "vscode": {
-      const entry = { type: "stdio", ...guiServer(w.pin) };
+      const entry = { type: "stdio", ...gui };
       return cliOrJson(
         "vscode",
         paths.vscodeJson(),
@@ -639,14 +680,14 @@ function configEntry(agent: Agent): { file: string; entry?: { command?: unknown;
 
 /**
  * Each agent whose config has an api-anything entry, and the version it is pinned to: `false` for the
- * unpinned npx entry (the newest release at each start), `"custom"` for an entry setup did not write.
+ * unpinned one (the newest release at each start), `"custom"` for an entry setup did not write.
  */
 export function configPins(): { agent: Agent; file: string; pinned: string | false | "custom" }[] {
   return AGENTS.flatMap((agent) => {
     const { file, entry } = configEntry(agent);
     if (!entry) return [];
-    const npx = npxEntry(entry);
-    return [{ agent, file, pinned: npx ? (npx.pin ?? false) : ("custom" as const) }];
+    const own = ownEntry(entry);
+    return [{ agent, file, pinned: own ? (own.pin ?? false) : ("custom" as const) }];
   });
 }
 
@@ -877,6 +918,8 @@ export function answersSummary(r: { dryRun?: true; share?: boolean; verify?: boo
   return [share, verify, "Site searches go to the shared catalog; api-anything setup --local-only stops that too"];
 }
 
+const NO_NPX = "so npx no longer stays running beside the server";
+
 export function summary(r: SetupResult): string {
   const lines = r.agents.map((a) => {
     const pin = a.pinned ? ` (pinned to api-anything@${a.pinned})` : "";
@@ -886,9 +929,11 @@ export function summary(r: SetupResult): string {
         : a.mcp === "would add"
           ? `would be connected${r.pin ? ` (pinned to api-anything@${r.pin})` : ""}`
           : a.mcp === "updated"
-            ? `pin moved${pin}`
+            ? `${r.pin ? "pin moved" : `entry updated, ${NO_NPX}`}${pin}`
             : a.mcp === "would update"
-              ? `pin would move to api-anything@${r.pin}`
+              ? r.pin
+                ? `pin would move to api-anything@${r.pin}`
+                : `entry would be updated, ${NO_NPX}`
               : a.mcp === "unchanged"
                 ? `already connected${pin}`
                 : a.mcp === "kept"

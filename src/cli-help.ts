@@ -339,7 +339,7 @@ export const HELP: Readonly<Record<string, string>> = {
                 and get_job wait (default 25s)
   --print-config  print curl, MCP-over-HTTP and n8n examples instead of serving`,
   setup: `api-anything setup [--agents <list> | --agents all] [--yes | --no-share] [--verify | --no-verify] [--local-only | --no-local-only] [--pin] [--share-only] [--dry-run]
-  Connects the MCP server (npx -y api-anything mcp) to the agents you choose: Claude Code, Codex,
+  Connects the MCP server (found with npx at each start) to the agents you choose: Claude Code, Codex,
   Cursor, Claude Desktop, Hermes, Gemini CLI, VS Code. On a terminal with no --agents it lists the
   agents found and asks once which to connect (Enter = all of them). Hermes, an always-on gateway, is
   never in that list: name it with --agents hermes. With no terminal and no --agents it connects
@@ -349,7 +349,8 @@ export const HELP: Readonly<Record<string, string>> = {
   this install's key, and asks whether to help build the shared catalog (Enter = yes), then, after a
   yes, whether an idle server may test new shared operations from your network (Enter = no). Other
   entries in an agent's config are never changed; a file is backed up to <file>.bak-api-anything
-  before its first edit. Running it again changes nothing. Afterwards, any command (the MCP server
+  before its first edit. Running it again only moves an entry an older setup wrote to the present form
+  (npx no longer stays running beside the server), keeping its env and pin. Afterwards, any command (the MCP server
   included) updates a skill copy setup installed when a newer api-anything runs, unless the copy was edited.
   --agents       connect these agents only, found or not (claude-code,codex,cursor,claude-desktop,hermes,
                  gemini,vscode). all: every one found but Hermes (all,hermes adds it)
