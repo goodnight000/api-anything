@@ -42,6 +42,7 @@ import { parseSite, type Site } from "../src/spec.js";
 import { clearCoolDown, loadSite, saveSite } from "../src/store.js";
 import { vetShared } from "../src/vet.js";
 import { FILE_BYTES, type Fixture, startFixture } from "./fixture/server.js";
+import { shareBrowser } from "./fixture/share-browser.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-files-"));
 process.env.API_ANYTHING_HOME = HOME;
@@ -120,7 +121,7 @@ before(async () => (fx = await startFixture()));
 after(async () => {
   await closeBrowser();
   await fx.close();
-  rmSync(HOME, { recursive: true, force: true });
+  rmSync(HOME, { recursive: true, force: true, maxRetries: 5 });
 });
 
 test("a file response is for reads, alone, with accept and maxBytes its only settings", () => {
@@ -603,96 +604,101 @@ describe("in the browser", { skip: !browserAvailable() && "no Chromium browser i
     assert.ok(Buffer.from(r.fileBytes!).equals(FILE_BYTES("alpha")));
   });
 
-  test("add learns one from a page that fetches it and from the file's own address, and no capture holds the bytes", async () => {
-    for (const [op, url] of [
-      ["fromPage", `${fx.url}/files/page?doc={doc}`],
-      ["fromLink", `${fx.url}/files/attachment?filename={doc}`],
-      ["inline", `${fx.url}/files/inline/{doc}.pdf`],
-    ] as const) {
-      const r = await addOperation({
-        site: "learned",
-        op,
-        trigger: { url },
-        examples: [{ doc: "alpha-one" }, { doc: "bravo-two" }],
-        response: { format: "file" },
+  // each learns or heals an op of its own, and most of its time is a page's waits
+  describe("learned and healed, side by side", { concurrency: 6 }, () => {
+    before(shareBrowser);
+
+    for (const [op, from, page] of [
+      ["fromPage", "a page that fetches it", "/files/page?doc={doc}"],
+      ["fromLink", "the file's own address, a download", "/files/attachment?filename={doc}"],
+      ["inline", "the file's own address, shown in the page", "/files/inline/{doc}.pdf"],
+    ] as const)
+      test(`add learns one from ${from}`, async () => {
+        const r = await addOperation({
+          site: "learned",
+          op,
+          trigger: { url: `${fx.url}${page}` },
+          examples: [{ doc: "alpha-one" }, { doc: "bravo-two" }],
+          response: { format: "file" },
+        });
+        assert.deepEqual(r.operation.response, { format: "file" }, op);
+        assert.equal(
+          r.warnings.some((w) => /ambiguous/.test(w)),
+          false,
+          r.warnings.join("\n"),
+        );
+        assert.equal(r.operation.minTier, 1, `${op}: ${r.warnings.join("\n")}`);
+        assert.match(r.operation.request.url, op === "inline" ? /\/files\/inline\// : /\/files\/attachment\?filename=/);
+        for (const id of r.captures) assert.ok(loadCapture(id).exchanges.length);
+        const got = await call("learned", op, { doc: "charlie" }, { ...fast, maxTier: 1, fileBytes: true });
+        assert.ok(got.ok && Buffer.from(got.fileBytes!).equals(FILE_BYTES("charlie")), `${op}: ${JSON.stringify(got)}`);
       });
-      assert.deepEqual(r.operation.response, { format: "file" }, op);
-      assert.equal(
-        r.warnings.some((w) => /ambiguous/.test(w)),
-        false,
-        r.warnings.join("\n"),
-      );
-      assert.equal(r.operation.minTier, 1, `${op}: ${r.warnings.join("\n")}`);
-      assert.match(r.operation.request.url, op === "inline" ? /\/files\/inline\// : /\/files\/attachment\?filename=/);
-      for (const id of r.captures) assert.ok(loadCapture(id).exchanges.length);
-      const got = await call("learned", op, { doc: "charlie" }, { ...fast, maxTier: 1, fileBytes: true });
-      assert.ok(got.ok && Buffer.from(got.fileBytes!).equals(FILE_BYTES("charlie")), `${op}: ${JSON.stringify(got)}`);
-    }
-    nowhere(FILE_BYTES("alpha-one"));
-  });
 
-  test("a download that is text is in no capture of the run that learned it", async () => {
-    const r = await addOperation({
-      site: "exports",
-      op: "table",
-      trigger: { url: `${fx.url}/files/export?of={of}` },
-      examples: [{ of: "alpha-one" }, { of: "bravo-two" }],
-      response: { format: "file", accept: ["text/csv"] },
+    test("a download that is text is in no capture of the run that learned it", async () => {
+      const r = await addOperation({
+        site: "exports",
+        op: "table",
+        trigger: { url: `${fx.url}/files/export?of={of}` },
+        examples: [{ of: "alpha-one" }, { of: "bravo-two" }],
+        response: { format: "file", accept: ["text/csv"] },
+      });
+      assert.match(r.operation.request.url, /table\.csv/);
+      for (const id of r.captures) assert.doesNotMatch(JSON.stringify(loadCapture(id)), /FILE-MARK/);
     });
-    assert.match(r.operation.request.url, /table\.csv/);
-    for (const id of r.captures) assert.doesNotMatch(JSON.stringify(loadCapture(id)), /FILE-MARK/);
-  });
 
-  test("a file read whose address moved heals by recapture and keeps its response", async () => {
-    const site = spec(fx.url, {}, { maxBytes: 100_000 });
-    const op = site.operations[0]!;
-    saveSite({
-      ...site,
-      operations: [
+    test("a file read whose address moved heals by recapture and keeps its response", async () => {
+      const site = spec(fx.url, {}, { maxBytes: 100_000 });
+      const op = site.operations[0]!;
+      saveSite({
+        ...site,
+        operations: [
+          {
+            ...op,
+            request: { ...op.request, url: `${fx.url}/files/moved?filename=alpha` },
+          },
+        ],
+      });
+      const r = await call("docs", "getDoc", { filename: "report one" }, { ...fast, fileBytes: true });
+      assert.deepEqual([r.ok, r.healed, r.tier], [true, true, 1], JSON.stringify(r));
+      assert.ok(Buffer.from(r.fileBytes!).equals(PDF));
+      assert.deepEqual(loadSite("docs")!.site.operations[0]!.response, { format: "file", maxBytes: 100_000 });
+    });
+
+    test("learn_site learns one, answers its name and type, and never shares it", async () => {
+      const r = await learnSite(
         {
-          ...op,
-          request: { ...op.request, url: `${fx.url}/files/moved?filename=alpha` },
+          site: "learned",
+          op: "bySite",
+          trigger: `${fx.url}/files/page?doc={doc}`,
+          args: { doc: "alpha-one" },
+          args2: { doc: "bravo-two" },
+          args3: { doc: "charlie-3" },
+          responseFile: true,
         },
-      ],
+        fast,
+      );
+      assert.equal(r.ok, true, JSON.stringify(r));
+      assert.deepEqual(r.data, { name: "alpha-one.pdf", type: "application/pdf" });
+      assert.equal(r.proof?.holdout.ok, true);
+      assert.equal(r.shared?.shared, false);
+      assert.match(r.shared?.reason ?? "", /a file/);
+      assert.match(r.next ?? "", /--files-dir/);
+      const none = await learnSite(
+        {
+          site: "learned",
+          op: "none",
+          trigger: `${fx.url}/scoped?q={q}`,
+          args: { q: "alice" },
+          args2: { q: "bobby" },
+          args3: { q: "carol" },
+          responseFile: true,
+        },
+        fast,
+      );
+      assert.match(none.error ?? "", /no captured request that carries the example values was answered with a file/);
+      assert.equal(none.captures?.length, 2, "the pair a second try needs");
     });
-    const r = await call("docs", "getDoc", { filename: "report one" }, { ...fast, fileBytes: true });
-    assert.deepEqual([r.ok, r.healed, r.tier], [true, true, 1], JSON.stringify(r));
-    assert.ok(Buffer.from(r.fileBytes!).equals(PDF));
-    assert.deepEqual(loadSite("docs")!.site.operations[0]!.response, { format: "file", maxBytes: 100_000 });
   });
 
-  test("learn_site learns one, answers its name and type, and never shares it", async () => {
-    const r = await learnSite(
-      {
-        site: "learned",
-        op: "bySite",
-        trigger: `${fx.url}/files/page?doc={doc}`,
-        args: { doc: "alpha-one" },
-        args2: { doc: "bravo-two" },
-        args3: { doc: "charlie-3" },
-        responseFile: true,
-      },
-      fast,
-    );
-    assert.equal(r.ok, true, JSON.stringify(r));
-    assert.deepEqual(r.data, { name: "alpha-one.pdf", type: "application/pdf" });
-    assert.equal(r.proof?.holdout.ok, true);
-    assert.equal(r.shared?.shared, false);
-    assert.match(r.shared?.reason ?? "", /a file/);
-    assert.match(r.next ?? "", /--files-dir/);
-    const none = await learnSite(
-      {
-        site: "learned",
-        op: "none",
-        trigger: `${fx.url}/scoped?q={q}`,
-        args: { q: "alice" },
-        args2: { q: "bobby" },
-        args3: { q: "carol" },
-        responseFile: true,
-      },
-      fast,
-    );
-    assert.match(none.error ?? "", /no captured request that carries the example values was answered with a file/);
-    assert.equal(none.captures?.length, 2, "the pair a second try needs");
-  });
+  test("no capture of those runs, and nothing else kept, holds the bytes", () => nowhere(FILE_BYTES("alpha-one")));
 });
