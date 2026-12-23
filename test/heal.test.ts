@@ -16,6 +16,7 @@ import { parseSite } from "../src/spec.js";
 import { loadSite, markStale, saveSite, staleMark } from "../src/store.js";
 import type { Exchange } from "../src/types.js";
 import { type Fixture, startFixture } from "./fixture/server.js";
+import { shareBrowser } from "./fixture/share-browser.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-heal-"));
 process.env.API_ANYTHING_HOME = HOME;
@@ -295,7 +296,9 @@ describe("refPart: the text a templated ref holds in a leaf the page sent", () =
   });
 });
 
-describe("heal", { skip: !browserAvailable() && "no Chromium browser installed" }, () => {
+// each test has a site and a server of its own, and most of its time is a page's waits: they run side by side
+describe("heal", { skip: !browserAvailable() && "no Chromium browser installed", concurrency: 5 }, () => {
+  before(shareBrowser);
   const servers: Server[] = [];
   const fixtures: Fixture[] = [];
   after(async () => {
@@ -305,16 +308,15 @@ describe("heal", { skip: !browserAvailable() && "no Chromium browser installed" 
       s.closeAllConnections();
       s.close();
     }
-    rmSync(HOME, { recursive: true, force: true });
+    rmSync(HOME, { recursive: true, force: true, maxRetries: 5 });
   });
 
   // A search API that renames q -> term after a deploy; the page JS follows along.
-  let version = "v1";
-  let pageLoads = 0;
-  const search = () =>
-    serve((req, res) => {
+  const search = async (version = "v1") => {
+    const site = { version, pageLoads: 0, base: "" };
+    const { server, base } = await serve((req, res) => {
       const u = new URL(req.url!, "http://x");
-      const key = version === "v1" ? "q" : version === "v2" ? "term" : "gone";
+      const key = site.version === "v1" ? "q" : site.version === "v2" ? "term" : "gone";
       if (u.pathname.startsWith("/api/")) {
         if (!u.searchParams.has(key))
           return void res.writeHead(400, { "content-type": "application/json" }).end('{"error":"unknown argument"}');
@@ -323,21 +325,22 @@ describe("heal", { skip: !browserAvailable() && "no Chromium browser installed" 
           JSON.stringify({ results: [{ q: u.searchParams.get(key), page: u.searchParams.get("page") }, { q: "x" }] }),
         );
       }
-      pageLoads++;
+      site.pageLoads++;
       res.writeHead(200, { "content-type": "text/html" });
-      if (version === "v3") return void res.end("<html><body>search is down</body></html>");
+      if (site.version === "v3") return void res.end("<html><body>search is down</body></html>");
       res.end(`<html><body><script>const p=new URLSearchParams(location.search);
 fetch("/api/search?${key}="+encodeURIComponent(p.get("q"))+"&page="+encodeURIComponent(p.get("page")||"1"))</script></body></html>`);
     });
+    servers.push(server);
+    return Object.assign(site, { base });
+  };
 
   test("recapture with an omitted optional arg keeps every param's slot (defaults filled)", async () => {
-    const { server, base } = await search();
-    servers.push(server);
-    version = "v1";
+    const fx = await search();
     await addOperation({
       site: "s1",
       op: "search",
-      trigger: { url: `${base}/s?q={q}&page={page}` },
+      trigger: { url: `${fx.base}/s?q={q}&page={page}` },
       examples: [
         { q: "hello", page: "100" },
         { q: "world", page: "200" },
@@ -348,7 +351,7 @@ fetch("/api/search?${key}="+encodeURIComponent(p.get("q"))+"&page="+encodeURICom
     site.operations[0]!.params[1] = { ...site.operations[0]!.params[1]!, required: false, default: "100" };
     site.operations[0]!.links = [{ from: "q", to: { op: "search", arg: "q" } }];
     saveSite(site);
-    version = "v2";
+    fx.version = "v2";
     const r = await call("s1", "search", { q: "cats" }, fast);
     assert.equal(r.healed, true, JSON.stringify(r));
     const op = loadSite("s1")!.site.operations[0]!;
@@ -359,20 +362,18 @@ fetch("/api/search?${key}="+encodeURIComponent(p.get("q"))+"&page="+encodeURICom
   });
 
   test("recapture with a short arg (page=2) learns from the op's examples instead", async () => {
-    const { server, base } = await search();
-    servers.push(server);
-    version = "v1";
+    const fx = await search();
     await addOperation({
       site: "s2",
       op: "search",
-      trigger: { url: `${base}/s?q={q}&page={page}` },
+      trigger: { url: `${fx.base}/s?q={q}&page={page}` },
       examples: [
         { q: "hello", page: "100" },
         { q: "world", page: "200" },
       ],
       response: { extract: "results" },
     });
-    version = "v2";
+    fx.version = "v2";
     const r = await call("s2", "search", { q: "cats", page: "2" }, fast);
     assert.equal(r.healed, true, JSON.stringify(r));
     assert.deepEqual((r.data as unknown[])[0], { q: "cats", page: "2" });
@@ -412,31 +413,29 @@ fetch("/api/search?${key}="+encodeURIComponent(p.get("q"))+"&page="+encodeURICom
   });
 
   test("a failed heal marks the op stale, so the next call skips the browser", async () => {
-    const { server, base } = await search();
-    servers.push(server);
-    version = "v2";
+    const fx = await search("v2");
     await addOperation({
       site: "s3",
       op: "search",
-      trigger: { url: `${base}/s?q={q}&page={page}` },
+      trigger: { url: `${fx.base}/s?q={q}&page={page}` },
       examples: [
         { q: "hello", page: "100" },
         { q: "world", page: "200" },
       ],
       response: { extract: "results" },
     });
-    version = "v3"; // the page no longer fires the request: nothing can heal
-    const loads = pageLoads;
+    fx.version = "v3"; // the page no longer fires the request: nothing can heal
+    const loads = fx.pageLoads;
     const failed = await call("s3", "search", { q: "cats", page: "3" }, fast);
     assert.equal(failed.ok, false);
     assert.match(failed.reason ?? "", /heal failed/);
     assert.ok(staleMark("s3", "search"), "a failed heal leaves a stale mark");
-    const between = pageLoads;
+    const between = fx.pageLoads;
     const again = await call("s3", "search", { q: "cats", page: "4" }, fast);
     assert.equal(again.ok, false);
     assert.match(again.reason ?? "", /stale/);
     assert.ok(between > loads);
-    assert.equal(pageLoads, between, "no browser run while stale (the trigger never answered either)");
+    assert.equal(fx.pageLoads, between, "no browser run while stale (the trigger never answered either)");
   });
 
   test("a tier-3 op's heal candidate is validated by replaying it, not by rerunning the site's trigger", async () => {
@@ -755,11 +754,13 @@ fetch("/api/"+"${QID.slice(0, 11)}"+"${QID.slice(11)}"+"/User?name="+location.pa
     assert.ok(again.ms < 1000, `answered at once (${again.ms} ms)`);
   });
 
-  test("a tier-3 run that meets a challenge that never solves is blocked, and a stale op keeps its tier-3 try", async () => {
+  test("a tier-3 run that meets a challenge that never solves is blocked", async () => {
     await challenged("chb", { minTier: 3, response: { extract: "data.results" } });
     walled(await call("chb", "get", { q: "xyz" }, fast));
     assert.equal(staleMark("chb", "get"), undefined);
+  });
 
+  test("a stale op whose page meets a challenge keeps its tier-3 try", async () => {
     await challenged("chc");
     markStale("chc", "get", "heal failed earlier");
     const r = await call("chc", "get", { q: "xyz" }, fast);
