@@ -896,9 +896,8 @@ api-anything result <resultId> --out stories.tsv
 - **An export is complete.** The output cap does not apply, and `--max-chars` cuts nothing. When the
   site gave one page of a longer list, the summary has `nextPage` and `hasMore`; when an event stream
   was read up to a limit, it has `truncated`. Without `--out`, stderr says so.
-- **A file that exists** is replaced only with `--force`, and is checked before anything is sent. The
-  file is written under a temporary name beside it, then renamed, with 0600 permissions. With `--out`,
-  `call --force` replaces the file and does not send during a cool-down.
+- **A file that exists** is replaced only with `--overwrite`, and is checked before anything is sent. The
+  file is written under a temporary name beside it, then renamed, with 0600 permissions.
 - A failed call prints its usual JSON and exit code, and writes no file.
 - Writes, `--dry`, `--changes`, `--changes-only`, `--watch` and `result --offset` are refused with an
   export. `result --format json` without `--out` reads JSON fragments, as above.

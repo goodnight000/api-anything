@@ -1896,9 +1896,7 @@ starts with `=`, `+`, `-` or `@` and is not a number gets an apostrophe in csv a
 is a website's and a spreadsheet would run it; jsonl and json are exact. Every flag and the target are
 checked before anything is sent, so an existing file costs no request. The file is written 0600 under a
 temporary name beside the target. It is then put in place with a hard link, which fails when another
-process made the file meanwhile, or with a rename under `--force`. `--force` on `call` also means "send
-during a cool-down". With `--out` it means only the file: replacing one must not also send past a rate
-limit. An export of a write is refused before it is sent: a refused shape or a full disk after the
+process made the file meanwhile, or with a rename under `--overwrite`. An export of a write is refused before it is sent: a refused shape or a full disk after the
 send would read as a failed write and invite a second one.
 ### Streamed answers (`stream.ts`)
 
@@ -3087,7 +3085,7 @@ independent alternative.
     and `alternatives` URLs are shown the same way, and so are the request URLs and bodies `inspect`
     shows (keeping its `--example` values). None is `data`, which stays the site's answer
   - `add <site> <op> --trigger <url-template> --example k=v [--example2 k=v] [--match ...] [--pick ...] [--paging ...] [--write]`
-  - `call <site> <op> [k=v ...] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--allow-writes] [--again] [--idempotency-key <k>] [--force] [--format csv|tsv|jsonl] [--out <file>] [--trace]` (`--force`: send through a cool-down; success clears the applicable holds; `--max-age` and `--changes`: see Watching, and `--format` and `--out`: see Exports, both under Response extraction)
+  - `call <site> <op> [k=v ...] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--allow-writes] [--again] [--idempotency-key <k>] [--force] [--format csv|tsv|jsonl] [--out <file>] [--overwrite] [--trace]` (`--force`: send through a cool-down; success clears the applicable holds; `--max-age` and `--changes`: see Watching, and `--format` and `--out`: see Exports, both under Response extraction)
     accepts `--json -` for an args object on stdin (at most 4 MiB); positional `k=v` overrides its keys.
   - `batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3]`
     reads JSONL `{id?, site, op, args?}` from the file or stdin (the default). `batch.ts`'s

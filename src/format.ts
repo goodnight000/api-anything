@@ -24,15 +24,15 @@ export interface ExportPlan {
   format: Format;
   /** absolute path of the file; without one the rows go to stdout */
   out?: string;
-  force: boolean;
+  overwrite: boolean;
 }
 
 /**
- * What `--format`, `--out` and `--force` ask for, checked before anything is sent; undefined when the
+ * What `--format`, `--out` and `--overwrite` ask for, checked before anything is sent; undefined when the
  * answer is printed as usual. A plain `--format json` is not an export: `result` reads fragments with it.
  */
 export function planExport(
-  o: { format?: string; out?: string; force?: boolean },
+  o: { format?: string; out?: string; overwrite?: boolean },
   command: "call" | "result",
 ): ExportPlan | undefined {
   const help = `api-anything ${command} --help`;
@@ -45,8 +45,8 @@ export function planExport(
         "--format json goes with --out: call prints its result as JSON already",
         "leave --format off, or add --out <file> to write the answer's data to a file",
       );
-    if (o.force && command === "result") throw new ExportError("--force replaces the file --out names", help);
-    return named === undefined || named === "json" ? undefined : { format: named, force: false };
+    if (o.overwrite) throw new ExportError("--overwrite replaces the file --out names", help);
+    return named === undefined || named === "json" ? undefined : { format: named, overwrite: false };
   }
   const ending = extname(o.out).slice(1).toLowerCase() as Format;
   const format = named ?? (FORMATS.includes(ending) ? ending : undefined);
@@ -55,19 +55,19 @@ export function planExport(
       `--out ${o.out} does not say the format`,
       "end the name in .csv, .tsv, .jsonl or .json, or pass --format csv, tsv, jsonl or json",
     );
-  const plan = { format, out: resolve(o.out), force: !!o.force };
-  checkTarget(plan.out, plan.force);
+  const plan = { format, out: resolve(o.out), overwrite: !!o.overwrite };
+  checkTarget(plan.out, plan.overwrite);
   return plan;
 }
 
 const taken = (path: string) =>
-  new ExportError(`${path} exists already`, "name another file, or pass --force to replace it");
+  new ExportError(`${path} exists already`, "name another file, or pass --overwrite to replace it");
 
-function checkTarget(path: string, force: boolean): void {
+function checkTarget(path: string, overwrite: boolean): void {
   const at = lstatSync(path, { throwIfNoEntry: false });
   if (at && !at.isFile() && !at.isSymbolicLink())
     throw new ExportError(`${path} is not a file`, "name a file for --out; without --out the rows go to stdout");
-  if (at && !force) throw taken(path);
+  if (at && !overwrite) throw taken(path);
   const dir = dirname(path);
   if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory())
     throw new ExportError(`there is no folder ${dir}`, "make the folder first, or name a file in one that exists");
@@ -79,11 +79,11 @@ function checkTarget(path: string, force: boolean): void {
 }
 
 /** Write the file whole under a temporary name beside it, mode 0600, then put it in place. */
-export function writeExport(path: string, text: string, force: boolean): void {
+export function writeExport(path: string, text: string, overwrite: boolean): void {
   const tmp = join(dirname(path), `.api-anything-${randomBytes(6).toString("hex")}.tmp`);
   try {
     writeFileSync(tmp, text, { mode: 0o600, flag: "wx" });
-    if (force) renameSync(tmp, path);
+    if (overwrite) renameSync(tmp, path);
     else
       try {
         // unlike a rename, a link fails when another process made the file meanwhile

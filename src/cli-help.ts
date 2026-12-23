@@ -134,7 +134,7 @@ export const HELP: Readonly<Record<string, string>> = {
   so nothing shows the server reads those params (publish refuses the op until it does).
   An op whose captured response is a bot challenge, a sign-in page, a rate limit or a server failure
   is not saved.`,
-  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry] [--format csv|tsv|jsonl] [--out <file>] [--trace]
+  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry] [--format csv|tsv|jsonl] [--out <file>] [--overwrite] [--trace]
   Calls an operation: {ok, class, data, tier, healed?, heal?, ms, next?}; a failure also says retry
   (safe, after_wait, after_fix, no), retryAfterMs and nextCall, and a write says write (not_sent,
   not_applied, accepted, may_have_applied, applied: its readback found it). A paged read says
@@ -153,8 +153,7 @@ export const HELP: Readonly<Record<string, string>> = {
                     spreadsheet runs it; jsonl is exact
   --out <file>      write the rows to a file (0600) and print one line about it: path, format, rows,
                     bytes. Without --format, the name says it: .csv, .tsv, .jsonl or .json. A failed
-                    call writes nothing. A file that exists is replaced only with --force, which beside
-                    --out means that and does not send during a cool-down
+                    call writes nothing. A file that exists is replaced only with --overwrite
   --trace           add trace: each attempt the call made (tier, class, status, contentType, reason, ms,
                     step: retry, plain, example, recovery or heal, and at tier 3 the page it ended on),
                     to see why it was slow or failed. Redacted as reason is; changes nothing else
@@ -195,7 +194,7 @@ export const HELP: Readonly<Record<string, string>> = {
   --changes-only and --watch apply to every item, as for call, and --min-interval as it does there.
   --timeout sets the wait for each item's answer, as for call, and overrides API_ANYTHING_TIMEOUT_MS.
   Exit 0 if every item is ok, otherwise 1. Failures do not stop later items.`,
-  result: `api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n] [--format json|csv|tsv|jsonl] [--out <file>] [--force]
+  result: `api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n] [--format json|csv|tsv|jsonl] [--out <file>] [--overwrite]
   Reads a kept answer locally, with no site request or spec change. offset is an item index.
   Use the fields/maxChars/format in more to continue the same view. fields uses call's pick paths.
   With --format json, data is a serialized-JSON fragment and offset counts characters: concatenate

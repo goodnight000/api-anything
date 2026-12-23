@@ -155,9 +155,9 @@ describe("planExport and writeExport", () => {
     assert.throws(() => planExport({ format: "xml" }, "call"), /csv, tsv, jsonl or json/);
     assert.throws(() => planExport({ out: at("x-none.txt") }, "call"), /does not say the format/);
     assert.throws(() => planExport({ out: join(HOME, "no", "x.csv") }, "call"), /there is no folder/);
-    assert.throws(() => planExport({ out: HOME, format: "csv", force: true }, "call"), /is not a file/);
+    assert.throws(() => planExport({ out: HOME, format: "csv", overwrite: true }, "call"), /is not a file/);
     if (process.platform !== "win32")
-      assert.throws(() => planExport({ out: "/dev/null", format: "csv", force: true }, "call"), /is not a file/);
+      assert.throws(() => planExport({ out: "/dev/null", format: "csv", overwrite: true }, "call"), /is not a file/);
   });
 
   test("a file made while the call ran is not replaced, and a failed write leaves no temporary file", () => {
@@ -165,7 +165,7 @@ describe("planExport and writeExport", () => {
     const path = join(dir, "x.csv");
     const plan = planExport({ out: path }, "call")!;
     writeFileSync(path, "theirs");
-    assert.throws(() => writeExport(plan.out!, "ours", plan.force), /exists already/);
+    assert.throws(() => writeExport(plan.out!, "ours", plan.overwrite), /exists already/);
     assert.equal(readFileSync(path, "utf8"), "theirs");
     writeExport(path, "ours", true);
     assert.equal(readFileSync(path, "utf8"), "ours");
@@ -281,13 +281,13 @@ describe("the CLI", () => {
     assert.deepEqual(readdirSync(OUT), ["rows.csv"], "no temporary file is left");
   });
 
-  test("an existing file stops the call before it is sent, unless --force", async () => {
+  test("an existing file stops the call before it is sent, unless --overwrite", async () => {
     const path = join(OUT, "kept.jsonl");
     writeFileSync(path, "mine");
     const no = await call("hostile", "--out", path);
     assert.equal(no.code, 1);
     assert.match(JSON.parse(no.stdout).error, /exists already/);
-    assert.match(no.stderr, /^next: .*--force/m);
+    assert.match(no.stderr, /^next: .*--overwrite/m);
     assert.equal(readFileSync(path, "utf8"), "mine");
     assert.deepEqual(sent, []);
 
@@ -298,7 +298,7 @@ describe("the CLI", () => {
     assert.equal((await call("hostile", "--out", link)).code, 1, "a link is an existing file");
 
     for (const p of [path, link]) {
-      const yes = await call("hostile", "--out", p, "--force");
+      const yes = await call("hostile", "--out", p, "--overwrite");
       assert.equal(yes.code, 0, yes.stdout);
       assert.equal(readFileSync(p, "utf8"), render(HOSTILE, "jsonl").text);
     }
@@ -317,7 +317,7 @@ describe("the CLI", () => {
     assert.equal(a.ok, false);
     assert.equal(existsSync(path), false);
     writeFileSync(path, "before");
-    assert.equal((await call("down", "--out", path, "--force")).code, 1);
+    assert.equal((await call("down", "--out", path, "--overwrite")).code, 1);
     assert.equal(readFileSync(path, "utf8"), "before");
     // without --out the rows are nowhere, and the failure is where it always is
     const piped = await call("down", "--format", "csv");
@@ -378,23 +378,5 @@ describe("the CLI", () => {
       assert.match(JSON.parse(r.stdout).error, new RegExp(`^${flag} does not go with`));
     }
     assert.deepEqual(sent, []);
-  });
-
-  test("with --out, --force replaces the file and still waits out a cool-down", async () => {
-    const until = Date.now() + 60_000;
-    const { coolDown } = await import("../src/store.js");
-    const was = process.env.API_ANYTHING_HOME;
-    process.env.API_ANYTHING_HOME = join(HOME, "home");
-    try {
-      coolDown("sheet", { class: "blocked", reason: "a challenge" }, until - Date.now());
-    } finally {
-      if (was === undefined) delete process.env.API_ANYTHING_HOME;
-      else process.env.API_ANYTHING_HOME = was;
-    }
-    const held = await call("hostile", "--out", join(OUT, "held.csv"), "--force");
-    assert.equal(JSON.parse(held.stdout).cooling, true, held.stdout);
-    assert.deepEqual(sent, []);
-    assert.equal((await call("hostile", "--format", "csv", "--force")).code, 0);
-    assert.equal(sent.length, 1);
   });
 });

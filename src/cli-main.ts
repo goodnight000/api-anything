@@ -234,6 +234,7 @@ const OPTIONS = {
   out: { type: "string" },
   url: { type: "string" },
   force: { type: "boolean" },
+  overwrite: { type: "boolean" },
   yes: { type: "boolean" },
   user: { type: "boolean" },
   strict: { type: "boolean" },
@@ -1088,7 +1089,7 @@ function exported(plan: ExportPlan, r: Partial<CallResult>, fields?: string[]): 
     if (r.trace) process.stderr.write(`trace: ${JSON.stringify(r.trace)}\n`);
     return 0;
   }
-  writeExport(plan.out, text, plan.force);
+  writeExport(plan.out, text, plan.overwrite);
   out({
     ok: true,
     class: r.class,
@@ -1308,8 +1309,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     maxTier,
     minIntervalMs: every,
     timeoutMs,
-    // beside --out, --force answers for the file alone: replacing one is no reason to send in a cool-down
-    ignoreCoolDown: v.force && !plan?.out,
+    ignoreCoolDown: v.force,
     view,
     ...(plan ? { whole: true } : {}),
     ...(v.trace ? { trace: true } : {}),
@@ -2270,10 +2270,11 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "watch",
       "format",
       "out",
+      "overwrite",
       "trace",
     ],
   },
-  result: { run: cmdResult, flags: ["offset", "fields", "max-chars", "format", "out", "force"] },
+  result: { run: cmdResult, flags: ["offset", "fields", "max-chars", "format", "out", "overwrite"] },
   verify: { run: cmdVerify, flags: ["user", "strict"] },
   check: { run: cmdCheck, flags: ["expect", "purpose"] },
   readback: { run: cmdReadback, flags: ["find"] },
