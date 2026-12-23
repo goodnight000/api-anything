@@ -294,11 +294,31 @@ export interface CoolDown {
   op?: string;
 }
 
+/**
+ * Signing in again failed for an op, its browser steps included: while `session` (its `sessionPrint`) is
+ * still the one stored, a call does not repeat those steps before `until`.
+ */
+export interface RecoveryHold {
+  at: number;
+  until: number;
+  session: string;
+  /** what it ended with: the op's own `auth`, or the sign-in page or challenge a heal's browser run met */
+  class: "auth" | "blocked";
+  reason: string;
+  status?: number;
+  /** a bare 403, with no challenge to clear */
+  missing?: boolean;
+}
+
 interface State {
   stale: Record<string, StaleMark>;
   tier: Record<string, 1 | 2 | 3>;
   healedAt: Record<string, number>;
   cool: Record<string, CoolDown>;
+  /** per op; apart from `cool`, which stops a call before it sends and which every import clears */
+  recovery: Record<string, RecoveryHold>;
+  /** per site: the cookies an import last put into api-anything's own Chrome profile, as an HMAC */
+  pushed: Record<string, { print: string; until: number }>;
 }
 
 const stateFile = () => join(home(), "state.json");
@@ -316,7 +336,14 @@ function readHint<T>(file: string, fallback: T): T {
 /** state.json read now; a corrupt file is started over, never a failed call (its marks and tiers are hints). */
 function readState(): State {
   const s = readHint<Partial<State>>(stateFile(), {}) ?? {};
-  return { stale: s.stale ?? {}, tier: s.tier ?? {}, healedAt: s.healedAt ?? {}, cool: s.cool ?? {} };
+  return {
+    stale: s.stale ?? {},
+    tier: s.tier ?? {},
+    healedAt: s.healedAt ?? {},
+    cool: s.cool ?? {},
+    recovery: s.recovery ?? {},
+    pushed: s.pushed ?? {},
+  };
 }
 
 /**
@@ -342,8 +369,8 @@ function updateState(fn: (s: State) => void): void {
     withLock(stateFile(), () => {
       const s = readState();
       const before = Date.now() - PRUNE_AFTER_MS;
-      for (const [k, m] of Object.entries(s.stale)) if (m.until < before) delete s.stale[k];
-      for (const [k, c] of Object.entries(s.cool)) if (c.until < before) delete s.cool[k];
+      for (const marks of [s.stale, s.cool, s.recovery, s.pushed])
+        for (const [k, m] of Object.entries(marks)) if (m.until < before) delete marks[k];
       fn(s);
       writePrivate(stateFile(), JSON.stringify(s, null, 1));
     });
@@ -532,6 +559,63 @@ export function clearCoolDown(site: string, scope?: { op?: string }): void {
   if (!Object.keys(loadState().cool).some(applies)) return;
   updateState((s) => {
     for (const k of Object.keys(s.cool).filter(applies)) delete s.cool[k];
+  });
+}
+
+/* ------------------------------------------------- failed sign-in recovery */
+
+/** How long a failed recovery is not repeated in the browser, and Chrome is not given the same cookies again. */
+export const RECOVERY_HOLD_MS = 10 * 60_000;
+
+/** The op's hold, while it lasts. It counts only for the session it names (execute.ts). */
+export function recoveryHold(site: string, op: string, now = Date.now()): RecoveryHold | undefined {
+  const h = loadState().recovery[key(safeName(site), op)];
+  return h && h.until > now ? h : undefined;
+}
+
+export function holdRecovery(
+  site: string,
+  op: string,
+  h: Omit<RecoveryHold, "at" | "until">,
+  now = Date.now(),
+): RecoveryHold {
+  const held = { ...h, reason: hidden(site, h.reason), at: now, until: now + RECOVERY_HOLD_MS };
+  updateState((s) => {
+    s.recovery[key(safeName(site), op)] = held;
+  });
+  return held;
+}
+
+/** The same session under a new print (the site rotated a cookie as it refused): the hold goes on, unless it was ended or replaced. */
+export function moveRecoveryHold(site: string, op: string, held: RecoveryHold, session: string): void {
+  if (held.session === session) return;
+  updateState((s) => {
+    const h = s.recovery[key(safeName(site), op)];
+    if (h?.at === held.at) h.session = session;
+  });
+}
+
+/** An op's ok answer ends its hold; a login or logout (no `op`) ends all of the site's, and what Chrome got counts for nothing. */
+export function clearRecoveryHold(site: string, op?: string): void {
+  const name = safeName(site);
+  const applies = (k: string) => (op === undefined ? k.startsWith(`${name}/`) : k === key(name, op));
+  const { recovery, pushed } = loadState();
+  if (!Object.keys(recovery).some(applies) && !(op === undefined && pushed[name])) return;
+  updateState((s) => {
+    for (const k of Object.keys(s.recovery).filter(applies)) delete s.recovery[k];
+    if (op === undefined) delete s.pushed[name];
+  });
+}
+
+/** Whether these cookies (`cookiesPrint`) are the ones an import last put into Chrome for the site, minutes ago. */
+export function alreadyPushed(site: string, print: string, now = Date.now()): boolean {
+  const p = loadState().pushed[safeName(site)];
+  return !!p && p.until > now && p.print === print;
+}
+
+export function recordPushed(site: string, print: string, now = Date.now()): void {
+  updateState((s) => {
+    s.pushed[safeName(site)] = { print, until: now + RECOVERY_HOLD_MS };
   });
 }
 

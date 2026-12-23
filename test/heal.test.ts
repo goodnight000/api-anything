@@ -707,6 +707,13 @@ fetch("/api/"+"${QID.slice(0, 11)}"+"${QID.slice(11)}"+"/User?name="+location.pa
     walled(r);
     assert.match(r.reason ?? "", /heal stopped/);
     assert.equal(staleMark("cha", "get"), undefined);
+    // the next call sends the stored template, and does not wait on the challenge again
+    const again = await call("cha", "get", { q: "xyz" }, fast);
+    assert.ok(again.ms < 5000, `${again.ms} ms: the page waits about 15 s for its challenge`);
+    assert.equal(again.class, "blocked", JSON.stringify(again));
+    assert.match(again.reason ?? "", /browser was not opened/);
+    assert.deepEqual([again.next, again.nextCall, again.cooling], [r.next, r.nextCall, undefined]);
+    assert.equal(staleMark("cha", "get"), undefined);
   });
 
   test("a bare 403 at every tier says the site refuses this machine; the site is then left alone for a while", async () => {

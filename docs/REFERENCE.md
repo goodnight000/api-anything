@@ -331,7 +331,8 @@ One routine, run the trigger, match the request, learn the template, does three 
    or edited). Run it again to take back the heal before. A reverted op whose site really changed
    drifts and heals again on a later call, so learn it again with `add` if the heal was wrong.
    Two guards stop heal loops: a heal that produces an identical
-   template is not drift, and an op that drifts again within 10 minutes of a heal is marked
+   template is not drift (when the op's example args get no data either, the op is marked stale and its
+   response recipe is what to learn again), and an op that drifts again within 10 minutes of a heal is marked
    stale for 30 minutes.
 3. **Fallback.** For reads, the triggered browser run has already received the answer. When a
    template can't be replayed (for example, per-request signatures), that answer is returned only if the captured request matches the call’s arguments at their declared positions. Otherwise the call fails rather than returning another query’s data.
@@ -610,7 +611,8 @@ The choice is remembered: when a call later returns `class: "auth"`, api-anythin
 that same profile once on its own before asking you to log in again. It retries the call only if the
 re-import brought new login cookies. If they are the same ones, the site has ended that sign-in in
 your browser too, so the call's `next` says where to sign in, for example `sign in to linkedin.com in
-Chrome profile "Work"`, rather than sending you back to `login`, which would import them again.
+Chrome profile "Work"`, rather than sending you back to `login`, which would import them again. The same
+cookies are not put into api-anything's own Chrome profile a second time within 10 minutes.
 
 **What counts as signed in.** Many sites give every visitor a session cookie named like a login
 (`laravel_session`, a Rails `_app_session`, `ci_session`). Before it imports or opens a window,
@@ -708,7 +710,11 @@ In short:
 - **On an unauthorized call**, API Anything tries each of these at most once, retrying the call after
   each one that changes something: re-import from the profile you chose; take cookies from its own
   browser profile; for an op with session tokens, reload the page so the site issues fresh ones. A
-  write's own request is stopped during that reload, so only the retry sends it.
+  write's own request is stopped during that reload, so only the retry sends it. When all of that fails,
+  the op's calls do not start the browser again for 10 minutes: each still sends the request, and
+  re-imports, and its `reason` says the browser was left alone and until when. A login, a re-import with
+  other cookies or an ok answer ends that at once. A repair that ended at a sign-in page or a challenge
+  is held the same way.
 - **A write learned while signed in** isn't sent while the session has no live login cookie.
 - Live cookie and session values are replaced by `[redacted]` in every `reason` and `next`.
 

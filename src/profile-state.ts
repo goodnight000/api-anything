@@ -32,8 +32,8 @@ export type ProfileCookies = boolean | Map<string, string[]>;
 export function readProfileCookies(): ProfileCookies {
   const dir = profileDir();
   if (!present(dir)) return false;
-  // A running Chrome may not have flushed new cookies yet.
-  if (present(join(dir, "SingletonLock"))) return true;
+  // A running Chrome (its lock is a link, or on Windows a file) may not have flushed new cookies yet.
+  if (["SingletonLock", "lockfile"].some((name) => present(join(dir, name)))) return true;
   const files = COOKIE_DBS.map((parts) => join(dir, ...parts)).filter((file) => present(file));
   if (!files.length) return true;
   const bySite = new Map<string, string[]>();
@@ -57,6 +57,11 @@ export function profileSignedIn(
   const domains = new Set(hosts.map(siteOf));
   if (!domains.size) return [...cookies.values()].some((names) => names.some(login));
   return [...domains].some((d) => cookies.get(d)?.some(login) ?? false);
+}
+
+/** Whether the profile may hold any cookie of the url's site; false only when its files show none. */
+export function profileHolds(url: string, cookies: ProfileCookies = readProfileCookies()): boolean {
+  return typeof cookies === "boolean" ? cookies : cookies.has(siteOf(new URL(url).hostname));
 }
 
 /** Adds the file's cookie names to `bySite`; false when the file cannot be trusted to hold them all. */

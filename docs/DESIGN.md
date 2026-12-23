@@ -814,7 +814,7 @@ Every response is classified, never by status code alone:
 |---|---|---|
 | `ok` | 2xx, expected content type, extract path present (an empty list there is a search with no results: `data: []`; for an html recipe, its `empty` selector shown on the page, or, with an items selector `<container> <item>`, the container present with no element of the item's tag), no GraphQL `errors` with null `data` or next to a null extract target, no error status in place of the data; any 2xx to a write whose answer does not say it was refused (see Writes) | return |
 | `drift` | 404/410 on a templated API path, GraphQL "PersistedQueryNotFound"/"must be defined", 400 schema errors, extract path missing, a non-empty list there that the `pick` empties (no item has a picked field: a spec may have no learned shape, and `data: []` would read as no results), a picked field the learned shape typed that no item carries now, or none with that type (see below), an html recipe whose items all match with none of their fields found, breaking shape change (compared under the extract path; id-keyed maps are `*`) | heal once (missing data first checks the example args) |
-| `auth` | 401, 400/403/422 with login wording ("Bad Authentication data") or a refused API key ("Invalid Application-ID or API key") or an explicit CSRF failure (token missing/invalid/mismatch, verification failed, InvalidAuthenticityToken; not a page that merely carries a csrf field), a 403 login page, 419, 200 + HTML login page where JSON expected, a sign-in form that embeds a CAPTCHA widget or a vendor script that also rides on ordinary pages (reCAPTCHA on a login page guards the login; an interstitial's own markers still make the page `blocked`), an html/embedded op's page without its data that says "sign in" or shows a sign-in form (a mere Sign-in link, like Google's ServiceLogin button, is not one), a redirect to a login path (followed, or an unfollowed 3xx whose `Location` is one: at tier 3 the page's own request is the hop), `require_login: true`, a trigger that lands on a sign-in page (also when the op's own request was redirected there) | each step at most once per call, at any tier, a retry that still answers `auth` going on to the next step (a changed analytics cookie changes the request without renewing a token); a write only when it certainly did not run, so never at tier 3: re-import a browser-imported session; then refresh the jar's cookies from the profile, retrying if that changes the request (a tier-2 page sends the profile's cookies itself, so there only a `cookie:` ref counts: an `x-csrf-token` header); for a read with `session:` refs, one trigger run refreshes them and answers; for a write with them, one trigger run with the write intercepted (as when learning it) refreshes them and the write is sent again; for a read whose only credential is one marked public, with no login on record, a heal re-learns it, as for drift (the site rotated its shared bearer); then diagnostic "run `api-anything login <site>`" |
+| `auth` | 401, 400/403/422 with login wording ("Bad Authentication data") or a refused API key ("Invalid Application-ID or API key") or an explicit CSRF failure (token missing/invalid/mismatch, verification failed, InvalidAuthenticityToken; not a page that merely carries a csrf field), a 403 login page, 419, 200 + HTML login page where JSON expected, a sign-in form that embeds a CAPTCHA widget or a vendor script that also rides on ordinary pages (reCAPTCHA on a login page guards the login; an interstitial's own markers still make the page `blocked`), an html/embedded op's page without its data that says "sign in" or shows a sign-in form (a mere Sign-in link, like Google's ServiceLogin button, is not one), a redirect to a login path (followed, or an unfollowed 3xx whose `Location` is one: at tier 3 the page's own request is the hop), `require_login: true`, a trigger that lands on a sign-in page (also when the op's own request was redirected there) | each step at most once per call, at any tier, a retry that still answers `auth` going on to the next step (a changed analytics cookie changes the request without renewing a token); a write only when it certainly did not run, so never at tier 3: re-import a browser-imported session; then refresh the jar's cookies from the profile (Chrome is not started for one whose files hold none of the site's), retrying if that changes the request (a tier-2 page sends the profile's cookies itself, so there only a `cookie:` ref counts: an `x-csrf-token` header); for a read with `session:` refs, one trigger run refreshes them and answers; for a write with them, one trigger run with the write intercepted (as when learning it) refreshes them and the write is sent again; for a read whose only credential is one marked public, with no login on record, a heal re-learns it, as for drift (the site rotated its shared bearer); then diagnostic "run `api-anything login <site>`"; a recovery that failed is held for 10 minutes (Execution ladder) |
 | `rate` | 429; any 4xx or 5xx that carries a Retry-After (a 503 in maintenance, a 403 lockout: the server named its wait, so sooner meets it again; a wall's markers still make it `blocked`, a 2xx with one is its answer); "please wait", "rate limit" | back off, report; no heal; the operation or site cools down (Execution ladder) |
 | `blocked` | challenge pages (Cloudflare, Akamai, DataDome, PerimeterX, AWS WAF, Amazon, Imperva, Kasada, Anubis, self-solving JS challenges, reCAPTCHA; an interstitial's title even on a big page, unless the op's html/embedded recipe finds its data there: "Robot check-in: how our robots work"), even at 200. The interstitial's own structure counts at any status; a vendor script that also rides on ordinary pages (AWS WAF's challenge.js, DataDome's tags.js, Imperva's resource script, Kasada's ips.js and `x-kpsdk-*` headers) counts only on a challenge status (202, 403, 405, 429, 503); a bare 403 with no markers; 451 (Unavailable For Legal Reasons: not available from this network or region). A page showing a sign-in form is `auth`, not a wall, when its only challenge marker is one that also rides on ordinary pages (a CAPTCHA widget, a vendor script or header on a challenge status); an interstitial's own structure or title on that page is still a wall; a tier-3 run or a heal's recapture whose trigger fired no matching request and ended on a challenge that did not solve (judged before a sign-in page or a page that is down) | escalate transport tier; then diagnostic `gated`, whose `next` asks for `api-anything login <site> --window`: to clear the challenge in the window, or, for a bare 403 at every tier (no challenge to clear), to see why the site refuses this machine or network. A read's bare 403 first replays the example args once at the same tier: if they answer, the call is `input` (a private or missing entity), with no climb and no heal. A 451 climbs no tier (a browser on the same network gets the same answer): `retry: "no"`, `nextCall` `report`. The site then cools down (Execution ladder) |
 | `input` | 400 with validation error mentioning a param; 404 with the param in the path; a read's 404, empty 2xx or missing data while the example args still answer; a GraphQL not-found; an unknown arg name | return the error to the caller |
@@ -963,7 +963,8 @@ still tries its trigger (tier 3), unless the trigger did not answer either (a ru
 a limit or a sign-in page is no such answer). A heal that learned nothing about the op (its check
 was rate limited, challenged or logged out, its recapture ended on a challenge that did not solve,
 another process held the browser profile, or no browser is installed for the recapture) stops at once and marks nothing
-stale. A forced `api-anything heal` that re-learns the same template replays it once and reports its
+stale. One whose browser run ended at a sign-in page or a challenge sets the recovery hold instead (Execution
+ladder), so the next calls do not run the browser into it again. A forced `api-anything heal` that re-learns the same template replays it once and reports its
 answer: the same template is no proof the op works.
 
 ## Execution ladder
@@ -1293,9 +1294,30 @@ cookie or session value and was not learned signed in), a wall that answers 419 
 that is not a browser looks the same as a login wall. One tier-2 attempt is made, when that tier may
 run, before the call gives up. If the page gets the data, tier 2 is remembered. If it does not, the
 call's answer is tier 1's `auth` and the login hint. The attempt is a tier-2 call like any other:
-Chrome opens the site's origin page, whose own scripts run, and fetches from it. That is its cost on
-every call that fails this way, and why a write never gets it: a write is sent once, and a page can
+Chrome opens the site's origin page, whose own scripts run, and fetches from it. That is why a write
+never gets it: a write is sent once, and a page can
 send a request again (its own scripts, a retry after a navigation or a connection reset).
+
+**The recovery hold.** An agent repeats a call that says `auth`, and each repeat would start Chrome for the
+same answer. So when every step above was tried and the op still says `auth`, or a heal (or a stale op's
+tier-3 try) ended at a sign-in page or a challenge, `state.json` keeps a hold for the op (`recovery`): 10
+minutes, what it ended with, and the `sessionPrint` of the session that failed, an HMAC. While it lasts and
+the stored session is still that one, a call:
+- sends the stored template first, at the op's own tier rather than a remembered one, and re-imports a
+  browser-imported session on `auth` or `blocked`, retrying when that renewed the sign-in;
+- opens no browser for the profile's cookies, session values, the tier-2 attempt, the climb of a read
+  blocked at tier 1, or a heal. It answers the `auth` or `blocked` the last run ended with, with that
+  answer's `next`, and `reason` says the browser was left alone, since when and until when.
+
+It ends with an ok answer of the op, any login a person runs for the site (an import, a cookies file, the
+window), a logout, a re-import that brought other cookies, any other change of the session, or its 10 minutes. A
+cookie the refusal itself set is not such a change: the hold moves to the new print. It is no cool-down: the
+call is sent, and `cool`, which every import clears, does not hold it. None is set when a step got no
+answer from the site (a busy profile, a page that did not load, a rate limit), when the call's own
+`--max-tier` left a step out, for `verify`, which looks for itself, or for the user's own specs with
+`API_ANYTHING_CDP_SESSIONS=user`, whose sign-in in the attached browser shows nowhere here. An op whose own
+`minTier` is 2 or 3 still opens the browser to send its template. A write skips the same recovery steps, so a
+hold never sends one more often.
 
 ## Browser
 
@@ -2818,7 +2840,9 @@ or whose literal (outside `{param}`s) is random-looking; add's save and `export`
   on a known site's baseUrl host (with or without `www.`) is that site; any other becomes a site
   named after its host.
 - Imported cookies go into the jar **and** into api-anything's own browser profile (`addCookies`), so
-  tier 2/3 and heals are logged in too. With `API_ANYTHING_CDP` set the profile is not opened: they
+  tier 2/3 and heals are logged in too. A silent re-import (below) that brings exactly the cookies an import
+  put there in the last 10 minutes (`pushed` in `state.json`, an HMAC of them) does not start Chrome to put
+  them there again; a login a person runs always does. With `API_ANYTHING_CDP` set the profile is not opened: they
   go into the jar only, and reach the attached browser's tabs from there (see "Attached browser").
   With `API_ANYTHING_CDP_SESSIONS=user` nothing is put into the browser either: tier 1 sends the
   jar, and tiers 2 and 3 of the user's own specs send what the browser itself holds.

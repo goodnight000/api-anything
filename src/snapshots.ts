@@ -14,6 +14,7 @@ import { filledCookies, filledValues, requestArgs } from "./http.js";
 import { readSealed, writeSealed } from "./seal.js";
 import { cookiesFor, home, mayCarryAccount, readJson, type Session, withLock, writePrivate } from "./session.js";
 import type { Operation, Site } from "./spec.js";
+import type { StoredCookie } from "./types.js";
 
 export interface Snapshot {
   at: number;
@@ -97,6 +98,12 @@ export function sessionPrint(op: Operation, session: Session, loginCookies?: str
     .update(JSON.stringify([cookies, values]))
     .digest("hex");
 }
+
+/** These cookies, as an HMAC under the local salt: whether an import brought the same ones, saying none of them. */
+export const cookiesPrint = (cookies: StoredCookie[]): string =>
+  createHmac("sha256", salt())
+    .update(JSON.stringify(cookies.map((c) => JSON.stringify([c.name, c.domain, c.path, c.value])).sort()))
+    .digest("hex");
 
 /** The args as the request takes them (`requestArgs`: defaults filled, coerced, checked), as text; throws for args no request can carry. */
 export function argsText(op: Operation, args: Record<string, unknown>): [string, string][] {

@@ -39,7 +39,8 @@ import {
   UNASKED_COOKIE,
   withLock,
 } from "./session.js";
-import { clearCoolDown, listSites, loadSite } from "./store.js";
+import { cookiesPrint } from "./snapshots.js";
+import { alreadyPushed, clearCoolDown, clearRecoveryHold, listSites, loadSite, recordPushed } from "./store.js";
 import type { StoredCookie } from "./types.js";
 
 /** The known site whose baseUrl is on this host (www. or not). */
@@ -205,6 +206,8 @@ export interface ImportOptions {
   pushProfile?: boolean;
   /** guest names to judge the import by and save with it (`knownGuests`); default the session's */
   guest?: string[];
+  /** @internal `reimportIfBrowser`'s: no person signed in, so cookies Chrome got minutes ago are not put there again */
+  renewal?: boolean;
 }
 
 const PROBE_UA =
@@ -293,6 +296,8 @@ export interface Imported extends ImportedSession {
    * where neither side holds one any rule can name, any cookie that changed: one retry is worth it.
    */
   renewed: boolean;
+  /** a `renewal` brought exactly the cookies an import put into Chrome minutes ago */
+  unchanged?: true;
 }
 
 /**
@@ -346,12 +351,16 @@ export async function importSession(site: string, url: string, o: ImportOptions 
     return s.cookies;
   });
   clearCoolDown(site);
+  const print = cookiesPrint(cookies);
+  const unchanged = !!o.renewal && alreadyPushed(site, print);
+  if (!o.renewal) clearRecoveryHold(site);
   const had = new Set(before.map((c) => `${c.name}=${c.value}`));
   const unnamed =
     !o.loginCookies?.length && !signInCookies(cookies, [], guest).length && !signInCookies(before, [], guest).length;
-  if (o.pushProfile !== false && browserAvailable()) {
+  if (!unchanged && o.pushProfile !== false && browserAvailable()) {
     try {
       await addCookiesToProfile(cookies, profileDir());
+      recordPushed(site, print);
     } catch {
       // an open browser, a locked profile: the jar still works for tier 1
     }
@@ -362,6 +371,7 @@ export async function importSession(site: string, url: string, o: ImportOptions 
     renewed:
       renewedSignIn(before, cookies, o.loginCookies, guest).length > 0 ||
       (unnamed && cookies.some((c) => !had.has(`${c.name}=${c.value}`))),
+    ...(unchanged ? { unchanged } : {}),
   };
 }
 
@@ -455,27 +465,37 @@ export function importApprovals(site: string, s: Session = loadSession(site)): I
  * login cookies came back new: the same dead cookies again would only repeat the failure. `signIn`,
  * for a browser source: what the user does when the session still fails, as "sign in to
  * linkedin.com in Chrome profile "Work"", since `api-anything login` would import from there again;
- * `profile`, that profile as `--profile` takes it.
+ * `profile`, that profile as `--profile` takes it. `unchanged`: no other cookies came from it than
+ * the ones an import brought minutes ago.
  */
 export async function reimportIfBrowser(
   site: string,
   url: string,
   loginCookies?: string[],
-): Promise<{ renewed: boolean; signIn?: string; profile?: string }> {
+): Promise<{ renewed: boolean; unchanged?: true; signIn?: string; profile?: string }> {
   let source: string | undefined;
-  let renewed = false;
+  let imported: Imported | undefined;
   try {
     source = browserSource(site);
-    if (!source) return { renewed };
+    if (!source) return { renewed: false };
     const pin: ImportPin = parsePin(source);
-    renewed = !!(await importSession(site, url, { loginCookies, profile: `${pin.browser}/${pin.profile}` }))?.renewed;
+    imported = await importSession(site, url, {
+      loginCookies,
+      profile: `${pin.browser}/${pin.profile}`,
+      renewal: true,
+    });
   } catch (e) {
     // a domain no person approved for this profile: `api-anything login` in a terminal, which asks
     if (e instanceof ImportRefused || !source) return { renewed: false };
     // an unreadable session file, a profile with no cookies left, a full disk: no recovery
   }
   const { label, profile } = profileLabel(source);
-  return { renewed, signIn: `sign in to ${hostOf(url)} in ${label}`, profile };
+  return {
+    renewed: !!imported?.renewed,
+    ...(!imported || imported.unchanged ? { unchanged: true } : {}),
+    signIn: `sign in to ${hostOf(url)} in ${label}`,
+    profile,
+  };
 }
 
 export type WindowLogin =
@@ -571,6 +591,7 @@ export function windowAnswer(site: string, w: Extract<WindowLogin, { ok: true }>
 export function ownBrowserLogin(site: string) {
   // asked for after a wall: what the user cleared in their own tab counts, as after a window
   clearCoolDown(site);
+  clearRecoveryHold(site);
   return { ok: true as const, site, source: "browser", opened: false, reason: NO_WINDOW, next: noWindowNext(site) };
 }
 const NO_WINDOW =
@@ -616,6 +637,7 @@ export async function windowLogin(
   });
   // the user had the site open: a challenge cleared there counts even with no sign-in
   clearCoolDown(site);
+  clearRecoveryHold(site);
   const renewed = renewedSignIn(opened, closed, o.loginCookies, guest);
   if (renewed.length && loggedIn(closed, o.loginCookies, guest)) {
     withLock(sessionFile(site), () => {
@@ -753,6 +775,7 @@ async function loggedOut(target: string): Promise<LoggedOut> {
     return had;
   });
   dropCaptures();
+  clearRecoveryHold(site);
   // the next attached run starts from the empty jar anyway; one open now must not keep the sign-in meanwhile
   if (domain && attached()) await forgetAttachedSite(domain).catch(() => {});
   if (!existsSync(profileDir())) return { site, session, profile: "none" };
