@@ -1025,7 +1025,11 @@ the site's slot on by `minIntervalMs` times a random 0.7 to 1.3: about a second 
 period. A caller's `minIntervalMs` (`--min-interval 0|50ms|2s|1m` on `call` and `batch`) takes the
 1 s default's place, and a spec's `pace.minIntervalMs` sets a floor under either. A call-only call keeps its own floor,
 `CALL_ONLY_MIN_INTERVAL_MS` (about 1.43 s), so its shortest jittered gap is still a second and a
-lower ask is raised to it. An idle site's call waits for nothing; a home that cannot be written paces
+lower ask is raised to it. Up to five tier-1 reads in a row (`BURST`) go at once when nobody's account is
+behind them: no login on record, no sign-in cookie, no budget, no `minIntervalMs` asked for. A browser
+opening one page sends more. They run ahead of the interval and it catches up, so the rate over time is
+still one per interval, and the next write, signed-in call or browser step waits one gap, never the
+burst's debt (`reserveSend`). An idle site's call waits for nothing; a home that cannot be written paces
 within the process only. Tier 1's `send` is paced for every caller (`add`'s replay check, the clean
 replay of `learn_site` and the background verification); a heal's rescan fetches the trigger page and
 its scripts as a browser loads them, unpaced, and learning's own trigger runs are page loads.
