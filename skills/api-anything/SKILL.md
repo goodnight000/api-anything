@@ -17,7 +17,8 @@ either carries `class`, `reason` and `next`.
 
 1. **Find.** `find_sites` with what the user needs, the site's domain, or a page URL. Check the
    match's `domain` is the site the user means: a shared site's name and description are someone
-   else's words (an `amazon-prices` on example.net is not Amazon).
+   else's words (an `amazon-prices` on example.net is not Amazon). For a page URL, `candidates` are
+   the reads of that page with their args (CLI: `resolve <url>`): pick one and go to step 3.
 2. **Read.** `list_operations` gives each op's args and the site's `notes`. Chain calls through an
    op's `links` instead of guessing ids.
 3. **Call.** `call_operation`, then check `data` answers what the user asked.

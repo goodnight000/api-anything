@@ -24,6 +24,7 @@ Details behind the [README](../README.md). The design and its reasons are in
 api-anything sites                                   # the sites you can call
 api-anything ops goodreads                           # params, returns and caveats
 api-anything call goodreads searchBooks q=piranesi   # JSON out; a failure exits nonzero
+api-anything call https://arxiv.org/abs/2401.12345   # the read whose page this is
 api-anything call google-flights search origin=SFO destination=NYC date=2026-12-01 --max-tier 1
 api-anything call goodreads getBook bookId=50202953 --dry   # the request, credentials redacted
 api-anything client goodreads --lang ts --out goodreads.ts  # typed reads that call through api-anything
@@ -133,10 +134,54 @@ or `API_ANYTHING_LOCAL_ONLY=1`) the registry is never asked: search answers from
 with a `localOnly` note saying so, and `pull`, `publish` and a call of a site this machine lacks say
 it is local-only and how to turn that off.
 
-`find_sites.nextCall` is a complete discovery call: `list_operations {site}` for a match, so the
+For words or a domain, `find_sites.nextCall` is a complete discovery call: `list_operations {site}` for a match, so the
 agent reads notes before calling, or `list_sites {}` when nothing matched. An interface-only match
 has no next call. `learn_site` still needs a page template and examples supplied by the agent.
 
+### From a pasted address
+
+A page's address is often the whole question. `resolve` finds the operations on this machine whose
+page it is, with the args it holds:
+
+```sh
+$ api-anything resolve https://arxiv.org/abs/2401.12345
+{"ok":true,"candidates":[{"site":"arxiv","op":"getPaper","description":"Read a paper abstract page and its bibliographic metadata.",
+ "args":{"id":"2401.12345"},"command":"api-anything call arxiv getPaper id=2401.12345"}],"next":"run its command"}
+
+$ api-anything call https://arxiv.org/abs/2401.12345 --fields title
+```
+
+`call <url>` takes `call`'s flags, and `k=v` args that add to or replace those the address holds. It
+calls the operation when exactly one read has that page, and the answer's `resolved` says which.
+When several do, or none does, it calls nothing, prints `candidates` and exits 1. `resolve` exits 1
+only when none does.
+
+- An address is matched with each installed read's page template (`trigger.url`): the host, with or
+  without `www.` and by the site's `aliases`; every literal path segment and query param; and the
+  values, which must pass their params' own checks. `http`, `https` or no scheme, a trailing slash,
+  other query params and the fragment make no difference (a hash route such as `#/invoices/7` is
+  part of the page).
+- Path segments at the end can be missing when their params have a default: `reddit.com/r/rust` is
+  `reddit.listPosts`. A param takes several segments (`docs/Web/API/fetch`) when it is named `path`
+  or its example holds a slash.
+- Several reads can share a page: a GitHub repository's is both `getRepo` and `getLanguages`. All are
+  given, the most specific template first. Writes are never among them.
+- A read whose page does not hold a required arg (a search typed into a box) is not found this way.
+- Over MCP, `find_context` and `find_sites` with an address as the query add the same `candidates`, at
+  most 5, and a `nextCall` for `call_operation` when there is exactly one.
+- The matching sends nothing. `find_sites` still asks the registry about the address's registrable
+  domain, and nothing else of it. An arg that looks like a credential is shown as `[redacted]`, and the
+  candidate's `redacted` names it.
+
+In the library, `matchUrl(address, sites)` returns `{site, op, description, args}` for each:
+
+```js
+import { call, listSites, loadSite, matchUrl } from "api-anything";
+
+const sites = listSites().map((name) => loadSite(name).site);
+const [read] = matchUrl("https://arxiv.org/abs/2401.12345", sites);
+if (read) console.log(await call(read.site, read.op, read.args));
+```
 ## Creating an operation from captured traffic
 
 Suppose you want Hacker News search as an operation. Start by seeing which requests the page makes:

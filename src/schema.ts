@@ -304,6 +304,12 @@ export function listOperationsSchema(): JsonSchema {
   });
 }
 
+/** An address's reads on this machine, the closest first; `redacted` names args that are not repeated. */
+const CANDIDATES: JsonSchema = {
+  type: "array",
+  items: object({ site: str, op: str, description: str, args: anyObject, redacted: strings }),
+};
+
 /** find_sites: matches, best first. */
 export function findSitesSchema(): JsonSchema {
   const match = object({
@@ -319,6 +325,7 @@ export function findSitesSchema(): JsonSchema {
     unmatched: strings,
   });
   return object({
+    candidates: CANDIDATES,
     matches: { type: "array", items: match },
     related: { type: "array", items: object({ site: str, domain: str, displayName: str, installed: bool, note: str }) },
     registryError: str,
@@ -338,6 +345,7 @@ export function findContextSchema(): JsonSchema {
   return object({
     ok: bool,
     query: str,
+    candidates: CANDIDATES,
     text: str,
     sites: objects,
     also: objects,

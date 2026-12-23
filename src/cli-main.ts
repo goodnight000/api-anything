@@ -27,6 +27,7 @@ import type { BatchItem } from "./batch.js";
 import { parseDuration, sitePace } from "./budget.js";
 import { botWall, consentReason, emptyResults, htmlFinds, loginPath, signInForm } from "./classify.js";
 import { HELP, usage } from "./cli-help.js";
+import { asText } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { describeOperation } from "./describe.js";
 import type { CallOptions, CallResult, Tier } from "./execute.js";
@@ -1259,8 +1260,64 @@ function cliFiles(v: Parsed["v"]): Record<string, FileArg> {
   return files;
 }
 
+/** A word as a shell reads it back: bare when it is plain, quoted otherwise. */
+const word = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : sh(s));
+
+/** This machine's reads whose page `address` is, as printed (`command` runs one), and the only one there is. */
+async function readsAt(address: string) {
+  const { addressOf, matchUrl, shownMatch } = await import("./url-match.js");
+  const u = addressOf(address);
+  if (!u) throw new Fail("not a page's address", "pass a full one, such as https://arxiv.org/abs/1706.03762");
+  const matches = matchUrl(
+    address,
+    listResolved().flatMap((l) => ("resolved" in l ? [l.resolved.site] : [])),
+  );
+  if (!matches.length) {
+    const { domainOf } = await import("./search.js");
+    const domain = domainOf(u.hostname);
+    const learn = "api-anything learn learns the page (--help shows how)";
+    throw new Fail(
+      "no read on this machine has this address as its page",
+      domain
+        ? `api-anything search ${word(domain)} finds the operations of that site, shared ones too; else ${learn}`
+        : learn,
+      { candidates: [] },
+    );
+  }
+  const candidates = matches.map(shownMatch).map((m) => ({
+    ...m,
+    command: ["api-anything", "call", m.site, m.op, ...Object.entries(m.args).map(([k, v]) => `${k}=${asText(v)}`)]
+      .map(word)
+      .join(" "),
+  }));
+  const hidden = candidates.some((c) => c.redacted)
+    ? "; put a redacted arg's value back in from the address first"
+    : "";
+  return { candidates, hidden, only: matches.length === 1 ? matches[0] : undefined };
+}
+
+/** The installed reads a page's address is, each with its ready call. Nothing is sent. */
+async function cmdResolve({ pos }: Parsed): Promise<number> {
+  if (!pos[0]) throw new Fail("missing <url>", "api-anything resolve https://arxiv.org/abs/1706.03762");
+  const { candidates, hidden, only } = await readsAt(pos[0]);
+  out({
+    ok: true,
+    candidates,
+    next: `${only ? "run its command" : "choose the one whose description fits, and run its command"}${hidden}`,
+  });
+  return 0;
+}
+
 async function cmdCall({ v, pos }: Parsed): Promise<number> {
-  const [site, name, ...rest] = pos;
+  // a page's address in place of <site> <op>: a site name holds no slash
+  const at = pos[0]?.includes("/") ? await readsAt(pos[0]) : undefined;
+  if (at && !at.only)
+    throw new Fail(
+      `${at.candidates.length} reads have this address as their page`,
+      `choose the one whose description fits, and run its command${at.hidden}`,
+      { candidates: at.candidates },
+    );
+  const [site, name, ...rest] = at?.only ? [at.only.site, at.only.op, ...pos.slice(1)] : pos;
   if (!site || !name) throw new Fail("missing <site> <op>", "api-anything call --help");
   if (v["max-tier"] !== undefined && !/^[123]$/.test(v["max-tier"]))
     throw new Fail(`--max-tier must be 1, 2 or 3, got "${v["max-tier"]}"`, "pass --max-tier 1, 2 or 3");
@@ -1286,8 +1343,9 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
       }
     } else base = json(v.json, z.record(z.string(), z.unknown()), "json") ?? {};
   }
-  const args = { ...base, ...kv(rest) };
+  const args = { ...at?.only?.args, ...base, ...kv(rest) };
   const files = cliFiles(v);
+  const resolved = at ? { resolved: { site, op: name } } : {};
   // A shared site this machine lacks is fetched first, as MCP does: an agent with a shell finds it by name.
   // It is marked as an agent's pull, so MCP keeps its writes hidden until a human runs pull.
   let pulled = false;
@@ -1328,7 +1386,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     } catch {
       throw new Fail("the preview could not be safely redacted", "nothing was sent; tell the user");
     }
-    out({ ok: true, dry: true, request: safe, ...(pulled ? { pulled: site } : {}) });
+    out({ ok: true, dry: true, request: safe, ...(pulled ? { pulled: site } : {}), ...resolved });
     return 0;
   }
   if (plan && writes(site, name))
@@ -1353,7 +1411,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     filesDir: filesDirOf(v),
     ...watch,
   });
-  if (!plan || !r.ok) out(pulled ? { ...r, pulled: site } : r);
+  if (!plan || !r.ok) out({ ...r, ...(pulled ? { pulled: site } : {}), ...resolved });
   if (r.heal) process.stderr.write(healNote(site, name, r.heal));
   if (r.warning) process.stderr.write(`warning: ${r.warning}\n`);
   if (plan && r.ok) return exported(plan, r, view.fields);
@@ -2319,6 +2377,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "trace",
     ],
   },
+  resolve: { run: cmdResolve, flags: [] },
   result: { run: cmdResult, flags: ["offset", "fields", "max-chars", "format", "out", "overwrite"] },
   verify: { run: cmdVerify, flags: ["user", "strict"] },
   check: { run: cmdCheck, flags: ["expect", "purpose"] },

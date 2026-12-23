@@ -3203,6 +3203,8 @@ independent alternative.
   - `context "<words | domain | url>" [--budget n] [--site s]` turns a task into a ranked, budgeted
     map of this machine's sites and ops, from the same graph `find_context` uses. It is the one-call
     CLI entry before `ops` and `call`; on a miss, `search` still asks the shared catalog.
+  - `resolve <url>` prints the installed reads whose page an address is, each with its ready `command`;
+    `call <url>` calls it when there is exactly one (see A pasted address)
   - `sites`, `ops <site>` (params with their description and format, `returns` where the recipe names them: the keys a result item
     can carry, read from the op's `pick`, else from an HTML recipe's fields when no `extract` reshapes its
     items, so it cannot disagree with the recipe; a key the site leaves out is absent, and the site's notes: `<site>.md` beside its
@@ -3270,6 +3272,30 @@ independent alternative.
     origin and path, since a query can hold a token no session knows. It is added to the result after the
     call log, the ledger, the report and the kept answers are written, so none of them holds it. Over MCP
     a traced call is a job of its own, so it does not join an identical call that has no trace.
+- **A pasted address** (`url-match.ts`): `resolve <url>`, `call <url>`, and the `candidates` of
+  `find_context` and `find_sites` read an address back through the installed specs' `trigger.url`
+  templates, so a pasted page needs no reading by the agent. `matchUrl(address, sites)` is pure: no file,
+  no network. Host (`www.` dropped; an alias stands for the registrable domain of `baseUrl`, so
+  `www.imdb.com` never becomes an API host), literal segments and literal query params must match, other
+  query params and the fragment do not count, and a template whose fragment is a route (`#/invoices/{id}`)
+  is matched on it too. The address is untrusted text, so no regex is made from it: segments are compared
+  by string search, in time linear in its length. The args then go through `requestArgs`, the check a
+  call makes, under its deadline (`DEADLINE.args`). A check stopped twice (a busy machine can stop one
+  that is fast) ends its own site's matches and no other's.
+  - Percent-encoding is decoded once. An encoded slash stays in its value. A plain one ends it, except
+    for a param the spec shows takes slashes (named `path`, or an example, default or passing check with
+    one), and only when the template has a single such param, so there is one way to read it. Text two
+    holes could share out in two ways (`a-b-c` as `{x}-{y}`) is no match. Trailing path params may be
+    missing when the call has a default for them.
+  - Every read that fits is returned, ranked by its template: literal segments, then literal query
+    params, then segments with literal text beside a param. Nothing is picked from several: `call` prints
+    them and exits 1, and MCP gives no `nextCall`. Writes are skipped before anything is compared.
+  - The address stays on the machine. The registry is asked what it was before, the registrable domain
+    (`registryQuery`), and the MCP answers repeat the address without its user name, query and fragment
+    (`shownQuery`). A credential-shaped arg (`credentialArgs`) is shown as `[redacted]` and named in
+    `redacted`, with no `nextCall`, which would send that text.
+  - 14 of the bundled reads cannot be found by their page, since it does not hold a required arg
+    (`test/url-match.test.ts` lists them, and resolves every other one from its example).
 - **MCP server** (`api-anything mcp`) with fixed meta-tools: `find_context`, `list_sites`, `find_sites`, `list_operations`,
   `call_operation`, `call_batch`, `get_result` (local result views, above), `get_job`, `site_status`
   (`status`, see the call log), `login` (so an agent can fix an `auth` failure itself) and `learn_site`
@@ -3610,7 +3636,7 @@ independent alternative.
   and the call options `maxTier`, `timeoutMs`, `fetchImpl`, `maxAgeMs`, `changes`, `changesOnly`, `watch`. Invalid bounds or too many items throw
   before any call; invalid items fail individually. Breaking iteration starts no further calls
   and waits for those already running to finish.
-- Library: `call`, `describeOperation(siteSpec, op)`, `prepareLink(siteSpec, sourceOp, item, link,
+- Library: `call`, `matchUrl(address, siteSpecs)`, `describeOperation(siteSpec, op)`, `prepareLink(siteSpec, sourceOp, item, link,
   extraArgs?)`, and the existing safe registry reads `search(query)` and `pull(site)`.
   The description builder is shared with MCP's input schema; the link helper returns complete
   `{site, op, args}` without executing, validating/coercing values, or granting permission for a

@@ -110,6 +110,13 @@ It needs no account, API key or browser. List the five with their links. If "ok"
 tell me the reason and the next step instead of retrying.
 ```
 
+**Have a page open already?** Paste its address. API Anything finds the operation for that page and
+the arguments in it:
+
+```sh
+npx -y api-anything call https://arxiv.org/abs/1706.03762
+```
+
 Two more prompts cover teaching api-anything a new page and using the library in a script. The
 learning prompt needs a Chromium browser, and the script prompt installs the npm package. See
 [docs/PROMPTS.md](docs/PROMPTS.md) for both, platform-specific environment-variable syntax and

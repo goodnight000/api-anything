@@ -137,6 +137,10 @@ export const HELP: Readonly<Record<string, string>> = {
   An op whose captured response is a bot challenge, a sign-in page, a rate limit or a server failure
   is not saved.`,
   call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry] [--format csv|tsv|jsonl] [--out <file>] [--overwrite] [--trace]
+       api-anything call <url> [k=v ...] [the same flags]
+  With a page's address, calls the one read on this machine whose page it is, with the args it holds
+  (k=v adds to them or replaces them); resolved says which. When several reads share the page, or none
+  has it, nothing is called: it prints the candidates, as resolve does, and exits 1.
   Calls an operation: {ok, class, data, tier, healed?, heal?, ms, next?}; a failure also says retry
   (safe, after_wait, after_fix, no), retryAfterMs and nextCall, and a write says write (not_sent,
   not_applied, accepted, may_have_applied, applied: its readback found it). A paged read says
@@ -189,6 +193,12 @@ export const HELP: Readonly<Record<string, string>> = {
                     Retry-After (at most 30 minutes), or 3 minutes with no timing. A block at
                     every tier waits 10 minutes. A successful force clears the waits it bypassed.
                     A login clears all waits for the site`,
+  resolve: `api-anything resolve <url>
+  Finds the operations on this machine whose page an address is, with the args it holds: a pasted
+  https://arxiv.org/abs/1706.03762 is arxiv getPaper id=1706.03762. Prints candidates {site, op,
+  description, args, command}, the closest first; run the command of the one you want. Reads only.
+  Nothing is sent. An arg that looks like a credential is not printed, and redacted names it. Exit 1
+  when no read has the address as its page.`,
   batch: `api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--files-dir <dir>]
   Read JSONL {id?, site, op, args?} from a file or stdin (the default), at most 4 MiB.
   Write one JSONL {id, site, op, ...callResult} per line in input order. Missing ids are 1-based
@@ -432,6 +442,7 @@ export const usage = (version: string) =>
   api-anything capture <url> [--steps ...]
   api-anything add <site> <op> (--trigger <url-template> | --har <file>) --example k=v [--example2 k=v] [--write]
   api-anything call <site> <op> [k=v ...] [--file name=@path] [--allow-writes]
+  api-anything resolve <url> | call <url>
   api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200]
   api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n] [--format csv|tsv|jsonl] [--out <file>]
   api-anything inspect <captureId> [<requestId>]

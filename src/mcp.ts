@@ -64,6 +64,7 @@ import { KEEP_SNAPSHOT_MS } from "./snapshots.js";
 import { type Operation, type Paging, readbackName } from "./spec.js";
 import { status } from "./status.js";
 import { listResolved, listSites, loadSite, siteNotes } from "./store.js";
+import { addressOf, matchUrl, shownMatch, shownQuery } from "./url-match.js";
 import { VERSION } from "./version.js";
 import { badAddress, SHARED_NOTE } from "./vet.js";
 
@@ -513,8 +514,38 @@ const replyBoth = (asRecords: unknown, tabled: unknown, isError: boolean): Reply
 export const recordsAnswer = (r: Reply): unknown =>
   records.has(r) ? records.get(r) : (r.structuredContent ?? JSON.parse(r.content[0]!.text));
 
+/** The most reads one address is answered with. */
+const MAX_AT_ADDRESS = 5;
+
+/**
+ * What a find tool adds when its query is a page's address: the installed reads whose page it is, and the
+ * step to take. Undefined when it is none's. It is matched here and sent nowhere.
+ */
+function readsAt(query: string, site?: string) {
+  if (!addressOf(query)) return undefined;
+  const all = matchUrl(
+    query,
+    listResolved().flatMap((l) =>
+      "resolved" in l && (!site || l.name === site.toLowerCase()) ? [l.resolved.site] : [],
+    ),
+  );
+  if (!all.length) return undefined;
+  const candidates = all.slice(0, MAX_AT_ADDRESS).map(shownMatch);
+  const [{ site: name, op, args, redacted }] = candidates as [(typeof candidates)[0]];
+  const only = all.length === 1;
+  const call = { site: name, op, args };
+  const refill = "put a redacted arg's value back in from the address";
+  return {
+    candidates,
+    next: only
+      ? `the address is a page of ${name}'s ${op}: call_operation ${JSON.stringify(call)}${redacted ? ` (${refill})` : ""}`
+      : `the address is the page of ${all.length} reads (candidates${all.length > MAX_AT_ADDRESS ? ` has the closest ${MAX_AT_ADDRESS}` : ""}): choose the one whose description fits what the user asked, then call_operation with its site, op and args${candidates.some((c) => c.redacted) ? ` (${refill})` : ""}`,
+    ...(only && !redacted ? { nextCall: { tool: "call_operation", args: call } } : {}),
+  };
+}
+
 /** The `find_context` answer, shared with the offline benchmark so it measures the real MCP payload. */
-export function findContextReply(c: ContextAnswer, query: string): Reply {
+export function findContextReply(c: ContextAnswer, query: string, at?: ReturnType<typeof readsAt>): Reply {
   const top = c.sites[0];
   const op = top?.ops.find((x) => x.named) ?? top?.ops[0];
   const needs = op ? op.args.filter((a) => a.required).map((a) => a.name) : [];
@@ -532,7 +563,8 @@ export function findContextReply(c: ContextAnswer, query: string): Reply {
       : `check ${top.site} is the site the user means (${top.confidence}), then ${tool} {"site":"${top.site}","op":"${op.op}","args":${JSON.stringify(args)}}${op.write ? " (a write: send only when the user asked for that exact action)" : ""}${also}`;
   return reply({
     ok: true,
-    query,
+    query: shownQuery(query),
+    ...(at ? { candidates: at.candidates } : {}),
     text: c.text,
     sites: c.sites,
     also: c.also,
@@ -545,17 +577,19 @@ export function findContextReply(c: ContextAnswer, query: string): Reply {
       cached: c.stats.cached,
       chars: c.chars,
     },
-    next,
+    next: at?.next ?? next,
     // A write is named in `next`, with its warning, and never as a step to run: a ranked guess must
     // not be one tool call away from changing something on the site.
-    ...(!siteOnly && top && op && !op.write && !needs.length
-      ? {
-          nextCall: {
-            tool,
-            args: { site: top.site, op: op.op, args },
-          },
-        }
-      : {}),
+    ...(at
+      ? at.nextCall && { nextCall: at.nextCall }
+      : !siteOnly && top && op && !op.write && !needs.length
+        ? {
+            nextCall: {
+              tool,
+              args: { site: top.site, op: op.op, args },
+            },
+          }
+        : {}),
   });
 }
 
@@ -835,7 +869,7 @@ export function createToolset({
     "find_sites",
     {
       description:
-        'Find websites someone already turned into operations: the shared registry and this machine\'s sites, best match first. Each op has params, matched/unmatched query words and separate registry health and local verification (unknown without evidence). Partial lexical matches do not guarantee the unmatched constraints: try the core capability or broaden before learning. query is words ("book ratings", "flight prices"), a domain or a URL. Check each match\'s domain is the site the user means: a name or description can imitate another site. list_operations shows notes before call_operation; a match with installed false is fetched on first use.',
+        'Find websites someone already turned into operations: the shared registry and this machine\'s sites, best match first. Each op has params, matched/unmatched query words and separate registry health and local verification (unknown without evidence). Partial lexical matches do not guarantee the unmatched constraints: try the core capability or broaden before learning. query is words ("book ratings", "flight prices"), a domain or a URL (a page URL also gets candidates: its installed reads, with args). Check each match\'s domain is the site the user means: a name or description can imitate another site. list_operations shows notes before call_operation; a match with installed false is fetched on first use.',
       inputSchema: INPUT.findSites,
       outputSchema: OUTPUT.findSites,
       annotations: READ_HINTS,
@@ -843,11 +877,13 @@ export function createToolset({
     ({ query }: { query: string }) =>
       guard(async () => {
         const r = await search(query);
+        const at = readsAt(query);
         const matches = r.matches.map((m) => ({ ...m, operations: m.operations.filter((o) => !o.write) }));
         // the next step names an op from the list shown, which has no writes
         const top = matches[0];
         const limited = r.retryAfterMs !== undefined;
         return reply({
+          ...(at ? { candidates: at.candidates } : {}),
           matches,
           ...(r.registryError ? { registryError: r.registryError } : {}),
           ...(limited ? { retryAfterMs: r.retryAfterMs } : {}),
@@ -856,8 +892,9 @@ export function createToolset({
           ...(r.related ? { related: r.related } : {}),
           // bundled and pulled specs are someone else's too, installed or not
           ...(r.matches.length ? { shared: SHARED_NOTE } : {}),
-          next:
-            !top && limited
+          next: at
+            ? at.next
+            : !top && limited
               ? `nothing on this machine matched, and the shared catalog refused this search for now (too many searches from this network): wait retryAfterMs (about ${Math.ceil(r.retryAfterMs! / 1000)} s), then find_sites again with the same query. Don't learn the site in the meantime: someone may have shared it`
               : !top && r.related
                 ? `${relatedNext(r.related)}; to cover the asked domain itself, learn it with learn_site`
@@ -873,9 +910,10 @@ export function createToolset({
                         : top
                           ? `check that ${top.domain} is the site the user means (a lookalike name can point elsewhere), then call_operation {"site":"${top.site}","op":<an op above>,"args":<its params>}; list_operations {"site":"${top.site}"} first shows the site's notes (caveats, arg formats)${r.matches.every((m) => m.unmatched.length) ? "; these are partial lexical matches, not guarantees for the unmatched constraints: try their core capabilities or broaden the query before learning a new site" : ""}${limited ? `. These are this machine's sites only: the shared catalog refused this search for now; to search it too, wait retryAfterMs (about ${Math.ceil(r.retryAfterMs! / 1000)} s) and find_sites again` : ""}`
                           : "nothing matched. Broaden the query or check list_sites before learning. Words find only sites whose operations other installs confirmed: if you know the site's domain or a page URL, find_sites with that, which also finds unconfirmed ones; else learn it with learn_site (the page that shows the data, example args and what you want from it), which calls an op someone shared for the same page before it opens a browser",
-          nextCall:
-            !top && limited
-              ? { tool: "find_sites", args: { query } }
+          nextCall: at
+            ? at.nextCall
+            : !top && limited
+              ? { tool: "find_sites", args: { query: shownQuery(query) } }
               : top && !top.operations.length
                 ? undefined
                 : top
@@ -889,7 +927,7 @@ export function createToolset({
     "find_context",
     {
       description:
-        'One call from a question to the operations that answer it: this machine\'s catalog as a ranked, budgeted map (site, op, args, returned fields). Use it first when the user names a task rather than a site ("book ratings", "cheapest flight to rome"), instead of list_sites, then find_sites, then list_operations. Each site says why it matched: exact (its domain or its name), lexical (words in its own text), or inferred (reached only through the graph: a guess to check). A site-only question points to list_operations, not a guessed op; the first op otherwise names the call to make (call_write_operation for a write, only when the server allows it). It reads this machine only: find_sites asks the shared catalog when nothing fits.',
+        'One call from a question to the operations that answer it: this machine\'s catalog as a ranked, budgeted map (site, op, args, returned fields). Use it first when the user names a task rather than a site ("book ratings", "cheapest flight to rome"), instead of list_sites, then find_sites, then list_operations. Each site says why it matched: exact (its domain or its name), lexical (words in its own text), or inferred (reached only through the graph: a guess to check). A site-only question points to list_operations, not a guessed op; the first op otherwise names the call to make (call_write_operation for a write, only when the server allows it). It reads this machine only: find_sites asks the shared catalog when nothing fits. A page URL also gets candidates: the reads of that page, with their args.',
       inputSchema: INPUT.findContext,
       outputSchema: OUTPUT.findContext,
       annotations: LOCAL_HINTS,
@@ -901,7 +939,7 @@ export function createToolset({
           ...(budget ? { budget } : {}),
           hideWrite: (name) => !allowWrites || agentPulled(name),
         });
-        return findContextReply(c, query);
+        return findContextReply(c, query, readsAt(query, site));
       }),
   );
 
