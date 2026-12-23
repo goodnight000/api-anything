@@ -3,6 +3,33 @@
 Every release is on [npm](https://www.npmjs.com/package/api-anything). Live verification results
 and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md).
 
+## 0.8.1, 2026-12-21
+
+### Added
+
+- `response.failureWhen` lets a spec mark an HTTP 200 response that carries an application-level failure. A matching response returns `ok: false` with the matched path, and a write that matches is still held by the write ledger so it is not repeated unchecked (#308, #348).
+- `call` and `batch` take `--timeout <duration>`, such as `30s` or `2m`, or `API_ANYTHING_TIMEOUT_MS`, from 1s to 10m. The flag wins over the variable (#311, #370).
+
+### Changed
+
+- A direct 429 pauses only the operation that got it, and a `Retry-After` cooldown is capped at 30 minutes (#315, #349).
+- Async job ids are 32 hex characters, 128 bits, instead of 8 (#351).
+- Tier 1 refuses a redirect to a local or private address on another host. Redirects on the same host are unchanged (#350).
+- The generic MCP `call` tool and the per-op tools build job keys the same way, so an identical call already in flight joins its job whichever tool started it (#365).
+- Parameter examples and defaults are left out of the served and exported OpenAPI document, since they can hold private values (#356).
+
+### Fixed
+
+- Credential-looking argument values the caller passed are redacted from call results, forced-heal diagnostics and `--dry` previews, and credential-shaped check arguments stay out of `verify` records and printed output (#360, #361).
+- A JWT or provider key is treated as a literal credential whatever its field is called. A local spec whose request template holds a literal credential is refused at load, and a shared parameter `example` or `default` cannot hold one (#355, #358, #359).
+- A corrupt or truncated gzip response is reported as an error, not drift, so it writes no heal mark. A write that hits one still reports `may_have_applied` and is not retried (#364).
+- A missing key store is no longer cached for the life of the process, so a long-lived process picks the key up once it appears (#352).
+- A malformed `baseUrl` in one site no longer crashes graph building for the whole catalog (#376).
+- Appends to `heals.jsonl` take the same lock as the other ledgers, so concurrent heal runs cannot interleave or lose lines (#377).
+- `serve --print-config --port 0` shows port 0 instead of 8787 (#381).
+- Seal tests restore the process environment in place, which fixes their failures on Node 24.24 (#357).
+- Windows test fixes for `pathToFileURL`, `USERPROFILE` and POSIX file mode assertions (#363, #369).
+
 ## 0.8.0, 2026-12-17
 
 ### Added
