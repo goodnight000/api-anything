@@ -1254,8 +1254,9 @@ Known limits in detail:
   answers differ for another reason (a timestamp, a shuffled order), when the op needs a browser
   (tier 3, whose per-param reads would not answer), or when example 2 changes only that param and
   the two answers happen to differ anyway.
-- Chrome locks its profile to one process. An MCP server releases it after 3 s idle; another
-  process waits up to 15 s for it, then fails with a hint. A browser attached with
+- Chrome locks its profile to one process. An MCP server or `serve` keeps its Chrome open for two minutes
+  after a call, so the next one does not start it again, and closes it as soon as another api-anything process
+  needs the profile. That process waits up to 15 s, then fails with a hint. A browser attached with
   `API_ANYTHING_CDP` is one process's at a time in the same way.
 - Optional request structure (a reply block that only some calls have) needs a separate op.
 - Rescan only reads scripts that the page references directly. An id inside a lazily loaded
