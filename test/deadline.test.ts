@@ -62,7 +62,7 @@ const stopped = (fn: () => unknown): [unknown, number] => {
 const SLOW_ITEMS = `nomatch${" ~ tr".repeat(7)}`;
 const rows = (n: number) =>
   `<html><body><table><tbody>${"<tr><td>r</td></tr>".repeat(n)}</tbody></table></body></html>`;
-// exponential in the run of a's: about 50 s for 33 of them, twice that for each one more
+// exponential in the run of a's: half a minute or more for 33 of them, twice that for each one more
 const SLOW_PATTERN = "((a+))+";
 const slowText = (n: number) => `${"a".repeat(n)}!`;
 /** Work stopped at its limit of 200 ms or less ends well inside this, on a busy machine too; left alone it takes twice this or more. */

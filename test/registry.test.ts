@@ -2646,16 +2646,19 @@ test("MCP find_sites and the CLI's search say when the registry was not sent all
     await client.close();
   }
   fake.received.length = 0;
-  const [keptCli, partCli] = await Promise.all([
+  const [keptCli, partCli, wholeCli] = await Promise.all([
     cliSearch("admin:hunter2@192.168.1.5/x"),
     cliSearch("vue.js", "components"),
+    cliSearch("components"),
   ]);
   assert.match(keptCli.notSent, /^the shared catalog was not asked/);
   assert.match(keptCli.next, /shared catalog was not asked all of the query/);
   assert.match(partCli.notSent, /^part of the query was not sent/);
+  assert.equal("notSent" in wholeCli, false);
+  assert.match(wholeCli.next, /^nothing matched\. Broaden the query/);
   assert.deepEqual(
     fake.received.map((r) => r.path),
-    ["/v1/search?q=components&limit=5"],
+    ["/v1/search?q=components&limit=5", "/v1/search?q=components&limit=5"],
   );
 });
 
