@@ -9,7 +9,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { type BatchItem, type BatchOptions, type BatchResult, callReads } from "../src/index.js";
 import { createServer, READ_HINTS } from "../src/mcp.js";
 import { parseSite } from "../src/spec.js";
-import { coolDown, saveSite } from "../src/store.js";
+import { BURST, coolDown, saveSite } from "../src/store.js";
 import { cliProcess, cli as runCli } from "./fixture/cli-run.js";
 import { type Fixture, startFixture } from "./fixture/server.js";
 
@@ -78,22 +78,12 @@ async function collect(items: readonly BatchItem[], opts: BatchOptions = {}) {
   return results;
 }
 
-test("ordered results, caller ids, partial failures, no caching and normal pacing", async () => {
-  const sent: number[] = [];
-  const r = await collect(
-    [
-      { ...user("alice"), id: "first" },
-      { site: "batch", op: "missing" },
-      { ...user("alice"), id: 0 },
-    ],
-    {
-      fetchImpl: async (...args) => {
-        sent.push(Date.now());
-        return fetch(...args);
-      },
-      minIntervalMs: undefined, // the default: a second
-    },
-  );
+test("ordered results, caller ids, partial failures and no caching", async () => {
+  const r = await collect([
+    { ...user("alice"), id: "first" },
+    { site: "batch", op: "missing" },
+    { ...user("alice"), id: 0 },
+  ]);
   assert.deepEqual(
     r.map((x) => [x.id, x.site, x.op, x.class]),
     [
@@ -108,11 +98,29 @@ test("ordered results, caller ids, partial failures, no caching and normal pacin
   assert.equal(r[1]!.nextCall?.action, "fix_args");
   assert.ok(r[1]!.next);
   assert.equal(fx.calls.length, 2, "a repeat is sent again, not cached");
-  assert.ok(sent[1]! - sent[0]! >= 650, "store.ts's >=700ms send slots still apply");
   assert.equal(
     r.some((x) => "args" in x),
     false,
   );
+});
+
+test("a batch takes the site's send slots: an item past the burst (burst.test.ts) waits", async () => {
+  const sent: number[] = [];
+  const began = Date.now();
+  const names = Array.from({ length: BURST + 1 }, (_, i) => `u${i}`);
+  const r = await collect(
+    names.map((n) => user(n)),
+    {
+      fetchImpl: async (...args) => {
+        sent.push(Date.now());
+        return fetch(...args);
+      },
+      minIntervalMs: undefined, // the default: a second
+    },
+  );
+  assert.ok(r.every((x) => x.ok));
+  // from before the first: a slow machine can hold up a request after its slot
+  assert.ok(sent[BURST]! - began >= 695, `the item past the burst went ${sent[BURST]! - began} ms in`);
 });
 
 test("a batch's minIntervalMs paces each item's sends, as one call's would", async () => {
