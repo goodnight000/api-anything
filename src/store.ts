@@ -592,9 +592,10 @@ export function holdRecovery(
     set = (s.ended[safeName(site)] ?? 0) < began;
     if (!set) return;
     s.recovery[key(safeName(site), op)] = held;
-    // a re-import of the same cookies is told as `unchanged` for as long as the hold lasts, or it would end it
+    // A re-import of the same cookies is told as `unchanged` for as long as the hold lasts, or it would end
+    // it: the call's own re-import went by this record, which may have run out while the recovery ran.
     const pushed = s.pushed[safeName(site)];
-    if (pushed && pushed.until > now) pushed.until = held.until;
+    if (pushed && pushed.until > began) pushed.until = held.until;
   });
   return set ? held : undefined;
 }
@@ -669,10 +670,10 @@ export class SendSlotBusy extends LockBusy {}
  * cannot be written paces and counts this process only. A lock another process kept for the whole
  * wait throws `SendSlotBusy`, reserving nothing: counting this process alone there would let both send.
  *
- * With `burst`, up to `BURST` sends in a row wait for nothing. `<site> burst` is when the site's sends
- * so far would have ended at one per interval: a burst may run ahead of it by the rest of its `BURST`,
- * so the rate over time stays one per interval. Every send moves both on, and one without `burst`
- * waits for the last send's gap alone, never for the burst's debt.
+ * With `burst`, `BURST` sends in a row wait for nothing. `<site> burst` is when the site's sends so far
+ * would have ended at one per interval, and a burst may run ahead of that by the rest of its `BURST`, so
+ * the rate over time stays one per interval. Every send moves both on. One without `burst` waits for the
+ * slot alone, never for the burst's debt, and a burst never moves a slot another send reserved back.
  */
 export function reserveSend(
   site: string,
@@ -683,13 +684,13 @@ export function reserveSend(
 ): number {
   const gap = Math.round(intervalMs * (1 - PACE_JITTER + Math.random() * 2 * PACE_JITTER));
   const debt = `${site} burst`; // no site's name holds a space (`safeName`)
-  const free = (slots: Record<string, unknown>) => {
-    const t = (k: string) => (typeof slots[k] === "number" ? slots[k] : 0);
-    return burst ? t(debt) - (BURST - 1) * intervalMs : t(site);
-  };
+  const t = (slots: Record<string, unknown>, k: string) => (typeof slots[k] === "number" ? slots[k] : 0);
+  const free = (slots: Record<string, unknown>) => (burst ? t(slots, debt) - (BURST - 1) * intervalMs : t(slots, site));
   const move = (slots: Record<string, unknown>, at: number) => {
-    slots[site] = at + gap;
-    slots[debt] = Math.max(at, (slots[debt] as number | undefined) ?? 0) + gap;
+    const from = Math.max(at, t(slots, debt));
+    // the interval as it is while a burst lasts, so jitter never makes it a send longer or shorter
+    slots[debt] = from + (burst && from - at <= (BURST - 2) * intervalMs ? intervalMs : gap);
+    slots[site] = Math.max(at + gap, t(slots, site));
   };
   const take = (slotOf: number, sent: number[]) => {
     const at = Math.max(now, Math.round(slotOf));

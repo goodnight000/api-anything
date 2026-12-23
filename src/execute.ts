@@ -1020,9 +1020,11 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
         fetchImpl: ctx.opts.fetchImpl,
         timeoutMs: ctx.opts.timeoutMs,
         minIntervalMs: ctx.opts.minIntervalMs,
-        // only a read with nobody's account behind it, where neither the caller nor a budget set a pace
+        // only a read with nobody's account behind it (`noLogin`), where neither the caller nor a budget set a pace
         burst:
           op.readOnly &&
+          !op.learnedLoggedIn &&
+          !op.slots.some(holdsRef) &&
           ctx.opts.minIntervalMs === undefined &&
           !ctx.budget &&
           !session.source &&

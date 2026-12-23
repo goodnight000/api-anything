@@ -789,4 +789,14 @@ test("the cookies an import put into Chrome are known as long as the hold a fail
   assert.equal(alreadyPushed("s", "print", t + 18 * minute), true);
   assert.equal(alreadyPushed("s", "other", t + 18 * minute), false);
   assert.equal(alreadyPushed("s", "print", t + 19 * minute + 1), false);
+
+  // the record runs out while the recovery that went by it is still running
+  recordPushed("late", "print", t);
+  const began = t + 10 * minute - 1000;
+  assert.ok(holdRecovery("late", "op", why, began, t + 10 * minute + 1000));
+  assert.equal(alreadyPushed("late", "print", t + 12 * minute), true);
+  // one that ran out before the call began says nothing about it
+  recordPushed("old", "print", t);
+  assert.ok(holdRecovery("old", "op", why, t + 11 * minute, t + 12 * minute));
+  assert.equal(alreadyPushed("old", "print", t + 12 * minute), false);
 });

@@ -1026,7 +1026,8 @@ period. A caller's `minIntervalMs` (`--min-interval 0|50ms|2s|1m` on `call` and 
 1 s default's place, and a spec's `pace.minIntervalMs` sets a floor under either. A call-only call keeps its own floor,
 `CALL_ONLY_MIN_INTERVAL_MS` (about 1.43 s), so its shortest jittered gap is still a second and a
 lower ask is raised to it. Up to five tier-1 reads in a row (`BURST`) go at once when nobody's account is
-behind them: no login on record, no sign-in cookie, no budget, no `minIntervalMs` asked for. A browser
+behind them: no login on record, no sign-in cookie, no stored value the op sends, not learned signed in,
+no budget, no `minIntervalMs` asked for (learning and `verify` ask for theirs). A browser
 opening one page sends more. They run ahead of the interval and it catches up, so the rate over time is
 still one per interval, and the next write, signed-in call or browser step waits one gap, never the
 burst's debt (`reserveSend`). An idle site's call waits for nothing; a home that cannot be written paces

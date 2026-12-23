@@ -1,6 +1,6 @@
 /** The first few signed-out reads of a site go at once; the rate over time, and every other send, stay paced. */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, describe, test } from "node:test";
@@ -22,13 +22,31 @@ describe("reserveSend", () => {
   const waits = (n: number, burst: boolean, site = "s") =>
     Array.from({ length: n }, () => reserveSend(site, 1000, T, undefined, burst) - T);
 
-  test("a burst goes at once, then one per interval, so the rate over time does not change", () => {
-    const w = waits(25, true);
-    assert.deepEqual(w.slice(0, BURST - 1), Array(BURST - 1).fill(0));
-    // 25 sends owe 24 intervals of 0.7 to 1.3 s, less the burst's head start
-    assert.ok(w[24]! > 24 * 700 - BURST * 1000 && w[24]! < 24 * 1300, `the 25th waits ${w[24]} ms`);
-    for (let i = BURST + 1; i < 25; i++)
-      assert.ok(w[i]! - w[i - 1]! >= 700 - 1, `send ${i} comes ${w[i]! - w[i - 1]!} ms after`);
+  for (const [jitter, random] of [
+    ["the shortest gaps", 0],
+    ["the longest gaps", 0.9999],
+    ["any gaps", undefined],
+  ] as const)
+    test(`five go at once, then one per interval, so the rate over time does not change: ${jitter}`, (t) => {
+      if (random !== undefined) t.mock.method(Math, "random", () => random);
+      const w = waits(25, true);
+      assert.deepEqual(w.slice(0, BURST), Array(BURST).fill(0));
+      for (let i = BURST; i < 25; i++)
+        assert.ok(
+          w[i]! - w[i - 1]! >= 699 && w[i]! - w[i - 1]! <= 1301,
+          `send ${i} comes ${w[i]! - w[i - 1]!} ms after`,
+        );
+    });
+
+  test("a burst never moves a slot another send reserved back, an older version's included", () => {
+    const strict = () => reserveSend("s", 1000, T, undefined, false) - T;
+    assert.equal(strict(), 0);
+    const second = strict();
+    assert.equal(reserveSend("s", 1000, T, undefined, true), T);
+    assert.ok(strict() >= second + 700, "the third strict send waits for the second");
+    writeFileSync(join(process.env.API_ANYTHING_HOME!, "pace.json"), JSON.stringify({ old: T + 9000 }));
+    assert.equal(reserveSend("old", 1000, T, undefined, true), T);
+    assert.equal(reserveSend("old", 1000, T, undefined, false), T + 9000);
   });
 
   test("without burst, each send still waits for the one before", () => {
@@ -95,7 +113,12 @@ describe("which calls burst", () => {
       name: "burst",
       baseUrl: "https://burst.example",
       loginCookies: ["sid"],
-      operations: [op("read", true), op("write", false)],
+      operations: [
+        op("read", true),
+        op("write", false),
+        { ...op("mine", true), learnedLoggedIn: true },
+        { ...op("bearer", true), slots: [{ ref: "session:authorization", at: ["header:authorization"] }] },
+      ],
     });
   const quick = 600; // under one shortest gap (0.7 s): nothing waited
 
@@ -110,6 +133,13 @@ describe("which calls burst", () => {
     ["a write", "write", {}, undefined],
     ["a read with a sign-in cookie", "read", {}, { cookies: [cookie("sid", "abcdefgh12345678")], values: {} }],
     ["a read of a session a login made", "read", {}, { cookies: [cookie("x", "1")], values: {}, source: "window" }],
+    ["a read learned signed in", "mine", {}, undefined],
+    [
+      "a read that carries a stored token",
+      "bearer",
+      {},
+      { cookies: [], values: { authorization: "Bearer abcdefgh12345678" } },
+    ],
     ["a read whose caller set the interval", "read", { minIntervalMs: 300 }, undefined],
   ] as const)
     test(`${why} does not`, async () => {
