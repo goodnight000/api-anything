@@ -728,3 +728,36 @@ test("CLI call views and result retrieval work across separate processes", async
   const missing = await run("result", "not-an-id");
   assert.equal(missing.code, 1);
 });
+
+test("answers kept in plaintext and sealed later still fit the byte budget: the oldest go (#399)", () => {
+  const home = mkdtempSync(join(tmpdir(), "aa-results-migrated-budget-"));
+  const passphrase = process.env.API_ANYTHING_KEY;
+  process.env.API_ANYTHING_HOME = home;
+  delete process.env.API_ANYTHING_KEY;
+  setKeyStore(null);
+  try {
+    const t = Date.now();
+    // four of a fifth of the budget each: four fifths in plaintext, and over all of it a third larger
+    const part = [{ body: "x".repeat(Math.floor(RESULT_BYTES / 5)) }, { body: "y" }];
+    const ids = Array.from({ length: 4 }, () => resultView(part, { maxChars: 256 }, t).resultId!);
+    assert.equal(keptIn(home).length, 4);
+    process.env.API_ANYTHING_KEY = "a later passphrase";
+    setKeyStore(null);
+    assert.equal(getResult(ids[3]!, {}, t).ok, true);
+    assert.ok(isSealedText(readFileSync(keptFile(home, ids[3]!), "utf8").slice(0, 64)));
+    assert.deepEqual(
+      keptIn(home).sort(),
+      ids
+        .slice(1)
+        .map((id) => `${id}.json`)
+        .sort(),
+    );
+    assert.ok(storeSize(home) <= RESULT_BYTES, `${storeSize(home)} bytes`);
+  } finally {
+    if (passphrase === undefined) delete process.env.API_ANYTHING_KEY;
+    else process.env.API_ANYTHING_KEY = passphrase;
+    process.env.API_ANYTHING_HOME = HOME;
+    setKeyStore(undefined);
+    rmSync(home, { recursive: true, force: true });
+  }
+});

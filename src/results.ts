@@ -125,12 +125,20 @@ function files(): KeptFile[] {
 // a time ahead of now by as much was set by a clock that has since moved back
 const expired = (f: KeptFile, now: number) => Math.abs(now - f.at) >= RESULT_TTL_MS;
 
-/** Under the store's lock: removes what expired and the old store, and answers what is left, newest first. */
+/**
+ * Under the store's lock: removes the old store, what expired and the oldest past RESULT_BYTES, and
+ * answers what is left, newest first. Answers kept in plaintext are a third larger once they are sealed
+ * (`seals`), so the limit holds after that too.
+ */
 function alive(now: number): KeptFile[] {
   rmSync(oldStore(), { force: true });
-  const all = files();
-  for (const f of all) if (expired(f, now)) rmSync(f.path, { force: true });
-  return all.filter((f) => !expired(f, now));
+  let bytes = 0;
+  return files().filter((f) => {
+    if (!expired(f, now)) bytes += f.bytes;
+    const stays = !expired(f, now) && bytes <= RESULT_BYTES;
+    if (!stays) rmSync(f.path, { force: true });
+    return stays;
+  });
 }
 
 /** Under the store's lock: keeps one answer's JSON, then evicts the oldest past RESULT_LIMIT and RESULT_BYTES. */
@@ -265,7 +273,7 @@ function tidy(now: number): void {
   try {
     if (existsSync(oldStore()) || all.some((f) => expired(f, now))) withLock(dir(), () => alive(now));
     const oldest = all.findLast((f) => !expired(f, now));
-    if (oldest && plain(oldest.path)) seals();
+    if (oldest && plain(oldest.path) && seals()) withLock(dir(), () => alive(now));
   } catch {
     // the next call tries again
   }
