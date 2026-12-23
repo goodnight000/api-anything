@@ -82,8 +82,9 @@ const LOGIN_HINTS = { readOnlyHint: false, destructiveHint: false, idempotentHin
 
 /** Under most clients' ~60 s tool-call timeout, with room for get_job's own wait after it. */
 const WAIT_MS = 25_000;
-/** How long a server that was told to stop has to close its browser. */
-const END_MS = 4_000;
+/** How long a server that was told to stop waits for the calls it is running, and has in all before it exits. */
+const DRAIN_MS = 3_000;
+const END_MS = 7_000;
 /** A sign-in window nobody closes is closed after this, so it does not hold the browser profile forever. */
 const WINDOW_MS = 10 * 60_000;
 const viewSchema = z.object({
@@ -1476,7 +1477,8 @@ export async function serveStdio(opts: ServerOptions = {}): Promise<void> {
   void armSitePool();
   keepBrowserWarm();
   const transport = new StdioServerTransport();
-  await createServer(opts).connect(transport);
+  const jobs = opts.jobs ?? new Jobs<Reply>(opts.waitMs ?? WAIT_MS);
+  await createServer({ ...opts, jobs }).connect(transport);
   // every message in or out is activity: background verification waits for a quiet minute
   const idle = idleWork();
   const handle = transport.onmessage;
@@ -1490,14 +1492,17 @@ export async function serveStdio(opts: ServerOptions = {}): Promise<void> {
     return send(message);
   };
   // An open Chrome keeps the process alive after the client goes away, and one killed with the process can
-  // lose the cookies it had not written yet: it is closed first, however the client ends the server.
+  // lose the cookies it had not written yet: it is closed first, however the client ends the server, and
+  // after the calls in flight, whose answers (a write's most of all) are still worth having.
   let ending = false;
   const end = () => {
     if (ending) return;
     ending = true;
     idle.stop();
     setTimeout(() => process.exit(0), END_MS).unref();
-    void settle(1500)
+    void jobs
+      .idle(DRAIN_MS)
+      .then(() => settle(1500))
       .then(closeBrowser)
       .finally(() => process.exit(0));
   };

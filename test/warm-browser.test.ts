@@ -57,6 +57,7 @@ const locked = (profile: string) => !!lstatSync(join(profile, "SingletonLock"), 
 describe("a browser kept open between calls", { skip: !browserAvailable() && "no Chromium browser installed" }, () => {
   let server: Server;
   let origin = "";
+  let slowRoot = false;
   let hits: { method: string; path: string; cookie?: string }[] = [];
   const profileDir = join(HOME, "profile");
   const children: ChildProcess[] = [];
@@ -77,6 +78,7 @@ describe("a browser kept open between calls", { skip: !browserAvailable() && "no
         );
       };
       if (pathname === "/slow") setTimeout(answer, 2500);
+      else if (pathname === "/" && slowRoot) setTimeout(answer, 500);
       else answer();
     }).listen(0, "127.0.0.1");
     await new Promise((r) => server.once("listening", r));
@@ -90,6 +92,7 @@ describe("a browser kept open between calls", { skip: !browserAvailable() && "no
     keepBrowserWarm(3000);
     await closeBrowser();
     hits = [];
+    slowRoot = false;
   });
   after(async () => {
     server.closeAllConnections();
@@ -108,6 +111,17 @@ describe("a browser kept open between calls", { skip: !browserAvailable() && "no
     assert.equal(count("/tick"), ticks, "a closed page asks for nothing");
     assert.equal(JSON.parse((await get("/b")).body).path, "/b");
     assert.equal(await openBrowser({ profileDir }), ctx, "the second call launched no browser");
+  });
+
+  test("two first calls at once leave one page of the site, and none once it is unused", async () => {
+    keepBrowserWarm(60_000);
+    slowRoot = true;
+    await Promise.all([get("/a"), get("/b")]);
+    assert.equal(count("/"), 2, "both calls opened the site's page");
+    const ctx = await openBrowser({ profileDir });
+    const open = () => ctx.pages().filter((p) => p.url().startsWith(origin)).length;
+    for (const end = Date.now() + 2000; open() > 1; await sleep(20)) assert.ok(Date.now() < end, "two pages stay open");
+    for (const end = Date.now() + 10_000; open(); await sleep(100)) assert.ok(Date.now() < end, "a page stays open");
   });
 
   test("it is closed when its time is up, and after 3 s in a process that did not ask to keep it", async () => {
@@ -152,6 +166,18 @@ describe("a browser kept open between calls", { skip: !browserAvailable() && "no
       hits.filter((h) => h.path === "/slow").map((h) => h.method),
       ["POST"],
     );
+  });
+
+  test("calls that follow each other closely still let a waiting process have the profile", async () => {
+    const holder = child(`b.keepBrowserWarm(60_000);
+      const get = () => b.pageFetch({ origin: ${JSON.stringify(origin)}, url: ${JSON.stringify(`${origin}/a`)},
+        method: "GET", headers: {}, profileDir: ${JSON.stringify(profileDir)} });
+      await get(); say("busy");
+      for (;;) { await get(); await new Promise((r) => setTimeout(r, 300)); }`);
+    children.push(holder.proc);
+    await holder.line("busy");
+    // never let in, it would fail as ProfileInUse after 15 s
+    assert.equal((await get("/b")).status, 200);
   });
 
   test("a waiter that died leaves nothing behind: the browser is kept", async () => {
@@ -206,27 +232,21 @@ describe("a browser kept open between calls", { skip: !browserAvailable() && "no
       assert.ok(Date.now() < end, "the signed-in page is still open");
   });
 
-  test("an MCP server told to stop closes its browser first", { skip: process.platform === "win32" }, async () => {
-    const home = join(HOME, "server");
+  /** An MCP server on a home of its own with a read (/a) and a write (/slow), and its answers so far. */
+  async function mcpServer(name: string) {
+    const home = join(HOME, name);
     mkdirSync(join(home, "sites"), { recursive: true });
-    writeFileSync(
-      join(home, "sites/local.json"),
-      JSON.stringify({
-        name: "local",
-        baseUrl: origin,
-        operations: [
-          {
-            name: "get",
-            readOnly: true,
-            minTier: 2,
-            request: { method: "GET", url: `${origin}/a`, headers: {} },
-            trigger: { url: `${origin}/` },
-            response: { format: "json" },
-          },
-        ],
-      }),
-    );
-    const proc = spawn(process.execPath, ["--import", "tsx", "src/cli.ts", "mcp"], {
+    const op = (op: string, method: string, path: string) => ({
+      name: op,
+      readOnly: method === "GET",
+      minTier: 2,
+      request: { method, url: origin + path, headers: {}, ...(method === "GET" ? {} : { body: "x" }) },
+      trigger: { url: `${origin}/` },
+      response: { format: "json" },
+    });
+    const operations = [op("get", "GET", "/a"), op("send", "POST", "/slow")];
+    writeFileSync(join(home, "sites/local.json"), JSON.stringify({ name: "local", baseUrl: origin, operations }));
+    const proc = spawn(process.execPath, ["--import", "tsx", "src/cli.ts", "mcp", "--allow-writes"], {
       cwd: ROOT,
       env: { ...process.env, API_ANYTHING_HOME: home, API_ANYTHING_LOCAL_ONLY: "1", API_ANYTHING_KEY: "test" },
       stdio: ["pipe", "pipe", "inherit"],
@@ -238,19 +258,39 @@ describe("a browser kept open between calls", { skip: !browserAvailable() && "no
     const clientInfo = { name: "test", version: "1" };
     send({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo } });
     send({ method: "notifications/initialized" });
-    send({
-      id: 2,
-      method: "tools/call",
-      params: { name: "call_operation", arguments: { site: "local", op: "get", args: {} } },
-    });
-    for (const end = Date.now() + 40_000; !out.includes('"id":2'); await sleep(50))
-      assert.ok(Date.now() < end, `no answer: ${out}`);
-    assert.match(out, /\/a/);
-    const profile = join(home, "profile");
-    assert.equal(existsSync(profile) && locked(profile), true, "the server keeps its browser");
-    proc.kill("SIGTERM");
-    await ended(proc);
-    assert.equal(proc.exitCode, 0);
-    assert.equal(locked(profile), false, "Chrome was closed, not killed");
+    return {
+      proc,
+      profile: join(home, "profile"),
+      out: () => out,
+      call: (id: number, tool: string, op: string) =>
+        send({ id, method: "tools/call", params: { name: tool, arguments: { site: "local", op, args: {} } } }),
+    };
+  }
+
+  test("an MCP server told to stop closes its browser first", { skip: process.platform === "win32" }, async () => {
+    const s = await mcpServer("stopped");
+    s.call(2, "call_operation", "get");
+    for (const end = Date.now() + 40_000; !s.out().includes('"id":2'); await sleep(50))
+      assert.ok(Date.now() < end, `no answer: ${s.out()}`);
+    assert.match(s.out(), /\/a/);
+    assert.equal(existsSync(s.profile) && locked(s.profile), true, "the server keeps its browser");
+    s.proc.kill("SIGTERM");
+    await ended(s.proc);
+    assert.equal(s.proc.exitCode, 0);
+    assert.equal(locked(s.profile), false, "Chrome was closed, not killed");
+  });
+
+  test("an MCP server told to stop answers the write in flight", { skip: process.platform === "win32" }, async () => {
+    const s = await mcpServer("writing");
+    s.call(2, "call_write_operation", "send");
+    for (const end = Date.now() + 40_000; !count("/slow"); await sleep(20))
+      assert.ok(Date.now() < end, `the write never left: ${s.out()}`);
+    s.proc.kill("SIGTERM");
+    await ended(s.proc);
+    assert.match(s.out(), /"id":2/, "the write's answer was lost");
+    assert.match(s.out(), /\/slow/);
+    assert.equal(count("/slow"), 1);
+    assert.equal(s.proc.exitCode, 0);
+    assert.equal(locked(s.profile), false);
   });
 });

@@ -78,7 +78,10 @@ async function measure(repo, name, origin) {
   try {
     mkdirSync(join(home, "sites"), { recursive: true });
     writeFileSync(join(home, "sites/bench.json"), JSON.stringify(spec(origin)));
-    const env = { ...process.env, API_ANYTHING_HOME: home, API_ANYTHING_LOCAL_ONLY: "1", API_ANYTHING_KEY: "bench" };
+    // of the caller's settings only which browser: an attached one (API_ANYTHING_CDP) would run outside the cgroup
+    const mine = ([k]) => k === "API_ANYTHING_BROWSER" || !k.startsWith("API_ANYTHING_");
+    const env = Object.fromEntries(Object.entries(process.env).filter(mine));
+    Object.assign(env, { API_ANYTHING_HOME: home, API_ANYTHING_LOCAL_ONLY: "1", API_ANYTHING_KEY: "bench" });
     const scope = ["--user", "--scope", "--quiet", "-p", "MemoryAccounting=yes", "sh", "-c", METER, "meter"];
     const { stdout } = await run("systemd-run", [...scope, process.execPath, self, "--child", name, "--repo", repo], {
       env,

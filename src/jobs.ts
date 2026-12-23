@@ -99,6 +99,16 @@ export class Jobs<T> {
     return this.wait(job, this.waitMs);
   }
 
+  /** Wait for the running jobs to settle, for at most `ms`: a server told to stop cuts off no write it can wait for. */
+  async idle(ms: number): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, ms);
+    });
+    await Promise.race([Promise.allSettled([...this.running.values()].map((j) => j.settled)), late]);
+    clearTimeout(timer);
+  }
+
   /** A job a pending answer named, until 15 minutes after it finished (and the newest `MAX_KEPT`). */
   get(id: string): Job<T> | undefined {
     this.sweep();

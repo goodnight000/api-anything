@@ -157,13 +157,14 @@ function scheduleIdleClose(): void {
     if (close) return void (await closeBrowser());
     // a site's page is not left running its scripts, signed in, for as long as the browser is kept
     if (idle >= IDLE_CLOSE_MS) await entry.ctx.then((c) => [...originsIn(c).values()].forEach(retire)).catch(() => {});
-    if (users === 0 && current === entry) next();
+    if (users === 0 && current === entry) next(YIELD_MS);
   };
-  const next = () => {
-    idleTimer = setTimeout(() => void look(), YIELD_MS);
+  const next = (ms: number) => {
+    idleTimer = setTimeout(() => void look(), ms);
     idleTimer.unref();
   };
-  next();
+  // at once, too: calls that follow each other closer than YIELD_MS would never let a waiter be seen
+  next(0);
 }
 /** Mark the browser busy; the returned function releases it (and starts the idle clock). */
 function hold(): () => void {
@@ -2269,7 +2270,10 @@ async function originPage(ctx: BrowserContext, origin: string, left: () => numbe
     ).catch(() => {}); // the page is gone
   });
   await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+  // a call that began before this page was up opened one too: only one is kept, and found again to be closed
+  const other = pages.get(key);
   pages.set(key, entry);
+  if (other) retire(other);
   return entry;
 }
 

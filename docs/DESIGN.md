@@ -1360,14 +1360,14 @@ send a request again (its own scripts, a retry after a navigation or a connectio
   process alive; for an attached browser; and after a run whose pages are not known to be closed.
   - A second process waits up to 15 s for the profile, then fails with a short hint. Two locks (`lock.ts`,
     so the OS lets go of both when a process dies) decide whose it is: `profile.lk`, held while the browser
-    runs, and `profile.want.lk`, held while waiting for it. A process with an unused browser looks at the
-    second every 500 ms and closes when someone waits; a call in flight is finished first. Waiting starts no Chrome.
+    runs, and `profile.want.lk`, held while waiting for it. A process looks at the second when its last call ends
+    and every 500 ms while its browser is unused, and closes when someone waits; a call in flight is finished first. Waiting starts no Chrome.
   - Tier 2's origin pages are closed after 3 s without a call, so no site's page runs its scripts, signed in,
     for as long as the browser is kept. Logging out of a site closes its page at once.
   - A call that may send no cookies fetches from a blank stand-in on the origin, never from the site's root,
     whose load would send the profile's.
-  - SIGTERM, SIGINT, SIGHUP and the end of stdin close the browser, then end the server: one killed with its
-    process can lose cookies it had not written yet.
+  - SIGTERM, SIGINT, SIGHUP and the end of stdin end the MCP server in order: the calls in flight get up to 3 s
+    to answer, then the browser is closed. One killed with its process can lose cookies it had not written yet.
 - After every browser run, cookies are exported (full Playwright cookie objects) to
   `~/.api-anything/sessions/<site>.json` (sealed: see "Sealed files"), together with session values seen in captured headers and what a learn
   classified each of them as, a setting or a credential. A later run that only refreshes the values classifies
