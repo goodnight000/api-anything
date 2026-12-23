@@ -26,7 +26,7 @@ import { exportSite, loadSite, saveSite, updateSite } from "../../src/store.js";
 import type { Exchange, StoredCookie } from "../../src/types.js";
 import { shareBrowser } from "../fixture/share-browser.js";
 
-after(() => rmSync(HOME, { recursive: true, force: true }));
+after(() => rmSync(HOME, { recursive: true, force: true, maxRetries: 5 }));
 
 let nextId = 1;
 function xhr(

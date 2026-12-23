@@ -819,8 +819,8 @@ test("with no way to ask, learn_site's next asks the user; the setup and publish
         execFile(
           process.execPath,
           ["--import", "tsx", join(ROOT, "src", "cli.ts"), ...args],
-          // HOME too: setup --share-only must touch no agent's config
-          { cwd: ROOT, env: { ...process.env, HOME: home } },
+          // the home too (USERPROFILE on Windows): setup --share-only must touch no agent's config
+          { cwd: ROOT, env: { ...process.env, HOME: home, USERPROFILE: home } },
           (err, stdout, stderr) =>
             resolve({ code: err ? Number(err.code ?? 1) : 0, out: JSON.parse(stdout || "{}"), stderr }),
         ),
