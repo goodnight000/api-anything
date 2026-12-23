@@ -457,7 +457,10 @@ class Client:
             body["args"] = dict(args)
         view: Dict[str, Any] = {}
         if fields is not None:
-            view["fields"] = list(fields.split(",")) if isinstance(fields, str) else list(fields)
+            # split a string as the server splits `result()`'s: "title, url" names `url`, not " url"
+            if isinstance(fields, str):
+                fields = [f.strip() for f in fields.split(",") if f.strip()]
+            view["fields"] = list(fields)
         if max_chars is not None:
             view["maxChars"] = max_chars
         if view:
