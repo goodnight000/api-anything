@@ -25,25 +25,34 @@ const lazy = readdirSync(join(ROOT, "src")).flatMap((file) =>
   ),
 );
 
-/**
- * The MCP SDK's server makes an ajv instance as it starts, for the forms a client fills in (elicitation).
- * This makes it when the first form is checked, and until then ajv's files are not run either.
- */
-const lazyAjv = {
-  name: "lazy-ajv",
-  setup(b) {
-    b.onLoad({ filter: /@modelcontextprotocol[\\/]sdk[\\/]dist[\\/]esm[\\/]server[\\/]index\.js$/ }, ({ path }) => {
-      const eager = "import { AjvJsonSchemaValidator } from '../validation/ajv-provider.js';";
-      const source = readFileSync(path, "utf8");
-      if (!source.includes(eager)) throw new Error(`${path} no longer imports ajv as build.mjs expects`);
-      const onUse = `class AjvJsonSchemaValidator {
+/** Two lines of the MCP SDK's server that a bundle needs another way. */
+const SDK = {
+  // It makes an ajv instance as it starts, for the forms a client fills in (elicitation). This makes it when
+  // the first form is checked, and until then ajv's files are not run either.
+  "server/index.js": [
+    "import { AjvJsonSchemaValidator } from '../validation/ajv-provider.js';",
+    `class AjvJsonSchemaValidator {
   getValidator(schema) {
     this.ajv ??= new (require("../validation/ajv-provider.js").AjvJsonSchemaValidator)();
     return this.ajv.getValidator(schema);
   }
-}`;
-      return { contents: source.replace(eager, onUse), loader: "js" };
-    });
+}`,
+  ],
+  // A tool that a caller of `createServer` adds throws the error class of its own copy of the SDK, not ours.
+  "server/mcp.js": ["if (error instanceof McpError) {", 'if (error?.name === "McpError") {'],
+};
+const sdk = {
+  name: "sdk",
+  setup(b) {
+    b.onLoad(
+      { filter: /@modelcontextprotocol[\\/]sdk[\\/]dist[\\/]esm[\\/]server[\\/](index|mcp)\.js$/ },
+      ({ path }) => {
+        const [was, is] = SDK[`server/${basename(path)}`];
+        const source = readFileSync(path, "utf8");
+        if (source.split(was).length !== 2) throw new Error(`${path} is no longer what build.mjs expects: ${was}`);
+        return { contents: source.replace(was, () => is), loader: "js" };
+      },
+    );
   },
 };
 
@@ -61,7 +70,7 @@ const { metafile } = await build({
   // Loaded from node_modules when first needed: playwright-core finds its own files by path, and the HTML
   // parser is a quarter megabyte that a call which reads JSON would only skim over.
   external: ["playwright-core", "node-html-parser"],
-  plugins: [lazyAjv],
+  plugins: [sdk],
   // an ES module has no `require`, and the CommonJS packages in here load Node's modules with it
   banner: {
     js: 'import { createRequire as bundleRequire } from "node:module";\nconst require = bundleRequire(import.meta.url);',
@@ -76,21 +85,28 @@ const written = new Set(Object.keys(metafile.outputs).map((path) => basename(pat
 for (const file of readdirSync(DIST))
   if (!written.has(file) && !/\.d\.c?ts$/.test(file)) rmSync(join(DIST, file), { recursive: true });
 
-const bundled = new Set(
-  Object.values(metafile.outputs)
-    .flatMap((o) => Object.entries(o.inputs))
-    .flatMap(([path, { bytesInOutput }]) =>
-      bytesInOutput ? (/.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(path)?.[1] ?? []) : [],
-    ),
-);
-const licences = [...bundled].sort().map((name) => {
-  const dir = join(ROOT, "node_modules", name);
-  const { version, license } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-  const file = readdirSync(dir).find((f) => /^licen[cs]e/i.test(f));
-  if (!file) throw new Error(`${name} is bundled and has no licence file`);
-  return `${name} ${version} (${license})\n\n${readFileSync(join(dir, file), "utf8").trim()}\n`;
-});
+/**
+ * Every licence that covers a bundled file: its package's, wherever npm put that package, and any beside the
+ * file or above it inside the package (undici's fetch has another author's).
+ */
+const licences = new Map();
+for (const [path, { bytesInOutput }] of Object.values(metafile.outputs).flatMap((o) => Object.entries(o.inputs))) {
+  const root = /^.*node_modules\/(?:@[^/]+\/)?[^/]+/.exec(path)?.[0];
+  if (!root || !bytesInOutput) continue;
+  for (let dir = dirname(path); ; dir = dirname(dir)) {
+    const file = readdirSync(join(ROOT, dir)).find((f) => /^licen[cs]e/i.test(f));
+    if (file && !licences.has(dir)) {
+      const { name, version, license } = JSON.parse(readFileSync(join(ROOT, root, "package.json"), "utf8"));
+      const part = dir === root ? "" : `, ${dir.slice(root.length + 1)}`;
+      const text = readFileSync(join(ROOT, dir, file), "utf8").trim();
+      licences.set(dir, `${name} ${version}${part} (${license})\n\n${text}\n`);
+    }
+    if (dir !== root) continue;
+    if (!licences.has(root)) throw new Error(`${root} is bundled and has no licence file`);
+    break;
+  }
+}
 writeFileSync(
   join(DIST, "LICENSES.txt"),
-  `dist/ contains code from these packages, each under its own licence.\n\n${licences.join(`\n${"-".repeat(80)}\n\n`)}`,
+  `dist/ contains code from these packages, each under its own licence.\n\n${[...new Set(licences.values())].sort().join(`\n${"-".repeat(80)}\n\n`)}`,
 );

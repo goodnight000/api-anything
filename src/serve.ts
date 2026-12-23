@@ -23,6 +23,7 @@ import {
   BUSY_RETRY_MS,
   createServer,
   createToolset,
+  holdOwnFiles,
   isBusy,
   oneLineIssues,
   type Reply,
@@ -318,6 +319,7 @@ function sitesStamp(): string {
 }
 
 export async function serve(o: ServeOptions = {}): Promise<Served> {
+  await holdOwnFiles();
   // An HTTP server answers calls for hours: keep its site connections warm.
   armSitePool();
   const host = o.host ?? "127.0.0.1";

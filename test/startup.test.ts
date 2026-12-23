@@ -5,8 +5,9 @@
  * Import it where it is used, or raise the number on purpose.
  */
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -14,17 +15,19 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { ElicitRequestSchema, ErrorCode, UrlElicitationRequiredError } from "@modelcontextprotocol/sdk/types.js";
 
 const DIST = new URL("../dist/", import.meta.url);
 const CLI = fileURLToPath(new URL("cli.js", DIST));
@@ -100,7 +103,7 @@ describe("the built package", { skip: !existsSync(CLI) && "dist is not built" },
 
   test("the MCP server's start stays within its budget, and leaves the HTTP client for its first call", async () => {
     const got = await loaded([CLI, "mcp"]);
-    within(got, { files: 50, kb: 2500 }); // 46 and 2355 when set; 314 and 3660 in 0.9.0
+    within(got, { files: 55, kb: 2500 }); // 51 and 2096 when set; 314 and 3660 in 0.9.0
     assert.deepEqual(
       got.files.filter((f) => /undici/.test(f)),
       [],
@@ -114,6 +117,80 @@ describe("the built package", { skip: !existsSync(CLI) && "dist is not built" },
       got.files.filter((f) => /[\\/](mcp|undici)\.c?js$/.test(f)),
       [],
     );
+  });
+
+  // npx and `npm install -g` replace the package under a server that runs: another version's file of the same name
+  // would bring a second copy of what holds the open browser and the unsent reports
+  test("a running server loads none of its files again after an upgrade, but the HTTP client", async () => {
+    const root = join(home, "installed");
+    mkdirSync(root);
+    const from = dirname(fileURLToPath(DIST));
+    cpSync(fileURLToPath(DIST), join(root, "dist"), { recursive: true });
+    cpSync(join(from, "package.json"), join(root, "package.json"));
+    symlinkSync(join(from, "node_modules"), join(root, "node_modules"), "junction");
+    const env = {
+      ...process.env,
+      API_ANYTHING_HOME: home,
+      API_ANYTHING_LOCAL_ONLY: "1",
+      API_ANYTHING_PLAINTEXT: "1",
+    };
+    const server = spawn(process.execPath, [join(root, "dist", "cli.js"), "mcp"], { env });
+    let stderr = "";
+    server.stderr.on("data", (d) => (stderr += d));
+    const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+    const ask = async (id: number, method: string, params: object) => {
+      server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+      return JSON.parse((await lines.next()).value as string).result;
+    };
+    try {
+      await ask(1, "initialize", {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "test", version: "0" },
+      });
+      for (const f of readdirSync(join(root, "dist")))
+        if (f !== "undici.js" && f.endsWith(".js"))
+          writeFileSync(join(root, "dist", f), `throw new Error("${f} of another version was loaded")`);
+      const { content } = await ask(2, "tools/call", {
+        name: "call_operation",
+        arguments: { site: "local", op: "list" },
+      });
+      assert.equal(JSON.parse(content[0].text).ok, true, content[0].text);
+      const closed = new Promise((done) => server.once("close", done));
+      server.stdin.end();
+      assert.equal(await closed, 0, stderr);
+      assert.doesNotMatch(stderr, /another version/);
+    } finally {
+      server.kill("SIGKILL");
+    }
+  });
+
+  test("a tool the caller adds to createServer's server can ask for a sign-in with its own SDK's error", async () => {
+    const { createServer: createMcpServer } = (await import(INDEX)) as typeof import("../src/index.js");
+    const mcp = createMcpServer();
+    const wanted = [
+      { mode: "url" as const, elicitationId: "1", url: "https://site.example/login", message: "Sign in" },
+    ];
+    mcp.registerTool("mine", { description: "x" }, () => {
+      throw new UrlElicitationRequiredError(wanted);
+    });
+    const client = new Client({ name: "test", version: "0" });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([mcp.connect(a), client.connect(b)]);
+    try {
+      await assert.rejects(client.callTool({ name: "mine" }), (e: { code: number; data: unknown }) => {
+        assert.deepEqual([e.code, e.data], [ErrorCode.UrlElicitationRequired, { elicitations: wanted }]);
+        return true;
+      });
+    } finally {
+      await client.close();
+    }
+  });
+
+  test("the licences of all it holds are shipped with it, a part's own among them", () => {
+    const text = readFileSync(new URL("LICENSES.txt", DIST), "utf8");
+    for (const by of ["Ethan Arrowood", "Matteo Collina and Undici contributors", "Colin McDonnell", "Anthropic"])
+      assert.ok(text.includes(by), by);
   });
 
   test("createServer answers at once, and its server checks a filled-in form against the schema it asked with", async () => {
