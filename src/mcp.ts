@@ -403,6 +403,7 @@ const INPUT = {
       .describe(
         "highest transport tier: 1 plain HTTP, no browser; 2 a fetch from the site's page; 3 the page's own request (default)",
       ),
+    trace: z.boolean().optional().describe("add trace: each attempt the call made, to see why it was slow or failed"),
   },
   callBatch: {
     items: z.array(BatchItemSchema).max(20),
@@ -642,8 +643,8 @@ export interface ServerOptions {
   permits?: Permits;
 }
 
-/** Call options passed beside a tool's own input: REST's for both calls, and call_operation's maxTier. */
-export type CallExtra = Pick<CallOptions, "maxTier">;
+/** Call options passed beside a tool's own input: REST's for both calls, and call_operation's maxTier and trace. */
+export type CallExtra = Pick<CallOptions, "maxTier" | "trace">;
 
 type OpInput = { site: string; op: string; args?: Record<string, unknown>; view?: ResultView };
 type CallInput = OpInput & Watch;
@@ -1053,7 +1054,8 @@ export function createToolset({
       outputSchema: OUTPUT.callResult,
       annotations: READ_HINTS,
     },
-    ({ maxTier, ...input }: CallInput & CallExtra) => callOperation(input, maxTier ? { maxTier } : {}),
+    ({ maxTier, trace, ...input }: CallInput & CallExtra) =>
+      callOperation(input, { ...(maxTier ? { maxTier } : {}), ...(trace ? { trace } : {}) }),
   );
 
   server.registerTool(

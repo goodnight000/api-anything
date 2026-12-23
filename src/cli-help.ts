@@ -134,7 +134,7 @@ export const HELP: Readonly<Record<string, string>> = {
   so nothing shows the server reads those params (publish refuses the op until it does).
   An op whose captured response is a bot challenge, a sign-in page, a rate limit or a server failure
   is not saved.`,
-  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry] [--format csv|tsv|jsonl] [--out <file>]
+  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry] [--format csv|tsv|jsonl] [--out <file>] [--trace]
   Calls an operation: {ok, class, data, tier, healed?, heal?, ms, next?}; a failure also says retry
   (safe, after_wait, after_fix, no), retryAfterMs and nextCall, and a write says write (not_sent,
   not_applied, accepted, may_have_applied, applied: its readback found it). A paged read says
@@ -155,6 +155,9 @@ export const HELP: Readonly<Record<string, string>> = {
                     bytes. Without --format, the name says it: .csv, .tsv, .jsonl or .json. A failed
                     call writes nothing. A file that exists is replaced only with --force, which beside
                     --out means that and does not send during a cool-down
+  --trace           add trace: each attempt the call made (tier, class, status, contentType, reason, ms,
+                    step: retry, plain, example, recovery or heal, and at tier 3 the page it ended on),
+                    to see why it was slow or failed. Redacted as reason is; changes nothing else
   --max-age <d>    a read: answer from the last ok answer kept for the same args when it is at most
                     this old (30s, 10m, 2h, 1d), sending nothing: cached, ageMs. Kept only for calls
                     with --max-age or --changes, in ~/.api-anything/snapshots (0600, 30 days unused)

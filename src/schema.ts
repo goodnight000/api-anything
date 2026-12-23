@@ -19,6 +19,7 @@ import type { NextAction, NextCall, Retry, Tier } from "./execute.js";
 import { hasWildcard, pickEntry, returnedFields } from "./extract.js";
 import type { Operation } from "./spec.js";
 import type { WriteStatus } from "./store.js";
+import type { TraceEntry, TraceStep } from "./trace.js";
 
 export type JsonSchema = Record<string, unknown>;
 
@@ -124,6 +125,19 @@ const MORE = object(
   ["resultId", "offset"],
 );
 
+/** With the trace option: one entry per attempt. */
+const traceFields: Record<keyof TraceEntry, JsonSchema> = {
+  tier: TIER,
+  step: oneOf(every<TraceStep>()(["retry", "plain", "example", "recovery", "heal"])),
+  class: CLASS,
+  status: count,
+  contentType: str,
+  reason: str,
+  ms: num,
+  page: str,
+};
+const TRACE: JsonSchema = { type: "array", items: object(traceFields) };
+
 /**
  * A call's result (`call()`'s CallResult; over MCP also a pending job's answer and a tool's own
  * failure, `{ok: false, error, next}`), with `data` unconstrained. Only `ok` is required. One
@@ -154,6 +168,7 @@ export const CALL_RESULT_SCHEMA: JsonSchema = object(
     server: bool,
     cooling: bool,
     wall: oneOf(["consent"]),
+    trace: TRACE,
     job: str,
     error: str,
   },

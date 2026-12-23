@@ -66,6 +66,29 @@ Every call answers in fields, so an agent or a script can act without parsing pr
 `tier` says how the call went: 1 is one plain HTTP request, with no browser. A failure also says
 why (`reason`) and what to do next (`next`).
 
+### Why a call was slow or failed: `trace`
+
+`call ... --trace`, `call(site, op, args, {trace: true})` and MCP `call_operation {..., trace: true}` add
+`trace` to the result: one entry for each attempt the call made, in order, at most the last 20.
+
+```json
+[{"tier":1,"class":"blocked","status":403,"contentType":"text/html","reason":"Cloudflare challenge page (HTTP 403)","ms":84},
+ {"tier":1,"step":"plain","class":"blocked","status":403,"contentType":"text/html","reason":"Cloudflare challenge page (HTTP 403)","ms":1020},
+ {"tier":2,"class":"blocked","status":403,"contentType":"text/html","reason":"Cloudflare challenge page (HTTP 403)","ms":1490},
+ {"tier":3,"class":"ok","status":200,"contentType":"application/json","ms":812,"page":"https://shop.example/search"}]
+```
+
+- `step` says why an attempt was made when it was not the first at its tier: `retry` (the same request
+  again), `plain` (tier 1 without the browser's identity headers), `example` (the op's own example args, to
+  tell wrong args from a changed site), `recovery` (after an `auth` answer, or the site's own page in
+  place of a stale operation) or `heal` (a repaired version of the operation).
+- `ms` includes the wait for the site's next send slot. `reason` is there for failures. `page` is where
+  a tier 3 run ended.
+- Values are redacted as they are in `reason`, and every address is cut to its origin and path.
+- It is off by default, changes nothing the call does, and is kept in no log or kept answer. A call that
+  sent nothing (refused args, a cool-down, a `--max-age` answer) has an empty `trace`. The page run of a
+  heal and a write's readback are not in it.
+- With `--out` it is in the summary line; with `--format` alone it is printed on stderr.
 ## Finding operations and checking health
 
 `api-anything search <words | domain | url>` and MCP `find_sites {query}` search the registry and
@@ -887,7 +910,7 @@ api-anything result <resultId> --out stories.tsv
 |---|---|---|
 | `list_sites` | the sites, with how many operations each has | read-only |
 | `list_operations` | a site's operations: args (`inputSchema`), output shape/type hints (`output`), field names (`returns`), operation `links`, paging and readback, and the site's notes; optional `prepare` builds a linked call without executing it | read-only |
-| `call_operation` | call a read; a write op is refused and nothing is sent; optional `maxTier` 1..3, as the CLI's `--max-tier` | read-only, idempotent |
+| `call_operation` | call a read; a write op is refused and nothing is sent; optional `maxTier` 1..3, as the CLI's `--max-tier`, and `trace`, as its `--trace` | read-only, idempotent |
 | `call_batch` | up to 20 read items, optional `concurrency` 1..4; `{ok, results}` in input order, writes rejected | read-only, idempotent |
 | `call_write_operation` | call a write, with `again` and `idempotencyKey`; only with `--allow-writes` | destructive, not idempotent |
 | `get_job` | wait up to 25 s for a pending call's result | read-only |

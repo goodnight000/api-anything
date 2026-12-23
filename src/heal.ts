@@ -112,6 +112,7 @@ import {
   templateHash,
   updateSite,
 } from "./store.js";
+import type { TraceEntry } from "./trace.js";
 import type { CaptureResult, Exchange, StoredCookie, TriggerStep } from "./types.js";
 import {
   badAddress,
@@ -188,6 +189,11 @@ export interface Attempt {
   wall?: "consent";
   /** the data is from the part of an event stream read before a bound; see Observed.truncated */
   truncated?: string;
+  /** the answer's content type, and at tier 3 the address the page ended on: what a call's trace shows */
+  contentType?: string;
+  page?: string;
+  /** a call with `trace`: this attempt as the trace shows it */
+  traced?: TraceEntry;
 }
 
 export const PROFILE_HINT =

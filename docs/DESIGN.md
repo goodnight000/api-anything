@@ -3087,7 +3087,7 @@ independent alternative.
     and `alternatives` URLs are shown the same way, and so are the request URLs and bodies `inspect`
     shows (keeping its `--example` values). None is `data`, which stays the site's answer
   - `add <site> <op> --trigger <url-template> --example k=v [--example2 k=v] [--match ...] [--pick ...] [--paging ...] [--write]`
-  - `call <site> <op> [k=v ...] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--allow-writes] [--again] [--idempotency-key <k>] [--force] [--format csv|tsv|jsonl] [--out <file>]` (`--force`: send through a cool-down; success clears the applicable holds; `--max-age` and `--changes`: see Watching, and `--format` and `--out`: see Exports, both under Response extraction)
+  - `call <site> <op> [k=v ...] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--allow-writes] [--again] [--idempotency-key <k>] [--force] [--format csv|tsv|jsonl] [--out <file>] [--trace]` (`--force`: send through a cool-down; success clears the applicable holds; `--max-age` and `--changes`: see Watching, and `--format` and `--out`: see Exports, both under Response extraction)
     accepts `--json -` for an args object on stdin (at most 4 MiB); positional `k=v` overrides its keys.
   - `batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3]`
     reads JSONL `{id?, site, op, args?}` from the file or stdin (the default). `batch.ts`'s
@@ -3213,6 +3213,16 @@ independent alternative.
     the same step for a
     program. `test/execute.test.ts` checks the fields over every class, a read and a write, and
     what was sent.
+  - **Trace** (`trace.ts`; CLI `call --trace`, library and MCP `call_operation` `trace: true`): the
+    attempts in the call's own `log`, the list a write's status is read from: `tier`, `class`, `status`,
+    media type, `reason`, `ms`, `step` (`retry`, `plain`, `example`, `recovery`, `heal`) and, at tier 3,
+    the final page. A `retry` or a `recovery` of the main ladder is told by the class of the ladder's
+    earlier attempt at that tier; every other attempt names its step where it is made. An entry is made
+    only when asked for. It is redacted as a `reason` is, once against the session as it was at the
+    attempt and again at the end against all the call captured, and every address in it is cut to its
+    origin and path, since a query can hold a token no session knows. It is added to the result after the
+    call log, the ledger, the report and the kept answers are written, so none of them holds it. Over MCP
+    a traced call is a job of its own, so it does not join an identical call that has no trace.
 - **MCP server** (`api-anything mcp`) with fixed meta-tools: `find_context`, `list_sites`, `find_sites`, `list_operations`,
   `call_operation`, `call_batch`, `get_result` (local result views, above), `get_job`, `site_status`
   (`status`, see the call log), `login` (so an agent can fix an `auth` failure itself) and `learn_site`

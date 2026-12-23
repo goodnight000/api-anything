@@ -58,6 +58,8 @@ api-anything add site search --trigger "https://site.com/search?q={q}" \
 3. `api-anything verify site`. A failure means the op or the check is wrong; change the check only
    when the site's own page answers those args the other way. Follow an `inconclusive` case's
    `next`, then verify again.
+4. When a call is slow or its `reason` is not enough, `call ... --trace` (MCP `trace: true`) lists each
+   attempt it made and why.
 
 ## 5. Report
 

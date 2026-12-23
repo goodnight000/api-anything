@@ -103,6 +103,7 @@ import {
   watchKey,
 } from "./snapshots.js";
 import { type Operation, readbackName, type Site } from "./spec.js";
+import { type TraceEntry, type TraceStep, traceEntry, traceOf } from "./trace.js";
 import { badAddress } from "./vet.js";
 import { bareCall, coolStep, type Wall, wallSaid, wallStep } from "./wall.js";
 
@@ -204,6 +205,8 @@ export interface CallOptions {
    * as `api-anything heal` does. The stored template is still sent first; only the guard is skipped
    */
   ignoreStale?: boolean;
+  /** add `trace` to the result: each attempt the call made. Changes nothing the call does, and is logged nowhere */
+  trace?: boolean;
   /** @internal the CLI's exports (`--format`, `--out`): the projected answer with no cap, so nothing is kept for later */
   whole?: boolean;
 }
@@ -316,6 +319,8 @@ export interface CallResult {
   ageMs?: number;
   /** with the changes option: this answer against the previous ok one of the same site, op and args */
   changes?: Changes;
+  /** with the trace option: the attempts this call made, in order, at most 20; empty when it sent nothing */
+  trace?: TraceEntry[];
 }
 
 type Result = Omit<CallResult, "ms">;
@@ -846,7 +851,8 @@ const captured = (c: Pick<Ctx, "seen" | "seenValues">) => [
  * the send and after it (a rotated cookie), and against every cookie a redirect set along the way (one
  * sent on the next hop, then rotated again), with the snippet's cut end treated as cut.
  */
-async function attempt(ctx: Ctx, op: Operation, tier: Tier): Promise<Attempt> {
+async function attempt(ctx: Ctx, op: Operation, tier: Tier, step?: TraceStep): Promise<Attempt> {
+  const t0 = Date.now();
   // A tier-1 or tier-2 call that sends the session reads the jar just before the send (`tryTier`): that
   // read is the jar as it was before it, so it is not read twice. Any other call reads it here.
   const own = tier < 3 && !bareCall(ctx, op);
@@ -861,8 +867,10 @@ async function attempt(ctx: Ctx, op: Operation, tier: Tier): Promise<Attempt> {
       : tried;
   ctx.log.push(a);
   // A success's reason never reaches the caller (`success` leaves it out) and it has no note: nothing to hide.
-  if (a.class === "ok" && !a.note) return a;
+  if (a.class === "ok" && !a.note && !ctx.opts.trace) return a;
+  const ms = Date.now() - t0;
   const sessions = [own ? held.jar : before, sessionOrNone(ctx.site), ...captured(ctx)];
+  if (ctx.opts.trace) a.traced = traceEntry(a, step, ms, (text) => hide(text, sessions, true));
   return {
     ...a,
     reason: hide(a.reason, sessions, true),
@@ -967,6 +975,8 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
       ].filter(Boolean);
       return {
         ...pageTooLarge(op, a),
+        contentType: run.matched?.response?.contentType,
+        page: run.capture.finalUrl,
         ...(notes.length ? { note: notes.join("; ") } : {}),
         ...(run.unsaved ? { unsaved: run.unsaved } : {}),
       };
@@ -1052,7 +1062,13 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
       r = await viaPage(await derive(op, viaPage));
     }
     const j = within(() => judge(op, r), DEADLINE.read);
-    return pageTooLarge(op, { tier, status: r.status, ...(r.redirected ? { redirected: true } : {}), ...j });
+    return pageTooLarge(op, {
+      tier,
+      status: r.status,
+      contentType: r.headers["content-type"],
+      ...(r.redirected ? { redirected: true } : {}),
+      ...j,
+    });
   } catch (thrown) {
     // nothing was sent: the call ends with the budget's answer (`run`)
     if (thrown instanceof BudgetSpent) throw thrown;
@@ -1316,7 +1332,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
   // A server that sometimes answers without the data (Google's fallback page, issue #21) answers a second
   // try: before the args are blamed or a browser heals, the same request goes once more.
   if (a.missing && op.readOnly && a.tier < 3) {
-    const again = await attempt(ctx, op, a.tier);
+    const again = await attempt(ctx, op, a.tier, "retry");
     if (again.class === "ok")
       return success(again, { reason: `the first answer had no data (${a.reason}); a second try did` });
     if (learnedNothing(again)) return fail(again);
@@ -1342,7 +1358,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
   if (a.missing && op.readOnly && examples) {
     if (sameArgs(examples, ctx.args, op)) examplesFail = true;
     else {
-      const b = await attempt({ ...ctx, args: examples }, op, a.tier);
+      const b = await attempt({ ...ctx, args: examples }, op, a.tier, "example");
       const provesRecipe = b.class === "ok" && b.status !== 204 && b.status !== 205;
       if (provesRecipe && lost)
         return success(a, {
@@ -1383,7 +1399,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
     // at the tier the replacement asks for, if the caller allows it: attempt() itself climbs no tier
     const tier = Math.max(a.tier, next?.minTier ?? 1) as Tier;
     if (next?.version && tier <= ctx.maxTier && (tier === 1 || browserAvailable())) {
-      const b = await attempt(ctx, next, tier);
+      const b = await attempt(ctx, next, tier, "heal");
       if (b.class === "ok") {
         adopt(ctx.site, op, next);
         ctx.opts.onAnswered?.(next);
@@ -1420,7 +1436,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
   if (guard) {
     // Not re-healed. A read can still get its answer from the site's own frontend.
     if (op.readOnly && a.tier < 3 && ctx.maxTier >= 3 && stale?.tier3 !== false && browserAvailable()) {
-      const b = await attempt(ctx, op, 3);
+      const b = await attempt(ctx, op, 3, "recovery");
       if (b.class === "ok") return success(b, { reason: guard });
       if (b.failureCondition) return fail(b);
       ctx.setHold?.(b, true);
@@ -1439,7 +1455,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
   // A candidate is validated by replaying it; at tier 3 the site's own request would answer instead, validating nothing.
   const h = await safeHeal(
     healOperation(ctx.site, op, ctx.args, {
-      validate: (candidate) => attempt(ctx, candidate, Math.min(a.tier, 2) as Tier),
+      validate: (candidate) => attempt(ctx, candidate, Math.min(a.tier, 2) as Tier, "heal"),
       onPageDown: ctx.onHealPageDown,
       fetchImpl: ctx.opts.fetchImpl,
       loginCookies: site.loginCookies,
@@ -1560,6 +1576,7 @@ async function readBack(
     idempotencyKey: undefined,
     onAnswered: undefined,
     view: undefined,
+    trace: undefined,
     maxAgeMs: undefined,
     changes: undefined,
     changesOnly: undefined,
@@ -1821,7 +1838,9 @@ export async function call(
   args: Record<string, unknown> = {},
   opts: CallOptions = {},
 ): Promise<CallResult> {
-  return callOperation(siteName, opName, args, opts);
+  const r = await callOperation(siteName, opName, args, opts);
+  // refused before it ran, or answered from a kept answer: no attempt was made
+  return opts.trace && !r.trace ? { ...r, trace: [] } : r;
 }
 
 async function callOperation(
@@ -1977,9 +1996,14 @@ async function run(
         args: given,
       });
     }
-    if (out.ok && !proof && out.data !== undefined)
-      return shape(out, op, opts, keep, undefined, keep ? moved() : undefined);
-    return out;
+    const answer =
+      out.ok && !proof && out.data !== undefined
+        ? shape(out, op, opts, keep, undefined, keep ? moved() : undefined)
+        : out;
+    if (!opts.trace) return answer;
+    // last, so the trace is in no log, ledger, report or kept answer
+    const sessions = [jar, sessionOrNone(siteName), ...captured(seen), credentialArgs(given)];
+    return { ...answer, trace: traceOf(log, (text) => hide(text, sessions, true)) };
   };
   const write = !op.readOnly;
   let budget: ReturnType<typeof sitePace>;
@@ -2384,7 +2408,7 @@ async function run(
         tier === 1 && !write && !plainTried && (a.class === "auth" || a.class === "blocked") && withoutIdentity(op);
       if (plain && noLogin()) {
         plainTried = true;
-        const b = await attempt(ctx, plain, 1);
+        const b = await attempt(ctx, plain, 1, "plain");
         const why = `tier 1 said ${a.class} (${a.reason})`;
         if (b.class === "ok") {
           if (remembered !== undefined) rememberTier(siteName, op.name, undefined);
@@ -2401,7 +2425,9 @@ async function run(
         examplesChecked = true;
         const examples = exampleArgs(op);
         const b =
-          examples && !sameArgs(examples, args, op) ? await attempt({ ...ctx, args: examples }, op, tier) : undefined;
+          examples && !sameArgs(examples, args, op)
+            ? await attempt({ ...ctx, args: examples }, op, tier, "example")
+            : undefined;
         // a 429 is the site's answer to this client: a browser would only add load, and the wait is recorded
         if (b?.class === "rate")
           return fail(b, `tier ${tier} said blocked (${a.reason}); the example args: ${b.reason}`);
@@ -2451,7 +2477,7 @@ async function run(
         // refreshes them, and for a read its answer is this call's answer.
         const refreshable = !hold && ctx.maxTier >= 3 && browserAvailable() && holdsSessionValue(op);
         if (op.readOnly && refreshable && fellFrom?.tier !== 3) {
-          const b = await attempt(ctx, op, 3);
+          const b = await attempt(ctx, op, 3, "recovery");
           stepped(spoke(b));
           if (b.class === "ok") {
             const why = [...notes, `tier ${tier} said ${a.class} (${a.reason})`].join("; ");
@@ -2491,7 +2517,7 @@ async function run(
         browserAvailable() &&
         noLogin()
       ) {
-        const b = await attempt(ctx, op, 2);
+        const b = await attempt(ctx, op, 2, "recovery");
         stepped(spoke(b));
         if (b.class === "ok") {
           if (!proof) rememberTier(siteName, op.name, 2);

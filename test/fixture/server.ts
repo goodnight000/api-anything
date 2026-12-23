@@ -222,6 +222,8 @@ export async function startFixture(): Promise<Fixture> {
   const revoked = new Set<string>();
   /** the /gate clearances given out, as a challenge vendor's server knows the ones it issued */
   const clearances = new Set<string>();
+  /** the keys /page-key gave its pages */
+  const pageKeys = new Set<string>();
   const mint = () => randomBytes(12).toString("hex");
   let requireSignature = false;
   let limitedHits = 0;
@@ -863,6 +865,26 @@ document.getElementById("gql").onclick=()=>fetch("/api/gql",{method:"POST",heade
         );
       }
       return json(res, 200, { data: { items: ["behind the wall"] } });
+    }
+    // An API that answers only with the key its page's own script was given, so no replay of the request
+    // gets past the challenge; the page then puts that key in its address.
+    if (p === "/page-key") {
+      const key = mint();
+      pageKeys.add(key);
+      return html(
+        200,
+        `<!doctype html><html><body><script>const q=encodeURIComponent(new URLSearchParams(location.search).get("q")||"");history.replaceState(null,"","/page-key/shown?key=${key}");fetch("/api/page-key?q="+q,{headers:{"x-page-key":"${key}"}}).then(r=>r.json())</script></body></html>`,
+      );
+    }
+    if (p === "/api/page-key") {
+      if (!pageKeys.has(String(req.headers["x-page-key"])))
+        return send(
+          res,
+          403,
+          "text/html",
+          "<html><head><title>Just a moment...</title></head><body>cf-chl-bypass</body></html>",
+        );
+      return json(res, 200, { items: [`${u.searchParams.get("q")} one`, `${u.searchParams.get("q")} two`] });
     }
     // A site that refuses this machine outright, a real browser too: a bare 403, no challenge, no sign-in.
     if (p === "/api/shut-out") return json(res, 403, { message: "Forbidden" });

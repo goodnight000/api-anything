@@ -276,6 +276,7 @@ const OPTIONS = {
   wait: { type: "string" },
   days: { type: "string" },
   card: { type: "boolean" },
+  trace: { type: "boolean" },
 } as const;
 
 /** What a command gets: the flags, the positionals after the command name, and the parsed --steps. */
@@ -1084,6 +1085,7 @@ function exported(plan: ExportPlan, r: Partial<CallResult>, fields?: string[]): 
     if (r.truncated) process.stderr.write(`warning: these are not all the rows: ${r.truncated}\n`);
     if (r.hasMore)
       process.stderr.write(`note: this is one page; the site has more, from nextPage ${JSON.stringify(r.nextPage)}\n`);
+    if (r.trace) process.stderr.write(`trace: ${JSON.stringify(r.trace)}\n`);
     return 0;
   }
   writeExport(plan.out, text, plan.force);
@@ -1100,6 +1102,7 @@ function exported(plan: ExportPlan, r: Partial<CallResult>, fields?: string[]): 
     ...(r.truncated ? { truncated: r.truncated } : {}),
     ...(r.nextPage !== undefined ? { nextPage: r.nextPage } : {}),
     ...(r.hasMore !== undefined ? { hasMore: r.hasMore } : {}),
+    ...(r.trace ? { trace: r.trace } : {}),
   });
   return 0;
 }
@@ -1309,6 +1312,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     ignoreCoolDown: v.force && !plan?.out,
     view,
     ...(plan ? { whole: true } : {}),
+    ...(v.trace ? { trace: true } : {}),
     ...(Object.keys(files).length ? { files } : {}),
     ...watch,
   });
@@ -2266,6 +2270,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "watch",
       "format",
       "out",
+      "trace",
     ],
   },
   result: { run: cmdResult, flags: ["offset", "fields", "max-chars", "format", "out", "force"] },
