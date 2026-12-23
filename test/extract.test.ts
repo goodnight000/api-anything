@@ -510,8 +510,7 @@ test("unclosed elements nested by the thousand, or one holding thousands of chil
     ["4,000 nested", `${"<div>".repeat(4000)}<b class="r">x</b>`, "b.r", 1],
     ["8,000 nested", "<i>".repeat(8000), "", 0],
     ["one holding 40,000", `<a><b>${"<br>".repeat(40_000)}<u>x</u>`, "b > u", 1],
-    // the parser closes each cell at the next one, and its default drops only the cell still open at the end
-    ["rows and cells that never close", `<table>${"<tr><td>x".repeat(2000)}<td class="r">y`, "td", 2000],
+    ["rows and cells that never close", `<table>${"<tr><td>x".repeat(2000)}<td class="r">y`, "td.r", 1],
   ];
   for (const [what, page, selector, found] of pages) {
     const t0 = performance.now();
@@ -519,6 +518,17 @@ test("unclosed elements nested by the thousand, or one holding thousands of chil
     const ms = performance.now() - t0;
     assert.ok(ms < 2000, `${what}: ${Math.round(ms)} ms`);
     if (selector) assert.equal(doc.querySelectorAll(selector).length, found, what);
+  }
+});
+
+test("a page that ends inside a table keeps every row and cell, the open one too", () => {
+  for (const n of [1, 50, 2000]) {
+    const doc = parsePage(`<html><body><table>${'<tr id="r"><td>x'.repeat(n)}<td class="last">y`);
+    assert.deepEqual(
+      [doc.querySelectorAll("tr").length, doc.querySelectorAll("td").length, doc.querySelector("tr > td.last")?.text],
+      [n, n + 1, "y"],
+      `${n} rows`,
+    );
   }
 });
 

@@ -377,6 +377,8 @@ function repairSteps(root: HTMLElement, page: string): number | undefined {
     const el = node as HTMLElement;
     const openEnd = page.indexOf(">", el.range[0] + 1 + el.rawTagName.length + el.rawAttrs.length) + 1;
     if (el.range[1] !== openEnd) break;
+    // the parser closed every row and cell before this one where the next began: the repair would only drop it
+    if (/^t[dhr]$/i.test(el.rawTagName)) return undefined;
     children.push(el.childNodes.length);
     node = el.lastChild;
   }
@@ -394,8 +396,8 @@ function repairSteps(root: HTMLElement, page: string): number | undefined {
  * node-html-parser's parse of a site's page, which every one goes through. Refused past
  * MAX_PAGE_ELEMENTS before the tree is built. A page whose unclosed elements would take the parser
  * too long to repair (hundreds nested, or one holding thousands of children) keeps them where they
- * are, each holding what follows it, which takes time in line with the page's size; any other page
- * parses as the parser's default does.
+ * are, each holding what follows it, which takes time in line with the page's size, and so does one that
+ * ends inside a table, whose last row the repair would drop; any other page parses as the parser's default does.
  */
 export function parsePage(body: string): HTMLElement {
   let openers = 0;
