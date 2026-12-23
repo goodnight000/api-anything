@@ -1542,6 +1542,7 @@ dates in `[start,end]`; it needs a browser instance Google does not treat as aut
 | `flashscore` | 2 | Public competition document pair navigation and identity/competition metadata for the fixture selected by a known football pair link. Pair links do not uniquely select a date or event. |
 | `flixbus` | 2 | Public city stop directories and published route guide FAQs. |
 | `github` | 13 | Public GitHub repository search, repository details, files, directories, releases, user profiles, issues and pull request lists, from github.com's own pages. With your own sign-in, `starRepo` stars a repository. |
+| `github-rest` | 8 | Public GitHub users, issues, commits and topics by search, and one pull request with its comments, branches and tags, through GitHub's own REST API while logged out. |
 | `goodreads` | 6 | Goodreads books, logged out: search, book details, an author's books, and community reviews. Explored and built by an agent with the api-anything skill (bench/explore). |
 | `google-flights` | 3 | Logged-out one-way flight search and a cheapest-date price calendar on Google Flights. Prices in the requested currency (default USD), en-US. |
 | `google-maps` | 1 | Public signed-out Google Maps place search with English/US result context. |
@@ -1554,7 +1555,7 @@ dates in `[start,end]`; it needs a browser instance Google does not treat as aut
 | `hays` | 1 | Public structured job metadata from Hays UK posting pages. |
 | `healthline` | 1 | Public news article titles, source URLs, credits and publisher date labels. No article bodies or clinical guidance. |
 | `hh` | 2 | hh.ru (HeadHunter), the largest Russian job board, logged out: vacancy search by keywords and region, and one vacancy's details. Results are in Russian. |
-| `huggingface` | 7 | Hugging Face Hub: search public models, datasets and Spaces, and read their repository metadata while logged out. |
+| `huggingface` | 10 | Hugging Face Hub: search and list public models, datasets and Spaces, and read their files and repository metadata while logged out. |
 | `ietf` | 3 | Public RFC and Internet-Draft search and metadata from the IETF Datatracker. |
 | `ikea` | 4 | Public signed-out IKEA US English category products, individual product metadata and selected-store visit details. |
 | `imdb` | 1 | Find movies, TV series and people on IMDb |

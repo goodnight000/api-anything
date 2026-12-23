@@ -31,6 +31,7 @@ import {
   attached,
   attachLock,
   attachSetting,
+  CONNECT_MS,
   chromeRefused,
   discovered,
   lockRefused,
@@ -546,7 +547,7 @@ async function attach(): Promise<BrowserContext> {
     // noDefaults: Playwright leaves the user's own context as it is (no emulated media, no downloads policy).
     // The endpoint Chrome opened itself waits for the user to allow the connection.
     browser = await chromium.connectOverCDP(endpoint, {
-      timeout: found ? ATTACH_PROMPT_MS : ATTACH_MS,
+      timeout: found ? ATTACH_PROMPT_MS : CONNECT_MS,
       noDefaults: true,
     });
   } catch (e) {
