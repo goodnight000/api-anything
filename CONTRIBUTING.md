@@ -85,7 +85,7 @@ npm run lint    # what CI runs: formatting and lint, no changes
 npm run check   # typecheck src and test
 npm test        # unit + offline e2e (the browser parts skip when no Chromium browser is installed)
 API_ANYTHING_SLOW_TESTS=1 npm test  # also the recursive suites in attach.test.ts: each nested run starts a browser
-npm run build   # compile src to dist/ (npm install runs it too, through prepare)
+npm run build   # dist/: declarations with tsc, then the JavaScript bundled by build.mjs (npm install runs it too)
 npm run demo -- 'agent memory'  # examples/research.mjs against Hacker News (live site)
 npm run smoke:pack  # pack, install the tarball in a temp dir, run its CLI and library (needs the npm registry)
 npm run ci:local    # the same sequence CI runs (lint, check, test, smoke:pack), one command

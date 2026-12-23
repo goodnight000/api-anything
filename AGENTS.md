@@ -23,6 +23,8 @@ holds the evidence behind it, including the api-anything bugs that must not come
 | `src/http.ts` | tier 1: fill the template, send with Node fetch |
 | `src/browser.ts` | Chrome via playwright-core: trigger capture, tier 2 page fetch, login; or a context of its own in an attached browser; or, with `API_ANYTHING_CDP_SESSIONS=user`, tabs of its own in that browser's own context for the user's own specs |
 | `src/attach.ts` | `API_ANYTHING_CDP`: the loopback DevTools endpoint of a browser the user runs, given or (`chrome`) read from Chrome's `DevToolsActivePort`, checked before anything connects; `API_ANYTHING_CDP_SESSIONS`: whose sessions the user's own specs use there, and what is refused in the user's context; `AttachError`; the machine-wide lock's path |
+| `build.mjs` | `npm run build` after tsc: `dist/`'s JavaScript as a bundle, its licences, and stable names for what is loaded after the start (DESIGN.md "Startup and the build") |
+| `src/undici.cts`, `src/html.cts` | the parts of undici a request uses, and the HTML parser, each loaded on first use; CommonJS so that Node, Bun, esbuild and wrangler can all follow the `require` |
 | `src/proxy.ts` | `API_ANYTHING_PROXY`: site traffic through an outbound proxy, the same rules for tier 1 (`siteFetch`) and Chrome; catalog traffic never |
 | `src/heal.ts` | add, rescan, recapture, tier-3 trigger runs, captures |
 | `src/execute.ts` | `call()`: the tier ladder, classifier actions, heal guards, write rules |
@@ -81,6 +83,7 @@ npm run check                                  # tsc over src and test, no emit
 npm run lint                                   # Biome: format and lint, no changes
 npm run format                                 # Biome: apply formatting and safe fixes
 npm test                                       # all tests
+npm run build                                  # dist/: declarations with tsc, then the bundle (build.mjs)
 node --import tsx --test test/<file>.test.ts   # one file
 npm run cli -- <command>                       # run the CLI from source
 ```

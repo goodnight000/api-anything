@@ -1818,7 +1818,8 @@ not a way past a bot wall: a wall seen through a proxy still answers `blocked`, 
   little after the last one to that site does not pay a new TLS handshake. Measured at 20 s gaps, two
   calls to one distant API took 719 and 701 ms over Node's own `fetch`, and 308 and 286 ms over the
   pool; to Wikipedia's REST API, 317 ms and 129 ms. Through a proxy the saving is at least as large,
-  since a call also pays CONNECT and a second handshake. Site requests use the packaged Undici for
+  since a call also pays CONNECT and a second handshake. Site requests use the packaged Undici
+  (`undici.cts`, its parts a request needs) for
   strict gzip decoding and separate Set-Cookie headers. Only a long-lived process arms the 30 s
   direct pool (`serveStdio` and `serve` do, at startup); other direct calls use Undici's default 4 s
   keep-alive. A proxied host still goes
@@ -3663,6 +3664,35 @@ independent alternative.
   apply; the file omits request templates, saved examples and site notes and is scanned for live
   credentials before it is written. The wrappers cannot opt into writes. Healing that leaves the
   read contracts unchanged does not change the module.
+
+## Startup and the build (`build.mjs`)
+
+Nearly every call is one plain HTTP request, so what a process loads is most of what a CLI call, a
+server's start or a library import costs ([PERFORMANCE-AUDIT.md](PERFORMANCE-AUDIT.md), fourth pass).
+
+- **`dist/` is a bundle.** `tsc` writes the declarations, then esbuild writes the JavaScript with the
+  packages it uses, split so that each entry loads only its part. 0.9.0 opened 261 files for one call.
+  Nothing is minified: a stack trace names our functions. Two packages stay outside and load from
+  `node_modules` when first needed: `playwright-core`, which finds its own files by path, and the HTML
+  parser.
+- **The bundled packages stay in `dependencies`.** The declarations name their types, Bun runs `src/`
+  (the `bun` export of `./host`), and `npm audit` sees them. What Node runs is the versions
+  `package-lock.json` had at the release, so a fix in one of them reaches users with our next release,
+  not with their next install. Their licences ship in `dist/LICENSES.txt`.
+- **A file loaded after the start keeps its name.** npx and `npm install -g` replace the package under
+  a server that is still running, whose first call then loads the HTTP client. Shared chunks are named
+  by their content, so the build makes every module loaded with `import("./x.js")` an entry, whose name
+  does not change between versions.
+- **Loaded where used.** `cli.ts` answers `--version` and `--help` alone. `undici.cts` takes the parts
+  of undici a request needs, not its index, by paths that are not undici's public API, so its version is
+  pinned. `html.cts` loads the HTML parser with the first page. The MCP SDK's ajv instance is made when a
+  client first fills in a form. A spec is parsed without zod's compiled parsers, which cost a one-shot
+  process more than they save.
+- **`createServer` requires `mcp.js`.** The library exports it, and it returns a server, not a promise,
+  so it cannot wait for an `import()`; a separate export would break its callers. `require` of an ES
+  module works from Node 22.12, below our floor, and shares the modules already loaded.
+- **`test/startup.test.ts` holds a budget** of files and bytes for a call, a server's start and an
+  import. It counts what is loaded, never time.
 
 ## Non-goals (v1)
 
