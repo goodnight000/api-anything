@@ -583,6 +583,13 @@ document.getElementById("gql").onclick=()=>fetch("/api/gql",{method:"POST",heade
       return send(res, 200, "text/csv", `name,note\r\n${u.searchParams.get("of")},FILE-MARK\r\n`, {
         "content-disposition": 'attachment; filename="table.csv"',
       });
+    // its length twice, as some proxies leave it: legal while both are the same
+    if (p === "/files/twice.pdf") {
+      const bytes = FILE_BYTES(u.searchParams.get("filename") ?? "");
+      const length = String(bytes.length);
+      res.writeHead(200, ["content-type", "application/pdf", "content-length", length, "content-length", length]);
+      return void res.end(bytes);
+    }
     if (p === "/files/thumb.png") return send(res, 200, "image/png", FILE_BYTES("thumb"));
     if (p.startsWith("/files/tmp/")) {
       const name = u.searchParams.get("name") ?? "";

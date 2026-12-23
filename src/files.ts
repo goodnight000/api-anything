@@ -207,6 +207,15 @@ export function hideName(data: FileData, op: Pick<Operation, "name">, secret: (n
 
 /* ------------------------------------------------------------- captures */
 
+/**
+ * Whether an answer in a run that learns a file can be one: sent to be saved, or of no type a page is made of
+ * (its HTML, scripts and data, which learning reads). `isFileBody` tells the same in any other run, by the bytes.
+ */
+export const mayBeFile = (contentType: string | undefined, disposition: string | undefined): boolean => {
+  const type = mediaType(contentType);
+  return isAttachment(disposition) || (!!type && !isPageType(type) && !/javascript|ecmascript/.test(type));
+};
+
 /** Sent to be saved, whatever its type. An API can mark any answer so (Google's do): it says file only where one is expected. */
 export const isAttachment = (disposition: string | undefined): boolean => /^\s*attachment\b/i.test(disposition ?? "");
 

@@ -237,6 +237,10 @@ describe("what a trace may not show", () => {
     assert.equal(cut('body {"u":"https:\\/\\/a.test\\/x?token=1"}'), 'body {"u":"https://a.test/x"}');
     assert.equal(cut("redirected to /login?next=%2Fme and (/x#y)"), "redirected to /login and (/x)");
     assert.equal(cut('{"message":"next=/login?t=1, to:/b?t=2"}'), '{"message":"next=/login to:/b"}');
+    assert.equal(
+      cut('{"redirect":"\\/auth\\/cb?token=1","a":"<a href=/x?t=2>"}'),
+      '{"redirect":"\\/auth\\/cb","a":"<a href=/x>"}',
+    );
     assert.equal(cut("why? it is 1/2 done"), "why? it is 1/2 done");
     assert.equal(entry({ page: "https://user:pass@a.test/done?token=1#t" }).page, "https://a.test/done");
     for (const page of ["about:blank", "chrome-error://chromewebdata/", "data:text/html,x", ""])

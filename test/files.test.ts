@@ -595,6 +595,14 @@ describe("in the browser", { skip: !browserAvailable() && "no Chromium browser i
     assert.deepEqual(readdirSync(dir), ["report one.pdf"]);
   });
 
+  test("tier 2 reads a file whose length the site sends twice", async () => {
+    const request = { method: "GET", url: `${fx.url}/files/twice.pdf?filename=alpha` };
+    saveSite(spec(fx.url, { minTier: 2, request, match: { method: "GET", path: "/files/twice.pdf" } }));
+    const r = await call("docs", "getDoc", { filename: "alpha" }, { ...fast, maxTier: 2, fileBytes: true });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.ok(Buffer.from(r.fileBytes!).equals(FILE_BYTES("alpha")));
+  });
+
   test("add learns one from a page that fetches it and from the file's own address, and no capture holds the bytes", async () => {
     for (const [op, url] of [
       ["fromPage", `${fx.url}/files/page?doc={doc}`],

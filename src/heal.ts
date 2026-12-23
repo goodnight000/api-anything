@@ -40,7 +40,7 @@ import {
 import { acceptedConfirms, recordedConfirms } from "./confirm.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { capOutput, extract, tagsOf } from "./extract.js";
-import { bytesOf, isAttachment, isFileBody, isFileRead } from "./files.js";
+import { bytesOf, isFileBody, isFileRead, mayBeFile } from "./files.js";
 import {
   BodyTooLarge,
   buildRequest,
@@ -933,10 +933,10 @@ function saveCapture(
       ...ex,
       request: withoutMultipartFileData(ex.request),
       // the page's images and downloads too: a file's bytes, read as text, are of no use to learning. Of a run
-      // that learns a file (`file`), any download's, as its text can be the user's own (a csv export)
+      // that learns a file (`file`), whatever can be one, as its text can be the user's own (a csv export)
       ...(ex.response &&
       (isFileBody(ex.response.contentType, ex.response.body) ||
-        (o.file && isAttachment(ex.response.headers["content-disposition"])))
+        (o.file && mayBeFile(ex.response.contentType, ex.response.headers["content-disposition"])))
         ? { response: { ...ex.response, body: undefined } }
         : {}),
     })),

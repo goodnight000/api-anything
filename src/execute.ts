@@ -1852,7 +1852,10 @@ function shape(
   return { ...out, ...viewed, ...(truncated ? { truncated } : {}), ...(changes ? { changes } : {}) };
 }
 
-/** A file read's answer with where its file went: after `shape`, so nothing kept or compared holds a path. */
+/**
+ * A file read's answer with where its file went: after `shape`, so nothing kept or compared holds a path. A view
+ * keeps it whatever its fields, since a taken name was saved under another.
+ */
 function withFile(out: CallResult, file: Delivery | undefined): CallResult {
   if (!file) return out;
   const { path, ...rest } = file;

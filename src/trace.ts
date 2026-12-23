@@ -51,7 +51,7 @@ const cutAddresses = (text: string) =>
       const end = /[).,;:\]]*$/.exec(url)![0];
       return `${originAndPath(url.slice(0, url.length - end.length)) ?? "[address]"}${end}`;
     })
-    .replace(/(^|[\s"'(=:,;])(\/[^\s"'<>?#]*)[?#][^\s"'<>)]*/g, "$1$2");
+    .replace(/(^|[\s"'(=:,;])(\\?\/[^\s"'<>?#]*)[?#][^\s"'<>)]*/g, "$1$2");
 
 /** `a` as its trace shows it. `hide`: the redaction of the attempt's own `reason`. */
 export function traceEntry(

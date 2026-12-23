@@ -2388,7 +2388,8 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
           const start = Date.now();
           if (whole && !/^\s*text\/event-stream\s*(;|$)/i.test(r.headers.get("content-type") ?? "")) {
             const answer = { opaque: false as const, status: r.status, headers: h, body: "", url: r.url, cut, ms: 0 };
-            const declared = Number(r.headers.get("content-length") ?? "");
+            // no number (a header sent twice reads "100, 100") declares nothing: the bytes are counted as they come
+            const declared = Number(r.headers.get("content-length")) || 0;
             const from = r.body?.getReader();
             const pieces: Uint8Array<ArrayBuffer>[] = [];
             let size = 0;
@@ -2400,7 +2401,7 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
             }
             if (declared > stream.cap || size > stream.cap) {
               void from?.cancel().catch(() => {});
-              return { ...answer, over: Math.max(size, declared || 0) };
+              return { ...answer, over: Math.max(size, declared) };
             }
             const base64 = await new Promise<string>((done, failed) => {
               const reader = new FileReader();
