@@ -14,7 +14,6 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import type { Page } from "playwright-core";
 import { browserAvailable, closeBrowser, openBrowser } from "../src/browser.js";
 import { profileDir } from "../src/heal.js";
 import { visitorChoices, windowAnswer, windowLogin } from "../src/login.js";
@@ -24,6 +23,7 @@ import { loadSession } from "../src/session.js";
 import { parseSite } from "../src/spec.js";
 import { loadSite, saveSite } from "../src/store.js";
 import type { StoredCookie } from "../src/types.js";
+import { userCloses, windowTab } from "./fixture/window.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-window-kept-"));
 process.env.API_ANYTHING_HOME = HOME;
@@ -155,23 +155,6 @@ function shop(): Promise<{ base: string; server: Server }> {
   );
 }
 
-async function windowPage(part = "127.0.0.1"): Promise<Page> {
-  for (let i = 0; i < 300; i++) {
-    await new Promise((r) => setTimeout(r, 100));
-    const page = (await openBrowser({ profileDir: profileDir(), headless: false }))
-      .pages()
-      .find((p) => p.url().includes(part));
-    if (page) return page;
-  }
-  throw new Error("the window did not open");
-}
-
-/** The user closes the window once the window has read the jar after what they did. */
-async function userCloses(page: Page): Promise<void> {
-  await new Promise((r) => setTimeout(r, 1200));
-  await page.close({ runBeforeUnload: true });
-}
-
 describe("the window on a site with analytics", {
   skip: !browserAvailable() && "no Chromium browser installed",
 }, () => {
@@ -185,7 +168,7 @@ describe("the window on a site with analytics", {
 
   test("closed with nothing done: the analytics are not kept, and it answers ok false with the reason", async () => {
     const pending = windowLogin("trk", `${base}/`, { waitForEnter: false });
-    await userCloses(await windowPage());
+    await userCloses(await windowTab("127.0.0.1"));
     const w = await pending;
     assert.equal(w.ok, false, JSON.stringify(w));
     assert.match(w.ok ? "" : w.reason, /no sign-in seen: no login cookie appeared while the window was open/);
@@ -195,9 +178,9 @@ describe("the window on a site with analytics", {
   test("in api-anything's own browser too, ending one window ends that window alone", async () => {
     const stop = new AbortController();
     const first = windowLogin("trk", `${base}/?w=1`, { waitForEnter: false, signal: stop.signal });
-    const one = await windowPage("w=1");
+    const one = await windowTab("w=1");
     const second = windowLogin("trk", `${base}/?w=2`, { waitForEnter: false });
-    const two = await windowPage("w=2");
+    const two = await windowTab("w=2");
     assert.notEqual(one, two, "each window has a page of its own");
     // the MCP server's cap on the first, then the user closes the second
     stop.abort();
@@ -211,9 +194,9 @@ describe("the window on a site with analytics", {
     // the first window opens a popup, as an identity provider's sign-in does, and stays open
     const stop = new AbortController();
     const first = windowLogin("trk-pop", `${base}/?w=3`, { waitForEnter: false, signal: stop.signal });
-    const one = await windowPage("w=3");
+    const one = await windowTab("w=3");
     await one.click("#pop");
-    const popup = await windowPage("popup=1");
+    const popup = await windowTab("popup=1");
     // the context the first window keeps open, and what listens on it with that one window
     // Playwright's context is an EventEmitter, which its types do not say
     const ctx = (await openBrowser({ profileDir: profileDir(), headless: false })) as unknown as EventEmitter;
@@ -221,7 +204,7 @@ describe("the window on a site with analytics", {
     const withOne = listening();
     // the next window is a page of its own, not the first one's popup
     const second = windowLogin("trk-pop", `${base}/?w=4`, { waitForEnter: false });
-    const two = await windowPage("w=4");
+    const two = await windowTab("w=4");
     assert.notEqual(two, popup, "the popup stays the first window's");
     assert.equal(popup.url().includes("popup=1"), true, "the popup was not taken over");
     // the user chooses by a script's cookie and closes the tab at once, before any half-second read
@@ -262,7 +245,7 @@ describe("the window on a site with analytics", {
     let r: Record<string, unknown>;
     try {
       const pending = client.callTool({ name: "login", arguments: { site: "php", mode: "window" } });
-      const page = await windowPage();
+      const page = await windowTab("127.0.0.1");
       await page.goto(`${base}/signin`);
       await userCloses(page);
       r = JSON.parse(((await pending).content as { text: string }[])[0]!.text);

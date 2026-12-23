@@ -9,8 +9,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import type { Page } from "playwright-core";
-import { browserAvailable, closeBrowser, openBrowser } from "../src/browser.js";
+import { browserAvailable, closeBrowser } from "../src/browser.js";
 import { call } from "../src/execute.js";
 import { profileDir } from "../src/heal.js";
 import { resolveLoginTarget, windowLogin } from "../src/login.js";
@@ -18,6 +17,7 @@ import { loadSession } from "../src/session.js";
 import { parseSite } from "../src/spec.js";
 import { saveSite } from "../src/store.js";
 import { type Fixture, FLIGHTS, startFixture } from "./fixture/server.js";
+import { userCloses, windowTab } from "./fixture/window.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-window-consent-"));
 process.env.API_ANYTHING_HOME = HOME;
@@ -48,24 +48,6 @@ function saveFlights(fx: Fixture, kind: string, name: string, minTier: 1 | 2 | 3
       ],
     }),
   );
-}
-
-/** The window's tab, once it shows a page whose address holds `part`: what the user sees. */
-async function windowTab(part: string): Promise<Page> {
-  for (let i = 0; i < 300; i++) {
-    await new Promise((r) => setTimeout(r, 100));
-    const page = (await openBrowser({ profileDir: profileDir(), headless: false }))
-      .pages()
-      .find((p) => p.url().includes(part));
-    if (page) return page;
-  }
-  throw new Error(`the window did not show ${part}`);
-}
-
-/** The user closes the window once the window has read the jar after what they did. */
-async function userCloses(page: Page): Promise<void> {
-  await new Promise((r) => setTimeout(r, 1200));
-  await page.close({ runBeforeUnload: true });
 }
 
 /** The window the hint `next` names, opened as written: `api-anything login <site> --window`. */

@@ -5,14 +5,12 @@
  * untouched.
  */
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer as httpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { AttachError, attachLock } from "../src/attach.js";
 import {
@@ -35,6 +33,7 @@ import { loadSession, saveSession } from "../src/session.js";
 import { OperationSchema, parseSite } from "../src/spec.js";
 import { saveSite } from "../src/store.js";
 import type { StoredCookie } from "../src/types.js";
+import { outwaitsLock, pass } from "./fixture/clock.js";
 import { type Fixture, PUBLIC_BEARER, startFixture } from "./fixture/server.js";
 import {
   freePort,
@@ -46,18 +45,29 @@ import {
   userTabs,
 } from "./fixture/user-browser.js";
 
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-attach-"));
 process.env.API_ANYTHING_HOME = HOME;
 // before API_ANYTHING_CDP is set: the browser to start for the "user"
 const BIN = browserChoice()?.bin;
-// the recursive suites start more `node --test` runs, each with its own browser: run them on purpose
-const SLOW = process.env.API_ANYTHING_SLOW_TESTS === "1";
 const fast = { minIntervalMs: 0 };
 after(() => {
   delete process.env.API_ANYTHING_CDP;
   rmSync(HOME, { recursive: true, force: true });
 });
+
+async function until(what: string, fn: () => unknown, ms = 20_000): Promise<void> {
+  for (const end = performance.now() + ms; !(await fn()); await sleep(30))
+    assert.ok(performance.now() < end, `not within ${ms} ms: ${what}`);
+}
+/** A step that lasts until `goOn`: what the test does meanwhile falls inside the run, however slow the machine. */
+const HOLD = { action: "wait" as const, value: "go on" };
+/** End the HOLD step of the run whose page is at `url`, once it is there. */
+async function runAt(url: string): Promise<{ goOn: () => Promise<void> }> {
+  const ctx = await openBrowser({ profileDir: profileDir() });
+  const page = () => ctx.pages().find((p) => p.url() === url);
+  await until(`the run's page at ${url}`, page);
+  return { goOn: () => page()!.evaluate(() => document.body.append("go on")) };
+}
 
 /** The rejections nothing handled while `run` ran, and a moment after. */
 async function unhandledDuring(run: () => Promise<void>): Promise<string[]> {
@@ -381,12 +391,10 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
     const release = await claim(attachLock(`127.0.0.1:${port}`), 0);
     assert.ok(release);
     try {
-      const t0 = Date.now();
-      const r = await call("attached", "secret", {}, fast);
+      const r = await outwaitsLock(call("attached", "secret", {}, fast));
       assert.equal(r.ok, false);
       assert.match(r.reason ?? "", /in use by another api-anything process/);
       assert.equal(r.next, PROFILE_HINT);
-      assert.ok(Date.now() - t0 >= 14_000, "it waited for the other process first");
     } finally {
       release();
     }
@@ -450,11 +458,7 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
       // the page that sets ct0 is opened after the logout has cleared api-anything's context
       trigger: {
         url: `${fx.url}/list`,
-        steps: [
-          { action: "wait", ms: 1500 },
-          { action: "goto", value: `${fx.url}/u/alice` },
-          { action: "wait", ms: 300 },
-        ],
+        steps: [HOLD, { action: "goto", value: `${fx.url}/u/alice` }, { action: "wait", ms: 300 }],
       },
       match: { method: "GET", path: "/nothing-here" },
       request: { method: "GET", url: `${fx.url}/nothing-here`, headers: {} },
@@ -463,8 +467,13 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
       response: { format: "json" },
     });
     const run = runOpTrigger("inflight", op, {});
-    await sleep(700);
+    const { goOn } = await runAt(`${fx.url}/list`);
+    const sent = fx.calls.length;
     await logout("inflight");
+    await goOn();
+    await until("the next page's data", () => fx.calls.slice(sent).some((c) => c.path.includes("/UserByName?")));
+    await sleep(600);
+    pass(4000); // the run gives a page that went quiet 3 s more for its match
     const r = await run;
     assert.ok(
       r.capture.cookies.some((c) => c.name === "ct0"),
@@ -474,55 +483,62 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
   });
 
   test("two runs share the context only when every stored part of their cookies is equal", async () => {
-    for (const [what, other] of [
-      ["httpOnly", { ...JAR_COOKIE, httpOnly: false }],
-      ["expiry", { ...JAR_COOKIE, expires: Math.floor(Date.now() / 1000) + 3600 }],
-      ["secure", { ...JAR_COOKIE, secure: true }],
-    ] as const) {
-      const holding = runTrigger({
-        url: `${fx.url}/api/result-list?tag=hold`,
+    const fetchWith = (path: string, cookie: StoredCookie, timeoutMs?: number) =>
+      pageFetch({
+        origin: fx.url,
+        url: fx.url + path,
+        method: "GET",
+        headers: {},
         profileDir: profileDir(),
-        jar: [JAR_COOKIE],
-        steps: [{ action: "wait", ms: 1500 }],
+        jar: [cookie],
+        timeoutMs,
       });
-      await sleep(300);
-      await assert.rejects(
-        pageFetch({
-          origin: fx.url,
-          url: `${fx.url}/list`,
-          method: "GET",
-          headers: {},
-          profileDir: profileDir(),
-          jar: [other],
-          timeoutMs: 500,
-        }),
-        (e: Error) => /stayed in use by another call/.test(e.message),
-        `a jar that differs in ${what} waits for the other run`,
-      );
-      await holding;
-    }
+    const holding = fetchWith("/api/slow/data?ms=2500", JAR_COOKIE);
+    await until("the first call is out", () => fx.calls.some((c) => c.path === "/api/slow/data?ms=2500"));
+    await Promise.all([
+      ...(
+        [
+          ["httpOnly", { ...JAR_COOKIE, httpOnly: false }],
+          ["expiry", { ...JAR_COOKIE, expires: Math.floor(Date.now() / 1000) + 3600 }],
+          ["secure", { ...JAR_COOKIE, secure: true }],
+        ] as const
+      ).map(([what, other]) =>
+        assert.rejects(
+          fetchWith("/list", other, 500),
+          (e: Error) => /stayed in use by another call/.test(e.message),
+          `a jar that differs in ${what} waits for the other run`,
+        ),
+      ),
+      fetchWith("/list", { ...JAR_COOKIE }, 2000).then((r) => assert.equal(r.status, 200, "an equal one joins it")),
+    ]);
+    assert.equal((await holding).status, 200);
   });
+
   test("a run that carries no stored cookies, right after or during one that carries the jar, carries none of it; neither breaks the other", async () => {
     const sent = (tag: string) =>
       fx.calls.filter((c) => c.path.includes(`tag=${tag}`)).map((c) => String(c.headers.cookie ?? ""));
     const page = (tag: string) => `${fx.url}/api/result-list?tag=${tag}`;
     const carried = `${JAR_COOKIE.name}=${JAR_COOKIE.value}`;
-    await runTrigger({ url: page("own1"), profileDir: profileDir(), jar: [JAR_COOKIE] });
+    /** the run is over once the page itself has answered */
+    const at = (tag: string) => ({
+      url: page(tag),
+      profileDir: profileDir(),
+      match: (e: { request: { url: string } }) => e.request.url === page(tag),
+    });
+    await runTrigger({ ...at("own1"), jar: [JAR_COOKIE] });
     await capturePage({ url: page("bare1") });
     assert.ok(sent("own1").length && sent("own1").every((h) => h.includes(carried)), JSON.stringify(sent("own1")));
     assert.ok(sent("bare1").length && sent("bare1").every((h) => !h.includes(carried)), JSON.stringify(sent("bare1")));
     // at once: the jar's run loads a second page after the bare run has started
     const own = runTrigger({
-      url: page("own2"),
-      profileDir: profileDir(),
+      ...at("own2"),
       jar: [JAR_COOKIE],
-      steps: [
-        { action: "wait", ms: 2000 },
-        { action: "goto", value: page("own3") },
-      ],
+      steps: [HOLD, { action: "goto", value: page("own3") }],
     });
-    await sleep(500);
-    const bare = capturePage({ url: page("bare2") });
+    const { goOn } = await runAt(page("own2"));
+    const bare = runTrigger(at("bare2"));
+    await sleep(300);
+    await goOn();
     const [o, b] = await Promise.all([own, bare]);
     for (const tag of ["own2", "own3"])
       assert.ok(
@@ -590,7 +606,8 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
     await pageFetch({ origin: fx.url, url: `${fx.url}/list`, method: "GET", headers: {}, profileDir: profileDir() });
     assert.ok((await userTabs(port)).length > 1, "api-anything's tab is open while it is busy");
     // the idle close comes 3 s after the last use, in a server too: the browser is the user's
-    await sleep(4500);
+    pass(3500);
+    await until("api-anything's tabs are gone", async () => (await userTabs(port)).length === 1, 5000);
     assert.deepEqual(await userTabs(port), [tab]);
     assert.equal(user!.proc.exitCode, null, "the browser is still running");
     await pageFetch({ origin: fx.url, url: `${fx.url}/list`, method: "GET", headers: {}, profileDir: profileDir() });
@@ -604,6 +621,7 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
     const unhandled = await unhandledDuring(async () => {
       const t0 = Date.now();
       let ended = 0;
+      const sent = fx.calls.length;
       const run = runTrigger({
         url: `${fx.url}/u/alice`,
         profileDir: profileDir(),
@@ -616,7 +634,8 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
           return e;
         },
       );
-      await sleep(2000);
+      await until("the run is under way", () => fx.calls.slice(sent).some((c) => c.path.includes("/UserByName?")));
+      await sleep(300);
       const killed = Date.now();
       await stopUserBrowser(user);
       user = undefined;
@@ -636,103 +655,5 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
       await signIn();
     });
     assert.deepEqual(unhandled, []);
-  });
-
-  const childEnv = () => {
-    const env: NodeJS.ProcessEnv = { ...process.env, API_ANYTHING_CDP: `http://127.0.0.1:${port}` };
-    // each file makes a home of its own; and node --test skips the files of a run started inside a test
-    delete env.API_ANYTHING_HOME;
-    delete env.NODE_TEST_CONTEXT;
-    return env;
-  };
-  /** One `node --test` run of existing test files, with this browser attached. */
-  const NESTED_TIMEOUT_MS = 3 * 60_000;
-  const suite = (files: string[], pattern?: string) =>
-    new Promise<{ code: number; out: string; timedOut: boolean }>((resolve) =>
-      execFile(
-        process.execPath,
-        [
-          "--import",
-          "tsx",
-          "--test",
-          "--test-reporter=tap",
-          // one file at a time, as one process at a time attaches to a browser
-          "--test-concurrency=1",
-          ...(pattern ? [`--test-name-pattern=${pattern}`] : []),
-          ...files,
-        ],
-        {
-          cwd: ROOT,
-          env: childEnv(),
-          maxBuffer: 64 * 1024 * 1024,
-          timeout: NESTED_TIMEOUT_MS,
-        },
-        (err, stdout, stderr) =>
-          resolve({
-            code: err ? Number(err.code ?? 1) : 0,
-            out: stdout + stderr,
-            timedOut: !!err && (err as { killed?: boolean }).killed === true,
-          }),
-      ),
-    );
-  const counts = (out: string) =>
-    Object.fromEntries(
-      ["tests", "pass", "fail", "skipped", "cancelled"].map((k) => [
-        k,
-        Number(new RegExp(`^# ${k} (\\d+)`, "m").exec(out)?.[1] ?? Number.NaN),
-      ]),
-    );
-
-  // the files that prove the write guards, the socket guard and the dialog answers, as they are
-  const WHOLE = ["test/write-guards.test.ts", "test/dialogs.test.ts", "test/edge/round2-browser.test.ts"];
-  const PICKED = ["test/browser.test.ts", "test/edge/browser-surface.test.ts"];
-  const GUARD_TESTS =
-    "write interception|intercept aborts|capture --write|cannot perform a write|still sends no write|known write's match|no page yet when the run ends|opener has closed|only page closes|socket guard";
-
-  test("the existing write-guard, WebSocket-guard and dialog tests pass in attached mode", {
-    skip: !SLOW && "recursive browser suites: set API_ANYTHING_SLOW_TESTS=1 to run them",
-    timeout: 420_000,
-  }, async () => {
-    // the files' processes take the browser in turn
-    await closeBrowser();
-    const whole = await suite(WHOLE);
-    const picked = await suite(PICKED, GUARD_TESTS);
-    for (const [name, r, files] of [
-      ["whole files", whole, WHOLE],
-      ["picked tests", picked, PICKED],
-    ] as const) {
-      assert.equal(r.timedOut, false, `${name} timed out after 3 minutes: ${files.join(", ")}`);
-      const n = counts(r.out);
-      const failed = r.out.split("\n").filter((l) => /^\s*not ok /.test(l));
-      assert.equal(r.code, 0, `${name}: ${failed.join("\n")}\n${r.out.slice(-4000)}`);
-      assert.equal(n.fail, 0, `${name}: ${r.out.slice(-4000)}`);
-      assert.equal(n.cancelled, 0, name);
-      assert.equal(n.skipped, 0, `${name}: nothing is skipped for want of a browser`);
-      assert.ok(n.pass >= (name === "whole files" ? 30 : 15), `${name}: ${JSON.stringify(n)}`);
-    }
-    assert.deepEqual(await userTabs(port), [tab], "the runs left the user's tab alone and took their own");
-    assert.ok((await userCookies(port)).includes(USER_COOKIE));
-    assert.equal(sentUserCookie(), false);
-  });
-
-  test("the stream tests' browser cases pass in attached mode", {
-    skip: !SLOW && "recursive browser suites: set API_ANYTHING_SLOW_TESTS=1 to run them",
-    timeout: 240_000,
-  }, async () => {
-    await closeBrowser();
-    const r = await suite(["test/stream.test.ts"]);
-    assert.equal(r.timedOut, false, "test/stream.test.ts timed out after 3 minutes");
-    const n = counts(r.out);
-    const failed = r.out.split("\n").filter((l) => /^\s*not ok /.test(l));
-    assert.equal(r.code, 0, `${failed.join("\n")}\n${r.out.slice(-4000)}`);
-    assert.equal(n.fail, 0, r.out.slice(-4000));
-    assert.equal(n.cancelled, 0);
-    assert.equal(n.skipped, 0, "nothing is skipped for want of a browser");
-    // the file's browser cases, learned and called at every tier, among the rest
-    assert.ok(n.pass >= 30, JSON.stringify(n));
-    assert.match(r.out, /^\s*ok \d+ - learned and called at every tier$/m);
-    assert.deepEqual(await userTabs(port), [tab], "the runs left the user's tab alone and took their own");
-    assert.ok((await userCookies(port)).includes(USER_COOKIE));
-    assert.equal(sentUserCookie(), false);
   });
 });

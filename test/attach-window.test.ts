@@ -13,7 +13,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { Page } from "playwright-core";
 import { AttachError, attachLock } from "../src/attach.js";
-import { browserChoice, closeBrowser, openBrowser, ProfileInUse, pageFetch } from "../src/browser.js";
+import { browserChoice, closeBrowser, ProfileInUse, pageFetch } from "../src/browser.js";
 import { call, stepOf } from "../src/execute.js";
 import { addOperation, profileDir } from "../src/heal.js";
 import { resolver } from "../src/http.js";
@@ -24,6 +24,7 @@ import { createServer } from "../src/mcp.js";
 import { loadSession } from "../src/session.js";
 import { parseSite } from "../src/spec.js";
 import { cooling, loadSite, saveSite } from "../src/store.js";
+import { outwaitsLock, pass, unsolved } from "./fixture/clock.js";
 import { type Fixture, FLIGHTS, startFixture } from "./fixture/server.js";
 import {
   freePort,
@@ -35,6 +36,7 @@ import {
   userSignIn,
   userTabs,
 } from "./fixture/user-browser.js";
+import { jarRead, userCloses, windowTab } from "./fixture/window.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-attach-window-"));
 process.env.API_ANYTHING_HOME = HOME;
@@ -59,23 +61,6 @@ const read = (base: string, name: string, path: string, minTier: 2 | 3, extract:
   params: [],
   response: { format: "json", extract },
 });
-
-/** The window's tab, once it shows a page whose address holds `part`: what the user sees. */
-async function windowTab(part: string): Promise<Page> {
-  for (let i = 0; i < 300; i++) {
-    await sleep(100);
-    const ctx = await openBrowser({ profileDir: profileDir(), headless: false });
-    const page = ctx.pages().find((p) => p.url().includes(part));
-    if (page) return page;
-  }
-  throw new Error(`no tab of api-anything's showed ${part}`);
-}
-
-/** The user closes the window's tab, once the window has read the jar after what they did. */
-async function userCloses(page: Page): Promise<void> {
-  await sleep(1200);
-  await page.close({ runBeforeUnload: true });
-}
 
 describe("the sign-in window in an attached browser", { skip: !BIN && "no Chromium browser installed" }, () => {
   let fx: Fixture;
@@ -123,7 +108,7 @@ describe("the sign-in window in an attached browser", { skip: !BIN && "no Chromi
         ],
       }),
     );
-    const walled = await call("gate", "data", {}, fast);
+    const walled = await unsolved(call("gate", "data", {}, fast));
     assert.equal(walled.class, "blocked", JSON.stringify(walled));
     assert.deepEqual(walled.nextCall, { action: "login", mode: "window", site: "gate", op: "data" });
     assert.match(walled.next ?? "", /api-anything login gate --window \(a new window of the browser the user runs/);
@@ -166,7 +151,9 @@ describe("the sign-in window in an attached browser", { skip: !BIN && "no Chromi
       assert.equal(r.tier, tier);
       assert.deepEqual(r.data, ["past the gate"]);
     }
-    await sleep(4500);
+    pass(3500);
+    for (const end = performance.now() + 5000; (await userTabs(port)).length > 1 && performance.now() < end; )
+      await sleep(50);
     assert.deepEqual(await userTabs(port), [tab], "idle close took api-anything's tabs");
     const again = await call("gate", "data", {}, fast);
     assert.equal(again.ok, true, JSON.stringify(again));
@@ -186,9 +173,11 @@ describe("the sign-in window in an attached browser", { skip: !BIN && "no Chromi
     });
     assert.equal(added.operation.name, "learned", added.warnings.join("\n"));
     // the context add's runs used is still open, holding the jar's clearance: learn_site's runs carry none of it
-    const learned = await learnSite(
-      { site: "gate", trigger: `${fx.url}/gate/{q}`, args: { q: "a" }, args2: { q: "b" }, args3: { q: "c" } },
-      fast,
+    const learned = await unsolved(
+      learnSite(
+        { site: "gate", trigger: `${fx.url}/gate/{q}`, args: { q: "a" }, args2: { q: "b" }, args3: { q: "c" } },
+        fast,
+      ),
     );
     assert.equal(learned.ok, false, JSON.stringify(learned));
     assert.match(learned.error ?? "", /bot challenge/);
@@ -321,7 +310,7 @@ describe("the sign-in window in an attached browser", { skip: !BIN && "no Chromi
       const pending = windowLogin(site, `${fx.url}/list?late=${site}`, { waitForEnter: false });
       const page = await windowTab(`late=${site}`);
       // the window has read the page as it opened
-      await sleep(700);
+      await jarRead(page);
       await act(page);
       await page.close({ runBeforeUnload: true });
       const w = await pending;
@@ -344,20 +333,16 @@ describe("the sign-in window in an attached browser", { skip: !BIN && "no Chromi
     await createServer({ waitMs: 60_000 }).connect(x);
     await client.connect(y);
     try {
-      const t0 = Date.now();
-      await assert.rejects(windowLogin("members", `${fx.url}/members`, { waitForEnter: false }), (e: Error) => {
+      const waiting = outwaitsLock(windowLogin("members", `${fx.url}/members`, { waitForEnter: false }));
+      await assert.rejects(waiting, (e: Error) => {
         assert.ok(e instanceof ProfileInUse, e.message);
         assert.match(e.message, /in use by another api-anything process/);
         return true;
       });
-      assert.ok(Date.now() - t0 >= 14_000, "it waited for the other process first");
-      const r = JSON.parse(
-        (
-          (await client.callTool({ name: "login", arguments: { site: "members", mode: "window" } })).content as {
-            text: string;
-          }[]
-        )[0]!.text,
+      const said = await outwaitsLock(
+        client.callTool({ name: "login", arguments: { site: "members", mode: "window" } }),
       );
+      const r = JSON.parse((said.content as { text: string }[])[0]!.text);
       assert.equal(r.ok, false);
       assert.match(r.error, /in use by another api-anything process/);
       assert.match(r.next, /holds the browser profile; it lets go after a few seconds idle/);
