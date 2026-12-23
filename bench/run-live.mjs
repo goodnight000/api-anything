@@ -15,7 +15,16 @@ import { MODEL, PLAYWRIGHT_MCP, runTrial, TASKS, toolCalls } from "./run-agents.
 const LIVE = ["flights-5", "maps-1", "youtube-1"];
 const SIDES = ["browser", "api"];
 const MAX_RUNS = 36;
-const MAX_LOAD = 45;
+// The load average counts low-priority work that gives way, so what decides is what a process of ours gets.
+const MIN_SHARE = 0.8;
+/** The share of one core a busy process gets now, over half a second. */
+const cpuShare = () => {
+  const cpu = process.cpuUsage();
+  const start = performance.now();
+  while (performance.now() - start < 500);
+  const { user, system } = process.cpuUsage(cpu);
+  return (user + system) / 1000 / (performance.now() - start);
+};
 // Google walls a machine after about 50 automated requests in a short time
 const FLIGHTS_GAP_MS = 60_000;
 const WALL_PAUSE_MS = 15 * 60_000;
@@ -92,7 +101,8 @@ async function run() {
       return;
     }
     let loadWaitMs = 0;
-    for (; loadavg()[0] > MAX_LOAD && loadWaitMs < 10 * 60_000; loadWaitMs += 15_000) await sleep(15_000);
+    let share = cpuShare();
+    for (; share < MIN_SHARE && loadWaitMs < 10 * 60_000; loadWaitMs += 15_000, share = cpuShare()) await sleep(15_000);
     const load = loadavg().map((x) => Math.round(x * 10) / 10);
     const runs = read("runs.jsonl").length;
     if (runs >= MAX_RUNS) throw new Error(`${MAX_RUNS} claude runs already started`);
@@ -121,6 +131,7 @@ async function run() {
       at,
       commit,
       load,
+      cpuShare: Math.round(share * 100) / 100,
       loadWaitMs,
       code: r.code,
       stopped: r.stopped,
