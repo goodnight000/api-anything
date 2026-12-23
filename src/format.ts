@@ -3,9 +3,10 @@
  * how they are written, and the file they go to.
  */
 import { randomBytes } from "node:crypto";
-import { accessSync, constants, linkSync, lstatSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, lstatSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { pickName } from "./extract.js";
+import { claimName } from "./savefile.js";
 
 const FORMATS = ["csv", "tsv", "jsonl", "json"] as const;
 export type Format = (typeof FORMATS)[number];
@@ -84,16 +85,8 @@ export function writeExport(path: string, text: string, overwrite: boolean): voi
   try {
     writeFileSync(tmp, text, { mode: 0o600, flag: "wx" });
     if (overwrite) renameSync(tmp, path);
-    else
-      try {
-        // unlike a rename, a link fails when another process made the file meanwhile
-        linkSync(tmp, path);
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === "EEXIST") throw taken(path);
-        // a file system without hard links
-        checkTarget(path, false);
-        renameSync(tmp, path);
-      }
+    // another process may have made the file since it was checked
+    else if (!claimName(tmp, path)) throw taken(path);
   } finally {
     rmSync(tmp, { force: true });
   }

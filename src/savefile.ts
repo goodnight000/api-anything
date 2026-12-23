@@ -32,7 +32,7 @@ export function filesDirectory(dir: string): string {
 const code = (e: unknown) => (e as NodeJS.ErrnoException).code;
 
 /** Give `tmp` the name `path`, unless something has it: false then, and `path` is as it was. */
-function claimName(tmp: string, path: string): boolean {
+export function claimName(tmp: string, path: string): boolean {
   try {
     // atomic, and it fails on any name in use, a dangling link's too
     linkSync(tmp, path);
