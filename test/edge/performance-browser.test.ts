@@ -64,6 +64,6 @@ test("tier 2 replaces a cached page that navigated to another origin between cal
   } finally {
     await closeBrowser();
     await fx.close();
-    rmSync(home, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true, maxRetries: 10 });
   }
 });

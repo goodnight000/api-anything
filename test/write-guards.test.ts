@@ -26,11 +26,12 @@ import { type Match, type Operation, parseSite, type Site } from "../src/spec.js
 import { saveSite, staleMark, updateSite } from "../src/store.js";
 import type { CaptureResult } from "../src/types.js";
 import { vetShared } from "../src/vet.js";
+import { pass, unmatched } from "./fixture/clock.js";
 import { type Fixture, startFixture } from "./fixture/server.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-guards-"));
 process.env.API_ANYTHING_HOME = HOME;
-after(() => rmSync(HOME, { recursive: true, force: true }));
+after(() => rmSync(HOME, { recursive: true, force: true, maxRetries: 10 }));
 
 test("relearning applies the strictest file limits by multipart field, regardless of selected inputs", async () => {
   const url = "http://127.0.0.1/upload";
@@ -514,6 +515,8 @@ describe("unsafe requests in browser runs", { skip: !browserAvailable() && "no C
   });
   const sent = (path: string) => fx.calls.filter((c) => c.path.startsWith(path)).map((c) => `${c.method} ${c.path}`);
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** the shop's page for `item` is up */
+  const shown = (item: string) => () => fx.calls.some((c) => c.path === `/api/item?id=${item}`);
   const buy = { url: "", steps: [{ action: "click" as const, selector: "#buy" }] };
 
   test("relearning an upload preserves its existing file limits", async () => {
@@ -648,7 +651,10 @@ describe("unsafe requests in browser runs", { skip: !browserAvailable() && "no C
         trigger: { ...o.trigger, url: `${fx.url}/shop/{item}?redesign=1` },
       })),
     }));
-    const res = await call("shop", "order", { item: "fridge-t3" }, { minIntervalMs: 0, allowWrites: true });
+    const res = await unmatched(
+      call("shop", "order", { item: "fridge-t3" }, { minIntervalMs: 0, allowWrites: true }),
+      shown("fridge-t3"),
+    );
     await sleep(300);
     assert.deepEqual(sent("/api/account"), [], "the DELETE reached the site");
     assert.equal(res.ok, false);
@@ -665,7 +671,10 @@ describe("unsafe requests in browser runs", { skip: !browserAvailable() && "no C
       ...s!,
       operations: s!.operations.map(({ trigger: { companions: _c, ...t }, ...o }) => ({ ...o, trigger: t })),
     }));
-    const res = await call("shop", "order", { item: "fridge-old" }, { minIntervalMs: 0, allowWrites: true });
+    const res = await unmatched(
+      call("shop", "order", { item: "fridge-old" }, { minIntervalMs: 0, allowWrites: true }),
+      shown("fridge-old"),
+    );
     await sleep(300);
     assert.deepEqual(sent("/api/account"), ["DELETE /api/account"]);
     assert.match(
@@ -820,7 +829,11 @@ describe("unsafe requests in browser runs", { skip: !browserAvailable() && "no C
       }),
     );
     const n = fx.calls.length;
-    const res = await call("closer", "item", { item: "kettle" }, { minIntervalMs: 0 });
+    const res = await unmatched(
+      call("closer", "item", { item: "kettle" }, { minIntervalMs: 0 }),
+      // its own GET over plain HTTP, then the page of the heal
+      () => since(n, "/api/item?id=kettle").length > 1,
+    );
     await sleep(300);
     assert.deepEqual(since(n, "/api/order"), [], "the order was sent");
     assert.equal(res.ok, false);
@@ -851,7 +864,12 @@ describe("unsafe requests in browser runs", { skip: !browserAvailable() && "no C
       }),
     );
     const n = fx.calls.length;
-    const res = await call("slow", "item", { item: "kettle" }, { minIntervalMs: 0 });
+    const running = call("slow", "item", { item: "kettle" }, { minIntervalMs: 0 });
+    for (const end = performance.now() + 20_000; !since(n, "/api/item").length && performance.now() < end; )
+      await sleep(50);
+    await sleep(500); // into the first step
+    pass(TRIGGER_BUDGET_MS + 1000);
+    const res = await running;
     assert.equal(res.ok, false);
     assert.equal(res.class, "error", JSON.stringify(res));
     assert.match(
