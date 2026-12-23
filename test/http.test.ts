@@ -482,6 +482,8 @@ test("send: a zstd event stream is decoded as it arrives, so the idle bound read
     t.mock.timers.tick(500);
     await Promise.race([reads, new Promise((r) => setImmediate(r))]);
   }
+  // past every bound: a read still open here is cut too, and fails below instead of hanging
+  if (!done) t.mock.timers.tick(60_000);
   const r = await reads;
   assert.equal(r.body, `data: {"n":1}\n\n${": ping\n\n".repeat(5)}`);
   assert.match(r.truncated ?? "", /sent no event for 3 s/);

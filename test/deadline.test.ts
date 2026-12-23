@@ -66,7 +66,7 @@ const rows = (n: number) =>
 const SLOW_PATTERN = "((a+))+";
 const slowText = (n: number) => `${"a".repeat(n)}!`;
 /** Work stopped at its limit of 200 ms or less ends well inside this, on a busy machine too; left alone it takes twice this or more. */
-const STOPPED_MS = 15_000;
+const STOPPED_MS = 8_000;
 
 const site = (ops: Record<string, unknown>[]) =>
   parseSite({
@@ -105,8 +105,7 @@ test("a backtracking regex, a slow selector and a loop are stopped at the limit,
     const [e, ms] = stopped(() => within(fn, 100));
     assert.ok(e instanceof DeadlineExceeded, `${what}: ${e}`);
     assert.match((e as Error).message, /took over 100 ms and was stopped/);
-    // none of the three would end by itself: that it did is the proof it was stopped
-    assert.ok(ms >= 90, `${what}: ${Math.round(ms)} ms`);
+    assert.ok(ms >= 90 && ms < STOPPED_MS, `${what}: ${Math.round(ms)} ms`);
   }
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(fired, true);
