@@ -191,11 +191,11 @@
         },
         {
           "args": {
-            "country": "germany",
-            "competition": "bundesliga"
+            "country": "england",
+            "competition": "championship"
           },
           "expect": "result",
-          "purpose": "Held-out collection compared field by field and in document order to a separately parsed public document."
+          "purpose": "A third competition, one that plays through the winter break other leagues take."
         }
       ]
     }

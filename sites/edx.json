@@ -208,13 +208,12 @@
       "response": {
         "format": "embedded",
         "contentType": "text/html; charset=utf-8",
-        "extract": "@graph[1][0][2].hasPart",
         "pick": [
           "title=name",
           "url"
         ],
         "embedded": {
-          "regex": "<script type=\"application/ld\\+json\">([\\s\\S]*?)</script>"
+          "regex": "\"@type\":\"ItemList\",\"itemListElement\":(\\[)"
         }
       },
       "params": [

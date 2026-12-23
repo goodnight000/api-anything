@@ -233,6 +233,20 @@ export const KNOWN: Known[] = [
     class: "drift",
     why: "an automated browser with an empty profile is served a results page with no properties and the default dates",
   },
+  {
+    site: "google-flights",
+    op: "search",
+    case: "example",
+    class: "drift",
+    why: "Google sends the runner's address a page without the results on some days and a block on others",
+  },
+  {
+    site: "google-flights",
+    op: "top",
+    case: "example",
+    class: "drift",
+    why: "Google sends the runner's address a page without the results on some days and a block on others",
+  },
 ];
 
 export const known = (e: Entry, list: Known[] = KNOWN): Known | undefined =>

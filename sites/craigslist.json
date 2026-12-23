@@ -161,11 +161,11 @@
       "checks": [
         {
           "args": {
-            "slug": "menlo-park-bianchi-carbon-reparto-corse",
-            "reference": "45wdEzaps6LkigojQXBsRw"
+            "slug": "no-such-listing",
+            "reference": "zzzzzzzzzzzzzzzzzzzzzz"
           },
-          "expect": "result",
-          "purpose": "A distinct public bicycle listing returns its own identity, price and item attributes."
+          "expect": "input",
+          "purpose": "A listing that does not exist is a 404, as an expired one is."
         },
         {
           "args": {

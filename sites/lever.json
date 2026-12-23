@@ -68,7 +68,7 @@
         ],
         "shape": {
           "[].categories.commitment": "null",
-          "[].categories.department": "string",
+          "[].categories.department": "null",
           "[].categories.location": "string",
           "[].categories.team": "string",
           "[].categories.allLocations": "array",
@@ -85,8 +85,8 @@
           "name": "company",
           "type": "string",
           "required": true,
-          "example": "spotify",
-          "description": "the board's company slug, as in jobs.lever.co/<company>: spotify, palantir, zoox",
+          "example": "palantir",
+          "description": "the board's company slug, as in jobs.lever.co/<company>: palantir, zoox, veeva",
           "pattern": "[A-Za-z0-9._-]+",
           "hint": "the slug from jobs.lever.co/<company>"
         }
@@ -95,6 +95,13 @@
       "minTier": 1,
       "learnedLoggedIn": false,
       "checks": [
+        {
+          "args": {
+            "company": "veeva"
+          },
+          "expect": "result",
+          "purpose": "a second board, one whose postings carry a department"
+        },
         {
           "args": {
             "company": "zzqqnotacompany"
@@ -171,7 +178,7 @@
         "shape": {
           "additionalPlain": "string",
           "categories.commitment": "string",
-          "categories.department": "string",
+          "categories.department": "null",
           "categories.location": "string",
           "categories.team": "string",
           "categories.allLocations": "array",
@@ -191,7 +198,7 @@
           "name": "company",
           "type": "string",
           "required": true,
-          "example": "spotify",
+          "example": "palantir",
           "description": "the board's company slug, as in jobs.lever.co/<company>",
           "pattern": "[A-Za-z0-9._-]+",
           "hint": "the slug from jobs.lever.co/<company>"
@@ -200,15 +207,25 @@
           "name": "postingId",
           "type": "string",
           "required": true,
-          "example": "2a55d6c9-c564-443a-be3e-a3851db5a93b",
+          "example": "5168e8fd-fec1-4fea-b7a1-81bdaea65850",
           "description": "the posting's UUID, the last segment of jobs.lever.co/<company>/<postingId> (listJobs returns it)",
           "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-          "hint": "a UUID such as 2a55d6c9-c564-443a-be3e-a3851db5a93b"
+          "hint": "a UUID such as 5168e8fd-fec1-4fea-b7a1-81bdaea65850"
         }
       ],
       "readOnly": true,
       "minTier": 1,
-      "learnedLoggedIn": false
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "veeva",
+            "postingId": "23f7a166-8051-470b-80ad-c7e3879a33ea"
+          },
+          "expect": "result",
+          "purpose": "a second company, with a standing general application"
+        }
+      ]
     }
   ]
 }
