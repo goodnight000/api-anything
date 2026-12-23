@@ -48,6 +48,7 @@ holds the evidence behind it, including the api-anything bugs that must not come
 | `src/learnsite.ts` | `learn_site`: add's two runs with the user's args, the pick from the outline, a holdout call, a clean replay, then share |
 | `src/setup.ts` | `setup`: connect the MCP server and the skill to each agent, the key, the one question |
 | `src/skill.ts` | the skill folder's copies: install, the stamp, and refreshing an untouched older copy |
+| `src/sessions.ts` | `sessions`: each stored sign-in, its source and its end, names only; the expired and expiring problems `status` adds |
 | `src/login.ts`, `src/import.ts` | sign in by importing the everyday browser's cookies; re-import on `auth` |
 | `src/cli.ts`, `src/cli-main.ts`, `src/cli-help.ts`, `src/mcp.ts`, `src/mcp-learn.ts`, `src/index.ts`, `src/host.ts`, `src/version.ts` | entry points (thin CLI dispatcher + lazy command implementation and help), package version; `mcp-learn.ts` is the MCP `learn_site` tool; `host.ts` is `api-anything/host`, call-only (docs/HOST.md) |
 | `src/profile-state.ts`, `src/sqlite.ts`, `src/quiet.ts` | whether api-anything's own Chrome profile may hold a site's sign-in: a cookie name not known to be anonymous, offline; node:sqlite loaded without its warning; dropping one named warning of Node's or undici's |

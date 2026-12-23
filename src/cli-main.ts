@@ -436,6 +436,19 @@ async function cmdLogout({ pos }: Parsed): Promise<number> {
   return 0;
 }
 
+async function cmdSessions({ pos }: Parsed): Promise<number> {
+  const { sessions } = await load(import("./sessions.js"));
+  const found = sessions(pos[0]);
+  // the argument may be an address: its query is not repeated
+  if (pos[0] !== undefined && !found.length)
+    throw new Fail(
+      "no stored session for that site",
+      "api-anything sessions lists the stored ones; api-anything login <site> signs in",
+    );
+  out({ ok: true, sessions: found });
+  return 0;
+}
+
 function positive(text: string | undefined, flag: string): number | undefined {
   if (text === undefined) return undefined;
   if (!/^[1-9]\d*$/.test(text))
@@ -2187,6 +2200,7 @@ type Flag = keyof typeof OPTIONS;
 const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; flags: Flag[] }> = {
   login: { run: cmdLogin, flags: ["profile", "window", "cookies", "site"] },
   logout: { run: cmdLogout, flags: [] },
+  sessions: { run: cmdSessions, flags: [] },
   capture: { run: cmdCapture, flags: ["steps", "soft-from", "example", "write", "limit", "outline"] },
   inspect: { run: cmdInspect, flags: ["path", "extract", "pick", "html", "embedded", "outline", "example"] },
   add: {

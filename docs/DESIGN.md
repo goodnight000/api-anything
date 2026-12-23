@@ -1247,7 +1247,8 @@ an ok rate 20 points lower (3 calls in each window at least: fewer say nothing).
 carries `next`, phrased as a call's is. A read remembered above its own `minTier` is called once
 with `--max-tier` at that tier. That needs no new mechanism: an answer at the op's own tier already
 forgets the escalation. It also carries `storage`, whether credential files are sealed here, and a
-`plaintext` problem for each session file left unsealed with no key ("Sealed files").
+`plaintext` problem for each session file left unsealed with no key ("Sealed files"), and
+`session_expired` or `session_expiring` for a sign-in the site's ops need (`sessions`, under Logging in).
 At tier 2 `timeoutMs` sets one deadline at the start of the page fetch, before opening Chrome:
 the browser's start, session seeding, pacing, the first load of the origin page, every hop of the
 fetch, and the wait and second fetch after the page navigated all draw on it. A transient
@@ -2929,6 +2930,16 @@ or whose literal (outside `{param}`s) is random-looking; add's save and `export`
   duplicate guard records the write, so a call that sends nothing leaves nothing for a repeat to be
   held back by. Nothing sent means the send-once rule is untouched. This check ignores `guestCookies` (see above), so a guest's write still
   reaches the server, whose 401 or 403 is retried as any write's is.
+- **`sessions [site]`** (`sessions.ts`) lists the stored sessions from their files: `loggedIn`, `source`,
+  the sign-in cookies' names, the earliest `expiresAt` among them and `updatedAt`. It uses the rules a
+  login is judged by (`signInCookies`, `loggedIn`, guest names aside, `loginCookies` alone when pinned).
+  `problem` is `session_expired` or, within 3 days of the end, `session_expiring`, each with a `next` by
+  the session's source. A save drops expired cookies, so a login on record with no live sign-in cookie
+  is also expired when the spec pins `loginCookies` or has an op learned signed in. `status` and
+  `site_status` add both as problems for sites with an op learned signed in (`sessionProblems`). There
+  is no MCP tool of its own: an agent reads `site_status`, and the list is for a person. It sends
+  nothing and saves nothing, a file that cannot be opened is one entry with its reason, and cookie
+  names are the only part of a session it prints.
 - **`logout <site|url>`** takes what `login` takes: a site or session file of that very name first
   (the names `status` and a seal error list), else the site `login` would name for that domain or URL;
   a name that is neither is an error, never a success. It deletes the session file (it reads no sealed
@@ -3061,7 +3072,7 @@ independent alternative.
 ## Agent interface
 
 - **CLI** `api-anything`:
-  - `login <site|url> [--profile "Chrome/Profile 1"] [--window] [--cookies <file>]`, `logout <site>`
+  - `login <site|url> [--profile "Chrome/Profile 1"] [--window] [--cookies <file>]`, `logout <site>`, `sessions [site]`
   - `capture <url> [--steps ...] [--interactive]` prints a compact, noise-filtered list of candidate
     requests with ids. Its `next` recommends the learn step, unless the page is a bot challenge, a
     sign-in page, or an HTTP error that is itself the best candidate (an erroring document that loaded

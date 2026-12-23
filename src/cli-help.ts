@@ -41,6 +41,13 @@ export const HELP: Readonly<Record<string, string>> = {
   pages stored there (localStorage, IndexedDB); "cookies-cleared" means the storage could not be
   cleared, as why says. With API_ANYTHING_CDP_SESSIONS=user the attached browser is yours and is left
   as it is: browser says it keeps its own sign-in, which calls of your own specs still use.`,
+  sessions: `api-anything sessions [site]
+  Lists each stored session, from local files only: site, loggedIn, source (the browser and profile it
+  was imported from, window or file; none when no login is on record), signInCookies (names, never
+  values), expiresAt (when the earliest of them expires; absent when none says) and updatedAt.
+  problem is session_expired, or session_expiring within 3 days of the end, with the next that renews
+  it; status says the same for sites whose operations need a sign-in. A session file that cannot be
+  opened is an entry with error and next. Nothing is sent.`,
   capture: `api-anything capture <url> [--steps <json>] [--soft-from <url>] [--example k=v]... [--write] [--limit n] [--outline]
   Loads the page in the browser and lists the requests it made, noise filtered and ranked (requests carrying
   the --example values first). Saves everything as a capture id for: add --from <id> --pick-request <n>,
@@ -246,7 +253,8 @@ export const HELP: Readonly<Record<string, string>> = {
   its last heal, its last verify outcome, its writes of the last 24 h by what each did, and from the
   call log (calls.jsonl, 30 days kept) the calls of the last 24 h and 7 days: count, ok rate, tiers,
   heals, median ms, and the last call's class. degraded: the last 24 h ran at a higher tier, or with
-  an ok rate 20 points lower, than the 6 days before. problems lists each one with its next step.
+  an ok rate 20 points lower, than the 6 days before. problems lists each one with its next step,
+  session_expired and session_expiring among them: a stored sign-in the site's operations need.
   Without a site: every site with something on record here.`,
   stats: `api-anything stats [--days n] [--card]
   What this machine's calls did, from the local call log only (nothing is sent): calls, okRate, sent
@@ -407,7 +415,7 @@ export const usage = (version: string) =>
   api-anything setup [--agents claude-code,...] [--yes | --no-share] [--verify] [--local-only] [--pin] [--dry-run]
   api-anything learn <url-template> --args k=v --args2 k=v --args3 k=v
   api-anything login <site|url> [--profile ... | --window | --cookies <file>]
-  api-anything logout <site>
+  api-anything logout <site> | sessions [site]
   api-anything capture <url> [--steps ...]
   api-anything add <site> <op> (--trigger <url-template> | --har <file>) --example k=v [--example2 k=v] [--write]
   api-anything call <site> <op> [k=v ...] [--file name=@path] [--allow-writes]

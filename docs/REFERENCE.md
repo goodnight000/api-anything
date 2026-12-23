@@ -509,7 +509,9 @@ nothing and needs no browser. Output is one line of JSON:
   `API_ANYTHING_KEY`), `settings` (`settings.json` cannot be read, so this install is local-only until
   it is fixed or replaced), `login` (the site's session has no browser sign-in on record while one
   for its host is saved under the host's name, from a login run before the site was added: `next`
-  names the login that records it for the site), `review` (this install's upload of the op is held for
+  names the login that records it for the site), `session_expired` and `session_expiring` (the stored
+  sign-in of a site whose operations need one has expired, or ends within 3 days; see
+  [`sessions`](#stored-sign-ins-api-anything-sessions-site)), `review` (this install's upload of the op is held for
   review, served only to this install; the op's `review` gives its version and the causes by category,
   and `next` the step there is, most often none but waiting for a maintainer). `next` is phrased as a
   call's `next`;
@@ -718,6 +720,31 @@ In short:
 - **A write learned while signed in** isn't sent while the session has no live login cookie.
 - Live cookie and session values are replaced by `[redacted]` in every `reason` and `next`.
 
+### Stored sign-ins: `api-anything sessions [site]`
+
+`sessions` lists each stored session, so you can see which sign-ins are about to end before a call fails:
+
+```json
+{"ok":true,"sessions":[{"site":"linkedin","loggedIn":true,"source":"chrome:Profile 1","profile":"Chrome/Profile 1","signInCookies":["li_at"],"expiresAt":"2026-12-25T08:00:00.000Z","updatedAt":"2026-12-20T09:12:44.120Z","problem":"session_expiring","next":"to renew it before it ends, ask the user to sign in to the site in Chrome profile \"Work\" if it is signed out there, then run: api-anything login linkedin"}]}
+```
+
+- `source` is the browser and profile the cookies came from (`profile` is the same as `--profile` takes
+  it), `window` or `file`. It is absent when no login is on record: a call can store the cookies a site
+  gives every visitor.
+- `signInCookies` holds names only. They are chosen as "What counts as signed in" says above. `missing`
+  names those the spec's `loginCookies` lists that the session holds no live cookie of.
+- `expiresAt` is when the earliest of them expires, absent when none of them has a date. A site can end a
+  sign-in sooner than its cookie says.
+- `problem` is `session_expired`, or `session_expiring` when the sign-in ends within 3 days, with the
+  `next` that renews it. A site whose spec needs a sign-in also counts as expired when a login is on
+  record and no sign-in cookie is left.
+- A session file that cannot be opened, for example because its key store is not on this machine, is one
+  entry with `error` and `next`.
+
+It reads local files only and sends nothing. No cookie value, session value or page address is shown. It
+changes nothing, except that the first run with a key finishes sealing older files, as every command
+does. `site` takes what `login` takes; a site with no stored session is an error. `status` and the MCP
+`site_status` report the same two problems for sites whose operations need a sign-in.
 ## Read batches and stdin
 
 `call --json -` reads one args object from stdin (at most 4 MiB). Positional `k=v` arguments
