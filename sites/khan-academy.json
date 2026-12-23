@@ -9,7 +9,7 @@
       "description": "Get public course identity and short catalog description.",
       "request": {
         "method": "GET",
-        "url": "https://www.khanacademy.org/api/internal/graphql/ContentRouteCourseData?hash=2276677658&fastly_cacheable=persist_until_publish&variables=%7B%22path%22%3A%22%7Bsubject%7D%2F%7Bcourse%7D%22%2C%22countryCode%22%3A%22US%22%7D&lang=en&app=khanacademy",
+        "url": "https://www.khanacademy.org/api/internal/graphql/ContentRouteCourseData?hash=2435024738&fastly_cacheable=persist_until_publish&variables=%7B%22path%22%3A%22%7Bsubject%7D%2F%7Bcourse%7D%22%2C%22countryCode%22%3A%22US%22%7D&lang=en&app=khanacademy",
         "headers": {
           "accept": "*/*",
           "referer": "https://www.khanacademy.org/{subject}/{course}",
@@ -118,7 +118,7 @@
       "description": "List public course units in the order returned by the course frontend.",
       "request": {
         "method": "GET",
-        "url": "https://www.khanacademy.org/api/internal/graphql/ContentRouteCourseData?hash=2276677658&fastly_cacheable=persist_until_publish&variables=%7B%22path%22%3A%22%7Bsubject%7D%2F%7Bcourse%7D%22%2C%22countryCode%22%3A%22US%22%7D&lang=en&app=khanacademy",
+        "url": "https://www.khanacademy.org/api/internal/graphql/ContentRouteCourseData?hash=2435024738&fastly_cacheable=persist_until_publish&variables=%7B%22path%22%3A%22%7Bsubject%7D%2F%7Bcourse%7D%22%2C%22countryCode%22%3A%22US%22%7D&lang=en&app=khanacademy",
         "headers": {
           "accept": "*/*",
           "referer": "https://www.khanacademy.org/{subject}/{course}",

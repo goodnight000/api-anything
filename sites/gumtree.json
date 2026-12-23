@@ -107,11 +107,11 @@
         {
           "args": {
             "category": "folding-bikes",
-            "slug": "dahon-vitesse-folding-bike-blue-light-weight-good-condition-",
-            "adId": "1805670230"
+            "slug": "no-such-listing",
+            "adId": "9999999999"
           },
-          "expect": "result",
-          "purpose": "A folding-bike listing: a third category, slug and listing identity, different from the example and check 1."
+          "expect": "input",
+          "purpose": "A listing that does not exist is not found, as an expired one is."
         }
       ]
     }

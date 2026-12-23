@@ -91,7 +91,7 @@
           "type": "string",
           "required": true,
           "description": "The company board slug from apply.workable.com/<company>.",
-          "example": "reeds",
+          "example": "evolving-web",
           "pattern": "[A-Za-z0-9_-]+"
         },
         {
@@ -99,7 +99,7 @@
           "type": "string",
           "required": true,
           "description": "The job shortcode from the /j/<shortcode> posting URL.",
-          "example": "A88C321C31",
+          "example": "D692D75BF4",
           "pattern": "[A-Za-z0-9]+"
         }
       ],
@@ -109,11 +109,11 @@
       "checks": [
         {
           "args": {
-            "company": "thrive-7",
-            "shortcode": "FCAAE7F7E9"
+            "company": "flyability",
+            "shortcode": "43B9C1BC05"
           },
           "expect": "result",
-          "purpose": "A second public company and posting."
+          "purpose": "A second public company, with a standing open application."
         }
       ]
     }
