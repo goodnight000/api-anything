@@ -3,11 +3,23 @@
 Every release is on [npm](https://www.npmjs.com/package/api-anything). Live verification results
 and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md).
 
-## Unreleased
+## 0.10.1, 2026-12-23
+
+Update if you read posts from X: `x.getTweet` in earlier versions stopped working on December 23.
 
 ### Fixed
 
 - A learning run could fail with "Target page, context or browser has been closed" because another run's page closed as it started, and then every later run failed the same way until the browser closed. Such a run now takes a new browser, after the other runs in the old one have ended (#412).
+- `x.getTweet` works again. X took the data out of its public pages on December 23. It now also returns likes, reposts, replies, quotes, bookmarks, views and every image, and a long post's whole text. Its fields are new: `author_url`, `url` and `card` are gone, `published_at` is now `created_at_ms`, and `image` is now `media`.
+- `aldi.applianceDetails` and `workday.getJob` have examples that still exist.
+
+### Added
+
+- `x.listUserPosts`: the newest posts of a public X account, up to 5, with their counts. It needs no account and no browser.
+
+### Removed
+
+- `x.getProfile`, whose page no longer holds the profile. `x.getUser` returns the same facts and the follower counts.
 
 ## 0.10.0, 2026-12-23
 

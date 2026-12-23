@@ -1,33 +1,34 @@
-No account is needed. Individual public posts are available; recent-post timelines are not included.
+No account is needed.
 
-- An unknown handle returns `input` from both ops.
-- `getProfile`'s `title` looks like "NASA (@NASA) on X".
+- An unknown handle and a post that is gone both return `input`.
+- `listUserPosts` returns what X shows a logged-out visitor: the account's 4 or 5 newest posts of its own. The
+  pinned post, reposts and replies are not in the list, and there is no second page.
 - `getUser`'s `verification.verified_type` (`"Business"`, `"Government"`) is missing for an account
   without a typed badge.
 - `getUser`'s `avatar.image_url` is the `_normal` (48 px) size. Replace `_normal` with `_400x400` for
   a larger one.
-- `getUser` sends X's public bearer, which X could rotate. Then X answers 400 "Bad Authentication
+- `getTweet` takes the decimal ID from a post's URL, as a string, or an `id` from `listUserPosts`. In both,
+  `created_at_ms` is milliseconds since the epoch, `views` is text and missing on old posts, and `media` holds
+  image addresses. The post's page is `https://x.com/<handle>/status/<id>`. Replies' text, quoted posts and
+  video files are not returned.
+- All three send X's public bearer, which X could rotate. Then X answers 400 "Bad Authentication
   data" (code 215), and the call re-learns the bearer from the page (a browser run, once).
-- `getTweet` takes the decimal ID from a post's URL, as a string. It reads the status page's `<meta>`
-  tags (the same source `getProfile` uses): text, author name and handle, publish time, canonical URL,
-  card type and card image. The text is the page's meta description, which drops a trailing link to
-  attached media (the media itself is `image`); logged out, engagement counts are not in the tags.
-  Reposts can include quotes; a separate quote count and quoted post ID are not returned, and video
-  URLs are not.
 
 ## Maintainer notes
 
-Verified 2026-09-27, logged out, from a US IP. `api-anything verify x` passes, and both ops were called
+Verified 2026-09-27, logged out, from a US IP. `api-anything verify x` passes, and `getUser` was called
 from a clean `API_ANYTHING_HOME` using only this bundled spec: tier 1, no cookies, no browser.
 
 | op | args | returns | tier |
 |---|---|---|---|
 | `getUser` | `screen_name` (example `nasa`) | `rest_id`, `core.name`, `core.screen_name`, `core.created_at_ms`, `profile_bio.description`, `location.location`, `relationship_counts.followers`/`following`, `tweet_counts.tweets`, `verification.*`, `privacy.protected`, `avatar.image_url`, `banner.image_url` | 1 (GraphQL GET, about 150 ms) |
-| `getProfile` | `screen_name` (example `nasa`) | `title` ("NASA (@NASA) on X"), `screen_name`, `bio`, `avatar`, `banner`, `posts` as displayed ("74.3K"), `joined` ("December 2007"), `url`. No follower count | 1 (GET of the profile page, about 1 s) |
+| `getTweet` | `tweetId` (example `1354143047324299264`) | `id`, `text`, `author`, `handle`, `created_at_ms`, `lang`, `likes`, `reposts`, `replies`, `quotes`, `bookmarks`, `views`, `media` | 1 (GraphQL GET, about 100 ms) |
+| `listUserPosts` | `screen_name` (example `nasa`) | per post, the fields of `getTweet` but `author` and `handle` | 1 (GraphQL GET) |
 
 ```sh
 api-anything call x getUser screen_name=spacex
-api-anything call x getProfile screen_name=NASAWebb
+api-anything call x listUserPosts screen_name=OpenAI
+api-anything call x getTweet tweetId=20
 ```
 
 ### How it works
@@ -36,12 +37,10 @@ api-anything call x getProfile screen_name=NASAWebb
   with the public web-app bearer (the same constant X's JavaScript sends for every logged-out
   visitor) and a browser user agent. Guest token, cookies and `x-client-transaction-id` are not
   needed for this query, so they were removed from the spec by hand.
-- **getProfile** fetches `https://x.com/<screen_name>` and reads the `<meta>` tags with a
-  `response.html` recipe. It was learned entirely with `api-anything add ... --html`.
 
 ### How getUser was learned
 
-A hard load of `x.com/<screen_name>` makes no `UserByScreenName` request: X's frontend runs it
+In September a hard load of `x.com/<screen_name>` made no `UserByScreenName` request: X's frontend ran it
 server-side. An in-app navigation does send it, and `--soft-from` now navigates through the
 app's router (history API + `popstate`) instead of a full page load:
 
@@ -57,44 +56,37 @@ browser sends the same one) and lets `export` write it. The guest token and
 
 ### Known limits
 
-- **Healing getUser.** A rotated queryId returns 404 "Query not found" (drift). The browserless
-  rescan finds the new id in the SSR document (`key:"<queryId>{...}",name:"UserByScreenName"`).
-  Recapture and tier 3 run the soft-navigation trigger (from `x.com/spacex`).
+- **Healing.** A rotated queryId returns 404 "Query not found" (drift). Until X's pages lost their data, the
+  browserless rescan found the new id in the document. Now a recapture does: with the ids of `getUser` and
+  `getTweet` broken on purpose on 2026-12-23, both healed in one call (5 s and 3 s), and so did `listUserPosts` (4 s).
 - **Unknown handle:** `getUser` gets `200 {"data":{}}`. api-anything replays the example handle, which
-  still answers, and returns `input` in about 1 s, with no heal and no browser. `getProfile`
-  returns `input` too (HTTP 404).
+  still answers, and returns `input` in about 1 s, with no heal and no browser.
 - If you query `spacex` itself, the soft-nav trigger's neutral page is the target page. This only
   matters for recapture.
-- **No timeline operation.** Logged out, `UserOriginalsTimeline` returns an empty 404, even when sent by X's own
-  frontend after a soft navigation. Tweets exist only in the SSR HTML, as a JS literal.
 - Protected, suspended and logged-in-only fields were not tested.
 
-## 2026-12-05: public post, logged out
+## 2026-12-23: X's pages lost their data
 
-| op | args | returns | tier |
-|---|---|---|---|
-| `getTweet` | `tweetId` (example `1354143047324299264`) | text, author name and handle, publish time, canonical URL, card type and card image | 1, including a clean home |
+`https://x.com/<handle>` and `/status/<id>` now answer a 17 KB shell to every logged-out visitor: no `<meta>`
+tags, title "X". `getProfile` and `getTweet`, which read those tags, answered `drift`.
 
-`getTweet` reads the status page's `<meta>` tags with a `response.html` recipe over `head`, the same
-source and pattern as `getProfile`. It sends `https://x.com/i/status/{tweetId}`, which redirects to the
-post's canonical author path; the matcher wildcards both parts. The checks are `20` and the NASA post
-`2116263878807998722` (a media post: `og:image` is the photo) for a result, and a deleted post for
-`input`. The text is the page's meta description: a link to attached media at the end is dropped, and
-`image` carries the media itself. Logged out, engagement counts are not in the tags.
-
-The previous recipe read the server-rendered `<article>`. X now keeps those copies under a hidden
-hydration container, so every tier and a re-learn read the same hidden copy and a heal cannot fix it.
-The meta tags are outside that container and stay readable.
-
-The public Tweet embed loaded its HTML but did not make a tweet-result request in the capture.
-The separate embedded-timeline endpoint returned HTTP 429, so testing that endpoint stopped.
-This does not establish whether its timeline is generally available. No session values are stored.
+- **getTweet** was learned again from the request the page now sends,
+  `GET api.x.com/graphql/<queryId>/TweetResultByRestId?variables={"restId":...}`. The public bearer and a
+  browser user agent are enough, so the guest token and `x-client-transaction-id` were left out by hand. The
+  learned shape holds only what three posts share (`20`, `1354143047324299264`, `2116263878807998722`): the view
+  count and the media fields are not on every post. A deleted post gets `200` with no `result`; the example
+  still answers, so the call returns `input`. A post longer than 280 characters
+  has its whole text in `note_tweet`, and `details.full_text` is cut, so `text` is the
+  first where a post has it (of two picks of one name, the later one found wins).
+- **getProfile** was removed. `getUser` has the same facts, with the join date as a number, and the follower counts.
+- **listUserPosts** is new. `UserOriginalsTimeline`, which used to answer logged-out visitors with an empty 404,
+  now answers with 5 entries, and with the public bearer alone. `TimelineAddEntries` holds the newest posts;
+  the pinned one is in an instruction of its own, which the extract path does not read.
+- `api-anything verify x`: 8 of 8, tier 1, logged out.
 
 ## 2026-12-12: the web-app bearer is X's, and X rotates it
 
-The `authorization` header on the four ops is X's public web-app bearer, not an account's: it is
-in the spec on purpose, needs no user credential, and any caller may send it. It is also the first
-thing X rotates. When `getUser` answers `auth` or `error` with no data while `getProfile` and
-`getTweet` still work, suspect that line before the wall: the two page ops read SSR HTML and send
-no bearer, so they say nothing about it. Re-learn one `getUser` call in the browser to take both
-the bearer and the queryId at `sites/x.json:81`.
+The `authorization` header is X's public web-app bearer, not an account's: it is in the spec on purpose, needs
+no user credential, and any caller may send it. It is also the first thing X rotates. When all three ops answer
+`auth` or `error` with no data, suspect that line before the wall. Re-learn one `getUser` call in the browser to
+take both the bearer and the queryId.

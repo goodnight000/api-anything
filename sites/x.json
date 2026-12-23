@@ -2,77 +2,8 @@
   "name": "x",
   "displayName": "X (Twitter)",
   "baseUrl": "https://x.com",
-  "description": "Public X (Twitter) profiles and individual posts, logged out: account details, profile cards, and post text, author, time and card image.",
+  "description": "Public X (Twitter) profiles and posts, logged out: account details and follower counts, an account's newest posts, and any post by ID with its text, author, time, media and counts of likes, reposts, replies and views.",
   "operations": [
-    {
-      "name": "getProfile",
-      "description": "Profile card of an X account from its server-rendered page (meta tags): name, bio, avatar, banner, post count as displayed (e.g. \"74.3K\"), join month. No follower count. Fallback if getUser breaks.",
-      "request": {
-        "method": "GET",
-        "url": "https://x.com/%7Bscreen_name%7D",
-        "headers": {
-          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
-          "accept-language": "en-US,en;q=0.9",
-          "priority": "u=0, i",
-          "sec-ch-ua": "\"Google Chrome\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"",
-          "sec-ch-ua-mobile": "?0",
-          "sec-ch-ua-platform": "\"macOS\"",
-          "sec-fetch-dest": "document",
-          "sec-fetch-mode": "navigate",
-          "sec-fetch-site": "none",
-          "sec-fetch-user": "?1",
-          "upgrade-insecure-requests": "1",
-          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
-        }
-      },
-      "slots": [
-        {
-          "param": "screen_name",
-          "at": [
-            "path:0"
-          ]
-        }
-      ],
-      "volatile": [],
-      "trigger": {
-        "url": "https://x.com/{screen_name}"
-      },
-      "match": {
-        "method": "GET",
-        "host": "x.com",
-        "path": "/*"
-      },
-      "response": {
-        "format": "html",
-        "contentType": "text/html; charset=UTF-8",
-        "html": {
-          "items": "head",
-          "fields": {
-            "title": "meta[property=\"og:title\"]@content",
-            "screen_name": "meta[property=\"profile:username\"]@content",
-            "bio": "meta[name=\"description\"]@content",
-            "avatar": "meta[property=\"og:image\"]@content",
-            "banner": "meta[name=\"twitter:image\"]@content",
-            "posts": "meta[name=\"twitter:data1\"]@content",
-            "joined": "meta[name=\"twitter:data2\"]@content",
-            "url": "meta[property=\"og:url\"]@content"
-          }
-        }
-      },
-      "params": [
-        {
-          "name": "screen_name",
-          "type": "string",
-          "required": true,
-          "example": "nasa",
-          "description": "account handle without @, e.g. nasa"
-        }
-      ],
-      "readOnly": true,
-      "minTier": 1,
-      "learnedLoggedIn": false,
-      "learnedAt": "2026-09-27T11:07:35.213Z"
-    },
     {
       "name": "getUser",
       "description": "Public profile of an X account by screen name: id, name, bio, location, follower/following/post counts, verification, avatar. Uses the UserByScreenName GraphQL query with the public web-app bearer; no account needed.",
@@ -228,57 +159,125 @@
     },
     {
       "name": "getTweet",
-      "description": "Read a public post by ID from its status page's meta tags (the same source getProfile reads): text, author and handle, publish time, canonical URL, card type and the card image (the post's media, else the author's avatar). Logged out, engagement counts are not in the tags.",
+      "description": "Public X post by ID: text, author name and handle, time (ms since the epoch), language, counts of likes, reposts, replies, quotes and bookmarks, views (text), and media addresses. Uses the TweetResultByRestId GraphQL query with the public web-app bearer; no account needed.",
       "request": {
         "method": "GET",
-        "url": "https://x.com/i/status/%7BtweetId%7D",
+        "url": "https://api.x.com/graphql/Rmw8uYjnKGzhFtcqQVlvRQ/TweetResultByRestId?variables=%7B%22restId%22%3A%22%7BtweetId%7D%22%2C%22withFocalTweet%22%3Atrue%2C%22__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider%22%3Afalse%2C%22__relay_internal__pv__replydownvoteenabledrelayprovider%22%3Afalse%2C%22__relay_internal__pv__xclientsfeaturestweetcomponentspostctapostctafetchenabledrelayprovider%22%3Atrue%2C%22__relay_internal__pv__xclientsfeaturestweetcomponentsgrokanalyzepostrelayprovider%22%3Atrue%2C%22__relay_internal__pv__xclientsfeaturestranslationgroktranslatedpostenabledrelayprovider%22%3Atrue%2C%22__relay_internal__pv__xclientsfeaturestranslationnoteautotranslationenabledrelayprovider%22%3Atrue%2C%22__relay_internal__pv__brandpartnerlabelenabledrelayprovider%22%3Afalse%2C%22__relay_internal__pv__brandpartnerreviewenabledrelayprovider%22%3Afalse%2C%22__relay_internal__pv__xclientsfeaturestweetcomponentsmediavideochaptersfetchenabledrelayprovider%22%3Afalse%2C%22__relay_internal__pv__brandpartnertaggingenabledrelayprovider%22%3Afalse%2C%22__relay_internal__pv__composerv2enabledrelayprovider%22%3Afalse%2C%22__relay_internal__pv__xclientsfeaturestweetliveeventpostcontextliveeventpostcontextenabledrelayprovider%22%3Atrue%2C%22__relay_internal__pv__xclientsfeaturestweetsportspostcontextenabledrelayprovider%22%3Atrue%7D",
         "headers": {
-          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept": "*/*",
           "accept-language": "en-US,en;q=0.9",
-          "priority": "u=0, i",
-          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "authorization": "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
+          "content-type": "application/json",
+          "origin": "https://x.com",
+          "priority": "u=1, i",
+          "referer": "https://x.com/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"",
           "sec-ch-ua-mobile": "?0",
           "sec-ch-ua-platform": "\"macOS\"",
-          "sec-fetch-dest": "document",
-          "sec-fetch-mode": "navigate",
-          "sec-fetch-site": "none",
-          "sec-fetch-user": "?1",
-          "upgrade-insecure-requests": "1",
-          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-site",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+          "x-twitter-active-user": "yes",
+          "x-twitter-client-language": "en"
         }
       },
       "slots": [
         {
           "param": "tweetId",
           "at": [
-            "path:2"
+            "query:variables",
+            "json:/restId"
           ]
         }
       ],
-      "volatile": [],
+      "volatile": [
+        {
+          "at": [
+            "path:1"
+          ],
+          "shape": {
+            "charset": "base64url",
+            "length": 22
+          },
+          "anchor": "TweetResultByRestId"
+        }
+      ],
       "trigger": {
         "url": "https://x.com/i/status/{tweetId}"
       },
       "match": {
         "method": "GET",
-        "host": "x.com",
-        "path": "/*/status/*"
+        "host": "api.x.com",
+        "path": "/graphql/*/TweetResultByRestId"
       },
       "response": {
-        "format": "html",
-        "contentType": "text/html; charset=UTF-8",
-        "html": {
-          "items": "head",
-          "fields": {
-            "text": "meta[property=\"og:description\"]@content",
-            "author": "meta[property=\"og:title\"]@content",
-            "handle": "meta[name=\"twitter:creator\"]@content",
-            "author_url": "meta[property=\"article:author\"]@content",
-            "published_at": "meta[property=\"article:published_time\"]@content",
-            "url": "meta[property=\"og:url\"]@content",
-            "card": "meta[name=\"twitter:card\"]@content",
-            "image": "meta[property=\"og:image\"]@content"
-          }
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.tweet_result_by_rest_id.result",
+        "pick": [
+          "id=rest_id",
+          "text=details.full_text",
+          "text=note_tweet.note_tweet_results.result.text",
+          "author=core.user_results.result.core.name",
+          "handle=core.user_results.result.core.screen_name",
+          "created_at_ms=details.created_at_ms",
+          "lang=legacy.lang",
+          "likes=counts.favorite_count",
+          "reposts=counts.retweet_count",
+          "replies=counts.reply_count",
+          "quotes=counts.quote_count",
+          "bookmarks=counts.bookmark_count",
+          "views=views.count",
+          "media=media_entities2[*].media_url_https"
+        ],
+        "shape": {
+          "data": "object",
+          "data.tweet_result_by_rest_id": "object",
+          "data.tweet_result_by_rest_id.id": "string",
+          "data.tweet_result_by_rest_id.rest_id": "string",
+          "data.tweet_result_by_rest_id.result": "object",
+          "data.tweet_result_by_rest_id.result.__isTweetResult": "string",
+          "data.tweet_result_by_rest_id.result.__typename": "string",
+          "data.tweet_result_by_rest_id.result.cashtag_attachments": "array",
+          "data.tweet_result_by_rest_id.result.core": "object",
+          "data.tweet_result_by_rest_id.result.core.user_results": "object",
+          "data.tweet_result_by_rest_id.result.core.user_results.id": "string",
+          "data.tweet_result_by_rest_id.result.core.user_results.rest_id": "string",
+          "data.tweet_result_by_rest_id.result.core.user_results.result": "object",
+          "data.tweet_result_by_rest_id.result.counts": "object",
+          "data.tweet_result_by_rest_id.result.counts.bookmark_count": "number",
+          "data.tweet_result_by_rest_id.result.counts.favorite_count": "number",
+          "data.tweet_result_by_rest_id.result.counts.quote_count": "number",
+          "data.tweet_result_by_rest_id.result.counts.reply_count": "number",
+          "data.tweet_result_by_rest_id.result.counts.retweet_count": "number",
+          "data.tweet_result_by_rest_id.result.details": "object",
+          "data.tweet_result_by_rest_id.result.details.cashtag_entities": "array",
+          "data.tweet_result_by_rest_id.result.details.created_at_ms": "number",
+          "data.tweet_result_by_rest_id.result.details.display_text_range": "array",
+          "data.tweet_result_by_rest_id.result.details.display_text_range[]": "number",
+          "data.tweet_result_by_rest_id.result.details.full_text": "string",
+          "data.tweet_result_by_rest_id.result.details.hashtag_entities": "array",
+          "data.tweet_result_by_rest_id.result.details.smarttags": "array",
+          "data.tweet_result_by_rest_id.result.edit_control": "object",
+          "data.tweet_result_by_rest_id.result.edit_control.__typename": "string",
+          "data.tweet_result_by_rest_id.result.edit_control.edit_tweet_ids": "array",
+          "data.tweet_result_by_rest_id.result.edit_control.edit_tweet_ids[]": "string",
+          "data.tweet_result_by_rest_id.result.grok_translated_post_with_availability": "object",
+          "data.tweet_result_by_rest_id.result.grok_translated_post_with_availability.__typename": "string",
+          "data.tweet_result_by_rest_id.result.grok_translated_post_with_availability.is_available": "boolean",
+          "data.tweet_result_by_rest_id.result.id": "string",
+          "data.tweet_result_by_rest_id.result.is_translatable": "boolean",
+          "data.tweet_result_by_rest_id.result.legacy": "object",
+          "data.tweet_result_by_rest_id.result.legacy.entities": "object",
+          "data.tweet_result_by_rest_id.result.legacy.lang": "string",
+          "data.tweet_result_by_rest_id.result.media_entities2": "array",
+          "data.tweet_result_by_rest_id.result.mention_entities": "array",
+          "data.tweet_result_by_rest_id.result.quick_promote_eligibility": "object",
+          "data.tweet_result_by_rest_id.result.quick_promote_eligibility.eligibility": "string",
+          "data.tweet_result_by_rest_id.result.rest_id": "string",
+          "data.tweet_result_by_rest_id.result.url_entities": "array",
+          "data.tweet_result_by_rest_id.result.views": "object"
         }
       },
       "params": [
@@ -291,8 +290,9 @@
         }
       ],
       "readOnly": true,
-      "minTier": 1,
-      "learnedLoggedIn": false,
+      "public": [
+        "authorization"
+      ],
       "checks": [
         {
           "args": {
@@ -315,7 +315,129 @@
           "expect": "input",
           "purpose": "Missing post returns 404"
         }
-      ]
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "learnedAt": "2026-12-23T23:33:38.511Z"
+    },
+    {
+      "name": "listUserPosts",
+      "description": "The newest posts of a public X account by screen name, up to 5, without its pinned post, reposts or replies. Per post: id, text, time (ms since the epoch), language, counts of likes, reposts, replies, quotes and bookmarks, views (text), and media addresses. Uses the UserOriginalsTimeline GraphQL query with the public web-app bearer; no account needed.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.x.com/graphql/JPHh5YxR8-2_Y5zRE0FHrQ/UserOriginalsTimeline?variables=%7B%22screenName%22%3A%22%7Bscreen_name%7D%22%2C%22count%22%3A20%2C%22cursor%22%3Anull%2C%22sortByMostLiked%22%3Anull%2C%22__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider%22%3Afalse%2C%22__relay_internal__pv__xclientsfeaturestweetcomponentssupplementaryframeenabledrelayprovider%22%3Afalse%2C%22__relay_internal__pv__replydownvoteenabledrelayprovider%22%3Afalse%2C%22__relay_internal__pv__xclientsfeaturestweetcomponentspostctapostctafetchenabledrelayprovider%22%3Atrue%2C%22__relay_internal__pv__xclientsfeaturestweetcomponentsgrokanalyzepostrelayprovider%22%3Atrue%2C%22__relay_internal__pv__xclientsfeaturestranslationgroktranslatedpostenabledrelayprovider%22%3Atrue%2C%22__relay_internal__pv__xclientsfeaturestranslationnoteautotranslationenabledrelayprovider%22%3Atrue%2C%22__relay_internal__pv__brandpartnerlabelenabledrelayprovider%22%3Afalse%2C%22__relay_internal__pv__brandpartnerreviewenabledrelayprovider%22%3Afalse%2C%22__relay_internal__pv__xclientsfeaturestweetcomponentsmediavideochaptersfetchenabledrelayprovider%22%3Afalse%2C%22__relay_internal__pv__brandpartnertaggingenabledrelayprovider%22%3Afalse%2C%22__relay_internal__pv__composerv2enabledrelayprovider%22%3Afalse%2C%22__relay_internal__pv__xclientsfeaturestweetliveeventpostcontextliveeventpostcontextenabledrelayprovider%22%3Atrue%2C%22__relay_internal__pv__xclientsfeaturestweetsportspostcontextenabledrelayprovider%22%3Atrue%2C%22__relay_internal__pv__timelineuserbioautotranslationrelayprovider%22%3Atrue%7D",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "authorization": "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
+          "content-type": "application/json",
+          "origin": "https://x.com",
+          "priority": "u=1, i",
+          "referer": "https://x.com/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-site",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",
+          "x-twitter-active-user": "yes",
+          "x-twitter-client-language": "en"
+        }
+      },
+      "slots": [
+        {
+          "param": "screen_name",
+          "at": [
+            "query:variables",
+            "json:/screenName"
+          ]
+        }
+      ],
+      "volatile": [
+        {
+          "at": [
+            "path:1"
+          ],
+          "shape": {
+            "charset": "base64url",
+            "length": 22
+          },
+          "anchor": "UserOriginalsTimeline"
+        }
+      ],
+      "trigger": {
+        "url": "https://x.com/{screen_name}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.x.com",
+        "path": "/graphql/*/UserOriginalsTimeline"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.user_result_by_screen_name.result.profile_user_originals_timeline.timeline.instructions[*].entries[*].content.itemContent.tweet_results.result",
+        "pick": [
+          "id=rest_id",
+          "text=details.full_text",
+          "text=note_tweet.note_tweet_results.result.text",
+          "created_at_ms=details.created_at_ms",
+          "lang=legacy.lang",
+          "likes=counts.favorite_count",
+          "reposts=counts.retweet_count",
+          "replies=counts.reply_count",
+          "quotes=counts.quote_count",
+          "bookmarks=counts.bookmark_count",
+          "views=views.count",
+          "media=media_entities2[*].media_url_https"
+        ],
+        "shape": {
+          "data": "object",
+          "data.user_result_by_screen_name": "object",
+          "data.user_result_by_screen_name.id": "string",
+          "data.user_result_by_screen_name.result": "object",
+          "data.user_result_by_screen_name.result.__typename": "string",
+          "data.user_result_by_screen_name.result.id": "string",
+          "data.user_result_by_screen_name.result.profile_user_originals_timeline": "object",
+          "data.user_result_by_screen_name.result.profile_user_originals_timeline.id": "string",
+          "data.user_result_by_screen_name.result.profile_user_originals_timeline.timeline": "object",
+          "data.user_result_by_screen_name.result.profile_user_originals_timeline.timeline.id": "string",
+          "data.user_result_by_screen_name.result.profile_user_originals_timeline.timeline.instructions": "array"
+        }
+      },
+      "params": [
+        {
+          "name": "screen_name",
+          "type": "string",
+          "required": true,
+          "example": "nasa",
+          "description": "account handle without @, e.g. nasa"
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "authorization"
+      ],
+      "checks": [
+        {
+          "args": {
+            "screen_name": "paulg"
+          },
+          "expect": "result",
+          "purpose": "Another account's newest posts, one with no pinned post"
+        },
+        {
+          "args": {
+            "screen_name": "nosuchuser_zz9"
+          },
+          "expect": "input",
+          "purpose": "An unknown handle"
+        }
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "learnedAt": "2026-12-23T23:36:20.541Z"
     }
   ]
 }

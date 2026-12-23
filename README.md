@@ -73,6 +73,12 @@ npx -y api-anything call google-flights search origin=SFO destination=NYC date=2
   --changes-only --watch april-trip
 ```
 
+It works for posts too. This needs no X account:
+
+```sh
+npx -y api-anything call x listUserPosts screen_name=OpenAI --fields id,text --changes-only --watch openai
+```
+
 **Look up many things at once.** One JSON line in, one line out, in order, from different sites:
 
 ```sh
@@ -185,7 +191,18 @@ repeat. It asks for the data the page would have asked for, and skips the page.
 | Clicking and typing its way through a site | Yes | Only the steps of something it has learned |
 | Writes | Whatever the page allows | Off until you allow them, and never sent to learn them |
 
-[Earlier measurements, with their methods](bench/README.md)
+The same three questions, asked of Claude Code (Opus 5.6) with only a browser and then with only API
+Anything, five times each on December 23, 2026:
+
+| | Browser | API Anything |
+|---|---|---|
+| Google Maps: the 5 most reviewed of 20 ramen places | 18 s, 5 of 5 right | **5.6 s**, 5 of 5 right |
+| Google Flights: the cheapest nonstop on each of 5 dates | 47 s, 4 of 5 right | **14 s**, 5 of 5 right |
+| YouTube: the 3 most viewed videos of a search | 10 s, 5 of 5 right | 10 s, 5 of 5 right |
+
+Times are medians. YouTube was no faster, and cost a little more ($0.06 against $0.04). Google often answered
+the browser with "something went wrong", so its Flights runs took from 38 seconds to 10 minutes, where one was
+stopped. [How this was measured](bench/README.md#december-23-an-agent-with-and-without-a-browser)
 
 ## Sites you are signed in to
 

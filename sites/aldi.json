@@ -56,7 +56,7 @@
           "type": "string",
           "required": true,
           "description": "Exact final path segment copied from a public ALDI UK product link, including its numeric suffix. The suffix has no assumed code or model semantics.",
-          "example": "ambiano-dual-zone-air-fryer-000000000000750527",
+          "example": "ambiano-dehumidifier-000000000000765694",
           "pattern": "[a-z0-9-]{3,180}",
           "hint": "An exact product slug copied from an ALDI UK /product/ link"
         }

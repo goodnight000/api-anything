@@ -1,0 +1,258 @@
+{
+  "walls": [],
+  "skipped": [],
+  "claudeRuns": [
+    {
+      "at": "2026-12-23T22:41:01.853Z",
+      "phase": "pilot",
+      "task": "flights-5",
+      "side": "browser",
+      "round": 1
+    },
+    {
+      "at": "2026-12-23T22:49:58.478Z",
+      "phase": "pilot",
+      "task": "maps-1",
+      "side": "browser",
+      "round": 1
+    },
+    {
+      "at": "2026-12-23T22:50:24.650Z",
+      "phase": "pilot",
+      "task": "youtube-1",
+      "side": "browser",
+      "round": 1
+    },
+    {
+      "at": "2026-12-23T22:52:20.617Z",
+      "phase": "pilot",
+      "task": "flights-5",
+      "side": "api",
+      "round": 1
+    },
+    {
+      "at": "2026-12-23T22:52:35.387Z",
+      "phase": "pilot",
+      "task": "maps-1",
+      "side": "api",
+      "round": 1
+    },
+    {
+      "at": "2026-12-23T22:52:50.357Z",
+      "phase": "pilot",
+      "task": "youtube-1",
+      "side": "api",
+      "round": 1
+    },
+    {
+      "at": "2026-12-23T22:58:50.367Z",
+      "phase": "counted",
+      "task": "flights-5",
+      "side": "browser",
+      "round": 1
+    },
+    {
+      "at": "2026-12-23T22:59:37.606Z",
+      "phase": "counted",
+      "task": "maps-1",
+      "side": "browser",
+      "round": 1
+    },
+    {
+      "at": "2026-12-23T23:00:03.569Z",
+      "phase": "counted",
+      "task": "youtube-1",
+      "side": "browser",
+      "round": 1
+    },
+    {
+      "at": "2026-12-23T23:02:26.448Z",
+      "phase": "counted",
+      "task": "flights-5",
+      "side": "api",
+      "round": 1
+    },
+    {
+      "at": "2026-12-23T23:02:42.020Z",
+      "phase": "counted",
+      "task": "maps-1",
+      "side": "api",
+      "round": 1
+    },
+    {
+      "at": "2026-12-23T23:02:56.930Z",
+      "phase": "counted",
+      "task": "youtube-1",
+      "side": "api",
+      "round": 1
+    },
+    {
+      "at": "2026-12-23T23:03:42.016Z",
+      "phase": "counted",
+      "task": "flights-5",
+      "side": "api",
+      "round": 2
+    },
+    {
+      "at": "2026-12-23T23:03:56.619Z",
+      "phase": "counted",
+      "task": "maps-1",
+      "side": "api",
+      "round": 2
+    },
+    {
+      "at": "2026-12-23T23:04:11.156Z",
+      "phase": "counted",
+      "task": "youtube-1",
+      "side": "api",
+      "round": 2
+    },
+    {
+      "at": "2026-12-23T23:06:44.805Z",
+      "phase": "counted",
+      "task": "flights-5",
+      "side": "browser",
+      "round": 2
+    },
+    {
+      "at": "2026-12-23T23:07:35.196Z",
+      "phase": "counted",
+      "task": "maps-1",
+      "side": "browser",
+      "round": 2
+    },
+    {
+      "at": "2026-12-23T23:08:03.603Z",
+      "phase": "counted",
+      "task": "youtube-1",
+      "side": "browser",
+      "round": 2
+    },
+    {
+      "at": "2026-12-23T23:08:35.204Z",
+      "phase": "counted",
+      "task": "flights-5",
+      "side": "browser",
+      "round": 3
+    },
+    {
+      "at": "2026-12-23T23:18:36.129Z",
+      "phase": "counted",
+      "task": "maps-1",
+      "side": "browser",
+      "round": 3
+    },
+    {
+      "at": "2026-12-23T23:19:02.595Z",
+      "phase": "counted",
+      "task": "youtube-1",
+      "side": "browser",
+      "round": 3
+    },
+    {
+      "at": "2026-12-23T23:21:26.087Z",
+      "phase": "counted",
+      "task": "flights-5",
+      "side": "api",
+      "round": 3
+    },
+    {
+      "at": "2026-12-23T23:21:40.645Z",
+      "phase": "counted",
+      "task": "maps-1",
+      "side": "api",
+      "round": 3
+    },
+    {
+      "at": "2026-12-23T23:21:55.811Z",
+      "phase": "counted",
+      "task": "youtube-1",
+      "side": "api",
+      "round": 3
+    },
+    {
+      "at": "2026-12-23T23:22:40.652Z",
+      "phase": "counted",
+      "task": "flights-5",
+      "side": "api",
+      "round": 4
+    },
+    {
+      "at": "2026-12-23T23:23:00.900Z",
+      "phase": "counted",
+      "task": "maps-1",
+      "side": "api",
+      "round": 4
+    },
+    {
+      "at": "2026-12-23T23:23:15.870Z",
+      "phase": "counted",
+      "task": "youtube-1",
+      "side": "api",
+      "round": 4
+    },
+    {
+      "at": "2026-12-23T23:25:49.732Z",
+      "phase": "counted",
+      "task": "flights-5",
+      "side": "browser",
+      "round": 4
+    },
+    {
+      "at": "2026-12-23T23:26:30.376Z",
+      "phase": "counted",
+      "task": "maps-1",
+      "side": "browser",
+      "round": 4
+    },
+    {
+      "at": "2026-12-23T23:26:59.295Z",
+      "phase": "counted",
+      "task": "youtube-1",
+      "side": "browser",
+      "round": 4
+    },
+    {
+      "at": "2026-12-23T23:27:30.388Z",
+      "phase": "counted",
+      "task": "flights-5",
+      "side": "browser",
+      "round": 5
+    },
+    {
+      "at": "2026-12-23T23:28:08.783Z",
+      "phase": "counted",
+      "task": "maps-1",
+      "side": "browser",
+      "round": 5
+    },
+    {
+      "at": "2026-12-23T23:28:36.450Z",
+      "phase": "counted",
+      "task": "youtube-1",
+      "side": "browser",
+      "round": 5
+    },
+    {
+      "at": "2026-12-23T23:30:57.400Z",
+      "phase": "counted",
+      "task": "flights-5",
+      "side": "api",
+      "round": 5
+    },
+    {
+      "at": "2026-12-23T23:31:12.232Z",
+      "phase": "counted",
+      "task": "maps-1",
+      "side": "api",
+      "round": 5
+    },
+    {
+      "at": "2026-12-23T23:31:27.599Z",
+      "phase": "counted",
+      "task": "youtube-1",
+      "side": "api",
+      "round": 5
+    }
+  ]
+}
