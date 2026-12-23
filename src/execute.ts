@@ -388,6 +388,8 @@ interface Ctx {
   gen: string;
   /** the site's budget, held to at each send (`pace`) */
   budget?: SendBudget;
+  /** the site's `loginCookies`: which cookies of its jar show a sign-in */
+  loginCookies?: string[];
   /** signing in again failed minutes ago with this same session: no browser step of it, and no heal, is repeated */
   hold?: RecoveryHold;
   /** records such a failure: the op's auth, or the sign-in page or challenge a browser run ended on */
@@ -1018,6 +1020,15 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
         fetchImpl: ctx.opts.fetchImpl,
         timeoutMs: ctx.opts.timeoutMs,
         minIntervalMs: ctx.opts.minIntervalMs,
+        // only a read with nobody's account behind it (`noLogin`), where neither the caller nor a budget set a pace
+        burst:
+          op.readOnly &&
+          !op.learnedLoggedIn &&
+          !op.slots.some(holdsRef) &&
+          ctx.opts.minIntervalMs === undefined &&
+          !ctx.budget &&
+          !session.source &&
+          !loggedIn(session.cookies, ctx.loginCookies, session.guestCookies),
         // tiers 2 and 3 are the browser's, out of this guard's reach
         publicOnly: guarded,
         gen: ctx.gen,
@@ -2329,6 +2340,7 @@ async function run(
     gen,
     ...seen,
     ...(sendBudget ? { budget: sendBudget } : {}),
+    ...(site.loginCookies ? { loginCookies: site.loginCookies } : {}),
     get hold() {
       return hold;
     },

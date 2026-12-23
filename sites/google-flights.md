@@ -10,8 +10,8 @@ browser instance Google does not treat as automated; it needs no Google sign-in.
 - `priceCalendar`'s `pattern` refuses metro codes, but its list is not exhaustive: an unlisted metro
   code comes back empty.
 - A date in the past or a place Google can't resolve makes `search` and `top` return `input`: check
-  the date and places. `priceCalendar` returns the overlap of `[start,end]` with the page's window:
-  a range outside it is an empty list.
+  the date and places. `priceCalendar` covers the month of `start` and the next one: for a longer
+  range, call it again with a later `start`. A `start` in the past fails: use today or later.
 - Repeated use needs no cookies. Too many calls bring Google's "unusual traffic" page: the call
   returns `rate` and the site rests. Wait `retryAfterMs`; don't refresh cookies. Send fewer calls:
   shortlist dates with `priceCalendar`, and reuse recent answers.
@@ -31,7 +31,7 @@ way: `verify` passes.
 ```sh
 api-anything call google-flights search origin=SFO destination=NYC date=2027-04-15
 api-anything call google-flights top origin=BOS "destination=London" date=2027-04-22
-api-anything call google-flights priceCalendar origin=SFO destination=JFK start=2026-12-15 end=2027-01-31
+api-anything call google-flights priceCalendar origin=SFO destination=JFK start=2027-04-01 end=2027-04-30
 ```
 
 ### Places
@@ -71,10 +71,9 @@ list to the caller's dates, inclusive.
 - Round trips, cabins and passenger counts need their own ops.
 - `search` and `top` are disjoint. Together they are the whole results page, and each costs one
   3 to 4 MB page download.
-- `priceCalendar` returns the days the picker's visible calendar covers, about two months from
-  today. It asks for that page's own full window and then cuts the answer to `[start,end]`: a
-  `start` or `end` outside the window simply returns fewer dates, and an `end` past it returns none
-  after the window. It does not send `start`/`end` as the request's window; Google answers any
+- `priceCalendar` returns the days the picker's two visible months cover. The page opens them on the
+  date in its address, `start`: 2027-06-23 asks for 2027-06-01 to 2027-07-31. The answer is then cut
+  to `[start,end]`. It does not send `start`/`end` as the request's window; Google answers any
   narrower window with batchexecute error 13.
 - `GetCalendarPicker` answers HTTP 200 with `[["wrb.fr",null,null,null,null,[13]]]` (gRPC
   INTERNAL) when `x-goog-batchexecute-bgr` comes from a browser instance Google flags as automated,
@@ -84,8 +83,8 @@ list to the caller's dates, inclusive.
   200 with no cookies or `at`; only a signed-in-looking `bgr` was needed. If calls answer `error`
   13, use a browser instance Google does not flag (`API_ANYTHING_CDP` to an everyday Chrome, or a
   fresh profile), not a Google login.
-- The trigger opens the flights page without a date, so the picker shows its own current window. It
-  waits for the Departure box, loads the page once more, waits again, presses Escape (an
+- The trigger opens the flights page on `start`: without a date Google now opens it six months ahead,
+  so no date of the caller's was in the answer (#165). It waits for the Departure box, loads the page once more, waits again, presses Escape (an
   already-open picker would make the click close it), then clicks Departure, so the page fires
   `GetCalendarPicker` every run. The second load matters for an attached browser: api-anything
   opens its own fresh context, and the first picker request from a cold context can answer error 13
@@ -95,8 +94,7 @@ list to the caller's dates, inclusive.
 - The session tokens in the calendar's `f.req` (`json:/0/3`) and `f.sid` are session-scoped, not
   per-request signatures. The export's base64 warning refers to that token. It is issued to every
   logged-out visitor, not a credential.
-- The example dates (`2026-12-15` to `2027-01-31`) go stale. Bump them into the picker's window
-  before then, or `verify` returns no dates and fails.
+- The example dates (April 2027) go stale: move them on before then, or `verify` fails.
 - A date in the past or a place Google can't resolve makes `search`/`top` fall back to Google's
   Explore page, which has no results list. The call replays the example args once; they answer, so
   it returns `input`: check the date and places. A malformed date (`Oct 21`) is refused by the

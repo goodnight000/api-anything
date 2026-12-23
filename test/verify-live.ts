@@ -247,6 +247,13 @@ export const KNOWN: Known[] = [
     class: "drift",
     why: "Google sends the runner's address a page without the results on some days and a block on others",
   },
+  {
+    site: "google-flights",
+    op: "priceCalendar",
+    case: "example",
+    class: "drift",
+    why: "on the page Google gives the runner's address, opening the date picker asks for no prices",
+  },
 ];
 
 export const known = (e: Entry, list: Known[] = KNOWN): Known | undefined =>
