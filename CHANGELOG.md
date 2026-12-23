@@ -3,6 +3,12 @@
 Every release is on [npm](https://www.npmjs.com/package/api-anything). Live verification results
 and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md).
 
+## Unreleased
+
+### Fixed
+
+- A learning run could fail with "Target page, context or browser has been closed" because another run's page was slow to close, and then every later run failed the same way until the browser closed. It now waits and asks again, and one failure is no longer kept.
+
 ## 0.10.0, 2026-12-23
 
 If you teach api-anything new sites, update: this release fixes two ways a write could really be sent while it was being learned.

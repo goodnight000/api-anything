@@ -91,7 +91,8 @@ describe("two guarded runs at once", { skip }, () => {
         await p.close();
         assert.equal(asked, 1);
       }
-      await ctx.unroute("**/*", count);
+      // a page still closing fails this too; the handler is gone all the same
+      await ctx.unroute("**/*", count).catch(() => {});
     }
   });
 
