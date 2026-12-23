@@ -6,8 +6,8 @@
  * the last one out turn interception on and off in every open page, and a run that is loading its page at
  * that moment can lose its requests (seen: a capture with no exchanges). A route that stays keeps it on.
  *
- * With interception on, a tier-2 fetch is not shown the redirect it was answered with, so a test of
- * tier-2 redirects runs outside such a group, before this is called or after `closeBrowser()`.
+ * With interception on, Chrome's cache is off and a tier-2 fetch is not shown the redirect it was answered
+ * with: a test of either runs outside such a group, before this is called or after `closeBrowser()`.
  */
 import { keepBrowserWarm, openBrowser } from "../../src/browser.js";
 import { profileDir } from "../../src/heal.js";

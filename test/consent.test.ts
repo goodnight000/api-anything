@@ -1,8 +1,8 @@
 /**
  * A cookie-consent wall by redirect (Google's consent.google.com for an EU visitor). Every tier and
  * response format answers `error` naming the page: no heal, no stale mark, no cool-down. Learning
- * and capturing say the same. Answering the question once in api-anything's window makes the same
- * calls answer at every tier, and nothing of it reaches the spec or the clean replay.
+ * and capturing say the same. What the answered question leaves in the jar makes tier 1 answer, and
+ * nothing of it reaches the spec or the clean replay; answering it in a window is in consent-window.test.ts.
  */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -11,21 +11,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { Page } from "playwright-core";
-import { browserAvailable, closeBrowser, openBrowser } from "../src/browser.js";
+import { browserAvailable, closeBrowser } from "../src/browser.js";
 import { type CaseResult, verifySite } from "../src/checks.js";
 import { classify } from "../src/classify.js";
 import { cleanCall } from "../src/clean.js";
 import { type CallResult, call } from "../src/execute.js";
-import { addOperation, challengePage, consentWall, profileDir } from "../src/heal.js";
+import { addOperation, challengePage, consentWall } from "../src/heal.js";
 import { learnSite } from "../src/learnsite.js";
-import { logout, resolveLoginTarget, visitorChoices, windowLogin } from "../src/login.js";
+import { resolveLoginTarget, visitorChoices } from "../src/login.js";
 import { learnTool } from "../src/mcp-learn.js";
-import { loadSession, mergeCapture } from "../src/session.js";
-import { type Operation, OperationSchema, parseSite } from "../src/spec.js";
+import { mergeCapture } from "../src/session.js";
+import { OperationSchema, parseSite } from "../src/spec.js";
 import { cooling, loadSite, saveSite, staleMark } from "../src/store.js";
 import type { CaptureResult, StoredCookie } from "../src/types.js";
 import { vetShared } from "../src/vet.js";
+import { saveFlights } from "./fixture/flights-site.js";
 import { type Fixture, FLIGHTS, startFixture } from "./fixture/server.js";
 import { shareBrowser } from "./fixture/share-browser.js";
 import { siteEntries } from "./verify-live.js";
@@ -35,40 +35,6 @@ process.env.API_ANYTHING_HOME = HOME;
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const fast = { minIntervalMs: 0 };
 after(() => rmSync(HOME, { recursive: true, force: true, maxRetries: 5 }));
-
-/** The fixture's flights as a JSON read, an html read and an embedded read, at `minTier`. */
-function saveFlights(name: string, base: string, minTier: 1 | 2 | 3 = 1, over: Partial<Operation> = {}): void {
-  const op = (opName: string, url: string, path: string, response: Record<string, unknown>) => ({
-    name: opName,
-    readOnly: true,
-    minTier,
-    request: { method: "GET", url: `${base}${url}?q=AMS`, headers: {} },
-    slots: [{ param: "q", at: ["query:q"] }],
-    params: [{ name: "q", example: "BER" }],
-    trigger: { url: `${base}/eu/flights?q={q}` },
-    match: { method: "GET", path },
-    response,
-    ...over,
-  });
-  saveSite(
-    parseSite({
-      name,
-      baseUrl: base,
-      operations: [
-        op("api", "/api/eu/flights", "/api/eu/flights", { extract: "flights" }),
-        op("page", "/eu/flights", "/eu/flights", {
-          format: "html",
-          html: { items: "ul.flights li.f", fields: { to: ".to", price: ".price" } },
-        }),
-        op("state", "/eu/flights", "/eu/flights", {
-          format: "embedded",
-          embedded: { regex: "window.DATA = (\\{)" },
-          extract: "flights",
-        }),
-      ],
-    }),
-  );
-}
 
 /** The answer to a read the site sent to its consent page, and nothing healed, stale or cooling for it. */
 function walled(r: CallResult, site: string, op: string, tier: number, signedIn = false, page?: string): void {
@@ -293,7 +259,7 @@ describe("a consent wall on a consent.<site> host", () => {
   });
 });
 
-describe("a consent wall at tiers 2 and 3, learning on it, and the window that clears it", {
+describe("a consent wall at tiers 2 and 3, and learning on it", {
   skip: !browserAvailable() && "no Chromium browser installed",
 }, () => {
   let fx: Fixture;
@@ -318,7 +284,7 @@ describe("a consent wall at tiers 2 and 3, learning on it, and the window that c
   });
 
   // a run on a challenge waits 15 s for it to solve itself: these share no site, so they wait side by side
-  describe("before the choice is made", { concurrency: 5 }, () => {
+  describe("before the choice is made", { concurrency: 6 }, () => {
     before(shareBrowser);
 
     test("tier 3's trigger run answers error naming the consent page", async () => {
@@ -454,12 +420,12 @@ describe("a consent wall at tiers 2 and 3, learning on it, and the window that c
         }
       }
     });
-    test("capture says the page is the consent page, and an outage at a consent address is no consent step", async () => {
-      // a home of its own, with the same sites: the CLI's Chrome then waits for no other test's profile
-      const cliHome = join(HOME, "cli-home");
-      cpSync(join(HOME, "sites"), join(cliHome, "sites"), { recursive: true });
-      const capture = (page: string) =>
-        new Promise<string>((resolve, reject) =>
+    test("capture says the page is the consent page, and an outage or a challenge at a consent address is no consent step", async () => {
+      // each command in a home of its own, with the same sites: its Chrome then waits for no other's profile
+      const capture = (page: string) => {
+        const cliHome = mkdtempSync(join(HOME, "cli-"));
+        cpSync(join(HOME, "sites"), join(cliHome, "sites"), { recursive: true });
+        return new Promise<string>((resolve, reject) =>
           execFile(
             process.execPath,
             ["--import", "tsx", join(ROOT, "src", "cli.ts"), "capture", `${fx.url}${page}`],
@@ -467,7 +433,9 @@ describe("a consent wall at tiers 2 and 3, learning on it, and the window that c
             (err, stdout, stderr) => (err ? reject(new Error(`${err.message}\n${stderr}`)) : resolve(stdout)),
           ),
         );
-      const out = await capture("/eu/flights?q=AMS");
+      };
+      const [out, ...others] = await Promise.all(["eu", "eudown", "euwall"].map((k) => capture(`/${k}/flights?q=AMS`)));
+      assert.ok(out);
       const c = JSON.parse(out) as { wall?: string; finalUrl: string; next: string };
       assert.equal(c.wall, "consent", out);
       assert.match(c.finalUrl, /\/eu\/consent\?continue=/);
@@ -478,94 +446,12 @@ describe("a consent wall at tiers 2 and 3, learning on it, and the window that c
       // the page's host is the "eu" site's: the page itself opens, its session kept under eu
       const t = resolveLoginTarget(hinted[1]!, hinted[2]);
       assert.deepEqual([hinted[2], t.site, t.url], ["eu", "eu", hinted[1]]);
-      const down = await capture("/eudown/flights?q=AMS");
-      const d = JSON.parse(down) as { wall?: string; next: string };
-      assert.equal(d.wall, undefined, down);
-      assert.doesNotMatch(d.next, /cookie-consent/, down);
+      for (const other of others) {
+        const d = JSON.parse(other) as { wall?: string; next: string };
+        assert.equal(d.wall, undefined, other);
+        assert.doesNotMatch(d.next, /cookie-consent/, other);
+      }
+      assert.match(JSON.parse(others[1]!).blocked, /Cloudflare/, others[1]);
     });
-  });
-
-  test("the user answers once in the window: the choice alone is kept, and every tier answers from then on", async () => {
-    const before = loadSession("eu");
-    const pending = windowLogin("eu", `${fx.url}/eu/flights?q=AMS`, { waitForEnter: false });
-    let page: Page | undefined;
-    for (let i = 0; i < 300 && !page; i++) {
-      await new Promise((r) => setTimeout(r, 100));
-      const ctx = await openBrowser({ profileDir: profileDir(), headless: false });
-      page = ctx.pages().find((p) => p.url().includes("/eu/consent"));
-    }
-    assert.ok(page, "the window opened on the consent page");
-    await page.click("text=Reject all");
-    await page.waitForURL(/\/eu\/flights\?q=AMS/);
-    // a read of the jar after the cookie landed, as the window does every half second
-    await new Promise((r) => setTimeout(r, 1200));
-    await page.close({ runBeforeUnload: true });
-    const w = await pending;
-    assert.equal(w.ok, true, JSON.stringify(w));
-    assert.deepEqual(w.ok && w.kept, ["eu_choice"]);
-    const after = loadSession("eu");
-    assert.deepEqual(
-      after.cookies.map((c) => `${c.name}=${c.value}`),
-      ["eu_choice=reject"],
-    );
-    assert.equal(after.source, before.source, "no sign-in was recorded");
-
-    for (const [site, op, tier] of [
-      ["eu", "api", 1],
-      ["eu", "page", 1],
-      ["eu2", "api", 2],
-      ["eu3", "api", 3],
-      ["eu3", "page", 3],
-      ["eu", "api", 1],
-    ] as const) {
-      const r = await call(site, op, { q: "AMS" }, fast);
-      assert.equal(r.ok, true, `${site} ${op}: ${JSON.stringify(r)}`);
-      assert.equal(r.tier, tier);
-      assert.equal((r.data as unknown[]).length, FLIGHTS.AMS!.length);
-    }
-    assert.equal(existsSync(join(HOME, "heals.jsonl")), false, "no heal ran");
-  });
-
-  test("for a page learned the first time, the window the hint opens keeps the choice where the next learning reads it", async () => {
-    // the profile forgets the choice the last test made: the page shows its consent step again
-    await logout("eu");
-    const input = {
-      site: "eu-loop",
-      trigger: `${fx.url}/eu/flights?q={q}`,
-      args: { q: "AMS" },
-      args2: { q: "BER" },
-      args3: { q: "CDG" },
-    };
-    const walled = await learnSite(input, fast);
-    assert.deepEqual([walled.ok, walled.wall], [false, "consent"], JSON.stringify(walled));
-    // as written: the command the user is asked to run, and the step an agent over MCP takes
-    const command = /api-anything login (.+?) --window/.exec(walled.next ?? "")?.[1];
-    assert.ok(command, String(walled.next));
-    const [target, flag, name] = command.split(" ");
-    assert.equal(flag, "--site");
-    assert.equal(name, "eu-loop");
-    const url = target!.replace(/^'|'$/g, "");
-    assert.deepEqual(walled.nextCall, { action: "login", site: "eu-loop", url, mode: "window" });
-    const t = resolveLoginTarget(url, name);
-    assert.equal(t.site, "eu-loop", "the window keeps the choice under the name the learning uses");
-    const pending = windowLogin(t.site, t.url, { waitForEnter: false });
-    let page: Page | undefined;
-    for (let i = 0; i < 300 && !page; i++) {
-      await new Promise((r) => setTimeout(r, 100));
-      page = (await openBrowser({ profileDir: profileDir(), headless: false }))
-        .pages()
-        .find((p) => p.url().includes("/eu/consent"));
-    }
-    assert.ok(page, "the window opened on the consent page");
-    await page.click("text=Reject all");
-    await page.waitForURL(/\/eu\/flights\?q=AMS/);
-    await page.close({ runBeforeUnload: true });
-    const w = await pending;
-    assert.ok(w.ok && w.kept?.includes("eu_choice"), JSON.stringify(w));
-    assert.ok(loadSession("eu-loop").cookies.some((c) => c.name === "eu_choice"));
-    // learning again, as the hint says, gets past the consent step
-    const again = await learnSite(input, fast);
-    assert.notEqual(again.wall, "consent", JSON.stringify(again));
-    assert.doesNotMatch(again.error ?? "", /cookie-consent/);
   });
 });

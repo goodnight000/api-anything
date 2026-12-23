@@ -23,7 +23,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
 import { callReads } from "../src/batch.js";
-import { browserAvailable, closeBrowser } from "../src/browser.js";
+import { browserAvailable, closeBrowser, keepBrowserWarm } from "../src/browser.js";
 import { verifySite } from "../src/checks.js";
 import { judge } from "../src/classify.js";
 import { generateClient } from "../src/clientgen.js";
@@ -42,7 +42,6 @@ import { parseSite, type Site } from "../src/spec.js";
 import { clearCoolDown, loadSite, saveSite } from "../src/store.js";
 import { vetShared } from "../src/vet.js";
 import { FILE_BYTES, type Fixture, startFixture } from "./fixture/server.js";
-import { shareBrowser } from "./fixture/share-browser.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-files-"));
 process.env.API_ANYTHING_HOME = HOME;
@@ -117,7 +116,10 @@ function nowhere(bytes: Buffer): void {
 }
 
 let fx: Fixture;
-before(async () => (fx = await startFixture()));
+before(async () => {
+  keepBrowserWarm();
+  fx = await startFixture();
+});
 after(async () => {
   await closeBrowser();
   await fx.close();
@@ -604,10 +606,27 @@ describe("in the browser", { skip: !browserAvailable() && "no Chromium browser i
     assert.ok(Buffer.from(r.fileBytes!).equals(FILE_BYTES("alpha")));
   });
 
-  // each learns or heals an op of its own, and most of its time is a page's waits
-  describe("learned and healed, side by side", { concurrency: 6 }, () => {
-    before(shareBrowser);
+  test("a file read whose address moved heals by recapture and keeps its response", async () => {
+    const site = spec(fx.url, {}, { maxBytes: 100_000 });
+    const op = site.operations[0]!;
+    saveSite({
+      ...site,
+      operations: [
+        {
+          ...op,
+          request: { ...op.request, url: `${fx.url}/files/moved?filename=alpha` },
+        },
+      ],
+    });
+    const r = await call("docs", "getDoc", { filename: "report one" }, { ...fast, fileBytes: true });
+    assert.deepEqual([r.ok, r.healed, r.tier], [true, true, 1], JSON.stringify(r));
+    assert.ok(Buffer.from(r.fileBytes!).equals(PDF));
+    assert.deepEqual(loadSite("docs")!.site.operations[0]!.response, { format: "file", maxBytes: 100_000 });
+  });
 
+  // Each learns an op of its own, and most of its time is a page's waits. None has a guard, so none needs
+  // shareBrowser()'s route, and Chrome's cache stays on: a file fetched before is learned from it too.
+  describe("learned side by side", { concurrency: 5 }, () => {
     for (const [op, from, page] of [
       ["fromPage", "a page that fetches it", "/files/page?doc={doc}"],
       ["fromLink", "the file's own address, a download", "/files/attachment?filename={doc}"],
@@ -644,24 +663,6 @@ describe("in the browser", { skip: !browserAvailable() && "no Chromium browser i
       });
       assert.match(r.operation.request.url, /table\.csv/);
       for (const id of r.captures) assert.doesNotMatch(JSON.stringify(loadCapture(id)), /FILE-MARK/);
-    });
-
-    test("a file read whose address moved heals by recapture and keeps its response", async () => {
-      const site = spec(fx.url, {}, { maxBytes: 100_000 });
-      const op = site.operations[0]!;
-      saveSite({
-        ...site,
-        operations: [
-          {
-            ...op,
-            request: { ...op.request, url: `${fx.url}/files/moved?filename=alpha` },
-          },
-        ],
-      });
-      const r = await call("docs", "getDoc", { filename: "report one" }, { ...fast, fileBytes: true });
-      assert.deepEqual([r.ok, r.healed, r.tier], [true, true, 1], JSON.stringify(r));
-      assert.ok(Buffer.from(r.fileBytes!).equals(PDF));
-      assert.deepEqual(loadSite("docs")!.site.operations[0]!.response, { format: "file", maxBytes: 100_000 });
     });
 
     test("learn_site learns one, answers its name and type, and never shares it", async () => {

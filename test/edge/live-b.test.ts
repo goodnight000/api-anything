@@ -2,22 +2,25 @@
  * live-b: deterministic repros of what live real-site creation (IMDb, GitHub, eBay, Yelp, Zillow,
  * Kayak, Skyscanner, Craigslist, Wikipedia) exposed. Bodies and request shapes are trimmed copies of
  * what those sites served on 2026-09-27. Failing tests assert the correct behaviour, so they pass
- * once the bug is fixed.
+ * once the bug is fixed. The one Chrome probe skips without Chrome.
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
+import { browserAvailable, closeBrowser, runTrigger } from "../../src/browser.js";
 import { classify } from "../../src/classify.js";
-import { addOperation, type CaptureFile } from "../../src/heal.js";
+import { call } from "../../src/execute.js";
+import { addOperation, type CaptureFile, profileDir } from "../../src/heal.js";
 import { learnOperation, rankCandidates } from "../../src/learn.js";
 import type { Operation } from "../../src/spec.js";
 import type { Exchange } from "../../src/types.js";
+import { type Fixture, startFixture } from "./live-b.fixture.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-edge-live-b-"));
 process.env.API_ANYTHING_HOME = HOME;
-after(() => rmSync(HOME, { recursive: true, force: true }));
+after(() => rmSync(HOME, { recursive: true, force: true, maxRetries: 5 }));
 
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36";
@@ -236,6 +239,42 @@ describe("conditional request headers", () => {
     // the learning browser's cached compression dictionary: a replay that names it may get a body it can't decode
     assert.equal(op.request.headers["available-dictionary"], undefined);
     assert.equal(op.request.headers["dictionary-id"], undefined);
+  });
+
+  describe("a page Chrome revalidates, on a site with stable ETags", {
+    skip: !browserAvailable() && "no Chromium browser installed",
+  }, () => {
+    let fx: Fixture;
+    before(async () => (fx = await startFixture()));
+    after(async () => {
+      await closeBrowser();
+      await fx.close();
+    });
+
+    test("is learned from the 304, and the example args then answer at tier 1", async () => {
+      const load = async (q: string): Promise<CaptureFile> => {
+        const url = `${fx.url}/s?q=${q}`;
+        const run = await runTrigger({ url, profileDir: profileDir(), match: (e) => e.request.url === url });
+        return { ...run, id: `c-live-b-${nextId++}`, at: new Date().toISOString(), url };
+      };
+      await load("alpha");
+      const again = await load("alpha");
+      assert.equal(fx.conditional.length, 1, "Chrome asked whether its copy still holds");
+      const r = await addOperation({
+        site: "etag",
+        op: "search",
+        examples: [{ q: "alpha" }, { q: "bravo" }],
+        response: { html: { items: "li.r", fields: { t: "a" } } },
+        from: { capture: again },
+        from2: await load("bravo"),
+      });
+      const res = await call("etag", "search", { q: "alpha" }, { minIntervalMs: 0, maxTier: 1 });
+      assert.equal(
+        res.ok,
+        true,
+        `${JSON.stringify(res)}; stored if-none-match=${r.operation.request.headers["if-none-match"]}; server saw ${JSON.stringify(fx.conditional)}`,
+      );
+    });
   });
 });
 
