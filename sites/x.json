@@ -218,6 +218,7 @@
         "pick": [
           "id=rest_id",
           "text=details.full_text",
+          "text=note_tweet.note_tweet_results.result.text",
           "author=core.user_results.result.core.name",
           "handle=core.user_results.result.core.screen_name",
           "created_at_ms=details.created_at_ms",
@@ -380,6 +381,7 @@
         "pick": [
           "id=rest_id",
           "text=details.full_text",
+          "text=note_tweet.note_tweet_results.result.text",
           "created_at_ms=details.created_at_ms",
           "lang=legacy.lang",
           "likes=counts.favorite_count",

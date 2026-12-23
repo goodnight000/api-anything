@@ -58,7 +58,7 @@ browser sends the same one) and lets `export` write it. The guest token and
 
 - **Healing.** A rotated queryId returns 404 "Query not found" (drift). Until X's pages lost their data, the
   browserless rescan found the new id in the document. Now a recapture does: with the ids of `getUser` and
-  `getTweet` broken on purpose on 2026-12-23, both healed in one call (5 s and 3 s).
+  `getTweet` broken on purpose on 2026-12-23, both healed in one call (5 s and 3 s), and so did `listUserPosts` (4 s).
 - **Unknown handle:** `getUser` gets `200 {"data":{}}`. api-anything replays the example handle, which
   still answers, and returns `input` in about 1 s, with no heal and no browser.
 - If you query `spacex` itself, the soft-nav trigger's neutral page is the target page. This only
@@ -75,7 +75,9 @@ tags, title "X". `getProfile` and `getTweet`, which read those tags, answered `d
   browser user agent are enough, so the guest token and `x-client-transaction-id` were left out by hand. The
   learned shape holds only what three posts share (`20`, `1354143047324299264`, `2116263878807998722`): the view
   count and the media fields are not on every post. A deleted post gets `200` with no `result`; the example
-  still answers, so the call returns `input`. Posts longer than 280 characters were not tested.
+  still answers, so the call returns `input`. A post longer than 280 characters
+  has its whole text in `note_tweet`, and `details.full_text` is cut, so `text` is the
+  first where a post has it (of two picks of one name, the later one found wins).
 - **getProfile** was removed. `getUser` has the same facts, with the join date as a number, and the follower counts.
 - **listUserPosts** is new. `UserOriginalsTimeline`, which used to answer logged-out visitors with an empty 404,
   now answers with 5 entries, and with the public bearer alone. `TimelineAddEntries` holds the newest posts;
