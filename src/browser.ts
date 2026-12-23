@@ -1510,6 +1510,17 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     uncarry = await seed(ctx, o.url, o.jar, Math.max(0, deadline - Date.now()));
     // a guarded run does not start without the browser's record of who opens which tab
     if (o.intercept) tabs = await tabsOf(ctx);
+    // before the page exists: one being created as the context's first route goes in is never intercepted
+    if (o.intercept && !theirs.has(ctx)) {
+      const c = ctx;
+      const passOn = (route: Route) => route.fallback();
+      await c.route("**/*", passOn);
+      const end = uncarry;
+      uncarry = () => {
+        end();
+        void c.unroute("**/*", passOn).catch(() => {});
+      };
+    }
     page = await openTab(ctx);
   } catch (e) {
     release();
