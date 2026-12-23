@@ -15,8 +15,7 @@ No account is needed. Covers any company whose careers page is a Lever board at
 
 ## Maintainer notes
 
-Verified 2026-10-31, logged out, from a US IP. `api-anything verify lever` passed all 3 cases at
-tier 1.
+Verified 2026-12-23, logged out. `api-anything verify lever` passed all 5 cases at tier 1.
 
 | op | learned with | unseen call | tier |
 |---|---|---|---|
@@ -31,5 +30,7 @@ documented public postings API instead (`api.lever.co/v0/postings/<company>?mode
 whole posting object. The API also takes `team`, `location`, `commitment`, `limit` and `skip`
 query params, not learned since the CLI has no optional params.
 
-The `getJob` example is a live posting and will close some day: then `verify` fails with `input`.
-Replace it with a current posting from `listJobs company=spotify`.
+A company can empty its board (Spotify's, the first example, was empty by December 2026) or have no
+departments (Palantir's), so `department` is optional. The `getJob` example is a Palantir posting from
+2009 and its check a standing general application at Veeva. When one closes, `verify` fails with `input`:
+replace it with a long-open posting from `listJobs company=palantir`.
