@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { McpServer, type RegisteredTool, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { z } from "zod";
+import * as z from "zod";
 import { AttachError, attached, userSessions } from "./attach.js";
 import { idleWork } from "./background.js";
 import { BATCH_CONCURRENCY, BatchItemSchema, callReads } from "./batch.js";
@@ -1521,7 +1521,22 @@ async function importLogin(t: ReturnType<typeof resolveLoginTarget>, publicOnly:
   });
 }
 
+/**
+ * What a running server would otherwise import by name at its first call or its end. npx and `npm install -g`
+ * replace the package's files under it, and those names would then bring in a second copy of modules that hold
+ * state: the open browser, the reports to send. All of it is loaded already, so naming it costs nothing.
+ */
+export const holdOwnFiles = () =>
+  Promise.all([
+    import("./browser.js"),
+    import("./login.js"),
+    import("./registry.js"),
+    import("./report.js"),
+    import("./share.js"),
+  ]);
+
 export async function serveStdio(opts: ServerOptions = {}): Promise<void> {
+  await holdOwnFiles();
   // A stdio server answers calls for hours: its site connections and its browser are kept for the next one.
   armSitePool();
   keepBrowserWarm();

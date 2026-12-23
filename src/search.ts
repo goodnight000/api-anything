@@ -4,7 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { parse } from "tldts";
-import { z } from "zod";
+import * as z from "zod";
 import { siteOf } from "./domain.js";
 import { returnedFields } from "./extract.js";
 import type { Operation, Site } from "./spec.js";

@@ -190,9 +190,8 @@ export function refuseCleartext(url: string, carries: boolean, cfg: ProxyConfig 
 
 type Undici = typeof import("undici");
 
-const loadUndici = (): Promise<Undici> =>
-  // Bun's built-in "undici" shim does not have the decompression interceptor.
-  process.versions.bun ? import("undici/index.js" as "undici") : import("undici");
+/** Loaded by the first site request: a server's start never needs it. */
+const loadUndici = async () => (await import("./undici.cjs")).default;
 
 /**
  * How long a site connection may lie idle and still be reused. Node's own `fetch` keeps one for 4 s,
@@ -205,7 +204,7 @@ let agent: { href: string; dispatcher: InstanceType<Undici["ProxyAgent"]> } | un
 
 async function dispatcherFor(cfg: ProxyConfig) {
   if (agent?.href === cfg.url.href) return agent;
-  const { ProxyAgent } = await loadUndici();
+  const ProxyAgent = (await loadUndici()).proxyAgent();
   // built from our variable alone: undici's own reading of HTTPS_PROXY is never used, and nothing is global
   // proxyTunnel false: a plain-http request goes to the proxy whole, as Chrome sends it (a stock Squid
   // refuses CONNECT to port 80); a session never goes that way (`refuseCleartext`). The token is ours,
@@ -228,7 +227,7 @@ async function dispatcherFor(cfg: ProxyConfig) {
   return agent;
 }
 
-/** the connections of traffic that takes no proxy, made by the first request: loading undici costs a server's start 60 ms of CPU */
+/** the connections of traffic that takes no proxy, made by the first request */
 let direct: InstanceType<Undici["Agent"]> | undefined;
 let longLived = false;
 const nativeFetch = globalThis.fetch;
@@ -397,7 +396,7 @@ export async function siteFetch(input: string | URL | Request, init?: RequestIni
   if (method.toUpperCase() !== "HEAD") {
     // undici says once per process that this interceptor is experimental: noise on every CLI call's stderr
     strictGzip ??= without("DecompressInterceptor is experimental", () =>
-      undici.interceptors.decompress({ skipErrorResponses: false, skipStatusCodes: [204, 205, 304] }),
+      undici.decompress({ skipErrorResponses: false, skipStatusCodes: [204, 205, 304] }),
     );
     strict = dispatcher.compose(
       gzipOnly(strictGzip, (coding) => {

@@ -21,7 +21,7 @@ import {
 } from "node:fs";
 import { basename, extname, isAbsolute, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { z } from "zod";
+import * as z from "zod";
 import { AttachError, askWindow, attached, learnAgain, userSessions, windowWhere } from "./attach.js";
 import type { BatchItem } from "./batch.js";
 import { parseDuration, sitePace } from "./budget.js";
