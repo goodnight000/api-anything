@@ -34,7 +34,7 @@ describe("a failed sign-in recovery is held", { skip }, () => {
   let base = "";
   let hits: { method: string; path: string; page: boolean; browser: boolean }[] = [];
   /** the session /api/me honours; whether a refusal sets a new visitor cookie; whether /api/list lost its data */
-  let state = { sid: "none", rotate: false, moved: false, blocked: false };
+  let state = { sid: "none", rotate: false, moved: false, blocked: false, v: 1 };
   let visitor = 0;
   /** what the browser's request to /api/slow waits for */
   let release: Promise<void> = Promise.resolve();
@@ -60,7 +60,8 @@ describe("a failed sign-in recovery is held", { skip }, () => {
   });
   const site = (name: string, ...operations: Record<string, unknown>[]) =>
     saveSite(parseSite({ name, baseUrl: base, operations }));
-  const o = { minIntervalMs: 0, timeoutMs: 10_000 };
+  // a browser step that times out sets no hold, and a busy machine takes a while to start one
+  const o = { minIntervalMs: 0, timeoutMs: 30_000 };
   /** One call from a process with no browser open, as each CLI call is: its answer, and how often Chrome started. */
   const cold = async (name: string, opName: string, more: Parameters<typeof call>[3] = {}) => {
     await closeBrowser();
@@ -88,6 +89,15 @@ describe("a failed sign-in recovery is held", { skip }, () => {
           const cookie = state.rotate ? { "set-cookie": `visitor=v${++visitor}; Path=/` } : {};
           return json(401, { error: "login required" }, cookie);
         }
+        case "/api/doc":
+          if (searchParams.get("id") === "private") return json(401, { error: "login required" });
+          return searchParams.get("v") === String(state.v)
+            ? json(200, { items: [{ doc: searchParams.get("id") }] })
+            : json(404, { error: "no such version" });
+        case "/docs":
+          return html(
+            `<!doctype html><script>fetch("/api/doc?v=${state.v}&id="+new URLSearchParams(location.search).get("id"))</script>`,
+          );
         case "/api/echo":
           return json(401, { error: `login required, not ${searchParams.get("token")}` });
         case "/api/slow":
@@ -122,7 +132,7 @@ describe("a failed sign-in recovery is held", { skip }, () => {
   beforeEach(async () => {
     await closeBrowser();
     process.env.API_ANYTHING_HOME = mkdtempSync(join(ROOT, "h-"));
-    state = { sid: "none", rotate: false, moved: false, blocked: false };
+    state = { sid: "none", rotate: false, moved: false, blocked: false, v: 1 };
   });
   after(async () => {
     await closeBrowser();
@@ -302,6 +312,25 @@ describe("a failed sign-in recovery is held", { skip }, () => {
     assert.deepEqual([again.r.class, again.starts], ["auth", 0], JSON.stringify(again.r));
     assert.equal(sent("/api/save", "POST"), 1);
     assert.match(again.r.reason ?? "", held);
+  });
+
+  test("one arg's sign-in does not keep the op from healing for another", async () => {
+    site(
+      "docs",
+      op("get", "/api/doc?v=1&id=doc-alpha", {
+        params: [{ name: "id", example: "doc-alpha" }],
+        slots: [{ param: "id", at: ["query:id"] }],
+        trigger: { url: `${base}/docs?id={id}` },
+        match: { method: "GET", path: "/api/doc" },
+      }),
+    );
+    await closeBrowser();
+    assert.equal((await call("docs", "get", { id: "private" }, o)).class, "auth");
+    assert.ok(recoveryHold("docs", "get"), "the failure is held");
+    // the site moves the op to a new version: every doc drifts, and the page still shows the public ones
+    state.v = 2;
+    const r = await call("docs", "get", { id: "doc-bravo" }, o);
+    assert.deepEqual([r.ok, r.healed, r.data], [true, true, [{ doc: "doc-bravo" }]], JSON.stringify(r));
   });
 
   test("a credential the call's args held is not kept, nor said to a later call", async () => {

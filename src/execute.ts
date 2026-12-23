@@ -371,7 +371,7 @@ interface Ctx {
   /** signing in again failed minutes ago with this same session: no browser step of it, and no heal, is repeated */
   hold?: RecoveryHold;
   /** records such a failure: the op's auth, or the sign-in page or challenge a browser run ended on */
-  setHold?: (a: Attempt) => void;
+  setHold?: (a: Attempt, heal?: true) => void;
 }
 
 /**
@@ -1401,8 +1401,8 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
     ...dropped(a),
   });
 
-  // The browser met a sign-in page or a challenge minutes ago, and would meet it again: its answer stands.
-  if (ctx.hold) return fail(heldAnswer(ctx.hold, a.tier), { reason: `${a.reason}; ${heldNote(ctx.hold)}` });
+  // A heal's browser run met a sign-in page or a challenge minutes ago, and would meet it again: its answer stands.
+  if (ctx.hold?.heal) return fail(heldAnswer(ctx.hold, a.tier), { reason: `${a.reason}; ${heldNote(ctx.hold)}` });
 
   let guard: string | undefined;
   // verify is the explicit check: its drift heals (and a heal that saves clears the mark)
@@ -1420,7 +1420,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
       const b = await attempt(ctx, op, 3);
       if (b.class === "ok") return success(b, { reason: guard });
       if (b.failureCondition) return fail(b);
-      ctx.setHold?.(b);
+      ctx.setHold?.(b, true);
       // the site's own request doesn't answer either: stop paying a browser run per call (a challenge,
       // a limit or a sign-in page says nothing about that)
       if (!b.hint && !learnedNothing(b))
@@ -1456,7 +1456,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
       return success(h.fallback, { reason: `heal stopped (${h.reason}); answered by the site's own request` });
     const b = h.attempt ?? a;
     // tier 3: the browser run itself ended there, not a replay over plain HTTP
-    if (b.tier === 3) ctx.setHold?.(b);
+    if (b.tier === 3) ctx.setHold?.(b, true);
     return fail(b, { reason: `${a.reason}; heal stopped: ${h.reason}` });
   }
   // A heal that tried everything and failed would fail the same way on the next call: don't rerun the browser each time.
@@ -2233,7 +2233,7 @@ async function run(
     get hold() {
       return hold;
     },
-    setHold: (a) => {
+    setHold: (a, heal) => {
       const session = holds && (a.class === "auth" || a.class === "blocked") ? printNow() : undefined;
       if (!session) return;
       nextHold = holdRecovery(
@@ -2246,6 +2246,7 @@ async function run(
           reason: hide(a.reason, [credentialArgs(given)], true),
           ...(a.status ? { status: a.status } : {}),
           ...(a.missing ? { missing: true } : {}),
+          ...(heal ? { heal } : {}),
         },
         t0,
       );

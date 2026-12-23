@@ -299,6 +299,8 @@ export interface CoolDown {
  * still the one stored, a call does not repeat those steps before `until`.
  */
 export interface RecoveryHold {
+  /** a heal's own browser run ended there: only then is a heal held too, as one arg's sign-in page says nothing about drift */
+  heal?: true;
   at: number;
   until: number;
   session: string;
