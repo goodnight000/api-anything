@@ -539,6 +539,8 @@ test("find_context names no write for an address that is no read's page, and rep
       { name: "getInvite", trigger: "https://club.example.org/join/{token}", params: [{ name: "token" }] },
     ]),
   );
+  // the catalog's files are looked at once a second (context.ts), and an earlier test may just have asked
+  await new Promise((r) => setTimeout(r, 1100));
   const client = new Client({ name: "probe", version: "0" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   const server = createServer({ allowWrites: true });

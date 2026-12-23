@@ -225,3 +225,55 @@ are left for their own change.
 Full suite on Instabox: 1,530 of 1,532 pass, one skipped. The one failure is the headed-window
 sign-in test, which fails the same way on the baseline (no X server); under `xvfb-run` it and the rest
 of `e2e.test.ts` and `learnsite.test.ts` pass (42 of 42). `npm run check` and `npm run lint` pass.
+
+## Third pass, 2026-12-23
+
+The first two passes timed the engine inside Node. This one measured what the whole machine pays: CPU time of the
+process tree, Chrome included, since the complaint was a laptop that heats up. Baseline `79e4eef`. Linux, 32
+threads, Node 25.1, on a machine busy with other work, so CPU time is compared and wall time is not. Raw output:
+[bench/results/browser-2026-12-23](../bench/results/browser-2026-12-23).
+
+### Chrome (`bench/browser.mjs`)
+
+Three rounds, both revisions at the same time, calls 5 s apart. "After" is `9ac0bd5`, before the last review fixes.
+
+| Scenario | Before, CPU-s | After, CPU-s |
+|---|---:|---:|
+| One in-page call | 1.53 | 1.57 |
+| Five in-page calls | 3.88 | 1.97 |
+| Five full page runs | 3.97 | 2.21 |
+| One in-page call, then 20 s idle | 1.82 | 1.84 |
+
+So each further in-page call costs 0.10 CPU-seconds instead of 0.59, and each further page run 0.16 instead of
+0.61. The first call costs what it did: starting Chrome is about one CPU-second, and nothing here avoids it.
+
+### Repeated work
+
+| What repeated | Before | After |
+|---|---:|---:|
+| Call with no login on record, repeated: Chrome starts, CPU | 1, 1.2-1.3 s | 0, 0.40 s |
+| Call whose heal ends at a sign-in page, repeated | 1 start, about 4.5 s | 0 starts, about 0.1 s |
+| Keeping a cut answer of 49 / 196 / 692 KB, store full | 17 / 72 / 230 ms | 0.8 / 2.2 / 5.5 ms |
+| Registry requests of 5 idle servers, verification on, sped-up clock | 127 | 1 |
+| Server from a `setup` entry, a second after start: processes, resident memory | 3, 276 MB | 1, 108 MB |
+| The same on macOS 26.2, 6 s after start, both on 0.8.0 | 2, 207 MB | 1, 111 MB |
+
+The second pass had measured store occupancy at 86.8 against 86.9 ms and left it: that was wall time of a whole
+call. CPU time of the store alone showed a 25 to 42 times difference.
+
+### Measured and dropped
+
+- **Blocking images, media and fonts** in capture runs: no saving on three news and shop pages, whose rendering
+  adds 0.1 to 0.4 CPU-seconds to Chrome's start.
+- **Trimmed Chrome flags**: about a tenth of a start, within the noise.
+- **zod schemas built at import** (#312): 12 ms of about 300. The cost is Node loading 418 files.
+- **Idle timers, fsyncs, locks, the call log**: a whole idle server uses about 1.5 ms of CPU a minute.
+
+### Left for later
+
+- Bundling the CLI took a server's start from 336 to 132 ms of CPU in a prototype. It changes how the package is
+  built and hides its dependencies from a user's `npm audit`, and one server failed to start during the prototype
+  runs, unexplained.
+- Tier 2 could fetch from a blank page on the site's origin and load the real one only for a wall. That saves the
+  page's load and risks what the load sets for a protected site.
+- Nothing about Chrome was measured on macOS.

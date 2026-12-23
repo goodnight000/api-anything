@@ -3,7 +3,39 @@
 Every release is on [npm](https://www.npmjs.com/package/api-anything). Live verification results
 and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md).
 
+## 0.9.0, 2026-12-23
+
+This is the first release on npm since 0.8.0. It includes everything listed under 0.8.1, which was never published.
+
+### Added
+
+- Call a pasted link. `api-anything call <url>` finds the installed read whose page it is and takes the arguments from the address; `resolve <url>` only shows it. Over MCP, `find_context` and `find_sites` answer a page's address with `candidates`. When several reads share a page, all are listed. Writes are never offered, and the address stays on the machine (#400).
+- Reads that return files. An operation with `response: { format: "file" }` saves a PDF, an image or any other file under `--files-dir`, given on the CLI or where `mcp` or `serve` starts, and answers with its name, type, size and SHA-256. `add --response-file` learns one. Shared specs cannot use it (#291, #400).
+- `--format csv|tsv|jsonl` and `--out <file>` on `call` and `result` export every row, past the output cap. An existing file is replaced only with `--overwrite` (#400).
+- `api-anything sessions` lists the stored sign-ins, where each came from and when it ends. `status` and `site_status` warn about one that has expired or ends within 3 days (#400).
+- `call --trace`, and `trace` over MCP and in the library, list each attempt a call made, with its tier, class, status, reason and time (#400).
+
+### Changed
+
+- `mcp` and `serve` keep Chrome open for two minutes after a call instead of 3 seconds, so calls that follow each other no longer start it again. In a benchmark with calls 5 seconds apart, each further in-page call took 0.10 CPU-seconds instead of 0.59. Another api-anything process that needs the profile gets it at once (#394).
+- A sign-in that could not be renewed is not tried again in the browser for 10 minutes while the session is the same. A login ends the wait (#398).
+- Each kept answer has its own sealed file in `results/`, instead of all of them in `results.json`. Keeping a 692 KB answer took 5.5 ms of CPU instead of 230 (#398).
+- `setup` writes an entry that replaces `npx` with the server, so no npm process stays in memory beside it: about 97 MB less per server on a Mac. Run `api-anything setup` again to move an existing entry. Windows keeps the `npx` form (#398).
+- Idle servers with verification on share when they next ask the registry for something to verify, and stop once the day's limit is spent (#398).
+- The MCP server gives the calls in flight up to 3 seconds to finish when it is told to stop, then closes Chrome (#394).
+
+### Fixed
+
+- A call that may send no cookies no longer loads the site's home page with the profile's cookies first (#394).
+- `node-html-parser` and `hono` are updated past their open security advisories (#393).
+- A page cut off inside a table keeps all its rows and cells (#393).
+- A call that works prints nothing on stderr. The unpublished 0.8.1 printed a library warning on each call (#398).
+- Ten bundled operations of edX, Khan Academy, Lever, Ashby, Workable, Craigslist, Gumtree and Flashscore pass the live check again (#396).
+- The Python client trims spaces in `fields="title, url"` (#385).
+
 ## 0.8.1, 2026-12-21
+
+Not published on npm: 0.9.0 includes it.
 
 ### Added
 

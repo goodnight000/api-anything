@@ -1,0 +1,44 @@
+{
+  "version": "0.8.1",
+  "node": "v25.1.0",
+  "results": [
+    {
+      "name": "tier2-once",
+      "cpuS": 1.53,
+      "cpuSRange": [
+        1.391844,
+        1.920562
+      ],
+      "peakMB": 286
+    },
+    {
+      "name": "tier2-spaced",
+      "cpuS": 3.88,
+      "cpuSRange": [
+        3.286547,
+        4.425822
+      ],
+      "peakMB": 266,
+      "laterCallMs": 601
+    },
+    {
+      "name": "tier3-spaced",
+      "cpuS": 3.97,
+      "cpuSRange": [
+        3.859665,
+        4.033745
+      ],
+      "peakMB": 282,
+      "laterCallMs": 1190
+    },
+    {
+      "name": "tier2-then-idle",
+      "cpuS": 1.82,
+      "cpuSRange": [
+        1.642272,
+        1.872057
+      ],
+      "peakMB": 240
+    }
+  ]
+}
