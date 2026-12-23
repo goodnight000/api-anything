@@ -632,7 +632,7 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
       const trigger = { url: input.trigger, ...(input.steps?.length ? { steps: input.steps } : {}) };
       const t1 = fillTrigger(trigger, input.args);
       const url1 = t1.url;
-      c1 = await capturePage(t1);
+      c1 = await capturePage({ ...t1, file: input.responseFile });
       const wall = loginWall(c1, url1);
       if (wall) {
         const login = loginHint(site, url1);
@@ -642,7 +642,7 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
           { nextCall: { action: "login", ...login.call }, captures: [c1.id] },
         );
       }
-      second = () => capturePage(fillTrigger(trigger, input.args2));
+      second = () => capturePage({ ...fillTrigger(trigger, input.args2), file: input.responseFile });
     }
   } catch (e) {
     return failedRun(e);

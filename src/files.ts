@@ -196,7 +196,19 @@ function fileName(
   );
 }
 
+/**
+ * A name that holds a secret, as the site can put the session's own or a signed link's in one, gives way to the
+ * operation's: the name is in the answer, on disk and in a watcher's baseline.
+ */
+export function hideName(data: FileData, op: Pick<Operation, "name">, secret: (name: string) => boolean): void {
+  if (secret(data.name))
+    data.name = plainName(`${op.name}${EXTENSION.exec(data.name)?.[0] ?? EXTENSIONS[data.type] ?? ".bin"}`) ?? "file";
+}
+
 /* ------------------------------------------------------------- captures */
+
+/** Sent to be saved, whatever its type. An API can mark any answer so (Google's do): it says file only where one is expected. */
+export const isAttachment = (disposition: string | undefined): boolean => /^\s*attachment\b/i.test(disposition ?? "");
 
 const BINARY_TYPE =
   /^(?:(?:image|audio|video|font)\/|application\/(?:pdf|zip|gzip|msword|epub|vnd\.(?:ms-|openxmlformats|oasis)|x-(?:zip|rar|7z|tar|gzip)))(?!.*\+(?:xml|json)$)/;

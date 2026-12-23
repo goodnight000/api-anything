@@ -40,7 +40,7 @@ import {
 import { acceptedConfirms, recordedConfirms } from "./confirm.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { capOutput, extract, tagsOf } from "./extract.js";
-import { bytesOf, isFileBody, isFileRead } from "./files.js";
+import { bytesOf, isAttachment, isFileBody, isFileRead } from "./files.js";
 import {
   BodyTooLarge,
   buildRequest,
@@ -915,7 +915,7 @@ const captureLabel = (id: string) => `capture:${safeName(id)}`;
 let lastId = "";
 
 function saveCapture(
-  o: { url: string; steps?: TriggerStep[]; softFrom?: string; write?: boolean },
+  o: { url: string; steps?: TriggerStep[]; softFrom?: string; write?: boolean; file?: boolean },
   r: CaptureResult,
 ): CaptureFile {
   let id = `c${Date.now().toString(36)}`;
@@ -932,8 +932,11 @@ function saveCapture(
     exchanges: r.exchanges.map((ex) => ({
       ...ex,
       request: withoutMultipartFileData(ex.request),
-      // the page's images and downloads too: a file's bytes, read as text, are of no use to learning
-      ...(ex.response && isFileBody(ex.response.contentType, ex.response.body)
+      // the page's images and downloads too: a file's bytes, read as text, are of no use to learning. Of a run
+      // that learns a file (`file`), any download's, as its text can be the user's own (a csv export)
+      ...(ex.response &&
+      (isFileBody(ex.response.contentType, ex.response.body) ||
+        (o.file && isAttachment(ex.response.headers["content-disposition"])))
         ? { response: { ...ex.response, body: undefined } }
         : {}),
     })),
@@ -956,6 +959,8 @@ export async function capturePage(o: {
   write?: boolean;
   args?: Args;
   own?: boolean;
+  /** the run learns a file read: no download's text is kept either */
+  file?: boolean;
 }): Promise<CaptureFile> {
   const r = await runTrigger({
     url: o.url,
@@ -1517,7 +1522,8 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
         own: true,
         write: i.write,
       });
-      const saved = saveCapture({ url: t.url, steps: t.steps, softFrom: t.softFrom, write: i.write }, r);
+      const file = i.response?.format === "file";
+      const saved = saveCapture({ url: t.url, steps: t.steps, softFrom: t.softFrom, write: i.write, file }, r);
       captures.push(saved.id);
       if (!i.write) {
         // Before the next run, which would only be stopped again, and before anything is saved.

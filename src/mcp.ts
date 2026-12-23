@@ -537,6 +537,7 @@ function readsAt(query: string, site?: string) {
   const refill = "put a redacted arg's value back in from the address";
   return {
     candidates,
+    redacted: candidates.some((c) => c.redacted),
     next: only
       ? `the address is a page of ${name}'s ${op}: call_operation ${JSON.stringify(call)}${redacted ? ` (${refill})` : ""}`
       : `the address is the page of ${all.length} reads (candidates${all.length > MAX_AT_ADDRESS ? ` has the closest ${MAX_AT_ADDRESS}` : ""}): choose the one whose description fits what the user asked, then call_operation with its site, op and args${candidates.some((c) => c.redacted) ? ` (${refill})` : ""}`,
@@ -554,7 +555,9 @@ export function findContextReply(c: ContextAnswer, query: string, at?: ReturnTyp
   // The graph counts directly named ops before the text budget trims the list: a site-only question
   // stays site-only even when only one operation survives rendering.
   const namedCount = top ? (top.namedOpCount ?? (top.ops.some((x) => x.named) ? 1 : 0)) : 0;
-  const siteOnly = !!top && !!top.named && namedCount === 0 && (top.opCount ?? top.ops.length) > 1;
+  // an address names a page, never a write to send: with no read of that page the ops are the agent's to list
+  const pageOnly = !at && !!op?.write && !!addressOf(query);
+  const siteOnly = !!top && ((!!top.named && namedCount === 0 && (top.opCount ?? top.ops.length) > 1) || pageOnly);
   const also = c.also.length ? "; the also list is other sites that may fit better" : "";
   const next = !top
     ? "nothing in this machine's catalog matched: call find_sites with the same query to ask the shared catalog, or learn_site the page."
@@ -563,7 +566,7 @@ export function findContextReply(c: ContextAnswer, query: string, at?: ReturnTyp
       : `check ${top.site} is the site the user means (${top.confidence}), then ${tool} {"site":"${top.site}","op":"${op.op}","args":${JSON.stringify(args)}}${op.write ? " (a write: send only when the user asked for that exact action)" : ""}${also}`;
   return reply({
     ok: true,
-    query: shownQuery(query),
+    query: shownQuery(query, at?.redacted),
     ...(at ? { candidates: at.candidates } : {}),
     text: c.text,
     sites: c.sites,

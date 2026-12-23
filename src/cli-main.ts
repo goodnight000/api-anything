@@ -1397,7 +1397,8 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
   const maxTier = v["max-tier"] ? (Number(v["max-tier"]) as Tier) : undefined;
   const { call } = await load(import("./execute.js"));
   const r = await call(site, name, args, {
-    allowWrites: v["allow-writes"],
+    // an address names a read: were its name a write's too, or come to be one, that is refused
+    allowWrites: !at && v["allow-writes"],
     again: v.again,
     idempotencyKey: v["idempotency-key"],
     maxTier,

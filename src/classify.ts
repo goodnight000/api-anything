@@ -24,7 +24,7 @@ import {
   splitRegex,
   tagsOf,
 } from "./extract.js";
-import { answersFile, fileData, isFileRead, isPageType, mediaType } from "./files.js";
+import { answersFile, fileData, isAttachment, isFileRead, isPageType, mediaType } from "./files.js";
 import { diagnosticText } from "./secrets.js";
 import type { Operation, ResponseSpec } from "./spec.js";
 import { readsAsEventStream, type StreamEvent } from "./stream.js";
@@ -1199,7 +1199,8 @@ function judgeFile(op: Operation, r: Observed): Judged {
   const head = !mediaType(declared) && r.bytes ? new TextDecoder().decode(r.bytes.subarray(0, 512)) : "";
   const type = mediaType(declared) || (/^\s*<(!doctype|html)/i.test(head) ? "text/html" : "");
   const file = answersFile(res, r.status, type || declared);
-  if (file && !isPageType(type)) return wholeFile(op, r);
+  // a page's type is judged first, unless it is one `accept` names and the site sent it to be saved
+  if (file && (!isPageType(type) || isAttachment(r.headers["content-disposition"]))) return wholeFile(op, r);
   const found = r.status >= 200 && r.status < 300;
   if (!found || isPageType(type)) {
     const body = r.body || !r.bytes ? r.body : new TextDecoder().decode(r.bytes);

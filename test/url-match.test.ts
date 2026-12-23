@@ -294,6 +294,16 @@ test("what an answer shows of an address and its args holds no credential", () =
   const m = { site: "s", op: "o", args: { id: "7", token: randomBytes(16).toString("hex") } };
   assert.deepEqual(shownMatch(m), { ...m, args: { id: "7", token: "[redacted]" }, redacted: ["token"] });
   assert.equal(shownMatch({ ...m, args: { id: "7" } }).redacted, undefined);
+  // an address inside the address, as an archive's is
+  const inner = `https://example.org/download?token=${randomBytes(16).toString("hex")}`;
+  const [archived] = matchUrl(`https://web.archive.org/web/*/${inner}`, bundled).map(shownMatch);
+  assert.ok(archived?.redacted?.length, JSON.stringify(archived));
+  assert.ok(!JSON.stringify(archived).includes("token="));
+  assert.equal(shownQuery("https://a.example/invite/abc", true), "https://a.example");
+  assert.equal(
+    shownQuery(`https://web.archive.org/web/*/${inner}`),
+    "https://web.archive.org/web/*/https://example.org/download",
+  );
 });
 
 /* ------------------------------------------------------------ the CLI and MCP, over a real home */
@@ -485,6 +495,67 @@ test("find_context and find_sites answer an address with its reads, and only its
     const paths = [...new Set(seen.map((x) => x.path))];
     assert.deepEqual(paths, ["/v1/search?q=example.com&limit=5", "/v1/search?q=zzzqqq%20pages&limit=5"]);
     for (const x of seen) assert.doesNotMatch(x.whole, new RegExp(`private-7|${TOKEN}|invite|many|ann`));
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+test("an address never sends a write, not even one that shares the read's name", async () => {
+  const id = [{ name: "id", example: "1" }];
+  const at = (path: string) => ({
+    request: { method: "GET", url: `${base}${path}?id=1` },
+    slots: [{ param: "id", at: ["query:id"] }],
+  });
+  saveSite(
+    siteOf("twice", base, [
+      {
+        name: "open",
+        trigger: `${base}/other/{id}`,
+        params: id,
+        write: true,
+        more: { ...at("/api/write"), request: { method: "POST", url: `${base}/api/write?id=1` } },
+      },
+      { name: "open", trigger: `${base}/twice/{id}`, params: id, more: at("/api/read") },
+    ]),
+  );
+  seen.length = 0;
+  await cli("call", `${base}/twice/7`, "--allow-writes", "--max-tier", "1", "--min-interval", "0");
+  assert.deepEqual(
+    seen.filter((s) => s.path.startsWith("/api/write")),
+    [],
+  );
+});
+
+test("find_context names no write for an address that is no read's page, and repeats no token in a path", async () => {
+  const id = [{ name: "id" }];
+  saveSite(
+    siteOf("shop", "https://shop.example.net", [
+      { name: "buy", trigger: "https://shop.example.net/buy/{id}", params: id, write: true },
+    ]),
+  );
+  saveSite(
+    siteOf("club", "https://club.example.org", [
+      { name: "getInvite", trigger: "https://club.example.org/join/{token}", params: [{ name: "token" }] },
+    ]),
+  );
+  const client = new Client({ name: "probe", version: "0" });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const server = createServer({ allowWrites: true });
+  await server.connect(a);
+  await client.connect(b);
+  const ask = async (query: string) => {
+    const r = await client.callTool({ name: "find_context", arguments: { query } });
+    return JSON.parse((r.content as { text: string }[])[0]!.text);
+  };
+  try {
+    const buy = await ask("https://shop.example.net/buy/7");
+    assert.doesNotMatch(buy.next, /call_write_operation/);
+    assert.match(buy.next, /list_operations \{"site":"shop"\}/);
+    assert.equal(buy.nextCall, undefined);
+    const join = await ask(`https://club.example.org/join/${TOKEN}`);
+    assert.deepEqual(join.candidates[0].args, { token: "[redacted]" });
+    assert.ok(!JSON.stringify(join).includes(TOKEN), JSON.stringify(join));
   } finally {
     await client.close();
     await server.close();

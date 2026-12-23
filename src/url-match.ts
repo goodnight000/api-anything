@@ -6,7 +6,7 @@
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { siteOf } from "./domain.js";
 import { requestArgs } from "./http.js";
-import { credentialArgs, REDACTED, URLISH } from "./secrets.js";
+import { credentialArgs, isCredential, REDACTED, URLISH } from "./secrets.js";
 import type { Operation, Site } from "./spec.js";
 
 export interface UrlMatch {
@@ -308,17 +308,30 @@ export function matchUrl(address: string, sites: Iterable<Site>): UrlMatch[] {
   return found.sort((a, b) => closer(a.rank, b.rank)).map((x) => x.match);
 }
 
+/** Whether an arg that is itself an address (an archived page's) holds a credential, in its query or its user name. */
+function holdsCredential(value: unknown): boolean {
+  if (typeof value !== "string" || !URLISH.test(value) || !URL.canParse(value)) return false;
+  const u = new URL(value);
+  return !!u.password || Object.keys(credentialArgs(Object.fromEntries(u.searchParams)).values).length > 0;
+}
+
 /** A match as an answer shows it: a credential-shaped arg is not repeated, and `redacted` names it. */
 export function shownMatch(m: UrlMatch): UrlMatch & { redacted?: string[] } {
-  const redacted = Object.keys(credentialArgs(m.args).values);
+  const named = Object.keys(credentialArgs(m.args).values);
+  const redacted = Object.keys(m.args).filter((k) => named.includes(k) || holdsCredential(m.args[k]));
   if (!redacted.length) return m;
   return { ...m, args: { ...m.args, ...Object.fromEntries(redacted.map((k) => [k, REDACTED])) }, redacted };
 }
 
-/** A query as an answer repeats it: an address without its user name, query and fragment, which can hold a token. */
-export function shownQuery(query: string): string {
+/**
+ * A query as an answer repeats it: an address without its user name, query and fragment, which can hold a token,
+ * and its origin alone when its path does: a match has a `redacted` arg, or a segment reads as a credential.
+ */
+export function shownQuery(query: string, redacted = false): string {
   const u = addressOf(query);
   if (!u) return query;
+  if (redacted || segmentsOf(u.pathname).some((s) => isCredential("", decode(s)) || holdsCredential(decode(s))))
+    return u.origin;
   const page = query.trim().split(/[?#]/, 1)[0]!;
   return u.username || u.password ? page.replace(/^([a-z][a-z0-9+.-]*:\/\/)?[^/]*@/i, "$1") : page;
 }

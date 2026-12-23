@@ -573,6 +573,16 @@ document.getElementById("gql").onclick=()=>fetch("/api/gql",{method:"POST",heade
         location: `/files/tmp/${randomBytes(12).toString("hex")}?name=${encodeURIComponent(name)}`,
       });
     }
+    // a table the page's script exports: text, and still a download
+    if (p === "/files/export")
+      return html(
+        200,
+        `<!doctype html><html><body><script>fetch("/files/table.csv?of="+encodeURIComponent(new URLSearchParams(location.search).get("of")))</script></body></html>`,
+      );
+    if (p === "/files/table.csv")
+      return send(res, 200, "text/csv", `name,note\r\n${u.searchParams.get("of")},FILE-MARK\r\n`, {
+        "content-disposition": 'attachment; filename="table.csv"',
+      });
     if (p === "/files/thumb.png") return send(res, 200, "image/png", FILE_BYTES("thumb"));
     if (p.startsWith("/files/tmp/")) {
       const name = u.searchParams.get("name") ?? "";

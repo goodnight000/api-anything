@@ -20,7 +20,7 @@ import { type Class, judge, signedInRead } from "./classify.js";
 import { asText, fillTemplate, templateRefs } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { getPath, MAX_PAGE_ELEMENTS, withinRange } from "./extract.js";
-import { answersFile, fileCap, isFileRead, tierTwoOnly } from "./files.js";
+import { answersFile, type FileData, fileCap, hideName, isFileRead, tierTwoOnly } from "./files.js";
 import {
   type Attempt,
   challengePage,
@@ -77,7 +77,7 @@ import {
 } from "./results.js";
 import { type Delivery, deliver, filesDirectory } from "./savefile.js";
 import { SealError } from "./seal.js";
-import { credentialArgs, redact } from "./secrets.js";
+import { credentialArgs, isCredential, redact } from "./secrets.js";
 import {
   boundSession,
   dropUnbound,
@@ -1987,6 +1987,12 @@ async function run(
   let nextHold: RecoveryHold | undefined;
   const done = async (r: Result): Promise<CallResult> => {
     let file: Delivery | undefined;
+    if (r.ok && isFileRead(op)) {
+      const sessions = [jar, sessionOrNone(siteName), ...captured(seen), credentialArgs(given)];
+      const secret = (name: string) =>
+        hide(name, sessions, true) !== name || isCredential("", name.replace(/\.[^.]*$/, ""));
+      hideName(r.data as FileData, op, secret);
+    }
     if (r.ok && isFileRead(op) && !opts.changesOnly)
       try {
         file = deliver(r.data, opts);

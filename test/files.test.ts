@@ -1,7 +1,7 @@
 /** Reads that answer a file: the bytes as they came, where they go and where they never do. */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   existsSync,
   lstatSync,
@@ -37,6 +37,7 @@ import { createServer } from "../src/mcp.js";
 import { saveFile } from "../src/savefile.js";
 import { opDataSchema } from "../src/schema.js";
 import { serve } from "../src/serve.js";
+import { loadSession, saveSession } from "../src/session.js";
 import { parseSite, type Site } from "../src/spec.js";
 import { clearCoolDown, loadSite, saveSite } from "../src/store.js";
 import { vetShared } from "../src/vet.js";
@@ -347,6 +348,39 @@ test("accept names the types that are the file, a page's too", async () => {
   assert.equal((await answered(() => pdf({}, words))).ok, true);
 });
 
+test("an accepted JSON file sent to be saved is the file, whatever it says; the same answer in the page is judged", async () => {
+  const report = JSON.stringify({ data: null, errors: [{ message: "FILE-MARK private entry" }] });
+  const json = (headers: Record<string, string>) => () =>
+    new Response(report, { headers: { "content-type": "application/json", ...headers } });
+  const accept = { accept: ["application/json"] };
+  const saved = await answered(json({ "content-disposition": "attachment; filename=report.json" }), {}, accept);
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  assert.equal((saved.data as { name: string }).name, "report.json");
+  assert.ok(!JSON.stringify(saved).includes("FILE-MARK"));
+  assert.equal((await answered(json({}), {}, accept)).class, "error");
+});
+
+test("a name that holds the session's own value, or a credential's shape, is not the file's", async () => {
+  const dir = mkdtempSync(join(HOME, "out-"));
+  const value = randomBytes(16).toString("hex");
+  saveSession("docs", {
+    ...loadSession("docs"),
+    cookies: [{ name: "sid", value, domain: "example.test", path: "/", expires: -1, httpOnly: true, secure: true }],
+  });
+  try {
+    const r = await answered(() => pdf({ "content-disposition": `attachment; filename="${value}.pdf"` }), {
+      filesDir: dir,
+      changes: true,
+    });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal((r.data as { name: string }).name, "getDoc.pdf");
+    assert.ok(!JSON.stringify(r).includes(value));
+    assert.deepEqual(readdirSync(dir), ["getDoc.pdf"]);
+  } finally {
+    saveSession("docs", { ...loadSession("docs"), cookies: [] });
+  }
+});
+
 test("an empty body, a part of the file and one too large are errors", async () => {
   const dir = folder();
   const empty = await answered(() => pdf({}, new Uint8Array()), { filesDir: dir });
@@ -587,6 +621,18 @@ describe("in the browser", { skip: !browserAvailable() && "no Chromium browser i
       assert.ok(got.ok && Buffer.from(got.fileBytes!).equals(FILE_BYTES("charlie")), `${op}: ${JSON.stringify(got)}`);
     }
     nowhere(FILE_BYTES("alpha-one"));
+  });
+
+  test("a download that is text is in no capture of the run that learned it", async () => {
+    const r = await addOperation({
+      site: "exports",
+      op: "table",
+      trigger: { url: `${fx.url}/files/export?of={of}` },
+      examples: [{ of: "alpha-one" }, { of: "bravo-two" }],
+      response: { format: "file", accept: ["text/csv"] },
+    });
+    assert.match(r.operation.request.url, /table\.csv/);
+    for (const id of r.captures) assert.doesNotMatch(JSON.stringify(loadCapture(id)), /FILE-MARK/);
   });
 
   test("a file read whose address moved heals by recapture and keeps its response", async () => {
