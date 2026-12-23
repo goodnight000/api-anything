@@ -1055,6 +1055,11 @@ async function guardSockets(ctx: BrowserContext, guard: SocketGuard): Promise<()
 
 // How long a page gets to be emptied, and then to close, before the run ends without waiting for it.
 const SEAL_MS = 5000;
+// How long an emptied page is still watched before it is closed. What the old document sent as it went comes to
+// the guard by another way than the browser's answers to it, so an answer does not show that all has come: seen up
+// to 45 ms late on a busy machine, about once in 300 pages, and a page closed before its guard has answered lets
+// the request go.
+const LATE_MS = 300;
 /** A call into a page, given up on after a while: a hung renderer answers nothing, and evaluate() and close() have no timeout. */
 const within = <T>(p: Promise<T>, otherwise: T, ms = SEAL_MS): Promise<T> => {
   let timer: NodeJS.Timeout | undefined;
@@ -1986,8 +1991,8 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
         const fresh = [...own].filter((p) => !emptied.has(p) && !p.isClosed());
         for (const p of fresh) {
           emptied.add(p);
-          // A round trip through the new document, then (in `answered`) through the browser:
-          // whatever the old one sent as it unloaded has been paused and failed before either returns.
+          // A round trip through the new document, then (in `answered`) through the browser: the old one has
+          // unloaded by then, and nearly always what it sent as it did has been paused and failed.
           const blank = (inAttached(ctx) ? replaceWithBlank(p) : p.goto("about:blank", { timeout: SEAL_MS })).then(
             () => true,
           );
@@ -1997,6 +2002,10 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
               0,
             );
           await within(Promise.resolve((await tapOf(p))?.answered()), undefined);
+        }
+        if (fresh.length) {
+          await sleep(LATE_MS);
+          await Promise.all(fresh.map(async (p) => within(Promise.resolve((await tapOf(p))?.answered()), undefined)));
         }
         while (deciding > 0 && Date.now() < end) await sleep(20);
         // Through the browser's own session: a stray has no page to close it by, and the page
