@@ -1,0 +1,317 @@
+{
+  "environment": {
+    "cpu": "AMD Ryzen 9 9950X3D2 16-Core Processor, 32 threads",
+    "memoryGb": 121,
+    "os": "Linux 7.0.0-56-generic",
+    "node": "v25.1.0",
+    "chrome": "Google Chrome 159.0.8154.112",
+    "claudeCode": "2.1.357",
+    "model": "claude-opus-5-6",
+    "playwrightMcp": "@playwright/mcp@0.0.86",
+    "apiAnything": "0.10.0",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad"
+  },
+  "allowances": {
+    "reviews": 0.02,
+    "rating": 0.1,
+    "views": 0.1,
+    "fare": 5,
+    "maps-1": {
+      "sure": 16,
+      "possible": 24
+    },
+    "youtube-1": {
+      "sure": 14,
+      "possible": 24
+    }
+  },
+  "prompts": {
+    "flights-5": "I'm flying one way from SFO to JFK and my dates are flexible. On Google Flights, find the cheapest nonstop flight for each departure date from 2027-04-13 to 2027-04-17. If several cost the same, any of them is fine. Reply only with a JSON array of 5 objects, in date order, with keys \"date\" (YYYY-MM-DD), \"airline\", \"departs\" (24-hour HH:MM) and \"price\" (a number, in USD).",
+    "maps-1": "I'm looking for ramen in Vancouver, BC. On Google Maps, search for ramen restaurants in Vancouver and, out of the first 20 results, tell me the 5 with the most reviews, with the rating and number of reviews of each. Reply only with a JSON array of 5 objects, most reviews first, with keys \"name\", \"rating\" (a number) and \"reviews\" (a whole number).",
+    "youtube-1": "On YouTube, search for \"how to fold a fitted sheet\" and tell me the 3 most viewed videos on the first page of results, not counting Shorts, with the channel and view count of each. Reply only with a JSON array of 3 objects, most viewed first, with keys \"title\", \"channel\" and \"views\" (a whole number, rounded is fine)."
+  },
+  "table": [
+    {
+      "task": "maps-1",
+      "side": "browser",
+      "trials": 5,
+      "correct": 5,
+      "ungraded": 0,
+      "seconds": {
+        "median": 18.243,
+        "min": 16.654,
+        "max": 19.203
+      },
+      "turns": {
+        "median": 4,
+        "min": 3,
+        "max": 5
+      },
+      "toolCalls": {
+        "median": 3,
+        "min": 2,
+        "max": 4
+      },
+      "inputTokens": {
+        "median": 6,
+        "min": 4,
+        "max": 6
+      },
+      "cacheWriteTokens": {
+        "median": 8728,
+        "min": 7690,
+        "max": 9619
+      },
+      "cacheReadTokens": {
+        "median": 27952,
+        "min": 17485,
+        "max": 29505
+      },
+      "outputTokens": {
+        "median": 760,
+        "min": 668,
+        "max": 781
+      },
+      "costUsd": {
+        "median": 0.06473000000000001,
+        "min": 0.0596844,
+        "max": 0.06506799999999999
+      }
+    },
+    {
+      "task": "maps-1",
+      "side": "api",
+      "trials": 5,
+      "correct": 5,
+      "ungraded": 0,
+      "seconds": {
+        "median": 5.601,
+        "min": 5.243,
+        "max": 6.127
+      },
+      "turns": {
+        "median": 3,
+        "min": 3,
+        "max": 3
+      },
+      "toolCalls": {
+        "median": 2,
+        "min": 2,
+        "max": 2
+      },
+      "inputTokens": {
+        "median": 6,
+        "min": 6,
+        "max": 6
+      },
+      "cacheWriteTokens": {
+        "median": 6035,
+        "min": 6035,
+        "max": 6221
+      },
+      "cacheReadTokens": {
+        "median": 31137,
+        "min": 31136,
+        "max": 31137
+      },
+      "outputTokens": {
+        "median": 432,
+        "min": 432,
+        "max": 459
+      },
+      "costUsd": {
+        "median": 0.0450714,
+        "min": 0.0450664,
+        "max": 0.0460362
+      }
+    },
+    {
+      "task": "flights-5",
+      "side": "browser",
+      "trials": 5,
+      "correct": 4,
+      "ungraded": 0,
+      "seconds": {
+        "median": 46.737,
+        "min": 37.894,
+        "max": 600.423
+      },
+      "turns": {
+        "median": 4.5,
+        "min": 4,
+        "max": 5
+      },
+      "toolCalls": {
+        "median": 4,
+        "min": 3,
+        "max": 10
+      },
+      "inputTokens": {
+        "median": 6,
+        "min": 6,
+        "max": 6
+      },
+      "cacheWriteTokens": {
+        "median": 19038,
+        "min": 16743,
+        "max": 22511
+      },
+      "cacheReadTokens": {
+        "median": 28132.5,
+        "min": 23617,
+        "max": 38156
+      },
+      "outputTokens": {
+        "median": 1040.5,
+        "min": 743,
+        "max": 1075
+      },
+      "costUsd": {
+        "median": 0.1183375,
+        "min": 0.1121102,
+        "max": 0.1395484
+      }
+    },
+    {
+      "task": "flights-5",
+      "side": "api",
+      "trials": 5,
+      "correct": 5,
+      "ungraded": 0,
+      "seconds": {
+        "median": 14.331,
+        "min": 14.057,
+        "max": 19.747
+      },
+      "turns": {
+        "median": 3,
+        "min": 3,
+        "max": 3
+      },
+      "toolCalls": {
+        "median": 2,
+        "min": 2,
+        "max": 2
+      },
+      "inputTokens": {
+        "median": 6,
+        "min": 6,
+        "max": 6
+      },
+      "cacheWriteTokens": {
+        "median": 20584,
+        "min": 12942,
+        "max": 20586
+      },
+      "cacheReadTokens": {
+        "median": 26091,
+        "min": 26087,
+        "max": 33732
+      },
+      "outputTokens": {
+        "median": 805,
+        "min": 802,
+        "max": 867
+      },
+      "costUsd": {
+        "median": 0.1242614,
+        "min": 0.0875204,
+        "max": 0.1248214
+      }
+    },
+    {
+      "task": "youtube-1",
+      "side": "browser",
+      "trials": 5,
+      "correct": 5,
+      "ungraded": 0,
+      "seconds": {
+        "median": 10.45,
+        "min": 9.391,
+        "max": 11.373
+      },
+      "turns": {
+        "median": 3,
+        "min": 3,
+        "max": 3
+      },
+      "toolCalls": {
+        "median": 2,
+        "min": 2,
+        "max": 2
+      },
+      "inputTokens": {
+        "median": 4,
+        "min": 4,
+        "max": 4
+      },
+      "cacheWriteTokens": {
+        "median": 5954,
+        "min": 5305,
+        "max": 8122
+      },
+      "cacheReadTokens": {
+        "median": 17467,
+        "min": 17465,
+        "max": 17469
+      },
+      "outputTokens": {
+        "median": 524,
+        "min": 494,
+        "max": 585
+      },
+      "costUsd": {
+        "median": 0.0437598,
+        "min": 0.0399144,
+        "max": 0.05457940000000001
+      }
+    },
+    {
+      "task": "youtube-1",
+      "side": "api",
+      "trials": 5,
+      "correct": 5,
+      "ungraded": 0,
+      "seconds": {
+        "median": 9.593,
+        "min": 4.523,
+        "max": 10.146
+      },
+      "turns": {
+        "median": 4,
+        "min": 3,
+        "max": 4
+      },
+      "toolCalls": {
+        "median": 3,
+        "min": 2,
+        "max": 3
+      },
+      "inputTokens": {
+        "median": 8,
+        "min": 6,
+        "max": 8
+      },
+      "cacheWriteTokens": {
+        "median": 8034,
+        "min": 7318,
+        "max": 8089
+      },
+      "cacheReadTokens": {
+        "median": 47612,
+        "min": 32655,
+        "max": 47623
+      },
+      "outputTokens": {
+        "median": 677,
+        "min": 344,
+        "max": 730
+      },
+      "costUsd": {
+        "median": 0.0632644,
+        "min": 0.05002500000000001,
+        "max": 0.0646004
+      }
+    }
+  ]
+}

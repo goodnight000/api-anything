@@ -1617,7 +1617,7 @@ dates in `[start,end]`; it needs a browser instance Google does not treat as aut
 | `wiktionary` | 3 | Public dictionary entry definitions, title suggestions, and English IPA pronunciations from English Wiktionary. |
 | `workable` | 1 | Public job postings on Workable-hosted company boards. |
 | `workday` | 1 | Public job metadata on Workday’s own employer careers tenant, not other employers using Workday. |
-| `x` | 3 | Public X (Twitter) profiles and individual posts, logged out: account details, profile cards, and visible post text and engagement. |
+| `x` | 3 | Public X (Twitter) profiles and posts, logged out: account details and follower counts, an account's newest posts, and any post by ID with its text, media and counts. |
 | `yahoo-finance` | 2 | Public stock quotes from Yahoo Finance's summary documents. |
 | `yandex` | 2 | Yandex Weather (yandex.ru/pogoda), logged out: current weather and the hourly forecast for a city. Results are in Russian. Yandex web search and Yandex Market answer a SmartCaptcha to automated browsers, so they are not covered. |
 | `youtube` | 7 | Search YouTube videos and browse public video and channel details |

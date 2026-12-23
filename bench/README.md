@@ -1,5 +1,45 @@
 # Benchmarks
 
+## December 23: an agent with and without a browser
+
+Three questions about live pages, asked of Claude Code 2.1.357 with `claude-opus-5-6`. One side has only a
+browser (`@playwright/mcp` 0.0.86 driving a visible Chrome 159), the other only API Anything 0.10.0's MCP server.
+Five trials a side, taken in turns, on one Linux machine and one home network. The prompts are in
+[summary.json](results/agents-2026-12-23/summary.json) and every trial in
+[trials.json](results/agents-2026-12-23/trials.json).
+
+| task | side | correct | time, median (range) | tool calls | output tokens | cost |
+|---|---|---|---|---|---|---|
+| Google Maps | browser | 5/5 | 18.2 s (16.7–19.2) | 3 | 760 | $0.065 |
+| Google Maps | API Anything | 5/5 | 5.6 s (5.2–6.1) | 2 | 432 | $0.045 |
+| Google Flights, 5 dates | browser | 4/5 | 46.7 s (37.9–600.4) | 4 | 1,041 | $0.118 |
+| Google Flights, 5 dates | API Anything | 5/5 | 14.3 s (14.1–19.7) | 2 | 805 | $0.124 |
+| YouTube search | browser | 5/5 | 10.4 s (9.4–11.4) | 2 | 524 | $0.044 |
+| YouTube search | API Anything | 5/5 | 9.6 s (4.5–10.1) | 3 | 677 | $0.063 |
+
+What to know before quoting these:
+
+- **The sites were already learned.** All three ship with the package. A site it has never seen has to be learned
+  first, and a browser agent needs nothing.
+- **YouTube is a tie** in time, and API Anything costs more there: its search answers with 20 videos, and the list
+  of the site's operations is read first.
+- **Google Flights often answered the browser "Oops, something went wrong".** The agent waited and tried again.
+  One trial reached the 10-minute limit and counts as wrong. Both sides used the same address, and API Anything
+  makes ten small requests a trial, so it may have added to what Google saw.
+- **Answers are graded against the rendered page**, read by a Chrome that neither side uses, before and after each
+  trial. The key takes what several new YouTube visitors are shown, as YouTube doesn't show them all the same list,
+  and Google's "Cheapest" tab. It allows 2% on review counts, 10% on views (the page rounds them) and $5 on a fare,
+  which moved that much between two visits a minute apart.
+- **The keys were corrected after a pilot of one trial a side**, before any counted trial, for both sides alike: a
+  right answer of each had been marked wrong. The pilot is not in the table. An earlier pilot of three runs was
+  thrown away because Chrome could not start in it.
+
+```sh
+npm ci && npm run build
+xvfb-run -a node bench/run-live.mjs --out <dir> --trials 5
+node bench/run-live.mjs --out <dir> --summarise bench/results/<name>
+```
+
 ## November 22 rerun
 
 The 2026-11-22 run measured main at `cd8d773`, using Node 24.22.3 on a Linux x86-64 VM

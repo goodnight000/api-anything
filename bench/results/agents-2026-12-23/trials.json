@@ -1,0 +1,1570 @@
+[
+  {
+    "phase": "counted",
+    "round": 1,
+    "task": "flights-5",
+    "side": "browser",
+    "at": "2026-12-23T22:58:50.367Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      6.6,
+      14.2,
+      33.1
+    ],
+    "cpuShare": 0.99,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 46737,
+    "turns": 5,
+    "toolCalls": 4,
+    "toolErrors": 0,
+    "tools": [
+      "browser_navigate",
+      "browser_wait_for",
+      "browser_evaluate",
+      "browser_run_code_unsafe"
+    ],
+    "toolChars": 14174,
+    "inputTokens": 6,
+    "cacheWriteTokens": 19346,
+    "cacheReadTokens": 23617,
+    "outputTokens": 743,
+    "costUsd": 0.1163374,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "browser",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"date\": \"2027-04-13\", \"airline\": \"American\", \"departs\": \"13:27\", \"price\": 123},\n  {\"date\": \"2027-04-14\", \"airline\": \"American\", \"departs\": \"13:27\", \"price\": 123},\n  {\"date\": \"2027-04-15\", \"airline\": \"American\", \"departs\": \"13:27\", \"price\": 139},\n  {\"date\": \"2027-04-16\", \"airline\": \"American\", \"departs\": \"13:27\", \"price\": 139},\n  {\"date\": \"2027-04-17\", \"airline\": \"American\", \"departs\": \"13:27\", \"price\": 123}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:01:25.895Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 1,
+    "task": "maps-1",
+    "side": "browser",
+    "at": "2026-12-23T22:59:37.606Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      8.7,
+      13.7,
+      32
+    ],
+    "cpuShare": 1,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 16654,
+    "turns": 4,
+    "toolCalls": 3,
+    "toolErrors": 0,
+    "tools": [
+      "browser_navigate",
+      "browser_wait_for",
+      "browser_evaluate"
+    ],
+    "toolChars": 10652,
+    "inputTokens": 4,
+    "cacheWriteTokens": 9619,
+    "cacheReadTokens": 17485,
+    "outputTokens": 673,
+    "costUsd": 0.06506799999999999,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "browser",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"name\": \"Ramen Danbo Robson\", \"rating\": 4.6, \"reviews\": 5957},\n  {\"name\": \"JINYA Ramen Bar - Vancouver Downtown\", \"rating\": 4.4, \"reviews\": 5190},\n  {\"name\": \"Ramen Danbo Kitsilano\", \"rating\": 4.5, \"reviews\": 3858},\n  {\"name\": \"Ramen Gojiro\", \"rating\": 4.2, \"reviews\": 3494},\n  {\"name\": \"Maruhachi Ra-men Westend\", \"rating\": 4.6, \"reviews\": 3114}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:00:03.025Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 1,
+    "task": "youtube-1",
+    "side": "browser",
+    "at": "2026-12-23T23:00:03.569Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      9.4,
+      13.4,
+      31.4
+    ],
+    "cpuShare": 1,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 9391,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "browser_navigate",
+      "browser_evaluate"
+    ],
+    "toolChars": 4470,
+    "inputTokens": 4,
+    "cacheWriteTokens": 5656,
+    "cacheReadTokens": 17465,
+    "outputTokens": 542,
+    "costUsd": 0.042629,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "browser",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"title\": \"How to Fold A Fitted Sheet\", \"channel\": \"Living On A Dime To Grow Rich\", \"views\": 25000000},\n  {\"title\": \"How to Fold a Fitted Sheet - The Only Video You Need! Taught by a Man!\", \"channel\": \"Hisgirl777Bakes\", \"views\": 6200000},\n  {\"title\": \"How to Fold a Fitted Sheet⎢Martha Stewart's Best Folding Hacks\", \"channel\": \"Martha Stewart\", \"views\": 4000000}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:00:19.974Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 1,
+    "task": "flights-5",
+    "side": "api",
+    "at": "2026-12-23T23:02:26.448Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      24.3,
+      17.8,
+      30.4
+    ],
+    "cpuShare": 0.99,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 15061,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "list_operations",
+      "call_batch"
+    ],
+    "toolChars": 16556,
+    "inputTokens": 6,
+    "cacheWriteTokens": 20584,
+    "cacheReadTokens": 26087,
+    "outputTokens": 833,
+    "costUsd": 0.1248214,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "api-anything",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"date\": \"2027-04-13\", \"airline\": \"American\", \"departs\": \"13:27\", \"price\": 123},\n  {\"date\": \"2027-04-14\", \"airline\": \"American\", \"departs\": \"13:27\", \"price\": 123},\n  {\"date\": \"2027-04-15\", \"airline\": \"American\", \"departs\": \"13:27\", \"price\": 139},\n  {\"date\": \"2027-04-16\", \"airline\": \"American\", \"departs\": \"13:27\", \"price\": 139},\n  {\"date\": \"2027-04-17\", \"airline\": \"American\", \"departs\": \"13:27\", \"price\": 123}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:01:25.895Z",
+      "2026-12-23T23:05:44.240Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 1,
+    "task": "maps-1",
+    "side": "api",
+    "at": "2026-12-23T23:02:42.020Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      23.8,
+      18,
+      30.3
+    ],
+    "cpuShare": 0.99,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 5601,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "list_operations",
+      "call_operation"
+    ],
+    "toolChars": 3974,
+    "inputTokens": 6,
+    "cacheWriteTokens": 6035,
+    "cacheReadTokens": 31137,
+    "outputTokens": 459,
+    "costUsd": 0.045606400000000005,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "api-anything",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"name\": \"Ramen Danbo Robson\", \"rating\": 4.6, \"reviews\": 5957},\n  {\"name\": \"JINYA Ramen Bar - Vancouver Downtown\", \"rating\": 4.4, \"reviews\": 5190},\n  {\"name\": \"Ramen Danbo Kitsilano\", \"rating\": 4.5, \"reviews\": 3858},\n  {\"name\": \"Ramen Gojiro\", \"rating\": 4.2, \"reviews\": 3494},\n  {\"name\": \"Maruhachi Ra-men Westend\", \"rating\": 4.6, \"reviews\": 3114}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:00:03.025Z",
+      "2026-12-23T23:02:56.366Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 1,
+    "task": "youtube-1",
+    "side": "api",
+    "at": "2026-12-23T23:02:56.930Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      22.6,
+      18,
+      30.1
+    ],
+    "cpuShare": 0.99,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 10052,
+    "turns": 4,
+    "toolCalls": 3,
+    "toolErrors": 0,
+    "tools": [
+      "list_operations",
+      "call_operation",
+      "call_batch"
+    ],
+    "toolChars": 8369,
+    "inputTokens": 8,
+    "cacheWriteTokens": 8089,
+    "cacheReadTokens": 47617,
+    "outputTokens": 730,
+    "costUsd": 0.0646004,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "api-anything",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"title\": \"How to Fold A Fitted Sheet\", \"channel\": \"Living On A Dime To Grow Rich\", \"views\": 25089913},\n  {\"title\": \"How to Fold a Fitted Sheet - The Only Video You Need! Taught by a Man!\", \"channel\": \"Hisgirl777Bakes\", \"views\": 6299001},\n  {\"title\": \"How to Fold a Fitted Sheet⎢Martha Stewart's Best Folding Hacks\", \"channel\": \"Martha Stewart\", \"views\": 4086858}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:00:19.974Z",
+      "2026-12-23T23:03:14.051Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 2,
+    "task": "flights-5",
+    "side": "api",
+    "at": "2026-12-23T23:03:42.016Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      16.3,
+      17,
+      29.2
+    ],
+    "cpuShare": 1,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 14103,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "list_operations",
+      "call_batch"
+    ],
+    "toolChars": 16556,
+    "inputTokens": 6,
+    "cacheWriteTokens": 12942,
+    "cacheReadTokens": 33732,
+    "outputTokens": 802,
+    "costUsd": 0.0875204,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "api-anything",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[{\"date\":\"2027-04-13\",\"airline\":\"American\",\"departs\":\"07:00\",\"price\":123},{\"date\":\"2027-04-14\",\"airline\":\"American\",\"departs\":\"07:00\",\"price\":123},{\"date\":\"2027-04-15\",\"airline\":\"American\",\"departs\":\"07:00\",\"price\":139},{\"date\":\"2027-04-16\",\"airline\":\"American\",\"departs\":\"10:40\",\"price\":139},{\"date\":\"2027-04-17\",\"airline\":\"American\",\"departs\":\"07:00\",\"price\":123}]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:01:25.895Z",
+      "2026-12-23T23:05:44.240Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 2,
+    "task": "maps-1",
+    "side": "api",
+    "at": "2026-12-23T23:03:56.619Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      16,
+      16.9,
+      28.9
+    ],
+    "cpuShare": 1,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 5243,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "list_operations",
+      "call_operation"
+    ],
+    "toolChars": 3974,
+    "inputTokens": 6,
+    "cacheWriteTokens": 6035,
+    "cacheReadTokens": 31137,
+    "outputTokens": 432,
+    "costUsd": 0.0450664,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "api-anything",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"name\": \"Ramen Danbo Robson\", \"rating\": 4.6, \"reviews\": 5957},\n  {\"name\": \"JINYA Ramen Bar - Vancouver Downtown\", \"rating\": 4.4, \"reviews\": 5190},\n  {\"name\": \"Ramen Danbo Kitsilano\", \"rating\": 4.5, \"reviews\": 3858},\n  {\"name\": \"Ramen Gojiro\", \"rating\": 4.2, \"reviews\": 3494},\n  {\"name\": \"Maruhachi Ra-men Westend\", \"rating\": 4.6, \"reviews\": 3114}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:02:56.366Z",
+      "2026-12-23T23:04:10.605Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 2,
+    "task": "youtube-1",
+    "side": "api",
+    "at": "2026-12-23T23:04:11.156Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      16.5,
+      17,
+      28.8
+    ],
+    "cpuShare": 1,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 4523,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "list_operations",
+      "call_operation"
+    ],
+    "toolChars": 7679,
+    "inputTokens": 6,
+    "cacheWriteTokens": 7318,
+    "cacheReadTokens": 32655,
+    "outputTokens": 344,
+    "costUsd": 0.05002500000000001,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "api-anything",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[{\"title\":\"How to Fold A Fitted Sheet\",\"channel\":\"Living On A Dime To Grow Rich\",\"views\":25089913},{\"title\":\"How to Fold a Fitted Sheet - The Only Video You Need! Taught by a Man!\",\"channel\":\"Hisgirl777Bakes\",\"views\":6298993},{\"title\":\"How to Fold a Fitted Sheet⎢Martha Stewart's Best Folding Hacks\",\"channel\":\"Martha Stewart\",\"views\":4086839}]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:03:14.051Z",
+      "2026-12-23T23:04:25.338Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 2,
+    "task": "flights-5",
+    "side": "browser",
+    "at": "2026-12-23T23:06:44.805Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      16,
+      16.4,
+      26.8
+    ],
+    "cpuShare": 0.98,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 49889,
+    "turns": 5,
+    "toolCalls": 4,
+    "toolErrors": 0,
+    "tools": [
+      "browser_navigate",
+      "browser_wait_for",
+      "browser_evaluate",
+      "browser_run_code_unsafe"
+    ],
+    "toolChars": 24504,
+    "inputTokens": 6,
+    "cacheWriteTokens": 22511,
+    "cacheReadTokens": 30447,
+    "outputTokens": 1044,
+    "costUsd": 0.1395484,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "browser",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"date\": \"2027-04-13\", \"airline\": \"JetBlue\", \"departs\": \"06:00\", \"price\": 123},\n  {\"date\": \"2027-04-14\", \"airline\": \"JetBlue\", \"departs\": \"06:00\", \"price\": 123},\n  {\"date\": \"2027-04-15\", \"airline\": \"Alaska\", \"departs\": \"07:35\", \"price\": 139},\n  {\"date\": \"2027-04-16\", \"airline\": \"Alaska\", \"departs\": \"06:18\", \"price\": 139},\n  {\"date\": \"2027-04-17\", \"airline\": \"Alaska\", \"departs\": \"06:18\", \"price\": 123}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:05:44.240Z",
+      "2026-12-23T23:20:25.521Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 2,
+    "task": "maps-1",
+    "side": "browser",
+    "at": "2026-12-23T23:07:35.196Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      19.5,
+      17.3,
+      26.5
+    ],
+    "cpuShare": 1.01,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 18675,
+    "turns": 5,
+    "toolCalls": 4,
+    "toolErrors": 0,
+    "tools": [
+      "browser_navigate",
+      "browser_wait_for",
+      "browser_evaluate",
+      "browser_evaluate"
+    ],
+    "toolChars": 9351,
+    "inputTokens": 6,
+    "cacheWriteTokens": 8721,
+    "cacheReadTokens": 29505,
+    "outputTokens": 760,
+    "costUsd": 0.06473000000000001,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "browser",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"name\": \"Ramen Danbo Robson\", \"rating\": 4.6, \"reviews\": 5957},\n  {\"name\": \"JINYA Ramen Bar - Vancouver Downtown\", \"rating\": 4.4, \"reviews\": 5190},\n  {\"name\": \"Ramen Danbo Kitsilano\", \"rating\": 4.5, \"reviews\": 3858},\n  {\"name\": \"Ramen Gojiro\", \"rating\": 4.2, \"reviews\": 3494},\n  {\"name\": \"Maruhachi Ra-men Westend\", \"rating\": 4.6, \"reviews\": 3114}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:04:10.605Z",
+      "2026-12-23T23:08:02.995Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 2,
+    "task": "youtube-1",
+    "side": "browser",
+    "at": "2026-12-23T23:08:03.603Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      23.1,
+      18.3,
+      26.6
+    ],
+    "cpuShare": 0.97,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 11373,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "browser_navigate",
+      "browser_evaluate"
+    ],
+    "toolChars": 5008,
+    "inputTokens": 4,
+    "cacheWriteTokens": 5954,
+    "cacheReadTokens": 17469,
+    "outputTokens": 524,
+    "costUsd": 0.0437598,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "browser",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"title\": \"How to Fold A Fitted Sheet\", \"channel\": \"Living On A Dime To Grow Rich\", \"views\": 25000000},\n  {\"title\": \"How to Fold a Fitted Sheet - The Only Video You Need! Taught by a Man!\", \"channel\": \"Hisgirl777Bakes\", \"views\": 6200000},\n  {\"title\": \"How To Fold A Fitted Sheet | Linen House\", \"channel\": \"Linen House\", \"views\": 5200000}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:04:25.338Z",
+      "2026-12-23T23:08:23.835Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 3,
+    "task": "flights-5",
+    "side": "browser",
+    "at": "2026-12-23T23:08:35.204Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      27.6,
+      20.1,
+      26.9
+    ],
+    "cpuShare": 1.01,
+    "loadWaitMs": 0,
+    "code": 143,
+    "stopped": "timeout",
+    "wallMs": 600423,
+    "toolCalls": 10,
+    "toolErrors": 2,
+    "tools": [
+      "browser_navigate",
+      "browser_find",
+      "browser_run_code_unsafe",
+      "browser_run_code_unsafe",
+      "browser_run_code_unsafe",
+      "browser_run_code_unsafe",
+      "browser_take_screenshot",
+      "browser_run_code_unsafe",
+      "browser_run_code_unsafe",
+      "browser_run_code_unsafe"
+    ],
+    "toolChars": 34993,
+    "models": [],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "browser",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "correct": false,
+    "why": "no answer: timeout",
+    "keys": [
+      "2026-12-23T23:05:44.240Z",
+      "2026-12-23T23:20:25.521Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 3,
+    "task": "maps-1",
+    "side": "browser",
+    "at": "2026-12-23T23:18:36.129Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      66.1,
+      39.8,
+      32.7
+    ],
+    "cpuShare": 0.97,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 17093,
+    "turns": 4,
+    "toolCalls": 3,
+    "toolErrors": 0,
+    "tools": [
+      "browser_navigate",
+      "browser_wait_for",
+      "browser_evaluate"
+    ],
+    "toolChars": 10567,
+    "inputTokens": 4,
+    "cacheWriteTokens": 9352,
+    "cacheReadTokens": 17485,
+    "outputTokens": 668,
+    "costUsd": 0.063633,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "browser",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"name\": \"Ramen Danbo Robson\", \"rating\": 4.6, \"reviews\": 5957},\n  {\"name\": \"JINYA Ramen Bar - Vancouver Downtown\", \"rating\": 4.4, \"reviews\": 5190},\n  {\"name\": \"Ramen Danbo Kitsilano\", \"rating\": 4.5, \"reviews\": 3858},\n  {\"name\": \"Ramen Gojiro\", \"rating\": 4.2, \"reviews\": 3494},\n  {\"name\": \"Maruhachi Ra-men Westend\", \"rating\": 4.6, \"reviews\": 3114}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:08:02.995Z",
+      "2026-12-23T23:19:02.047Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 3,
+    "task": "youtube-1",
+    "side": "browser",
+    "at": "2026-12-23T23:19:02.595Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      49.9,
+      38.1,
+      32.3
+    ],
+    "cpuShare": 1,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 10845,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "browser_navigate",
+      "browser_evaluate"
+    ],
+    "toolChars": 3860,
+    "inputTokens": 4,
+    "cacheWriteTokens": 5305,
+    "cacheReadTokens": 17467,
+    "outputTokens": 494,
+    "costUsd": 0.0399144,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "browser",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"title\": \"How to Fold A Fitted Sheet\", \"channel\": \"Living On A Dime To Grow Rich\", \"views\": 25000000},\n  {\"title\": \"How to Fold a Fitted Sheet - The Only Video You Need! Taught by a Man!\", \"channel\": \"Hisgirl777Bakes\", \"views\": 6200000},\n  {\"title\": \"How to Fold a Fitted Sheet⎢Martha Stewart's Best Folding Hacks\", \"channel\": \"Martha Stewart\", \"views\": 4000000}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:08:23.835Z",
+      "2026-12-23T23:19:20.915Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 3,
+    "task": "flights-5",
+    "side": "api",
+    "at": "2026-12-23T23:21:26.087Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      25.4,
+      32.3,
+      30.9
+    ],
+    "cpuShare": 1,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 14057,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "list_operations",
+      "call_batch"
+    ],
+    "toolChars": 16556,
+    "inputTokens": 6,
+    "cacheWriteTokens": 20584,
+    "cacheReadTokens": 26087,
+    "outputTokens": 805,
+    "costUsd": 0.1242614,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "api-anything",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[{\"date\":\"2027-04-13\",\"airline\":\"American\",\"departs\":\"07:00\",\"price\":123},{\"date\":\"2027-04-14\",\"airline\":\"American\",\"departs\":\"07:00\",\"price\":123},{\"date\":\"2027-04-15\",\"airline\":\"American\",\"departs\":\"07:00\",\"price\":139},{\"date\":\"2027-04-16\",\"airline\":\"Alaska\",\"departs\":\"07:35\",\"price\":139},{\"date\":\"2027-04-17\",\"airline\":\"American\",\"departs\":\"07:00\",\"price\":123}]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:20:25.521Z",
+      "2026-12-23T23:24:49.184Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 3,
+    "task": "maps-1",
+    "side": "api",
+    "at": "2026-12-23T23:21:40.645Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      23.7,
+      31.5,
+      30.7
+    ],
+    "cpuShare": 0.99,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 5545,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "list_operations",
+      "call_operation"
+    ],
+    "toolChars": 3974,
+    "inputTokens": 6,
+    "cacheWriteTokens": 6035,
+    "cacheReadTokens": 31137,
+    "outputTokens": 432,
+    "costUsd": 0.0450664,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "api-anything",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"name\": \"Ramen Danbo Robson\", \"rating\": 4.6, \"reviews\": 5957},\n  {\"name\": \"JINYA Ramen Bar - Vancouver Downtown\", \"rating\": 4.4, \"reviews\": 5190},\n  {\"name\": \"Ramen Danbo Kitsilano\", \"rating\": 4.5, \"reviews\": 3858},\n  {\"name\": \"Ramen Gojiro\", \"rating\": 4.2, \"reviews\": 3494},\n  {\"name\": \"Maruhachi Ra-men Westend\", \"rating\": 4.6, \"reviews\": 3114}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:19:02.047Z",
+      "2026-12-23T23:21:55.217Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 3,
+    "task": "youtube-1",
+    "side": "api",
+    "at": "2026-12-23T23:21:55.811Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      22.9,
+      31,
+      30.5
+    ],
+    "cpuShare": 1.01,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 10146,
+    "turns": 4,
+    "toolCalls": 3,
+    "toolErrors": 0,
+    "tools": [
+      "list_operations",
+      "call_operation",
+      "call_batch"
+    ],
+    "toolChars": 8397,
+    "inputTokens": 8,
+    "cacheWriteTokens": 8063,
+    "cacheReadTokens": 47623,
+    "outputTokens": 691,
+    "costUsd": 0.0636916,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "api-anything",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"title\": \"How to Fold A Fitted Sheet\", \"channel\": \"Living On A Dime To Grow Rich\", \"views\": 25089920},\n  {\"title\": \"How to Fold a Fitted Sheet - The Only Video You Need! Taught by a Man!\", \"channel\": \"Hisgirl777Bakes\", \"views\": 6299001},\n  {\"title\": \"How to Fold a Fitted Sheet⎢Martha Stewart's Best Folding Hacks\", \"channel\": \"Martha Stewart\", \"views\": 4086858}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:19:20.915Z",
+      "2026-12-23T23:22:15.203Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 4,
+    "task": "flights-5",
+    "side": "api",
+    "at": "2026-12-23T23:22:40.652Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      25,
+      30.6,
+      30.4
+    ],
+    "cpuShare": 1,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 19747,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "list_operations",
+      "call_batch"
+    ],
+    "toolChars": 17179,
+    "inputTokens": 6,
+    "cacheWriteTokens": 13238,
+    "cacheReadTokens": 33732,
+    "outputTokens": 867,
+    "costUsd": 0.0903004,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "api-anything",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[{\"date\":\"2027-04-13\",\"airline\":\"American\",\"departs\":\"13:27\",\"price\":123},{\"date\":\"2027-04-14\",\"airline\":\"American\",\"departs\":\"13:27\",\"price\":123},{\"date\":\"2027-04-15\",\"airline\":\"American\",\"departs\":\"13:27\",\"price\":139},{\"date\":\"2027-04-16\",\"airline\":\"American\",\"departs\":\"13:27\",\"price\":139},{\"date\":\"2027-04-17\",\"airline\":\"American\",\"departs\":\"13:27\",\"price\":123}]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:20:25.521Z",
+      "2026-12-23T23:24:49.184Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 4,
+    "task": "maps-1",
+    "side": "api",
+    "at": "2026-12-23T23:23:00.900Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      26,
+      30.4,
+      30.4
+    ],
+    "cpuShare": 0.96,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 5668,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "list_operations",
+      "call_operation"
+    ],
+    "toolChars": 4365,
+    "inputTokens": 6,
+    "cacheWriteTokens": 6221,
+    "cacheReadTokens": 31136,
+    "outputTokens": 434,
+    "costUsd": 0.0460362,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "api-anything",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"name\": \"Ramen Danbo Robson\", \"rating\": 4.6, \"reviews\": 5957},\n  {\"name\": \"JINYA Ramen Bar - Vancouver Downtown\", \"rating\": 4.4, \"reviews\": 5190},\n  {\"name\": \"Ramen Danbo Kitsilano\", \"rating\": 4.5, \"reviews\": 3858},\n  {\"name\": \"Ramen Gojiro\", \"rating\": 4.2, \"reviews\": 3494},\n  {\"name\": \"Maruhachi Ra-men Westend\", \"rating\": 4.6, \"reviews\": 3114}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:21:55.217Z",
+      "2026-12-23T23:23:15.302Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 4,
+    "task": "youtube-1",
+    "side": "api",
+    "at": "2026-12-23T23:23:15.870Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      25.9,
+      30.2,
+      30.3
+    ],
+    "cpuShare": 1,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 9593,
+    "turns": 4,
+    "toolCalls": 3,
+    "toolErrors": 0,
+    "tools": [
+      "list_operations",
+      "call_operation",
+      "call_batch"
+    ],
+    "toolChars": 8303,
+    "inputTokens": 8,
+    "cacheWriteTokens": 8034,
+    "cacheReadTokens": 47612,
+    "outputTokens": 677,
+    "costUsd": 0.0632644,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "api-anything",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"title\": \"How to Fold A Fitted Sheet\", \"channel\": \"Living On A Dime To Grow Rich\", \"views\": 25089920},\n  {\"title\": \"How to Fold a Fitted Sheet - The Only Video You Need! Taught by a Man!\", \"channel\": \"Hisgirl777Bakes\", \"views\": 6299000},\n  {\"title\": \"How To Fold A Fitted Sheet | Linen House\", \"channel\": \"Linen House\", \"views\": 5255286}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:22:15.203Z",
+      "2026-12-23T23:23:33.368Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 4,
+    "task": "flights-5",
+    "side": "browser",
+    "at": "2026-12-23T23:25:49.732Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      21.7,
+      26.5,
+      28.9
+    ],
+    "cpuShare": 0.99,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 40143,
+    "turns": 4,
+    "toolCalls": 3,
+    "toolErrors": 0,
+    "tools": [
+      "browser_navigate",
+      "browser_find",
+      "browser_run_code_unsafe"
+    ],
+    "toolChars": 18043,
+    "inputTokens": 6,
+    "cacheWriteTokens": 18730,
+    "cacheReadTokens": 25818,
+    "outputTokens": 1075,
+    "costUsd": 0.1203376,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "browser",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"date\": \"2027-04-13\", \"airline\": \"JetBlue\", \"departs\": \"06:00\", \"price\": 123},\n  {\"date\": \"2027-04-14\", \"airline\": \"JetBlue\", \"departs\": \"06:00\", \"price\": 123},\n  {\"date\": \"2027-04-15\", \"airline\": \"Alaska\", \"departs\": \"07:35\", \"price\": 139},\n  {\"date\": \"2027-04-16\", \"airline\": \"Alaska\", \"departs\": \"06:18\", \"price\": 139},\n  {\"date\": \"2027-04-17\", \"airline\": \"Alaska\", \"departs\": \"06:18\", \"price\": 123}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:24:49.184Z",
+      "2026-12-23T23:29:56.831Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 4,
+    "task": "maps-1",
+    "side": "browser",
+    "at": "2026-12-23T23:26:30.376Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      24.3,
+      26.8,
+      28.9
+    ],
+    "cpuShare": 1,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 19203,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "browser_navigate",
+      "browser_run_code_unsafe"
+    ],
+    "toolChars": 8106,
+    "inputTokens": 6,
+    "cacheWriteTokens": 7690,
+    "cacheReadTokens": 27952,
+    "outputTokens": 781,
+    "costUsd": 0.0596844,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "browser",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"name\": \"Ramen Danbo Robson\", \"rating\": 4.6, \"reviews\": 5957},\n  {\"name\": \"JINYA Ramen Bar - Vancouver Downtown\", \"rating\": 4.4, \"reviews\": 5190},\n  {\"name\": \"Ramen Danbo Kitsilano\", \"rating\": 4.5, \"reviews\": 3858},\n  {\"name\": \"Ramen Gojiro\", \"rating\": 4.2, \"reviews\": 3494},\n  {\"name\": \"Maruhachi Ra-men Westend\", \"rating\": 4.6, \"reviews\": 3114}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:23:15.302Z",
+      "2026-12-23T23:26:58.707Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 4,
+    "task": "youtube-1",
+    "side": "browser",
+    "at": "2026-12-23T23:26:59.295Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      22.6,
+      26.2,
+      28.7
+    ],
+    "cpuShare": 0.99,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 9655,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "browser_navigate",
+      "browser_evaluate"
+    ],
+    "toolChars": 6401,
+    "inputTokens": 4,
+    "cacheWriteTokens": 6986,
+    "cacheReadTokens": 17467,
+    "outputTokens": 585,
+    "costUsd": 0.0501394,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "browser",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"title\": \"How to Fold A Fitted Sheet\", \"channel\": \"Living On A Dime To Grow Rich\", \"views\": 25000000},\n  {\"title\": \"How to Fold a Fitted Sheet - The Only Video You Need! Taught by a Man!\", \"channel\": \"Hisgirl777Bakes\", \"views\": 6200000},\n  {\"title\": \"How to Fold a Fitted Sheet⎢Martha Stewart's Best Folding Hacks\", \"channel\": \"Martha Stewart\", \"views\": 4000000}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:23:33.368Z",
+      "2026-12-23T23:27:17.163Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 5,
+    "task": "flights-5",
+    "side": "browser",
+    "at": "2026-12-23T23:27:30.388Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      31,
+      28,
+      29.2
+    ],
+    "cpuShare": 0.98,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 37894,
+    "turns": 4,
+    "toolCalls": 3,
+    "toolErrors": 0,
+    "tools": [
+      "browser_navigate",
+      "browser_find",
+      "browser_run_code_unsafe"
+    ],
+    "toolChars": 31225,
+    "inputTokens": 6,
+    "cacheWriteTokens": 16743,
+    "cacheReadTokens": 38156,
+    "outputTokens": 1037,
+    "costUsd": 0.1121102,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "browser",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"date\": \"2027-04-13\", \"airline\": \"JetBlue\", \"departs\": \"06:00\", \"price\": 123},\n  {\"date\": \"2027-04-14\", \"airline\": \"JetBlue\", \"departs\": \"06:00\", \"price\": 123},\n  {\"date\": \"2027-04-15\", \"airline\": \"Alaska\", \"departs\": \"07:35\", \"price\": 139},\n  {\"date\": \"2027-04-16\", \"airline\": \"Alaska\", \"departs\": \"06:18\", \"price\": 139},\n  {\"date\": \"2027-04-17\", \"airline\": \"Alaska\", \"departs\": \"06:18\", \"price\": 123}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:24:49.184Z",
+      "2026-12-23T23:29:56.831Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 5,
+    "task": "maps-1",
+    "side": "browser",
+    "at": "2026-12-23T23:28:08.783Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      25.1,
+      26.9,
+      28.8
+    ],
+    "cpuShare": 0.99,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 18243,
+    "turns": 5,
+    "toolCalls": 4,
+    "toolErrors": 0,
+    "tools": [
+      "browser_navigate",
+      "browser_wait_for",
+      "browser_evaluate",
+      "browser_evaluate"
+    ],
+    "toolChars": 9622,
+    "inputTokens": 6,
+    "cacheWriteTokens": 8728,
+    "cacheReadTokens": 29477,
+    "outputTokens": 771,
+    "costUsd": 0.0649794,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "browser",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"name\": \"Ramen Danbo Robson\", \"rating\": 4.6, \"reviews\": 5957},\n  {\"name\": \"JINYA Ramen Bar - Vancouver Downtown\", \"rating\": 4.4, \"reviews\": 5190},\n  {\"name\": \"Ramen Danbo Kitsilano\", \"rating\": 4.5, \"reviews\": 3858},\n  {\"name\": \"Ramen Gojiro\", \"rating\": 4.2, \"reviews\": 3494},\n  {\"name\": \"Maruhachi Ra-men Westend\", \"rating\": 4.6, \"reviews\": 3114}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:26:58.707Z",
+      "2026-12-23T23:28:35.886Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 5,
+    "task": "youtube-1",
+    "side": "browser",
+    "at": "2026-12-23T23:28:36.450Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      26.6,
+      27,
+      28.7
+    ],
+    "cpuShare": 1,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 10450,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "browser_navigate",
+      "browser_evaluate"
+    ],
+    "toolChars": 8509,
+    "inputTokens": 4,
+    "cacheWriteTokens": 8122,
+    "cacheReadTokens": 17467,
+    "outputTokens": 523,
+    "costUsd": 0.05457940000000001,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "browser",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"title\": \"How to Fold A Fitted Sheet\", \"channel\": \"Living On A Dime To Grow Rich\", \"views\": 25000000},\n  {\"title\": \"How to Fold a Fitted Sheet - The Only Video You Need! Taught by a Man!\", \"channel\": \"Hisgirl777Bakes\", \"views\": 6200000},\n  {\"title\": \"How To Fold A Fitted Sheet | Linen House\", \"channel\": \"Linen House\", \"views\": 5200000}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:27:17.163Z",
+      "2026-12-23T23:28:55.983Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 5,
+    "task": "flights-5",
+    "side": "api",
+    "at": "2026-12-23T23:30:57.400Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      15.2,
+      23.4,
+      27.2
+    ],
+    "cpuShare": 1,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 14331,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "list_operations",
+      "call_batch"
+    ],
+    "toolChars": 16556,
+    "inputTokens": 6,
+    "cacheWriteTokens": 20586,
+    "cacheReadTokens": 26091,
+    "outputTokens": 805,
+    "costUsd": 0.12427219999999999,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "api-anything",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[{\"date\":\"2027-04-13\",\"airline\":\"American\",\"departs\":\"07:00\",\"price\":123},{\"date\":\"2027-04-14\",\"airline\":\"American\",\"departs\":\"07:00\",\"price\":123},{\"date\":\"2027-04-15\",\"airline\":\"American\",\"departs\":\"07:00\",\"price\":139},{\"date\":\"2027-04-16\",\"airline\":\"Alaska\",\"departs\":\"07:35\",\"price\":139},{\"date\":\"2027-04-17\",\"airline\":\"American\",\"departs\":\"07:00\",\"price\":123}]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:29:56.831Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 5,
+    "task": "maps-1",
+    "side": "api",
+    "at": "2026-12-23T23:31:12.232Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      13.1,
+      22.5,
+      26.9
+    ],
+    "cpuShare": 0.99,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 6127,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "list_operations",
+      "call_operation"
+    ],
+    "toolChars": 3975,
+    "inputTokens": 6,
+    "cacheWriteTokens": 6036,
+    "cacheReadTokens": 31137,
+    "outputTokens": 432,
+    "costUsd": 0.0450714,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "api-anything",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[\n  {\"name\": \"Ramen Danbo Robson\", \"rating\": 4.6, \"reviews\": 5957},\n  {\"name\": \"JINYA Ramen Bar - Vancouver Downtown\", \"rating\": 4.4, \"reviews\": 5190},\n  {\"name\": \"Ramen Danbo Kitsilano\", \"rating\": 4.5, \"reviews\": 3858},\n  {\"name\": \"Ramen Gojiro\", \"rating\": 4.2, \"reviews\": 3494},\n  {\"name\": \"Maruhachi Ra-men Westend\", \"rating\": 4.6, \"reviews\": 3114}\n]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:28:35.886Z",
+      "2026-12-23T23:31:27.034Z"
+    ]
+  },
+  {
+    "phase": "counted",
+    "round": 5,
+    "task": "youtube-1",
+    "side": "api",
+    "at": "2026-12-23T23:31:27.599Z",
+    "commit": "48098b5d54ed8f215ac143c91065492887859fad",
+    "load": [
+      11.3,
+      21.7,
+      26.5
+    ],
+    "cpuShare": 1.01,
+    "loadWaitMs": 0,
+    "code": 0,
+    "isError": false,
+    "subtype": "success",
+    "wallMs": 4696,
+    "turns": 3,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "tools": [
+      "list_operations",
+      "call_operation"
+    ],
+    "toolChars": 7683,
+    "inputTokens": 6,
+    "cacheWriteTokens": 7324,
+    "cacheReadTokens": 32666,
+    "outputTokens": 355,
+    "costUsd": 0.0502772,
+    "models": [
+      "claude-opus-5-6"
+    ],
+    "claudeCode": "2.1.357",
+    "mcp": [
+      {
+        "name": "api-anything",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "sawWall": false,
+    "answer": "[{\"title\": \"How to Fold A Fitted Sheet\", \"channel\": \"Living On A Dime To Grow Rich\", \"views\": 25089925}, {\"title\": \"How to Fold a Fitted Sheet - The Only Video You Need! Taught by a Man!\", \"channel\": \"Hisgirl777Bakes\", \"views\": 6298993}, {\"title\": \"How to Fold a Fitted Sheet⎢Martha Stewart's Best Folding Hacks\", \"channel\": \"Martha Stewart\", \"views\": 4086839}]",
+    "correct": true,
+    "why": "matches the key",
+    "onlyJson": true,
+    "keys": [
+      "2026-12-23T23:28:55.983Z",
+      "2026-12-23T23:31:39.091Z"
+    ]
+  }
+]
