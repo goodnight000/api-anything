@@ -4,7 +4,7 @@
  * reactive only.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { AttachError, userSessions } from "./attach.js";
+import { AttachError, attached, sessionsRefusal, userSessions } from "./attach.js";
 import {
   browserAvailable,
   PAGE_FETCH_TIMEOUT_MS,
@@ -62,6 +62,7 @@ import {
 import { loadSettings, localOnly, localOnlyOff } from "./identity.js";
 import { LockBusy } from "./lock.js";
 import { derive, LookupFailed, sendDerived } from "./lookup.js";
+import { profileHolds } from "./profile-state.js";
 import { CleartextRefused, refuseCleartext } from "./proxy.js";
 import {
   projectView,
@@ -113,14 +114,19 @@ import {
   budgetCheck,
   type CoolDown,
   clearCoolDown,
+  clearRecoveryHold,
   coolDown,
   cooling,
+  holdRecovery,
   lastHealAt,
   loadSite,
   markStale,
+  moveRecoveryHold,
   PACE_JITTER,
   RATE_COOL_MS,
+  type RecoveryHold,
   type Resolved,
+  recoveryHold,
   rememberedTier,
   rememberTier,
   SendSlotBusy,
@@ -362,6 +368,10 @@ interface Ctx {
   gen: string;
   /** the site's budget, held to at each send (`pace`) */
   budget?: SendBudget;
+  /** signing in again failed minutes ago with this same session: no browser step of it, and no heal, is repeated */
+  hold?: RecoveryHold;
+  /** records such a failure: the op's auth, or the sign-in page or challenge a browser run ended on */
+  setHold?: (a: Attempt, heal?: true) => void;
 }
 
 /**
@@ -1202,12 +1212,15 @@ async function browserCookies(
 }
 
 /**
- * Replace the jar with the profile's cookies. True when that changes the request this tier sends:
- * a tier-2 page sends the profile's own cookies, so there the jar only fills `cookie:` refs.
+ * Replace the jar with the profile's cookies. `changed`: that changes the request this tier sends (a
+ * tier-2 page sends the profile's own cookies, so there the jar only fills `cookie:` refs). `browser`:
+ * Chrome was asked for them; it is not started for a profile whose files hold none of the site's.
  */
-async function refreshCookies(ctx: Ctx, op: Operation, tier: Tier): Promise<boolean> {
-  const fresh = await browserCookies(ctx.site, ctx.shared, op);
-  if (!fresh) return false;
+async function refreshCookies(ctx: Ctx, op: Operation, tier: Tier): Promise<{ changed: boolean; browser?: boolean }> {
+  if (!browserAvailable()) return { changed: false };
+  const browser = attached() || !!sessionsRefusal() || profileHolds(op.request.url);
+  const fresh = browser ? await browserCookies(ctx.site, ctx.shared, op) : [];
+  if (!fresh) return { changed: false };
   const swap = () => {
     const s = loadSession(ctx.site);
     const sent = (cookies: StoredCookie[]) => {
@@ -1226,11 +1239,24 @@ async function refreshCookies(ctx: Ctx, op: Operation, tier: Tier): Promise<bool
     return sent(fresh) !== before;
   };
   try {
-    return withLock(sessionFile(ctx.site), swap);
+    return { changed: withLock(sessionFile(ctx.site), swap), browser };
   } catch {
-    return false; // a full disk, an unreadable session file: nothing refreshed, and the call keeps its own answer
+    return { changed: false }; // a full disk, an unreadable session file: nothing refreshed, and the call keeps its own answer
   }
 }
+
+/** Why a call left the browser alone: what signing in again came to minutes ago, and what ends the hold. */
+const heldNote = (h: RecoveryHold) =>
+  `the browser was not opened to sign in again or heal: at ${new Date(h.at).toISOString()} that ended with ${h.class} (${h.reason}), and the session is the same; it is tried again after a login, or from ${new Date(h.until).toISOString()}`;
+
+/** What a held call answers in place of a browser run: what the last one ended with, so its step is the same. */
+const heldAnswer = (h: RecoveryHold, tier: Tier): Attempt => ({
+  tier,
+  class: h.class,
+  reason: h.reason,
+  ...(h.status ? { status: h.status } : {}),
+  ...(h.missing ? { missing: true } : {}),
+});
 
 /** The version that answered in place of a drifted one worked: its report, beside the old one's failure. */
 async function queueOk(hash: string, a: Attempt): Promise<void> {
@@ -1368,6 +1394,16 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
     }
   }
 
+  /** Re-learning gives the same request, and even the examples get no data: the response recipe is what moved. */
+  const relearnRecipe = (): Partial<Result> => ({
+    next: `if the site works in a browser, re-learn the response recipe: api-anything add ${ctx.site} ${op.name} ... --extract <path> (api-anything capture <trigger url> shows the response); otherwise report it`,
+    nextCall: { action: "relearn" },
+    ...dropped(a),
+  });
+
+  // A heal's browser run met a sign-in page or a challenge minutes ago, and would meet it again: its answer stands.
+  if (ctx.hold?.heal) return fail(heldAnswer(ctx.hold, a.tier), { reason: `${a.reason}; ${heldNote(ctx.hold)}` });
+
   let guard: string | undefined;
   // verify is the explicit check: its drift heals (and a heal that saves clears the mark)
   const stale = ctx.opts.ignoreStale ? undefined : staleMark(ctx.site, op.name);
@@ -1384,6 +1420,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
       const b = await attempt(ctx, op, 3);
       if (b.class === "ok") return success(b, { reason: guard });
       if (b.failureCondition) return fail(b);
+      ctx.setHold?.(b, true);
       // the site's own request doesn't answer either: stop paying a browser run per call (a challenge,
       // a limit or a sign-in page says nothing about that)
       if (!b.hint && !learnedNothing(b))
@@ -1393,7 +1430,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
     const next = op.readOnly
       ? `wait for the stale mark to expire, or force it: api-anything heal ${ctx.site} ${op.name}`
       : `wait for the stale mark to expire, or re-learn it: api-anything add ${ctx.site} ${op.name} ... --write`;
-    return fail(a, { reason: `${a.reason}; ${guard}`, next });
+    return fail(a, { reason: `${a.reason}; ${guard}`, next, ...(stale?.recipe ? relearnRecipe() : {}) });
   }
 
   // A candidate is validated by replaying it; at tier 3 the site's own request would answer instead, validating nothing.
@@ -1418,6 +1455,8 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
     if (h.fallback?.class === "ok" && ctx.maxTier >= 3)
       return success(h.fallback, { reason: `heal stopped (${h.reason}); answered by the site's own request` });
     const b = h.attempt ?? a;
+    // tier 3: the browser run itself ended there, not a replay over plain HTTP
+    if (b.tier === 3) ctx.setHold?.(b, true);
     return fail(b, { reason: `${a.reason}; heal stopped: ${h.reason}` });
   }
   // A heal that tried everything and failed would fail the same way on the next call: don't rerun the browser each time.
@@ -1430,16 +1469,10 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
     return success(h.fallback, { reason: `heal failed (${h.reason}); answered by the site's own request` });
   if (h.outcome === "identical") {
     if (examplesFail) {
-      // Same request, and even the examples get no data: the response recipe drifted (a renamed field), or the site is down.
-      return fail(
-        { ...a, class: "drift" },
-        {
-          reason: `the site takes the same request but its response lacks the data (${a.reason}), for the op's example args too`,
-          next: `if the site works in a browser, re-learn the response recipe: api-anything add ${ctx.site} ${op.name} ... --extract <path> (api-anything capture <trigger url> shows the response); otherwise report it`,
-          nextCall: { action: "relearn" },
-          ...dropped(a),
-        },
-      );
+      // The response recipe drifted (a renamed field), or the site is down: another browser run learns the same.
+      const reason = `the site takes the same request but its response lacks the data (${a.reason}), for the op's example args too`;
+      markStale(ctx.site, op.name, reason, undefined, undefined, { tier3: false, recipe: true });
+      return fail({ ...a, class: "drift" }, { reason, ...relearnRecipe() });
     }
     return fail(
       { ...a, class: "input" },
@@ -1868,22 +1901,32 @@ async function run(
    * Not filed under the new identity either: an answer that signs the session out, or another
    * process's login or logout meanwhile, would leave it under a session that did not make it.
    */
-  const moved = (): string | undefined => {
-    let now: string | undefined;
-    try {
-      now = sessionPrint(op, callSession(site, op, loadSession(siteName), theirs), site.loginCookies);
-    } catch {
-      // an unreadable session is not the one looked up
-    }
-    return now === keptFor
+  const moved = (): string | undefined =>
+    printNow() === keptFor
       ? undefined
       : "the session changed during the call (a sign-in was renewed, or the site set a new cookie), so this answer was not kept; the next call keeps its own";
+  /** `sessionPrint` of the session as stored now; none for one that cannot be read, which is not the one looked up */
+  const printNow = (): string | undefined => {
+    try {
+      return sessionPrint(op, callSession(site, op, loadSession(siteName), theirs), site.loginCookies);
+    } catch {
+      return undefined;
+    }
   };
+  /** the op's recovery hold, when it was set with the session this call found */
+  let hold: RecoveryHold | undefined;
+  /** the one this call set: for the next calls, not this one */
+  let nextHold: RecoveryHold | undefined;
   const done = async (r: Result): Promise<CallResult> => {
     let f = finish(r, op, siteName, log);
     // A forced call the site answered ends the cool-down: before its readback, which may start another.
     if (f.ok && opts.ignoreCoolDown && log.length)
       clearCoolDown(siteName, { op: proof || namedReadback ? undefined : op.name });
+    if (f.ok && !proof) clearRecoveryHold(siteName, op.name);
+    // a cookie this call's refusals set makes no new session
+    const kept = f.ok ? undefined : (nextHold ?? hold);
+    const print = kept && printNow();
+    if (kept && print) moveRecoveryHold(siteName, op.name, kept, print);
     // log: something was sent this call (a ledger hold-back sends nothing, and reads nothing back)
     if (op.readback && log.length && (f.write === "accepted" || f.write === "may_have_applied"))
       f = await readBack(site, theirs, op, args, f, opts);
@@ -2041,9 +2084,25 @@ async function run(
       );
   }
   const capped = unconfirmed(site, op);
+  // API_ANYTHING_CDP_SESSIONS=user: the user's own spec is signed in where the attached browser is, and
+  // nowhere else is there a sign-in to renew
+  const theirBrowser: { text: string; step: NextCall } | undefined =
+    userSessions() && !site.shared && !op.publicOnly
+      ? {
+          text: "sign in to the site in the browser api-anything is attached to, in a tab of their own (API_ANYTHING_CDP_SESSIONS=user: calls of their own specs use that browser's sign-ins)",
+          step: { action: "sign_in_browser" },
+        }
+      : undefined;
+  // A sign-in in the user's attached browser shows nowhere here, `verify` is the explicit check, and a proof
+  // leaves nothing behind: none of them is held.
+  const holds = !theirBrowser && !opts.ignoreStale && !proof;
+  const failedBefore = holds ? recoveryHold(siteName, op.name) : undefined;
+  if (failedBefore && failedBefore.session === sessionPrint(op, session, site.loginCookies)) hold = failedBefore;
   // a proof's op is named by a label, not one the site holds
   const remembered = proof ? undefined : rememberedTier(siteName, op.name);
-  const tiers = callTiers(site, op, opts.maxTier, remembered);
+  // Held, a read starts at the op's own tier: the remembered one failed too. A write keeps to the one it was
+  // remembered (and a host's plan was approved) with: another would be one more attempt.
+  const tiers = callTiers(site, op, opts.maxTier, hold && op.readOnly ? undefined : remembered);
   let tier = tiers.tier;
   if (tier === 3 && tier > tiers.maxTier && op.params.some((p) => p.type === "file"))
     return done(tierBlocked(site, op, tiers, opts.maxTier));
@@ -2061,15 +2120,6 @@ async function run(
   if (over) return overBudget(over);
   // auth recovery steps taken this call: 1 re-import, 2 the profile's cookies, 3 a trigger run
   let authStep = 0;
-  // API_ANYTHING_CDP_SESSIONS=user: the user's own spec is signed in where the attached browser is, and
-  // nowhere else is there a sign-in to renew
-  const theirBrowser: { text: string; step: NextCall } | undefined =
-    userSessions() && !site.shared && !op.publicOnly
-      ? {
-          text: "sign in to the site in the browser api-anything is attached to, in a tab of their own (API_ANYTHING_CDP_SESSIONS=user: calls of their own specs use that browser's sign-ins)",
-          step: { action: "sign_in_browser" },
-        }
-      : undefined;
   /** where the user signs in again when a re-import brought back no new login (`reimportIfBrowser`) */
   let signIn = theirBrowser;
   const reimport = async () => {
@@ -2080,6 +2130,8 @@ async function run(
     signIn =
       theirBrowser ??
       (r.signIn && r.profile ? { text: r.signIn, step: { action: "sign_in_browser", profile: r.profile } } : undefined);
+    // other cookies than the last import's: maybe a new sign-in (with no `signIn`, nothing was imported)
+    if (r.signIn && !r.unchanged) hold = undefined;
     return r.renewed;
   };
   // A write learned signed in, with no live login cookie in the jar (expired, or never there), would be
@@ -2178,6 +2230,43 @@ async function run(
     gen,
     ...seen,
     ...(sendBudget ? { budget: sendBudget } : {}),
+    get hold() {
+      return hold;
+    },
+    setHold: (a, heal) => {
+      const session = holds && (a.class === "auth" || a.class === "blocked") ? printNow() : undefined;
+      if (!session) return;
+      nextHold = holdRecovery(
+        siteName,
+        op.name,
+        {
+          session,
+          class: a.class as RecoveryHold["class"],
+          // kept on disk and said to later calls, which cannot know what credentials this one's args held
+          reason: hide(a.reason, [credentialArgs(given)], true),
+          ...(a.status ? { status: a.status } : {}),
+          ...(a.missing ? { missing: true } : {}),
+          ...(heal ? { heal } : {}),
+        },
+        t0,
+      );
+    },
+  };
+  /**
+   * Whether this call's browser steps toward an answer all heard from the site: false once one did not (a busy
+   * profile, a page that did not load, a rate limit), undefined while none ran.
+   */
+  let heard: boolean | undefined;
+  const stepped = (ok: boolean) => {
+    heard = heard !== false && ok;
+  };
+  const spoke = (a: Attempt) => a.class !== "error" && a.class !== "rate";
+  /**
+   * Every step this op may take was tried and the site still says auth: the next calls do not start the
+   * browser for the same answer. Not when this call's own tier cap left a step out.
+   */
+  const gaveUp = (a: Attempt) => {
+    if (a.class === "auth" && heard && ctx.maxTier === callTiers(site, op).maxTier) ctx.setHold?.(a);
   };
   // Why a call ran above tier 1, so a slow call explains itself.
   const notes: string[] = tier > op.minTier ? [`started at tier ${tier}: an earlier call escalated there`] : [];
@@ -2213,7 +2302,10 @@ async function run(
   // A send the budget refuses, at any tier or retry, ends the call: nothing more went.
   const ladder = async (): Promise<CallResult> => {
     for (;;) {
-      if (fellFrom?.a && tier >= fellFrom.tier) return failed(fellFrom.a, fellFrom.tier, notes.join("; "));
+      if (fellFrom?.a && tier >= fellFrom.tier) {
+        gaveUp(fellFrom.a);
+        return failed(fellFrom.a, fellFrom.tier, notes.join("; "));
+      }
       if (tier > ctx.maxTier) return done(tierBlocked(site, op, { tier, maxTier: ctx.maxTier }, opts.maxTier, notes));
       if (tier > 1 && !browserAvailable()) {
         if (hinted === tier) {
@@ -2254,6 +2346,7 @@ async function run(
       // another tier meets the same. Anything else may be the remembered tier's own (a lapsed profile).
       if (hinted === tier && a.class !== "rate" && a.class !== "input" && a.status !== 451) {
         fellFrom = { tier, a };
+        stepped(spoke(a));
         fallBack(`said ${a.class} (${a.reason})`);
         continue;
       }
@@ -2316,6 +2409,11 @@ async function run(
       }
       // a 451 is the site's answer to this network: a browser on it gets the same
       if (a.class === "blocked" && tier < (write ? 2 : 3) && a.status !== 451) {
+        // held: the tiers above met the sign-in or the challenge with this session, unless a re-import brings another
+        if (hold && !write && tier === 1) {
+          if (authStep < 1 && (await reimport())) continue;
+          if (hold) return failed(heldAnswer(hold, tier), tier, `${a.reason}; ${heldNote(hold)}`);
+        }
         notes.push(`tier ${tier} was blocked (${a.reason})`);
         tier++;
         continue;
@@ -2330,16 +2428,22 @@ async function run(
         if (authStep < 1 && (await reimport())) continue;
         // tier 3 ran the site's own page: the profile's cookies and session values are what it just used
         if (tier === 3 || ctx.maxTier <= 1) return fail();
-        if (authStep < 2) {
+        if (authStep < 2 && !hold) {
           authStep = 2;
           // the profile's cookies into the jar: none of the user's session is touched for an unconfirmed op
-          if (!ctx.unconfirmed && (await refreshCookies(ctx, op, tier))) continue;
+          if (!ctx.unconfirmed) {
+            const r = await refreshCookies(ctx, op, tier);
+            if (r.browser !== false) stepped(!!r.browser);
+            if (r.changed) continue;
+          }
         }
         authStep = 3;
         // Session values (a bearer, a guest token) come from the site's own requests: a trigger run
         // refreshes them, and for a read its answer is this call's answer.
-        if (op.readOnly && ctx.maxTier >= 3 && fellFrom?.tier !== 3 && browserAvailable() && holdsSessionValue(op)) {
+        const refreshable = !hold && ctx.maxTier >= 3 && browserAvailable() && holdsSessionValue(op);
+        if (op.readOnly && refreshable && fellFrom?.tier !== 3) {
           const b = await attempt(ctx, op, 3);
+          stepped(spoke(b));
           if (b.class === "ok") {
             const why = [...notes, `tier ${tier} said ${a.class} (${a.reason})`].join("; ");
             return done(success(b, { reason: `${why}; refreshed the session through the site's own request` }));
@@ -2349,11 +2453,13 @@ async function run(
         }
         // A write's page-issued token (a CSRF field, fb_dtsg) went stale, and a login renews only cookies:
         // run the trigger as learning does, the write intercepted and never sent, to refresh it; retry once.
-        if (!op.readOnly && ctx.maxTier >= 3 && browserAvailable() && holdsSessionValue(op)) {
+        if (!op.readOnly && refreshable) {
           try {
             await runOpTrigger(siteName, op, args, { intercept: true });
+            stepped(true);
             continue;
           } catch {
+            stepped(false);
             // no browser run: the call keeps its auth answer
           }
         }
@@ -2372,10 +2478,12 @@ async function run(
         !write &&
         ctx.maxTier >= 2 &&
         fellFrom?.tier !== 2 &&
+        !hold &&
         browserAvailable() &&
         noLogin()
       ) {
         const b = await attempt(ctx, op, 2);
+        stepped(spoke(b));
         if (b.class === "ok") {
           if (!proof) rememberTier(siteName, op.name, 2);
           const why = `tier 1 said auth with no login on record for this site (${a.reason}); a real page got the answer`;
@@ -2383,10 +2491,13 @@ async function run(
         }
         if (b.failureCondition) return failed(b, b.tier, b.reason);
       }
+      gaveUp(a);
       // A credential marked public (a web app's shared bearer) answers auth when the site rotated it,
       // which no login fixes: re-learn it from the page, as for drift.
       if (a.class === "auth" && op.readOnly && op.public?.length && noLogin() && !proof && !opts.callOnly)
         return done(await onDrift(ctx, site, op, { ...a, class: "drift" }));
+      if (hold && a.class === "auth" && ctx.maxTier > 1 && browserAvailable())
+        return fail(a, `${a.reason}; ${heldNote(hold)}`);
       return fail();
     }
   };

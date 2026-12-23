@@ -16,17 +16,18 @@ Setup lists the agents it finds and asks once which to connect: `Connect API Any
 Code 2) Codex 3) Cursor [Enter = all, numbers like 1,3, n = none]`. Hermes, an always-on gateway, is
 never in that list: name it with `--agents hermes`. Without a terminal (an agent running it) and
 without `--agents`, it connects nothing and prints the command that connects each agent it found.
-It connects the MCP server, `{"command":"npx","args":["-y","api-anything","mcp"]}`, to each agent
-chosen:
+It connects the MCP server to each agent chosen. The entry finds the newest release with npx, then
+replaces itself with the server, so no npm process stays behind ([what it looks like](CLIENTS.md#what-setup-writes),
+`<entry>` below); on Windows it is plain `npx -y api-anything mcp`:
 
 | agent | how | skill |
 |---|---|---|
-| Claude Code | `claude mcp add --scope user api-anything -- npx -y api-anything mcp`, else `~/.claude.json` `mcpServers` | `~/.claude/skills/api-anything/` |
-| Codex | `codex mcp add api-anything -- npx -y api-anything mcp`, else `~/.codex/config.toml` `[mcp_servers.api-anything]` | `~/.agents/skills/api-anything/` |
+| Claude Code | `claude mcp add --scope user api-anything -- <entry>`, else `~/.claude.json` `mcpServers` | `~/.claude/skills/api-anything/` |
+| Codex | `codex mcp add api-anything -- <entry>`, else `~/.codex/config.toml` `[mcp_servers.api-anything]` | `~/.agents/skills/api-anything/` |
 | Cursor | `~/.cursor/mcp.json` `mcpServers` | `~/.agents/skills/api-anything/` |
 | Claude Desktop | `claude_desktop_config.json` `mcpServers` (macOS: `~/Library/Application Support/Claude/`, Linux: `~/.config/Claude/`, Windows: `%APPDATA%\Claude\`) | none: it takes skills only as an upload in its settings |
 | Hermes | its home's `config.yaml`, the top-level `mcp_servers` block (home: `$HERMES_HOME`, else `~/.hermes`); edited only in the plain 2-space form, else the entry is printed to add by hand | `~/.hermes/skills/api-anything/` |
-| Gemini CLI | `gemini mcp add --scope user api-anything npx -- -y api-anything mcp`, else `~/.gemini/settings.json` `mcpServers` | `~/.agents/skills/api-anything/` |
+| Gemini CLI | `gemini mcp add --scope user api-anything <entry>`, else `~/.gemini/settings.json` `mcpServers` | `~/.agents/skills/api-anything/` |
 | VS Code | `code --add-mcp '{...}'`, else the user `mcp.json` `servers` (macOS: `~/Library/Application Support/Code/User/`, Linux: `~/.config/Code/User/`, Windows: `%APPDATA%\Code\User\`) | `~/.agents/skills/api-anything/` |
 
 Cursor, Claude Desktop and VS Code are apps that start with a minimal PATH, where an `npx` from nvm
@@ -38,12 +39,13 @@ The skill is a folder: a short `SKILL.md` the agent loads when a request is abou
 references it reads only when it needs them (turning a site into an API with the CLI, and writes).
 The server's own instructions carry the same rules in brief, for a client that loads no skill.
 
-- An `api-anything` entry that is already there is left as it is, even when it differs (an older
-  `api-anything mcp` entry, or one with `--allow-writes`). Other entries are never changed.
+- An `api-anything` entry you wrote is left as it is (an `api-anything mcp` entry, or one with
+  `--allow-writes`). One an older setup wrote (`npx -y api-anything mcp`, pinned or not) is moved to the
+  present form, with its `env`, pin and other fields kept. Other entries are never changed.
 - A config file is copied to `<file>.bak-api-anything` before api-anything first edits it. A copy of
   the skill that was edited, or predates this, is backed up to `~/.api-anything/skill-backups/`,
   then replaced.
-- The server runs through `npx -y api-anything`, so it is always the latest release. Whenever the
+- The server is looked up with npx at each start, so it is always the latest release. Whenever the
   CLI or the server starts, it replaces a skill copy setup installed that an older version wrote and
   nobody edited since (each copy carries a stamp, `.api-anything.json`). An edited copy, a link, or
   a copy from a newer version is left alone.
@@ -70,7 +72,8 @@ Flags:
 | `--share-only` | records the answers above and changes nothing else (the way to change them later) |
 
 Without a terminal (an agent running it) and without `--yes` or `--no-share`, the question is not
-asked and nothing is shared. Running setup again changes only what is missing.
+asked and nothing is shared. Running setup again changes only what is
+missing or in an older form.
 
 Restart the agent, then check it:
 

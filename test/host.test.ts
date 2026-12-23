@@ -805,7 +805,7 @@ test("callOnly keeps truncation and rate cool-downs and refuses sending during a
   assert.doesNotMatch(list.truncated, /get_result|maxChars/);
   assert.equal(list.resultId, undefined);
   assert.equal(list.more, undefined);
-  assert.equal(existsSync(join(home, "results.json")), false);
+  assert.equal(existsSync(join(home, "results")), false);
   const picked = await callPlanned(planned("search"), { ...opts, view: { fields: ["id"] } });
   assert.equal(picked.ok, true, JSON.stringify(picked));
   assert.ok(Array.isArray(picked.data) && picked.data.length > (list.data as unknown[]).length);

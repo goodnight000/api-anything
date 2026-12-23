@@ -1,23 +1,16 @@
 /** node:sqlite, loaded on first use with its one "experimental" warning dropped. */
 import { createRequire } from "node:module";
 import type { DatabaseSync } from "node:sqlite";
+import { without } from "./quiet.js";
 
 let sqlite: typeof import("node:sqlite") | undefined;
 
 /** A static import of node:sqlite would warn before any filter could run. */
 function load(): typeof import("node:sqlite") {
-  if (!sqlite) {
-    const emit = process.emitWarning;
-    process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
-      const text = typeof warning === "string" ? warning : warning?.message;
-      if (!text?.includes("SQLite is an experimental")) Reflect.apply(emit, process, [warning, ...rest]);
-    }) as typeof process.emitWarning;
-    try {
-      sqlite = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
-    } finally {
-      process.emitWarning = emit;
-    }
-  }
+  sqlite ??= without(
+    "SQLite is an experimental",
+    () => createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite"),
+  );
   return sqlite;
 }
 

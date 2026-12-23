@@ -66,7 +66,8 @@ shared site first, call it, learn it only when nothing is shared, and answer a `
   (`npm install -g api-anything`) and use `{"command": "api-anything", "args": ["mcp"]}`.
 - **An old global install wins.** When `api-anything` is installed globally, `npx -y api-anything`
   runs that copy, whatever its version. Check with `api-anything --version`, then
-  `npm install -g api-anything@latest`, or name the version: `npx -y api-anything@latest mcp`.
+  `npm install -g api-anything@latest`, or name the version: `npx -y api-anything@latest mcp`. The
+  entries `setup` writes on macOS and Linux don't use a global install.
 - **Learning needs a browser.** `learn_site`, `login` and the browser tier open a Chromium browser on
   the machine running the server. In a container without one, shared operations still work over
   plain HTTP; start the server with `mcp --no-learn` to hide `learn_site`.

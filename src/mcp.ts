@@ -1472,9 +1472,8 @@ async function importLogin(t: ReturnType<typeof resolveLoginTarget>, publicOnly:
 }
 
 export async function serveStdio(opts: ServerOptions = {}): Promise<void> {
-  // A stdio server answers calls for hours: keep its site connections warm. Not awaited, so startup
-  // does not wait for undici and a call that arrives first simply uses Node's own fetch.
-  void armSitePool();
+  // A stdio server answers calls for hours: its site connections and its browser are kept for the next one.
+  armSitePool();
   keepBrowserWarm();
   const transport = new StdioServerTransport();
   const jobs = opts.jobs ?? new Jobs<Reply>(opts.waitMs ?? WAIT_MS);

@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
@@ -50,9 +60,24 @@ before(async () => {
     }),
   );
 });
+const keptFile = (home: string, id: string) => join(home, "results", `${id}.json`);
+/** The names of the store's files. */
+const keptIn = (home: string) => (existsSync(join(home, "results")) ? readdirSync(join(home, "results")).sort() : []);
+const storeSize = (home: string) =>
+  keptIn(home).reduce((sum, name) => sum + statSync(join(home, "results", name)).size, 0);
+const memoryStore = (): KeyStore => {
+  let held: Buffer | undefined;
+  return {
+    name: "memory",
+    get: () => held,
+    put: (k) => {
+      held ??= k;
+    },
+  };
+};
 beforeEach(() => {
   fx.calls.length = 0;
-  rmSync(join(HOME, "results.json"), { force: true });
+  rmSync(join(HOME, "results"), { recursive: true, force: true });
 });
 after(async () => {
   await fx.close();
@@ -109,7 +134,7 @@ test("a call-only cut page keeps its nextPage warning but names no local continu
   assert.equal(r.more, undefined);
   assert.match(r.truncated!, /nextPage starts after the last item of this page, cut or not$/);
   assert.doesNotMatch(r.truncated!, /get_result|maxChars|more stays/);
-  assert.equal(existsSync(join(HOME, "results.json")), false);
+  assert.deepEqual(keptIn(HOME), []);
 });
 
 test("call views project extracted items with renamed paths, leave the spec untouched, and validate before sending", async () => {
@@ -205,9 +230,10 @@ test("views cannot turn a classified failure into success, and a broken result s
   assert.equal(failed.ok, false);
   assert.equal(failed.resultId, undefined);
   assert.equal(failed.more, undefined);
-  assert.equal(existsSync(join(HOME, "results.json")), false);
-  // a store that is not a file cannot be read or replaced: the call still answers, and says what it lost
-  mkdirSync(join(HOME, "results.json"));
+  assert.deepEqual(keptIn(HOME), []);
+  // a store that is not a folder cannot be written: the call still answers, and says what it lost
+  rmSync(join(HOME, "results"), { recursive: true, force: true });
+  writeFileSync(join(HOME, "results"), "");
   try {
     const r = await call("result-fixture", "list", {}, opts);
     assert.equal(r.ok, true);
@@ -215,15 +241,18 @@ test("views cannot turn a classified failure into success, and a broken result s
     assert.equal(r.more, undefined);
     assert.match(r.truncated!, /local retention failed/);
   } finally {
-    rmSync(join(HOME, "results.json"), { recursive: true, force: true });
+    rmSync(join(HOME, "results"));
   }
-  // a damaged store is an empty one: the answer is kept over it, and none of its text is repeated
-  writeFileSync(join(HOME, "results.json"), "corrupt private store", { mode: 0o600 });
   const kept = await call("result-fixture", "list", {}, opts);
   assert.equal(kept.ok, true);
   assert.ok(kept.resultId);
-  assert.doesNotMatch(kept.truncated!, /local retention failed|corrupt private store/);
-  assert.equal(getResult(kept.resultId).ok, true);
+  // a damaged answer is one gone, and none of its text is repeated
+  writeFileSync(keptFile(HOME, kept.resultId), "corrupt private store", { mode: 0o600 });
+  assert.deepEqual(getResult(kept.resultId), {
+    ok: false,
+    class: "input",
+    reason: "result not found, expired, or evicted",
+  });
 });
 
 test("retained answers can be reprojected, including fields omitted by the initial view", async () => {
@@ -262,60 +291,68 @@ test("private retained answers expire without extending their TTL, and the oldes
   assert.ok(first.resultId);
   if (process.platform !== "win32") {
     assert.equal(statSync(HOME).mode & 0o777, 0o700);
-    assert.equal(statSync(join(HOME, "results.json")).mode & 0o777, 0o600);
+    assert.equal(statSync(join(HOME, "results")).mode & 0o777, 0o700);
+    assert.equal(statSync(keptFile(HOME, first.resultId)).mode & 0o777, 0o600);
   }
   assert.equal(getResult(first.resultId, {}, t + RESULT_TTL_MS - 1).ok, true);
   assert.equal(getResult(first.resultId, {}, t + RESULT_TTL_MS).ok, false);
-  assert.equal(readFileSync(join(HOME, "results.json"), "utf8"), "[]");
+  assert.deepEqual(keptIn(HOME), []);
   const ids = Array.from({ length: RESULT_LIMIT + 1 }, () => resultView(value, { maxChars: 256 }, t).resultId!);
   assert.equal(getResult(ids[0]!, {}, t).ok, false);
   assert.equal(getResult(ids[1]!, {}, t).ok, true);
-  assert.equal(JSON.parse(readFileSync(join(HOME, "results.json"), "utf8")).length, RESULT_LIMIT);
+  assert.deepEqual(
+    keptIn(HOME),
+    ids
+      .slice(1)
+      .map((id) => `${id}.json`)
+      .sort(),
+  );
+  assert.equal(ids.length - 1, RESULT_LIMIT);
   assert.equal(getResult("../sites/result-fixture").ok, false);
   assert.equal(getResult(ids[1]!, { offset: -1 }).ok, false);
   assert.equal(getResult(ids[1]!, { offset: 0.5 }).ok, false);
 });
 
-test("a home that seals keeps cut answers sealed: an older plaintext store is sealed on first access, and a key error keeps none", () => {
-  const sealed = mkdtempSync(join(tmpdir(), "aa-results-sealed-"));
-  const store = join(sealed, "results.json");
+test("a home that seals keeps cut answers sealed: ones kept before it had a key are sealed in place, and a key error keeps none", () => {
+  const home = mkdtempSync(join(tmpdir(), "aa-results-sealed-"));
   const SECRET = "signed-in-answer-row-0123456789";
   const value = Array.from({ length: 20 }, (_, id) => ({ id, body: `${SECRET} `.repeat(30) }));
-  const key: { held?: Buffer } = {};
-  const memory: KeyStore = {
-    name: "memory",
-    get: () => key.held,
-    put: (k) => {
-      key.held ??= k;
-    },
-  };
   const told: string[] = [];
-  process.env.API_ANYTHING_HOME = sealed;
+  const raw = (id: string) => readFileSync(keptFile(home, id), "utf8");
+  process.env.API_ANYTHING_HOME = home;
   try {
-    // an older version's store, written before answers were sealed
+    // a home with no key store that never sealed: 0600 plaintext, as its sessions are, and no warning for it
     const t = Date.now();
-    const old = { id: "0f0e0d0c-0b0a-4908-8706-050403020100", expiresAt: t + RESULT_TTL_MS, data: value };
-    writeFileSync(store, JSON.stringify([old]), { mode: 0o600 });
+    setKeyStore(null);
+    onPlaintext((why) => told.push(why));
+    const early = [resultView(value, { maxChars: 256 }, t), resultView(value, { maxChars: 256 }, t)].map(
+      (r) => r.resultId!,
+    );
+    for (const id of early) {
+      assert.deepEqual(JSON.parse(raw(id)).data, value);
+      if (process.platform !== "win32") assert.equal(statSync(keptFile(home, id)).mode & 0o777, 0o600);
+    }
+    assert.deepEqual(told, []);
+
+    // it gets a key: a call whose answer is not cut seals what is there, and it is still read
+    const memory = memoryStore();
     setKeyStore(memory);
-    // a call whose answer is not cut still reads the store: that access seals it
     assert.deepEqual(resultView([1], {}, t), { data: [1] });
-    assert.ok(isSealedText(readFileSync(store, "utf8")), "the plaintext store is sealed on first access");
-    assert.equal(getResult(old.id, {}, t).ok, true, "and its answers are still read");
-    const first = resultView(value, { maxChars: 256 }, t);
-    assert.ok(first.resultId);
-    const raw = readFileSync(store, "utf8");
-    assert.ok(isSealedText(raw) && !raw.includes(SECRET));
-    if (process.platform !== "win32") assert.equal(statSync(store).mode & 0o777, 0o600);
-    const back = getResult(first.resultId, { maxChars: 256 }, t);
-    assert.equal(back.ok, true);
-    // an expired record is dropped by a sealed rewrite too
-    assert.equal(getResult(first.resultId, {}, t + RESULT_TTL_MS).ok, false);
-    assert.ok(isSealedText(readFileSync(store, "utf8")));
+    for (const id of early) {
+      assert.ok(isSealedText(raw(id)) && !raw(id).includes(SECRET), "a plaintext answer is sealed in place");
+      if (process.platform !== "win32") assert.equal(statSync(keptFile(home, id)).mode & 0o777, 0o600);
+      assert.equal(getResult(id, {}, t).ok, true);
+    }
+    const first = resultView(value, { maxChars: 256 }, t).resultId!;
+    assert.ok(isSealedText(raw(first)) && !raw(first).includes(SECRET));
+    if (process.platform !== "win32") assert.equal(statSync(keptFile(home, first)).mode & 0o777, 0o600);
+    assert.equal(getResult(first, { maxChars: 256 }, t).ok, true);
+    // each file is bound to its id: one answer's file cannot be read as another's
+    writeFileSync(keptFile(home, early[0]!), raw(first));
+    assert.equal(getResult(early[0]!, {}, t).ok, false);
 
     // the key store fails: the answer is not kept, in plaintext or otherwise, and the call says so
-    const kept = resultView(value, { maxChars: 256 }, t);
-    assert.ok(kept.resultId);
-    const before = readFileSync(store, "utf8");
+    const before = keptIn(home);
     setKeyStore({
       name: "flaky",
       get() {
@@ -326,71 +363,86 @@ test("a home that seals keeps cut answers sealed: an older plaintext store is se
     const lost = resultView(value, { maxChars: 256 }, t);
     assert.equal(lost.resultId, undefined);
     assert.match(lost.truncated ?? "", /local retention failed; the full answer is not available/);
-    assert.equal(readFileSync(store, "utf8"), before);
-    assert.deepEqual(getResult(kept.resultId, {}, t), {
+    assert.deepEqual(keptIn(home), before);
+    assert.deepEqual(getResult(first, {}, t), {
       ok: false,
       class: "error",
       reason: "could not read the local result store",
     });
-
-    // a home with no key store that never sealed: 0600 plaintext, as its sessions are, and no warning for it
-    const plain = mkdtempSync(join(tmpdir(), "aa-results-plain-"));
-    process.env.API_ANYTHING_HOME = plain;
-    setKeyStore(null);
-    onPlaintext((why) => told.push(why));
-    try {
-      const r = resultView(value, { maxChars: 256 }, t);
-      assert.ok(r.resultId);
-      assert.equal(JSON.parse(readFileSync(join(plain, "results.json"), "utf8")).length, 1);
-      if (process.platform !== "win32") assert.equal(statSync(join(plain, "results.json")).mode & 0o777, 0o600);
-      assert.deepEqual(told, []);
-    } finally {
-      rmSync(plain, { recursive: true, force: true });
-    }
   } finally {
     process.env.API_ANYTHING_HOME = HOME;
     setKeyStore(undefined);
     onPlaintext(() => {});
-    rmSync(sealed, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
   }
 });
 
-test("a call that keeps nothing does not read a fresh store, and clears one whose answers have all expired", () => {
-  const store = join(HOME, "results.json");
+test("keeping or reading an answer opens and rewrites no other one", () => {
+  const value = Array.from({ length: 20 }, (_, id) => ({ id, body: "row ".repeat(30) }));
   const t = Date.now();
-  writeFileSync(store, "a fresh store a reader would replace", { mode: 0o600 });
-  const fresh = new Date(t);
-  utimesSync(store, fresh, fresh);
-  assert.deepEqual(resultView([1], {}, t), { data: [1] });
-  assert.equal(readFileSync(store, "utf8"), "a fresh store a reader would replace");
-  const old = new Date(t - RESULT_TTL_MS - 1);
-  utimesSync(store, old, old);
-  assert.deepEqual(resultView([1], {}, t), { data: [1] });
-  assert.equal(readFileSync(store, "utf8"), "[]", "the store's answers are all past their TTL");
+  const other = resultView(value, { maxChars: 256 }, t).resultId!;
+  // whatever is in it: another answer's file that could not even be parsed is left as it is
+  writeFileSync(keptFile(HOME, other), "not an answer", { mode: 0o600 });
+  const mine = resultView(value, { maxChars: 256 }, t).resultId!;
+  assert.equal(getResult(mine, {}, t).ok, true);
+  assert.equal(readFileSync(keptFile(HOME, other), "utf8"), "not an answer");
+  assert.deepEqual(getResult(other, {}, t), {
+    ok: false,
+    class: "input",
+    reason: "result not found, expired, or evicted",
+  });
 });
 
-test("a call that keeps nothing never asks the key store about a fresh sealed store, but still seals a plaintext one", () => {
-  const sealed = mkdtempSync(join(tmpdir(), "aa-results-tidy-"));
-  const store = join(sealed, "results.json");
-  const key: { held?: Buffer } = {};
+test("the one file earlier versions kept every answer in is removed, by a call that keeps nothing too", () => {
+  const old = join(HOME, "results.json");
+  writeFileSync(old, "[]", { mode: 0o600 });
+  assert.deepEqual(resultView([1]), { data: [1] });
+  assert.equal(existsSync(old), false);
+});
+
+test("a call that keeps nothing removes what expired, a crashed write's file too, and opens no fresh answer", () => {
+  const value = Array.from({ length: 20 }, (_, id) => ({ id, body: "row ".repeat(30) }));
+  const t = Date.now();
+  const ids = [0, 1].map((i) => resultView(value, { maxChars: 256 }, t + i * 60_000).resultId!);
+  const crashed = `${keptFile(HOME, ids[0]!)}.4242.tmp`;
+  writeFileSync(crashed, "half an answer", { mode: 0o600 });
+  utimesSync(crashed, new Date(t), new Date(t));
+  assert.deepEqual(resultView([1], {}, t + RESULT_TTL_MS - 1), { data: [1] });
+  assert.equal(keptIn(HOME).length, 3);
+  assert.deepEqual(resultView([1], {}, t + RESULT_TTL_MS + 1), { data: [1] });
+  assert.deepEqual(keptIn(HOME), [`${ids[1]}.json`]);
+});
+
+test("a file in the folder that is not the store's own is left alone, however old", () => {
+  mkdirSync(join(HOME, "results"), { recursive: true });
+  const mine = ["notes.txt", "export.json"].map((f) => join(HOME, "results", f));
+  try {
+    for (const f of mine) {
+      writeFileSync(f, "[1]");
+      utimesSync(f, new Date(0), new Date(0));
+    }
+    assert.deepEqual(resultView([1]), { data: [1] });
+    const value = Array.from({ length: 20 }, (_, id) => ({ id, body: "row ".repeat(30) }));
+    assert.ok(resultView(value, { maxChars: 256 }).resultId);
+    assert.deepEqual(
+      mine.map((f) => readFileSync(f, "utf8")),
+      ["[1]", "[1]"],
+    );
+  } finally {
+    for (const f of mine) rmSync(f, { force: true });
+  }
+});
+
+test("a call that keeps nothing never asks the key store about sealed answers, expired ones included", () => {
+  const home = mkdtempSync(join(tmpdir(), "aa-results-tidy-"));
   let asked = 0;
-  const counting: KeyStore = {
-    name: "counting",
-    get: () => {
-      asked++;
-      return key.held;
-    },
-    put: (k) => {
-      key.held ??= k;
-    },
-  };
-  process.env.API_ANYTHING_HOME = sealed;
+  process.env.API_ANYTHING_HOME = home;
   const value = Array.from({ length: 20 }, (_, id) => ({ id, body: "row ".repeat(30) }));
   try {
-    setKeyStore(counting);
+    setKeyStore(memoryStore());
     const t = Date.now();
-    assert.ok(resultView(value, { maxChars: 256 }, t).resultId);
-    assert.ok(isSealedText(readFileSync(store, "utf8")));
+    const id = resultView(value, { maxChars: 256 }, t).resultId!;
+    assert.ok(isSealedText(readFileSync(keptFile(home, id), "utf8")));
     // a failure is never cached, so every question would reach this store
     setKeyStore({
       name: "refusing",
@@ -400,32 +452,17 @@ test("a call that keeps nothing never asks the key store about a fresh sealed st
       },
       put() {},
     });
-    asked = 0;
-    const before = readFileSync(store, "utf8");
     assert.deepEqual(resultView([1], {}, t), { data: [1] });
-    assert.equal(asked, 0, "a fresh sealed store needs no key");
-    assert.equal(readFileSync(store, "utf8"), before);
-    // once every answer has expired the store is tidied, which needs the key
-    const old = new Date(t - RESULT_TTL_MS - 1);
-    utimesSync(store, old, old);
-    assert.deepEqual(resultView([1], {}, t), { data: [1] });
-    assert.ok(asked > 0, "an expired store asks for the key");
-
-    // a plaintext store in a home that seals is sealed by a call that keeps nothing
-    setKeyStore(counting);
-    const plain = { id: "0f0e0d0c-0b0a-4908-8706-050403020100", expiresAt: t + RESULT_TTL_MS, data: value };
-    writeFileSync(store, JSON.stringify([plain]), { mode: 0o600 });
-    assert.deepEqual(resultView([1], {}, t), { data: [1] });
-    assert.ok(isSealedText(readFileSync(store, "utf8")), "the plaintext store is sealed");
-    if (process.platform !== "win32") assert.equal(statSync(store).mode & 0o777, 0o600);
-    assert.equal(getResult(plain.id, {}, t).ok, true);
+    assert.deepEqual(keptIn(home), [`${id}.json`]);
+    assert.deepEqual(resultView([1], {}, t + RESULT_TTL_MS + 1), { data: [1] });
+    assert.deepEqual(keptIn(home), []);
+    assert.equal(asked, 0);
   } finally {
     process.env.API_ANYTHING_HOME = HOME;
     setKeyStore(undefined);
-    rmSync(sealed, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
   }
 });
-
 test("a JSON fragment of a long answer is the same as one cut from all of it", () => {
   const value = Array.from({ length: 400 }, (_, id) => ({ id, text: `quote " and \\ backslash ${id}` }));
   const r = resultView(value, { maxChars: 256 });
@@ -446,90 +483,67 @@ test("a JSON fragment of a long answer is the same as one cut from all of it", (
   assert.deepEqual(JSON.parse(json), value);
 });
 
-test("a store that cannot be opened is an empty one and is written over: another key's, a damaged one, one that is no list", () => {
+test("an answer that cannot be opened is gone, and stops no new one: another key's, a damaged one", () => {
   const home = mkdtempSync(join(tmpdir(), "aa-results-rekey-"));
-  const store = join(home, "results.json");
   const SECRET = "signed-in-answer-row-0123456789";
   const value = Array.from({ length: 20 }, (_, id) => ({ id, body: `${SECRET} `.repeat(30) }));
-  const memory = (): KeyStore => {
-    let held: Buffer | undefined;
-    return {
-      name: "memory",
-      get: () => held,
-      put: (k) => {
-        held ??= k;
-      },
-    };
-  };
   const gone = { ok: false, class: "input", reason: "result not found, expired, or evicted" };
-  const sealedOnly = () => {
-    const raw = readFileSync(store, "utf8");
-    assert.ok(isSealedText(raw) && !raw.includes(SECRET), "the store is sealed, never plaintext");
-  };
   const passphrase = process.env.API_ANYTHING_KEY;
   process.env.API_ANYTHING_HOME = home;
+  /** A cut answer is kept under the key in use, sealed, and read back. */
+  const kept = (at: number) => {
+    const r = resultView(value, { maxChars: 256 }, at);
+    assert.ok(r.resultId, r.truncated);
+    const raw = readFileSync(keptFile(home, r.resultId), "utf8");
+    assert.ok(isSealedText(raw) && !raw.includes(SECRET), "sealed, never plaintext");
+    assert.equal(getResult(r.resultId, {}, at).ok, true);
+    return r.resultId;
+  };
   try {
     const t = Date.now();
     // sealed with a passphrase, which is then unset: the OS store's key is the one in use
     process.env.API_ANYTHING_KEY = "the first passphrase";
     setKeyStore(null);
-    const first = resultView(value, { maxChars: 256 }, t);
-    assert.ok(first.resultId);
+    const first = kept(t);
     delete process.env.API_ANYTHING_KEY;
-    setKeyStore(memory());
-    // 30 days on, long past the 15 minutes of what the store held
-    const later = t + 30 * 24 * 60 * 60_000;
-    const second = resultView(value, { maxChars: 256 }, later);
-    assert.ok(second.resultId, "a cut answer is kept under the key in use");
-    assert.doesNotMatch(second.truncated ?? "", /local retention failed/);
-    sealedOnly();
-    assert.equal(getResult(second.resultId, {}, later).ok, true);
-    assert.deepEqual(getResult(first.resultId, {}, t), gone);
+    setKeyStore(memoryStore());
+    assert.deepEqual(getResult(first, {}, t), gone);
+    const second = kept(t);
+    // another key of the same store (a new Keychain item)
+    setKeyStore(memoryStore());
+    assert.deepEqual(getResult(second, {}, t), gone);
+    const third = kept(t);
 
-    // another key of the same store (a new Keychain item): a lookup finds nothing, and leaves an empty sealed store
-    setKeyStore(memory());
-    assert.deepEqual(getResult(second.resultId, {}, later), gone);
-    sealedOnly();
-    assert.ok(resultView(value, { maxChars: 256 }, later).resultId);
-
-    // a damaged sealed file, damaged plaintext, and JSON that is no list of kept answers
+    const whole = readFileSync(keptFile(home, third), "utf8");
     for (const broken of [
-      readFileSync(store, "utf8").slice(0, -24),
+      whole.slice(0, -24),
       "corrupt private store",
       '{"id":"x"}',
-      "[null]",
-      '[{"id":7,"expiresAt":"never","data":1}]',
+      "null",
+      '{"expiresAt":"never"}',
     ]) {
-      writeFileSync(store, broken, { mode: 0o600 });
-      // a call whose answer is not cut reads the store too
-      assert.deepEqual(resultView([1], {}, later), { data: [1] });
-      sealedOnly();
-      writeFileSync(store, broken, { mode: 0o600 });
-      const again = resultView(value, { maxChars: 256 }, later);
-      assert.ok(again.resultId, `kept over ${JSON.stringify(broken.slice(0, 24))}`);
-      sealedOnly();
-      assert.equal(getResult(again.resultId, {}, later).ok, true);
+      writeFileSync(keptFile(home, third), broken, { mode: 0o600 });
+      assert.deepEqual(getResult(third, {}, t), gone, JSON.stringify(broken.slice(0, 24)));
+      kept(t);
     }
 
-    // starting over with a new passphrase (the old salt deleted) recovers too
+    // starting over with a new passphrase (the old salt deleted) needs nothing of the store first
     process.env.API_ANYTHING_KEY = "the first passphrase";
     setKeyStore(null);
-    rmSync(store);
-    assert.ok(resultView(value, { maxChars: 256 }, later).resultId);
+    kept(t);
     rmSync(join(home, "key-salt.json"));
     process.env.API_ANYTHING_KEY = "another passphrase";
     setKeyStore(null);
-    assert.ok(resultView(value, { maxChars: 256 }, later).resultId);
-    sealedOnly();
+    kept(t);
 
     // a key that cannot be had is still an answer not kept, and the store is left as it is
-    const before = readFileSync(store, "utf8");
+    const before = keptIn(home);
     process.env.API_ANYTHING_KEY = "not the passphrase";
     setKeyStore(null);
-    const lost = resultView(value, { maxChars: 256 }, later);
+    const lost = resultView(value, { maxChars: 256 }, t);
     assert.equal(lost.resultId, undefined);
     assert.match(lost.truncated ?? "", /local retention failed; the full answer is not available/);
-    assert.equal(readFileSync(store, "utf8"), before);
+    assert.deepEqual(keptIn(home), before);
   } finally {
     if (passphrase === undefined) delete process.env.API_ANYTHING_KEY;
     else process.env.API_ANYTHING_KEY = passphrase;
@@ -538,7 +552,6 @@ test("a store that cannot be opened is an empty one and is written over: another
     rmSync(home, { recursive: true, force: true });
   }
 });
-
 test("kept answers fit a byte budget: big ones evict the oldest, and one over it alone is not kept", () => {
   const t = Date.now();
   const big = (n: number) => [{ body: "x".repeat(n) }, { body: "y" }];
@@ -547,7 +560,7 @@ test("kept answers fit a byte budget: big ones evict the oldest, and one over it
   assert.ok(ids.every(Boolean));
   assert.equal(getResult(ids[0]!, {}, t).ok, false, "the oldest went to make room");
   assert.equal(getResult(ids[4]!, {}, t).ok, true);
-  assert.ok(statSync(join(HOME, "results.json")).size <= RESULT_BYTES);
+  assert.ok(storeSize(HOME) <= RESULT_BYTES);
   const over = resultView(big(RESULT_BYTES), { maxChars: 256 }, t);
   assert.equal(over.resultId, undefined);
   assert.match(over.truncated ?? "", /full answer is not available/);
@@ -566,10 +579,19 @@ test("in a home that seals, the sealed store on disk fits the byte budget too", 
     const quarter = Math.floor(RESULT_BYTES / 4);
     const ids = Array.from({ length: 4 }, () => resultView(big(quarter), { maxChars: 256 }, t).resultId!);
     assert.ok(ids.every(Boolean));
-    const store = join(home, "results.json");
-    assert.ok(isSealedText(readFileSync(store, "utf8").slice(0, 64)));
-    assert.ok(statSync(store).size <= RESULT_BYTES, `${statSync(store).size} bytes`);
+    assert.ok(isSealedText(readFileSync(keptFile(home, ids[3]!), "utf8").slice(0, 64)));
+    assert.ok(storeSize(home) <= RESULT_BYTES, `${storeSize(home)} bytes`);
     assert.equal(getResult(ids[3]!, {}, t).ok, true);
+    // the largest JSON a sealed file can hold within the budget is kept, and one byte more is not
+    const most = Math.floor((RESULT_BYTES - 4096) / 4) * 3;
+    const frame = Buffer.byteLength(JSON.stringify({ expiresAt: t + RESULT_TTL_MS, data: big(0) }));
+    const over = resultView(big(most - frame + 1), { maxChars: 256 }, t);
+    assert.equal(over.resultId, undefined);
+    assert.equal(getResult(ids[3]!, {}, t).ok, true, "and evicts nothing");
+    const largest = resultView(big(most - frame), { maxChars: 256 }, t);
+    assert.ok(largest.resultId);
+    assert.deepEqual(keptIn(home), [`${largest.resultId}.json`]);
+    assert.ok(storeSize(home) <= RESULT_BYTES, `${storeSize(home)} bytes`);
   } finally {
     if (passphrase === undefined) delete process.env.API_ANYTHING_KEY;
     else process.env.API_ANYTHING_KEY = passphrase;

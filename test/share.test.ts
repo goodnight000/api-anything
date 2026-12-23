@@ -1307,6 +1307,53 @@ test("background verification stops when the client goes away", async () => {
   assert.ok(calls <= 2, `ran ${calls} jobs after the stop`);
 });
 
+test("idle servers of one home ask the registry once when it has nothing, and not at all once today's jobs are spent", async () => {
+  shareOn();
+  const asked = () => fake.received.filter((r) => r.path.startsWith("/v1/verify-jobs")).length;
+  const fetchImpl = (async () => json({ hits: [{ t: 1 }] })) as typeof fetch;
+  const minute = 60_000;
+  const t = Date.parse("2026-10-25T12:00:00Z");
+  const round = (at: number) =>
+    verifyCandidates({ fetchImpl, minIntervalMs: 0, askEveryMs: 15 * minute, now: new Date(at) });
+
+  // nothing to run: three servers idle at once, then again a minute later
+  assert.deepEqual(await Promise.all([round(t), round(t), round(t)]), [0, 0, 0]);
+  await round(t + minute);
+  assert.equal(asked(), 1, "one of them asked, for all");
+  await round(t + 15 * minute);
+  assert.equal(asked(), 2, "and again a quarter of an hour later");
+
+  // a registry that cannot answer is left alone as long; a clock moved back does not stretch it
+  fake.down = true;
+  await round(t + 30 * minute);
+  await round(t + 31 * minute);
+  assert.equal(asked(), 3);
+  fake.down = false;
+  await round(t);
+  assert.equal(asked(), 4);
+
+  // a round that ran one asks for more at the next idle minute
+  const cand = site();
+  fake.sites.set("demo", served(cand, undefined, "candidate"));
+  const job = { hash: hashOf("demo", cand.operations[0]!), site: "demo", op: "search" };
+  const jobs = (n: number) => Array.from({ length: n }, (_, i) => ({ ...job, args: { q: `q${i}` } }));
+  fake.jobs = jobs(1);
+  assert.equal(await round(t + 60 * minute), 1);
+  fake.jobs = jobs(DAILY_JOBS);
+  assert.equal(await round(t + 61 * minute), DAILY_JOBS - 1);
+  const before = asked();
+  assert.equal(await round(t + 62 * minute), 0);
+  await round(t + 120 * minute);
+  assert.equal(asked(), before, "today's are spent: the registry is not asked");
+  assert.equal(await round(t + 24 * 60 * minute), DAILY_JOBS, "a new day");
+
+  // a server that stops mid-ask holds nobody back
+  const stop = new AbortController();
+  stop.abort();
+  const next = new Date(t + 48 * 60 * minute);
+  await verifyCandidates({ fetchImpl, minIntervalMs: 0, askEveryMs: 15 * minute, now: next, signal: stop.signal });
+  assert.equal(await round(next.getTime() + minute), DAILY_JOBS);
+});
 /* ------------------------------------------------------- bundled upgrade */
 
 test("a bundled site called with sharing on is upgraded once to the registry's copy, marked as the upgrade's", async () => {

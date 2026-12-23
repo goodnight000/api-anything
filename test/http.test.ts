@@ -759,7 +759,8 @@ test("send against a local server: GET has no body, per-site pacing, timeout", a
       (e: Error) => {
         assert.match(e.message, /no response within 500 ms \(\d+ ms elapsed since tier 1 send started\)/);
         const said = Number(/\((\d+) ms elapsed/.exec(e.message)?.[1]);
-        assert.ok(said >= 500, `the reason says ${said} ms elapsed`);
+        // a timer can fire a few ms early by the clock the message reads (seen: 498)
+        assert.ok(said >= 490, `the reason says ${said} ms elapsed`);
         return true;
       },
     );

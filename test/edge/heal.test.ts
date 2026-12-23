@@ -15,7 +15,7 @@ import { after, beforeEach, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { browserAvailable, closeBrowser } from "../../src/browser.js";
 import { call, heal } from "../../src/execute.js";
-import { addOperation, rescan } from "../../src/heal.js";
+import { addOperation, healOperation, rescan } from "../../src/heal.js";
 import { loadSession, saveSession } from "../../src/session.js";
 import { type Operation, parseSite } from "../../src/spec.js";
 import { bundledDir, loadSite, markStale, saveSite, staleMark } from "../../src/store.js";
@@ -1086,6 +1086,62 @@ describe("heal with the browser (recapture)", { skip: !browserAvailable() && "no
     assert.match(r.next ?? "", /add/);
   });
 
+  test("the same request re-learned and no data for the examples either: later calls start no browser, and say to re-learn the recipe", async () => {
+    let renamed = false;
+    let pageLoads = 0;
+    const base = await start((req, res) => {
+      const u = new URL(req.url!, "http://x");
+      if (u.pathname.startsWith("/u/")) {
+        if (req.headers["sec-fetch-dest"] === "document") pageLoads++;
+        return sendHtml(
+          res,
+          '<html><body><script>fetch("/api/User?name="+encodeURIComponent(location.pathname.split("/")[2]))</script></body></html>',
+        );
+      }
+      if (u.pathname !== "/api/User") return sendJson(res, {}, 404);
+      const who = { name: u.searchParams.get("name") };
+      sendJson(res, renamed ? { account: who } : { user: who });
+    });
+    await addOperation({
+      site: "same",
+      op: "user",
+      trigger: { url: `${base}/u/{name}` },
+      examples: [{ name: "alice" }, { name: "bobby" }],
+      response: { extract: "user" },
+    });
+    // store the template as a recapture learns it, so the next recapture is byte-identical
+    const spec = loadSite("same")!.site;
+    let recaptured: Operation | undefined;
+    const drift = { tier: 1 as const, class: "drift" as const, reason: "not saved" };
+    await healOperation(
+      "same",
+      spec.operations[0]!,
+      { name: "carol" },
+      {
+        validate: async (candidate) => {
+          recaptured = candidate;
+          return drift;
+        },
+      },
+    );
+    if (recaptured) saveSite({ ...spec, operations: [recaptured] });
+    renamed = true;
+
+    const first = await call("same", "user", { name: "carol" }, fast);
+    assert.equal(first.class, "drift", JSON.stringify(first));
+    assert.match(first.reason ?? "", /takes the same request/);
+    assert.equal(staleMark("same", "user")?.tier3, false);
+    const loads = pageLoads;
+    const again = await call("same", "user", { name: "davey" }, fast);
+    assert.equal(pageLoads, loads, "the second call opened no page");
+    assert.equal(again.class, "drift");
+    assert.match(again.reason ?? "", /stale until/);
+    assert.deepEqual([first.nextCall?.action, again.nextCall?.action], ["relearn", "relearn"]);
+    assert.match(again.next ?? "", /--extract <path>/);
+
+    renamed = false;
+    assert.equal((await call("same", "user", { name: "erin" }, fast)).ok, true, "the stored template still goes first");
+  });
   test("the trigger page now 404s and fires nothing: heal fails, op is stale, next call runs no browser", async () => {
     let gone = false;
     let pageLoads = 0;

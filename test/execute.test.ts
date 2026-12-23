@@ -2086,12 +2086,21 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
         p.on("close", (code) => (code === 0 ? resolve(out) : reject(new Error(diagnostics))));
       });
     const outs = await Promise.all([child(), child(), child()]);
-    assert.deepEqual(outs, ["true", "true", "true"], outs.join("\n"));
+    assert.deepEqual(
+      outs.map((o) => o.split(" ")[0]),
+      ["true", "true", "true"],
+      outs.join("\n"),
+    );
     const at = hits.sort((a, b) => a - b);
-    const gaps = at.slice(1).map((t, i) => t - at[i]!);
-    assert.equal(gaps.length, 2);
-    // slots are reserved at least 0.7 Ã— the interval apart; arrival adds each process's own send latency
-    for (const g of gaps) assert.ok(g >= interval * 0.7 - 50, `arrivals ${gaps.join(", ")} ms apart`);
+    assert.equal(at.length, 3);
+    // Slots are reserved at least 0.7 of the interval apart, the first no sooner than the first call, and none
+    // is sent before its slot. A busy machine can make any of them later, so gaps between arrivals say nothing.
+    const first = Math.min(...outs.map((o) => Number(o.split(" ")[1])));
+    for (const [i, t] of at.entries())
+      assert.ok(
+        t - first >= i * interval * 0.7 - 5,
+        `arrivals ${at.map((x) => x - first).join(", ")} ms after the first call`,
+      );
   });
 
   test("loopback is paced by default, and a spec's floor holds under a flag", async () => {
@@ -2243,8 +2252,9 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
 const CHILD = `
 const { call } = await import(process.env.AA_EXECUTE);
 await new Promise((r) => setTimeout(r, Math.max(0, Number(process.env.AA_START) - Date.now())));
+const called = Date.now();
 const r = await call("local", "get", { q: "c" }, { maxTier: 1, minIntervalMs: Number(process.env.AA_INTERVAL) });
-process.stdout.write(String(r.ok));
+process.stdout.write(r.ok + " " + called);
 `;
 
 test("a lock another process keeps sends nothing: a write's ledger, even with again, and a read's send slot", async () => {

@@ -1,6 +1,6 @@
 /**
  * Files that hold credential values or signed-in answers (session jars, captures, kept answers in
- * snapshots/) are sealed with AES-256-GCM under one 32-byte data key. The key lives in the OS store
+ * snapshots/ and results/) are sealed with AES-256-GCM under one 32-byte data key. The key lives in the OS store
  * (macOS Keychain, Linux Secret Service, Windows DPAPI) or comes from the `API_ANYTHING_KEY`
  * passphrase. Only a home that has never sealed a file, on a machine with no key store at all,
  * writes 0600 plaintext (and the caller is told once); any other key failure refuses the write.
@@ -265,6 +265,10 @@ const DIRS = [
   ["captures", "capture"],
   ["snapshots", "snapshot"],
 ] as const;
+/** Kept for 15 minutes (results.ts): sealed in place like the rest, but never a reason to refuse a new key. */
+const RESULTS = ["results", "result"] as const;
+/** The names results.ts gives its files, and `writePrivate` their temporary ones: nothing else in the folder is its. */
+export const RESULT_FILE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json(?:\.\d+\.tmp)?$/;
 
 interface Marker {
   v: 1;
@@ -346,7 +350,7 @@ function passphraseKey(pass: string): DataKey {
     } catch (e) {
       kept = { salt: firstLine(e) };
     }
-    const reset = `run api-anything logout <site> for each site in ${join(home(), "sessions")}, delete ${join(home(), "results.json")} and the files in ${join(home(), "captures")} and ${join(home(), "snapshots")}, then log in again`;
+    const reset = `run api-anything logout <site> for each site in ${join(home(), "sessions")}, delete the files in ${join(home(), "captures")}, ${join(home(), "snapshots")} and ${join(home(), "results")}, then log in again`;
     if (kept !== undefined && (typeof kept?.salt !== "string" || typeof kept.kid !== "string"))
       throw new SealError(
         `${saltFile()} is damaged, so the passphrase's key cannot be made`,
@@ -437,7 +441,7 @@ function dataKey(sealedWith?: string): DataKey | { none: string } {
     `this home's credential files are sealed with ${keyFrom(source)}, which is not available here (${found.none}); nothing is written unsealed`,
     source === "passphrase"
       ? "set API_ANYTHING_KEY to the passphrase they were sealed with"
-      : `run api-anything where ${source ? `the ${source} key store` : "the key store they were sealed with"} is available; or, to start over unsealed here, delete ${markerFile()}, ${join(home(), "results.json")} and the files in ${join(home(), "sessions")}, ${join(home(), "captures")} and ${join(home(), "snapshots")}, then log in again`,
+      : `run api-anything where ${source ? `the ${source} key store` : "the key store they were sealed with"} is available; or, to start over unsealed here, delete ${markerFile()} and the files in ${join(home(), "sessions")}, ${join(home(), "captures")}, ${join(home(), "snapshots")} and ${join(home(), "results")}, then log in again`,
   );
 }
 
@@ -474,10 +478,10 @@ function sealWith(k: DataKey, text: string, label: string): string {
 }
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
-const bytes = (v: unknown, n?: number): Buffer | undefined => {
+const bytes = (v: unknown, n: number): Buffer | undefined => {
   if (typeof v !== "string" || !BASE64.test(v)) return undefined;
   const b = Buffer.from(v, "base64");
-  return n === undefined || b.length === n ? b : undefined;
+  return b.length === n ? b : undefined;
 };
 
 function open(text: string, file: string, label: string, next: string): string {
@@ -497,7 +501,8 @@ function open(text: string, file: string, label: string, next: string): string {
     );
   const iv = bytes(env.iv, 12);
   const tag = bytes(env.tag, 16);
-  const data = bytes(env.data);
+  // megabytes, and the tag authenticates what they decode to: no pattern runs over them
+  const data = typeof env.data === "string" ? Buffer.from(env.data, "base64") : undefined;
   if (!iv || !tag || !data || typeof env.kid !== "string" || typeof env.key !== "string")
     throw broken("its iv, tag, data or key id is malformed");
   const k = dataKey(env.key);
@@ -624,7 +629,7 @@ function migrateOne(k: DataKey, file: string, label: string): boolean {
 
 /**
  * The first time a process has a key for a home whose migration is not done: seal the session,
- * capture and snapshot files written before sealing, in place. Each session and snapshot is re-read
+ * capture, snapshot and result files written before sealing, in place. Each session and snapshot is re-read
  * and sealed under the lock its writers take, so an update made meanwhile is kept. A file that could not be sealed is left for
  * the next process (and `status` reports it); completion is recorded only when none is left.
  */
@@ -636,10 +641,12 @@ function migrate(k: DataKey): void {
     // pruning is the next capture's job too
   }
   let left = 0;
-  for (const [dir, kind] of DIRS) {
+  for (const [dir, kind] of [...DIRS, RESULTS]) {
     let files: string[];
     try {
-      files = readdirSync(join(home(), dir)).filter((f) => f.endsWith(".json"));
+      files = readdirSync(join(home(), dir)).filter(
+        (f) => f.endsWith(".json") && (kind !== "result" || RESULT_FILE.test(f)),
+      );
     } catch {
       continue;
     }
@@ -647,8 +654,9 @@ function migrate(k: DataKey): void {
       const file = join(home(), dir, f);
       const one = () => migrateOne(k, file, `${kind}:${f.slice(0, -5)}`);
       try {
-        // sessions and snapshots are read-modify-written under a lock; a capture is written once
-        const done = kind === "capture" ? one() : tryLock(file, one)?.value;
+        // sessions and snapshots are read-modify-written under a lock; a capture or a result is written once
+        const once = kind === "capture" || kind === "result";
+        const done = once ? one() : tryLock(file, one)?.value;
         if (!done) left++;
       } catch {
         left++; // a corrupt or unwritable file is left for its reader to report

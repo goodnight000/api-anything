@@ -1,9 +1,9 @@
 /** Short-lived private answers shared by CLI processes and MCP; never part of a spec or report. */
 import { randomUUID } from "node:crypto";
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, readSync, rmSync, statSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { capOutput, pick, pickEntry, splitRegex, type Truncation } from "./extract.js";
-import { isSealedText, MAGIC, readSealed, sealing, writeSealed } from "./seal.js";
+import { isSealedText, MAGIC, RESULT_FILE, readSealed, sealing, writeSealed } from "./seal.js";
 import { home, withLock, writePrivate } from "./session.js";
 
 export type { Truncation };
@@ -42,54 +42,109 @@ export const MIN_RESULT_CHARS = 256;
 export const MAX_RESULT_CHARS = 200_000;
 
 interface Kept {
-  id: string;
   expiresAt: number;
   data: unknown;
 }
 
 /**
- * The store's file on disk: a new answer evicts the oldest to fit, and one over it alone is not kept.
- * Sealed, the file is the JSON in base64 inside an envelope (seal.ts): the JSON gets three quarters,
- * less a margin for the envelope's own fields.
+ * What the kept answers may take on disk together: a new one evicts the oldest to fit, and one over it
+ * alone is not kept. Sealed, a file is the JSON in base64 inside an envelope (seal.ts): the JSON gets
+ * three quarters, less a margin for the envelope's own fields.
  */
 export const RESULT_BYTES = 16 * 1024 * 1024;
 const jsonBudget = (sealed: boolean) => (sealed ? Math.floor((RESULT_BYTES - 4096) / 4) * 3 : RESULT_BYTES);
 
-const file = () => join(home(), "results.json");
-// A kept answer can be the user's signed-in data, so the store is sealed like a snapshot (seal.ts) in a
-// home that seals. A key that cannot be had throws (`seals`, or the write), and both callers turn a
-// throw into an answer that is not kept, never one kept in plaintext.
-const LABEL = "results";
+/** One file per answer, so keeping or reading one opens no other. The store's lock is beside this folder. */
+const dir = () => join(home(), "results");
+const file = (id: string) => join(dir(), `${id}.json`);
+/** The one file versions up to 0.8.1 kept every answer in. */
+const oldStore = () => join(home(), "results.json");
+// A kept answer can be the user's signed-in data, so each is sealed like a snapshot (seal.ts) in a home
+// that seals. A key that cannot be had throws (`seals`, or the write), and both callers turn a throw
+// into an answer that is not kept, never one kept in plaintext.
+const label = (id: string) => `result:${id}`;
 /**
  * Whether this home seals, asked before the store's lock is taken: the first answer makes the key,
- * which can wait on the key store for longer than a lock is waited for.
+ * which can wait on the key store for longer than a lock is waited for. It also seals the answers kept
+ * before the home had a key.
  */
 const seals = () => sealing().sealed;
-const isKept = (r: unknown): r is Kept =>
-  !!r && typeof r === "object" && typeof (r as Kept).id === "string" && typeof (r as Kept).expiresAt === "number";
+
 /**
- * The store's answers, or undefined for a store that cannot be opened (sealed with another key,
- * damaged, not a list of answers). It holds nothing older than 15 minutes, so it is started again
- * rather than refused: a store left by a key since changed would otherwise keep no answer ever again.
+ * The answer kept under `id`, or undefined when there is none, it expired, or it cannot be opened (sealed
+ * with another key, damaged): it is a 15-minute cache, so that is an answer gone, never a failure.
  */
-function read(): Kept[] | undefined {
+function read(id: string, now: number): Kept | undefined {
   try {
-    const all = readSealed<unknown>(file(), [], LABEL, "");
-    return Array.isArray(all) && all.every(isKept) ? all : undefined;
+    const r = readSealed<Kept | undefined>(file(id), undefined, label(id), "");
+    return r && typeof r === "object" && typeof r.expiresAt === "number" && r.expiresAt > now ? r : undefined;
   } catch {
     return undefined;
   }
 }
-// A home with no key keeps 0600 plaintext, as its sessions do; `writeSealed` would also give the
-// once-per-process warning, which is about sessions and captures.
-const write = (json: string, sealed: boolean) =>
-  sealed ? writeSealed(file(), json, LABEL) : writePrivate(file(), json);
 
-/** Whether the store on disk is plaintext: one a version before sealing wrote, or a home's that has no key. */
-function plain(): boolean {
+interface KeptFile {
+  path: string;
+  /** when its answer was kept: the file's mtime, set as it is written */
+  at: number;
+  bytes: number;
+}
+
+/** Every file of the store's own, newest first: what a crashed write left too, which ages out like the rest. */
+function files(): KeptFile[] {
+  let names: string[];
+  try {
+    names = readdirSync(dir());
+  } catch {
+    return []; // no store
+  }
+  return names
+    .filter((name) => RESULT_FILE.test(name))
+    .flatMap((name): KeptFile[] => {
+      const path = join(dir(), name);
+      try {
+        const s = statSync(path);
+        return [{ path, at: Math.round(s.mtimeMs), bytes: s.size }];
+      } catch {
+        return []; // removed meanwhile
+      }
+    })
+    .sort((a, b) => b.at - a.at);
+}
+
+// a time ahead of now by as much was set by a clock that has since moved back
+const expired = (f: KeptFile, now: number) => Math.abs(now - f.at) >= RESULT_TTL_MS;
+
+/** Under the store's lock: removes what expired and the old store, and answers what is left, newest first. */
+function alive(now: number): KeptFile[] {
+  rmSync(oldStore(), { force: true });
+  const all = files();
+  for (const f of all) if (expired(f, now)) rmSync(f.path, { force: true });
+  return all.filter((f) => !expired(f, now));
+}
+
+/** Under the store's lock: keeps one answer's JSON, then evicts the oldest past RESULT_LIMIT and RESULT_BYTES. */
+function keep(id: string, json: string, sealed: boolean, now: number): void {
+  const kept = alive(now);
+  // A home with no key keeps 0600 plaintext, as its sessions do; `writeSealed` would also give the
+  // once-per-process warning, which is about sessions and captures.
+  if (sealed) writeSealed(file(id), json, label(id));
+  else writePrivate(file(id), json);
+  // always after the newest, so answers kept in the same millisecond still leave in order
+  const at = new Date(Math.max(now, (kept[0]?.at ?? 0) + 1));
+  utimesSync(file(id), at, at);
+  let bytes = statSync(file(id)).size;
+  kept.forEach((f, i) => {
+    bytes += f.bytes;
+    if (i + 1 >= RESULT_LIMIT || bytes > RESULT_BYTES) rmSync(f.path, { force: true });
+  });
+}
+
+/** Whether a file is plaintext: one from a home that had no key when it was written. */
+function plain(path: string): boolean {
   let fd: number;
   try {
-    fd = openSync(file(), "r");
+    fd = openSync(path, "r");
   } catch {
     return false;
   }
@@ -100,35 +155,6 @@ function plain(): boolean {
     closeSync(fd);
   }
 }
-
-const alive = (now: number, sealed: boolean) => {
-  const all = read();
-  const kept = (all ?? []).filter((r) => r.expiresAt > now);
-  // every call reads the store while it exists: rewrite it only when something expired, to seal a
-  // plaintext one in a home that seals, or over one that could not be opened
-  if (!all || kept.length !== all.length || (sealed && plain())) write(JSON.stringify(kept), sealed);
-  return kept;
-};
-
-/**
- * The newest kept answers that fit RESULT_LIMIT and, as written, RESULT_BYTES, and their JSON as
- * written: each answer is serialized once, to measure it and to write it.
- */
-function fit(kept: Kept[], sealed: boolean): { kept: Kept[]; json: string } {
-  const out: Kept[] = [];
-  const parts: string[] = [];
-  const budget = jsonBudget(sealed);
-  let bytes = 2;
-  for (const r of kept.slice(-RESULT_LIMIT).reverse()) {
-    const json = JSON.stringify(r);
-    bytes += Buffer.byteLength(json) + 1;
-    if (bytes > budget) break;
-    out.unshift(r);
-    parts.unshift(json);
-  }
-  return { kept: out, json: `[${parts.join(",")}]` };
-}
-
 export function viewProblem(view: ResultView | undefined): string | undefined {
   if (view === undefined) return undefined;
   if (!view || typeof view !== "object" || Array.isArray(view)) return "view must be an object";
@@ -220,33 +246,20 @@ function cursor(id: string, r: ReturnType<typeof slice>, view: ResultView): Resu
 }
 
 /**
- * A call that keeps nothing reads the store only when it must: a plaintext one in a home that seals,
- * or one whose every answer has expired (the file's mtime is the last kept write, so that store is
- * older than the TTL). Reading it on every ordinary call would decrypt a store of a few megabytes.
+ * A call that keeps nothing still clears the store of what expired, and has plaintext answers sealed once
+ * the home has a key. It opens no answer, and asks for the key only for a plaintext one: that question can
+ * wait on the key store. No plaintext is written once a home has sealed, so the oldest file tells.
  */
 function tidy(now: number): void {
-  let old: boolean;
+  const all = files();
   try {
-    old = statSync(file()).mtimeMs <= now - RESULT_TTL_MS;
+    if (existsSync(oldStore()) || all.some((f) => expired(f, now))) withLock(dir(), () => alive(now));
+    const oldest = all.findLast((f) => !expired(f, now));
+    if (oldest && plain(oldest.path)) seals();
   } catch {
-    return; // no store
-  }
-  // a fresh sealed store needs nothing: asking whether the home seals can wait on the key store
-  if (!old && !plain()) return;
-  let sealed: boolean;
-  try {
-    sealed = seals();
-  } catch {
-    return; // nothing is kept, so a key that cannot be had may not fail this call
-  }
-  if (!old && !sealed) return;
-  try {
-    withLock(file(), () => alive(now, sealed));
-  } catch {
-    // the next kept answer tries again
+    // the next call tries again
   }
 }
-
 /** Call only after classification, extraction, and any write readback have finished. */
 export function resultView(value: unknown, view: ResultView = {}, now = Date.now(), callOnly = false): ResultSlice {
   const r = slice(project(value, view.fields), view, callOnly ? HOST_HINT : undefined);
@@ -259,14 +272,11 @@ export function resultView(value: unknown, view: ResultView = {}, now = Date.now
   }
   try {
     const sealed = seals();
-    return withLock(file(), () => {
-      const kept = alive(now, sealed);
-      const id = randomUUID();
-      const fitted = fit([...kept, { id, expiresAt: now + RESULT_TTL_MS, data: value }], sealed);
-      if (fitted.kept.at(-1)?.id !== id) throw new Error(`the answer is over ${RESULT_BYTES} bytes`);
-      write(fitted.json, sealed);
-      return cursor(id, r, view);
-    });
+    const id = randomUUID();
+    const json = JSON.stringify({ expiresAt: now + RESULT_TTL_MS, data: value } satisfies Kept);
+    if (Buffer.byteLength(json) > jsonBudget(sealed)) throw new Error(`the answer is over ${RESULT_BYTES} bytes`);
+    withLock(dir(), () => keep(id, json, sealed, now));
+    return cursor(id, r, view);
   } catch {
     return {
       ...out,
@@ -289,10 +299,10 @@ export function getResult(
     return { ok: false, class: "input", reason: "format must be json when supplied" };
   if (!/^[0-9a-f-]{36}$/.test(id)) return { ok: false, class: "input", reason: "invalid resultId" };
   try {
-    const sealed = seals();
-    return withLock(file(), () => {
-      const kept = alive(now, sealed);
-      const found = kept.find((r) => r.id === id);
+    seals();
+    return withLock(dir(), () => {
+      alive(now);
+      const found = read(id, now);
       if (!found) return { ok: false, class: "input", reason: "result not found, expired, or evicted" };
       const value = project(found.data, opts.fields);
       if (!Array.isArray(value) && opts.format !== "json" && (opts.offset ?? 0) !== 0)

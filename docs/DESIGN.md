@@ -814,7 +814,7 @@ Every response is classified, never by status code alone:
 |---|---|---|
 | `ok` | 2xx, expected content type, extract path present (an empty list there is a search with no results: `data: []`; for an html recipe, its `empty` selector shown on the page, or, with an items selector `<container> <item>`, the container present with no element of the item's tag), no GraphQL `errors` with null `data` or next to a null extract target, no error status in place of the data; any 2xx to a write whose answer does not say it was refused (see Writes) | return |
 | `drift` | 404/410 on a templated API path, GraphQL "PersistedQueryNotFound"/"must be defined", 400 schema errors, extract path missing, a non-empty list there that the `pick` empties (no item has a picked field: a spec may have no learned shape, and `data: []` would read as no results), a picked field the learned shape typed that no item carries now, or none with that type (see below), an html recipe whose items all match with none of their fields found, breaking shape change (compared under the extract path; id-keyed maps are `*`) | heal once (missing data first checks the example args) |
-| `auth` | 401, 400/403/422 with login wording ("Bad Authentication data") or a refused API key ("Invalid Application-ID or API key") or an explicit CSRF failure (token missing/invalid/mismatch, verification failed, InvalidAuthenticityToken; not a page that merely carries a csrf field), a 403 login page, 419, 200 + HTML login page where JSON expected, a sign-in form that embeds a CAPTCHA widget or a vendor script that also rides on ordinary pages (reCAPTCHA on a login page guards the login; an interstitial's own markers still make the page `blocked`), an html/embedded op's page without its data that says "sign in" or shows a sign-in form (a mere Sign-in link, like Google's ServiceLogin button, is not one), a redirect to a login path (followed, or an unfollowed 3xx whose `Location` is one: at tier 3 the page's own request is the hop), `require_login: true`, a trigger that lands on a sign-in page (also when the op's own request was redirected there) | each step at most once per call, at any tier, a retry that still answers `auth` going on to the next step (a changed analytics cookie changes the request without renewing a token); a write only when it certainly did not run, so never at tier 3: re-import a browser-imported session; then refresh the jar's cookies from the profile, retrying if that changes the request (a tier-2 page sends the profile's cookies itself, so there only a `cookie:` ref counts: an `x-csrf-token` header); for a read with `session:` refs, one trigger run refreshes them and answers; for a write with them, one trigger run with the write intercepted (as when learning it) refreshes them and the write is sent again; for a read whose only credential is one marked public, with no login on record, a heal re-learns it, as for drift (the site rotated its shared bearer); then diagnostic "run `api-anything login <site>`" |
+| `auth` | 401, 400/403/422 with login wording ("Bad Authentication data") or a refused API key ("Invalid Application-ID or API key") or an explicit CSRF failure (token missing/invalid/mismatch, verification failed, InvalidAuthenticityToken; not a page that merely carries a csrf field), a 403 login page, 419, 200 + HTML login page where JSON expected, a sign-in form that embeds a CAPTCHA widget or a vendor script that also rides on ordinary pages (reCAPTCHA on a login page guards the login; an interstitial's own markers still make the page `blocked`), an html/embedded op's page without its data that says "sign in" or shows a sign-in form (a mere Sign-in link, like Google's ServiceLogin button, is not one), a redirect to a login path (followed, or an unfollowed 3xx whose `Location` is one: at tier 3 the page's own request is the hop), `require_login: true`, a trigger that lands on a sign-in page (also when the op's own request was redirected there) | each step at most once per call, at any tier, a retry that still answers `auth` going on to the next step (a changed analytics cookie changes the request without renewing a token); a write only when it certainly did not run, so never at tier 3: re-import a browser-imported session; then refresh the jar's cookies from the profile (Chrome is not started for one whose files hold none of the site's), retrying if that changes the request (a tier-2 page sends the profile's cookies itself, so there only a `cookie:` ref counts: an `x-csrf-token` header); for a read with `session:` refs, one trigger run refreshes them and answers; for a write with them, one trigger run with the write intercepted (as when learning it) refreshes them and the write is sent again; for a read whose only credential is one marked public, with no login on record, a heal re-learns it, as for drift (the site rotated its shared bearer); then diagnostic "run `api-anything login <site>`"; a recovery that failed is held for 10 minutes (Execution ladder) |
 | `rate` | 429; any 4xx or 5xx that carries a Retry-After (a 503 in maintenance, a 403 lockout: the server named its wait, so sooner meets it again; a wall's markers still make it `blocked`, a 2xx with one is its answer); "please wait", "rate limit" | back off, report; no heal; the operation or site cools down (Execution ladder) |
 | `blocked` | challenge pages (Cloudflare, Akamai, DataDome, PerimeterX, AWS WAF, Amazon, Imperva, Kasada, Anubis, self-solving JS challenges, reCAPTCHA; an interstitial's title even on a big page, unless the op's html/embedded recipe finds its data there: "Robot check-in: how our robots work"), even at 200. The interstitial's own structure counts at any status; a vendor script that also rides on ordinary pages (AWS WAF's challenge.js, DataDome's tags.js, Imperva's resource script, Kasada's ips.js and `x-kpsdk-*` headers) counts only on a challenge status (202, 403, 405, 429, 503); a bare 403 with no markers; 451 (Unavailable For Legal Reasons: not available from this network or region). A page showing a sign-in form is `auth`, not a wall, when its only challenge marker is one that also rides on ordinary pages (a CAPTCHA widget, a vendor script or header on a challenge status); an interstitial's own structure or title on that page is still a wall; a tier-3 run or a heal's recapture whose trigger fired no matching request and ended on a challenge that did not solve (judged before a sign-in page or a page that is down) | escalate transport tier; then diagnostic `gated`, whose `next` asks for `api-anything login <site> --window`: to clear the challenge in the window, or, for a bare 403 at every tier (no challenge to clear), to see why the site refuses this machine or network. A read's bare 403 first replays the example args once at the same tier: if they answer, the call is `input` (a private or missing entity), with no climb and no heal. A 451 climbs no tier (a browser on the same network gets the same answer): `retry: "no"`, `nextCall` `report`. The site then cools down (Execution ladder) |
 | `input` | 400 with validation error mentioning a param; 404 with the param in the path; a read's 404, empty 2xx or missing data while the example args still answer; a GraphQL not-found; an unknown arg name | return the error to the caller |
@@ -936,7 +936,9 @@ answers, nothing drifted and the call returns `input`. This costs two requests i
 run. If that replay is
 throttled, challenged or logged out, the call stops there with that class and nothing is healed.
 If the examples get no data either and re-learning gives the same request, the response recipe
-drifted (a renamed field): `drift`, with a hint to re-add with a new `--extract`.
+drifted (a renamed field): `drift`, with a hint to re-add with a new `--extract`. The op is then marked
+stale with tier 3 off and that hint kept (`recipe`), so the calls of the next 30 minutes send the stored
+template and the example args, and start no browser to learn the same request again.
 
 **A picked field that went is missing data too**, not an `ok` without it: a field of the `pick` that
 the learned shape typed (not `null`) and that no item carries now, or none with that type (`price`
@@ -961,7 +963,8 @@ still tries its trigger (tier 3), unless the trigger did not answer either (a ru
 a limit or a sign-in page is no such answer). A heal that learned nothing about the op (its check
 was rate limited, challenged or logged out, its recapture ended on a challenge that did not solve,
 another process held the browser profile, or no browser is installed for the recapture) stops at once and marks nothing
-stale. A forced `api-anything heal` that re-learns the same template replays it once and reports its
+stale. One whose browser run ended at a sign-in page or a challenge sets the recovery hold instead (Execution
+ladder), so the next calls do not run the browser into it again. A forced `api-anything heal` that re-learns the same template replays it once and reports its
 answer: the same template is no proof the op works.
 
 ## Execution ladder
@@ -1291,9 +1294,30 @@ cookie or session value and was not learned signed in), a wall that answers 419 
 that is not a browser looks the same as a login wall. One tier-2 attempt is made, when that tier may
 run, before the call gives up. If the page gets the data, tier 2 is remembered. If it does not, the
 call's answer is tier 1's `auth` and the login hint. The attempt is a tier-2 call like any other:
-Chrome opens the site's origin page, whose own scripts run, and fetches from it. That is its cost on
-every call that fails this way, and why a write never gets it: a write is sent once, and a page can
+Chrome opens the site's origin page, whose own scripts run, and fetches from it. That is why a write
+never gets it: a write is sent once, and a page can
 send a request again (its own scripts, a retry after a navigation or a connection reset).
+
+**The recovery hold.** An agent repeats a call that says `auth`, and each repeat would start Chrome for the
+same answer. So when every step above was tried and the op still says `auth`, or a heal (or a stale op's
+tier-3 try) ended at a sign-in page or a challenge, `state.json` keeps a hold for the op (`recovery`): 10
+minutes, what it ended with, and the `sessionPrint` of the session that failed, an HMAC. While it lasts and
+the stored session is still that one, a call:
+- sends the stored template first, at the op's own tier rather than a remembered one, and re-imports a
+  browser-imported session on `auth` or `blocked`, retrying when that renewed the sign-in;
+- opens no browser for the profile's cookies, session values, the tier-2 attempt, the climb of a read
+  blocked at tier 1, or a heal. It answers the `auth` or `blocked` the last run ended with, with that
+  answer's `next`, and `reason` says the browser was left alone, since when and until when.
+
+It ends with an ok answer of the op, any login a person runs for the site (an import, a cookies file, the
+window), a logout, a re-import that brought other cookies, any other change of the session, or its 10 minutes. A
+cookie the refusal itself set is not such a change: the hold moves to the new print. It is no cool-down: the
+call is sent, and `cool`, which every import clears, does not hold it. None is set when a step got no
+answer from the site (a busy profile, a page that did not load, a rate limit), when the call's own
+`--max-tier` left a step out, for `verify`, which looks for itself, or for the user's own specs with
+`API_ANYTHING_CDP_SESSIONS=user`, whose sign-in in the attached browser shows nowhere here. An op whose own
+`minTier` is 2 or 3 still opens the browser to send its template. A write skips the same recovery steps, so a
+hold never sends one more often.
 
 ## Browser
 
@@ -1828,21 +1852,22 @@ stay stable. It cannot recover fields the stored recipe already discarded. `maxC
 integer from 256 to 200,000 JSON characters, default 20,000; the cap is on `data`, not the result
 envelope.
 
-When a view is cut, `results.ts` keeps the full extracted answer, before the call's view, in
-`API_ANYTHING_HOME/results.json` (otherwise `~/.api-anything/results.json`), atomically written
+When a view is cut, `results.ts` keeps the full extracted answer, before the call's view, in a file of
+its own, `API_ANYTHING_HOME/results/<resultId>.json` (otherwise `~/.api-anything/results/`), atomically written
 under the store's lock with 0700 directories and 0600 files, and sealed like a snapshot when the home
 seals (see Sealed files). Disk rather than MCP memory lets
-the next CLI process read the same answer. Only the newest 20 answers whose file fits 16 MiB are kept (sealed,
-the base64 envelope leaves the answers about 12 MiB; one larger alone is not kept, and evicts nothing), each for 15 minutes from creation, with opaque random `resultId`s. Reads never extend the TTL; expired
-records are inaccessible and removed on the next successful call or result-store access.
-The file can hold signed-in user data, just as `data` can: it is never a spec, heal log,
+the next CLI process read the same answer. Keeping or reading one opens no other: the limits are held from
+each file's size and modification time, which is when its answer was kept. Only the newest 20 answers whose files
+together fit 16 MiB are kept (sealed, the base64 envelope leaves the answers about 12 MiB; one larger alone is
+not kept, and evicts nothing), each for 15 minutes from creation, with opaque random `resultId`s. Reads never extend the TTL; expired
+answers are inaccessible and removed on the next successful call or result-store access, as is the
+`results.json` in which versions up to 0.8.1 kept them all.
+A file can hold signed-in user data, just as `data` can: it is never a spec, heal log,
 write-ledger entry or report. A retention failure, a key that cannot be had included, leaves the
 successful call successful but explicitly says that its full answer is unavailable: an answer is
-never kept in plaintext in a home that seals. A store that cannot be opened is not such a failure:
-one sealed with a key that has since changed, a damaged one, or one that is no list of kept answers
-is read as empty and written over (sealed, in a home that seals) by the next call or result access.
-Nothing in it outlives 15 minutes, and refusing it would keep no answer again until someone deleted
-the file.
+never kept in plaintext in a home that seals. A file that cannot be opened (sealed with a key that has
+since changed, or damaged) is not such a failure: its answer is gone, as an expired one is, and stops
+no other from being kept.
 
 A cut call returns `resultId` and `more: {resultId, offset, fields?, maxChars?, format?}`.
 `get_result` (CLI `result <id>`, library `getResult`) reads it without a site request, spec
@@ -2700,7 +2725,11 @@ shared rules), calls it with the job's args through `cleanCall` with `publicOnly
 addresses only, every hop, as above), never with the user's sessions, and reports the outcome. A
 candidate with `minTier` above 1 is skipped: plain HTTP would fail it whether it works or not, and the
 report would count against it. The calls go from the user's IP address, which the verification question says.
-At most 20 a day (`~/.api-anything/verify-jobs.json`); a round stops when the client goes away.
+At most 20 a day (`~/.api-anything/verify-jobs.json`), checked before the registry is asked; a round stops
+when the client goes away. The same file holds when to ask next (`nextAsk`), set 15 minutes ahead under its
+lock before the request and cleared after a round that ran a job, or was cut short: so an empty or failed
+answer, or one with no job this install can run, is not asked for again meanwhile, and servers idle side by
+side ask once between them.
 
 **Recorded answers (`test/fixture/sites/<site>.json`).** CI cannot reach the sites, so for every
 bundled op it can, it keeps an answer trimmed to what the recipe reads: `{op, args, status,
@@ -2811,7 +2840,9 @@ or whose literal (outside `{param}`s) is random-looking; add's save and `export`
   on a known site's baseUrl host (with or without `www.`) is that site; any other becomes a site
   named after its host.
 - Imported cookies go into the jar **and** into api-anything's own browser profile (`addCookies`), so
-  tier 2/3 and heals are logged in too. With `API_ANYTHING_CDP` set the profile is not opened: they
+  tier 2/3 and heals are logged in too. A silent re-import (below) that brings exactly the cookies an import
+  put there in the last 10 minutes (`pushed` in `state.json`, an HMAC of them) does not start Chrome to put
+  them there again; a login a person runs always does. With `API_ANYTHING_CDP` set the profile is not opened: they
   go into the jar only, and reach the attached browser's tabs from there (see "Attached browser").
   With `API_ANYTHING_CDP_SESSIONS=user` nothing is put into the browser either: tier 1 sends the
   jar, and tiers 2 and 3 of the user's own specs send what the browser itself holds.
@@ -2912,15 +2943,16 @@ AES-256-GCM (node:crypto) under one 32-byte data key. On macOS, `login` decrypts
 behind the Keychain; storing them less protected than the browser did would undo that.
 
 - **What is sealed**: `sessions/<site>.json`, `captures/<id>.json` and the kept answers in
-  `snapshots/<hash>.json` and `results.json` (a signed-in read's answer is the user's data), through `readSealed` and
+  `snapshots/<hash>.json` and `results/<id>.json` (a signed-in read's answer is the user's data), through `readSealed` and
   `writeSealed`, not through `writePrivate`, so no other file changes. A snapshot that cannot be
-  opened is a cache miss, and one that cannot be sealed is not kept (`Saved.reason`). `results.json`
-  (a cut answer's full text, see Response extraction) asks whether the home seals before it takes its
+  opened is a cache miss, and one that cannot be sealed is not kept (`Saved.reason`). Keeping a result
+  (a cut answer's full text, see Response extraction) asks whether the home seals before it takes the store's
   lock, since making the key can wait on the key store; a key error keeps no answer, a home with no
-  key writes it 0600 without the plaintext warning (which is about logins), and a plaintext one from
-  before is sealed the first time the store is read. Unlike a session, a `results.json` that cannot
-  be opened (another key's, or damaged) is read as empty and written over with the key in use: it is
-  a 15-minute cache, so nothing is lost that a call cannot make again. Captures keep their values,
+  key writes it 0600 without the plaintext warning (which is about logins), and plaintext ones from
+  before the home had a key are sealed in place by the next call that answers ok (Migration, below). Unlike a
+  session, a result that cannot be opened (another key's, or damaged) is simply gone, and results sealed
+  with a passphrase do not stop a new salt: it is a 15-minute cache, so nothing is lost that a call cannot
+  make again. Captures keep their values,
   because learning reads them: `learnOrExplain` takes the capture's `cookies` and `storage` as the
   live values (`ownSession`, `known`), `sentCookies` reads each request's `cookie` header, and add and
   learn_site merge the run's cookies and the session values found in its headers into the jar
@@ -2939,7 +2971,7 @@ behind the Keychain; storing them less protected than the browser did would undo
   and a JSON file that carries a `sealed` field without the first line are all "failed its integrity
   check", never a plaintext session; the decipher is created with `authTagLength: 16`, so a truncated
   tag cannot pass. The AAD is the file's role and name (`session:<site>`, `capture:<id>`), so a
-  sealed file renamed to another site's is refused. `kid` is an HMAC of the key, so a file sealed
+  sealed file renamed to another site's is refused; a kept answer's is `result:<id>`. `kid` is an HMAC of the key, so a file sealed
   under another key says which one (`key`) instead of failing as tampered.
 - **The key**, looked up once per process and cached:
   - `API_ANYTHING_KEY`, when set, overrides the OS store: scrypt (N=2^15, r=8, p=1) of the passphrase
@@ -2947,7 +2979,7 @@ behind the Keychain; storing them less protected than the browser did would undo
     clear error before anything is read or written. Containers and CI use this. A damaged
     `key-salt.json`, or a missing one while passphrase-sealed files exist, is an error whose `next`
     says to restore the original from a backup, or to start over (`logout` each site, delete
-    `results.json` and the captures and snapshots, log in again): a new salt would make another key
+    the captures, snapshots and results, log in again): a new salt would make another key
     and orphan those files.
   - macOS: the login Keychain through `/usr/bin/security`, service `api-anything`, account
     `data-key`, created on first need. The secret goes in on stdin (`security -i`), never on the
@@ -2988,7 +3020,7 @@ behind the Keychain; storing them less protected than the browser did would undo
   both (it does not turn sealing off where a key exists).
 - **Migration**: a plaintext file still reads, and is written sealed the next time it is saved. The
   first time a process has a key for a home whose `sealed.json` does not say `migrated`, the existing
-  session, capture and snapshot files are sealed in place (captures keep their modification time, which
+  session, capture, snapshot and result files are sealed in place (each keeps its modification time, which
   pruning reads). Each session (and snapshot) is re-read and sealed under the same lock its writers
   take (`tryLock(sessionFile(site))`), so an update made meanwhile is not lost; `withLock` is re-entrant
   within a process, so a caller already holding that lock (migration starts inside the first save)
@@ -3121,16 +3153,23 @@ independent alternative.
     `would ask` with what each offered agent would get, `none`). An agent following INSTALL.md
     names itself and asks the user before adding another. Then the sharing questions (see Sharing
     specs) and `localOnly`; the summary says plainly which of sharing, verification and local-only
-    is on. Entries run `npx -y api-anything mcp`, unpinned: an exact pin leaves most installs on old
+    is on. Entries run the newest release, unpinned: an exact pin leaves most installs on old
     versions (docs/INTEGRATIONS.md, "An old global install wins"), and releases carry npm provenance
-    from trusted publishing. `--pin` writes `api-anything@<this version>` into every entry it writes
+    from trusted publishing. An entry is the plain npx one (`npx -y api-anything mcp`) put through
+    `launch`: on macOS and Linux a fixed `/bin/sh -c` script that has npx print the program's path,
+    then `exec`s it, as npm otherwise stays the server's parent for the whole session. npx's path, the
+    package and `mcp` are arguments of the script, never part of its text, so nothing is escaped, and the
+    text holds nothing a client expands (docs/CLIENTS.md, "What `setup` writes"). Windows, the
+    plugin manifests and `mcp --print-config` keep the plain form. `--pin` writes
+    `api-anything@<this version>` into every entry it writes
     (the shell entry, the GUI-app entry, Hermes's, Codex's TOML, and the agents' own `mcp add`), and
-    moves the pin of an entry that is setup's own npx form (`npxEntry`: npx, then `-y`,
-    `api-anything[@version]`, `mcp`, nothing else); any other entry stays the user's. A move changes
-    only the package argument (`repin`): the command, `env` (a user's `API_ANYTHING_HOME` or
-    `API_ANYTHING_LOCAL_ONLY`), `cwd` and every other field stay, and the GUI entry's `PATH` is added
-    only to an entry with none. Without `--pin`
-    a pinned entry is kept as it is. `mcp --print-config --pin` prints the pinned form, and `status`
+    moves the pin of an entry that is setup's own (`ownEntry`: either form, with
+    `api-anything[@version]`, `mcp`, nothing else); any other entry stays the user's. With or without
+    `--pin`, a plain npx entry of setup's own is moved to `launch`'s form, its pin kept. An update changes
+    only the command and args (`change`), and keeps the npx they name: `env` (a user's
+    `API_ANYTHING_HOME` or `API_ANYTHING_LOCAL_ONLY`), `cwd` and every other field stay, and the GUI
+    entry's `PATH` is added only to an entry with none. Without `--pin`
+    a pinned entry keeps its pin. `mcp --print-config --pin` prints the pinned form, and `status`
     (no site) adds `configs`: each agent config with an api-anything entry and its pin (`false` for
     unpinned, `custom` for an entry setup did not write).
   - All output is JSON-first, compact, and ends with a `next` hint on failure.

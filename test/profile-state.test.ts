@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, test } from "node:test";
 import { profileDir } from "../src/heal.js";
-import { profileSignedIn } from "../src/profile-state.js";
+import { profileHolds, profileSignedIn } from "../src/profile-state.js";
 
 let home: string;
 beforeEach(() => {
@@ -37,6 +37,18 @@ test("a running Chrome's lock counts as a possible sign-in, before any cookie is
   mkdirSync(profileDir(), { recursive: true });
   writeFileSync(join(profileDir(), "SingletonLock"), "");
   assert.equal(profileSignedIn(["x.test"]), true);
+});
+
+test("whether the files show any cookie of the site: anonymous ones count, and a profile that cannot be read may hold some", () => {
+  const url = "https://www.x.test/api";
+  assert.equal(profileHolds(url), false, "no profile");
+  cookieDb([[".other.test", "sid"]]);
+  assert.equal(profileHolds(url), false);
+  writeFileSync(join(profileDir(), "lockfile"), "");
+  assert.equal(profileHolds(url), true, "a running Chrome on Windows");
+  rmSync(profileDir(), { recursive: true });
+  cookieDb([[".x.test", "_ga"]]);
+  assert.equal(profileHolds(url), true);
 });
 
 test("a profile with no cookie database at all is treated as possibly signed in", () => {

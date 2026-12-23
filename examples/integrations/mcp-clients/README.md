@@ -13,7 +13,7 @@ Copy the file for your client. All of them start the same server, `npx -y api-an
 | Cline | [cline.json](cline.json) | Cline's MCP settings file, under MCP Servers, Configure |
 | Codex | [codex.toml](codex.toml) | `~/.codex/config.toml`. Or `codex mcp add api-anything -- npx -y api-anything mcp` |
 
-`npx -y api-anything setup` writes these entries for you where it finds the client. [docs/CLIENTS.md](../../../docs/CLIENTS.md)
+`npx -y api-anything setup` adds the server for you where it finds the client. [docs/CLIENTS.md](../../../docs/CLIENTS.md)
 has one-click install links and the fixes for a desktop app that cannot find `npx`.
 
 ```sh
