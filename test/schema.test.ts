@@ -9,6 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
 import { classify, MAX_RETRY_AFTER_MS } from "../src/classify.js";
+import { call } from "../src/execute.js";
 import { hostSite } from "../src/host.js";
 import { createServer, type ServerOptions } from "../src/mcp.js";
 import { CALL_RESULT_SCHEMA, callResultSchema, findSitesSchema, opDataSchema } from "../src/schema.js";
@@ -118,7 +119,9 @@ function saveSites(base: string): void {
 async function connect(opts: ServerOptions) {
   const client = new Client({ name: "probe", version: "0" });
   const [a, b] = InMemoryTransport.createLinkedPair();
-  await createServer(opts).connect(a);
+  // no test here is about the second kept between two requests to a site
+  const unpaced: typeof call = (site, op, args, o) => call(site, op, args, { ...o, minIntervalMs: 0 });
+  await createServer({ ...opts, run: { call: unpaced, ...opts.run } }).connect(a);
   await client.connect(b);
   const { tools } = await client.listTools();
   const ajv = new AjvJsonSchemaValidator();

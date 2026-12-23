@@ -14,6 +14,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { resetGraph } from "../src/context.js";
 import { DEADLINE } from "../src/deadline.js";
 import { fillTrigger } from "../src/heal.js";
 import { requestArgs } from "../src/http.js";
@@ -23,6 +24,7 @@ import { withNextRequest } from "../src/serve.js";
 import { parseSite, type Site } from "../src/spec.js";
 import { saveSite } from "../src/store.js";
 import { addressOf, matchUrl, shownMatch, shownQuery } from "../src/url-match.js";
+import { cliProcess, cli as runCli } from "./fixture/cli-run.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const bundled: Site[] = readdirSync(join(root, "sites"))
@@ -371,19 +373,11 @@ after(async () => {
   rmSync(home, { recursive: true, force: true });
 });
 
-const cli = (...args: string[]) =>
-  new Promise<{ code: number; stdout: string; stderr: string }>((resolve) =>
-    execFile(
-      process.execPath,
-      ["--import", "tsx", join(root, "src", "cli.ts"), ...args],
-      { cwd: root, env: process.env },
-      (err, stdout, stderr) => resolve({ code: err ? Number(err.code ?? 1) : 0, stdout, stderr }),
-    ),
-  );
+const cli = (...args: string[]) => runCli(home, args);
 
 test("call <url>: the one read is called; several or none are printed, and nothing is sent", async () => {
   seen.length = 0;
-  const one = await cli("call", `${base}/item/42?ref=${TOKEN}`, "--min-interval", "0");
+  const one = await cliProcess(home, ["call", `${base}/item/42?ref=${TOKEN}`, "--min-interval", "0"]);
   assert.equal(one.code, 0, one.stderr);
   const r = JSON.parse(one.stdout);
   assert.deepEqual([r.data, r.resolved], [{ got: "/api/getItem?id=42" }, { site: "local", op: "getItem" }]);
@@ -420,7 +414,7 @@ test("call <url>: the one read is called; several or none are printed, and nothi
 test("resolve <url> prints each read's ready command, quoted, and sends nothing", async () => {
   seen.length = 0;
   const evil = "x'; touch $(id) `id` &";
-  const r = await cli("resolve", `https://pages.example.com/p/${encodeURIComponent(evil)}`);
+  const r = await cliProcess(home, ["resolve", `https://pages.example.com/p/${encodeURIComponent(evil)}`]);
   assert.equal(r.code, 0, r.stderr);
   const { candidates } = JSON.parse(r.stdout);
   assert.equal(candidates.length, 1);
@@ -540,7 +534,7 @@ test("find_context names no write for an address that is no read's page, and rep
     ]),
   );
   // the catalog's files are looked at once a second (context.ts), and an earlier test may just have asked
-  await new Promise((r) => setTimeout(r, 1100));
+  resetGraph();
   const client = new Client({ name: "probe", version: "0" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   const server = createServer({ allowWrites: true });

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test } from "node:test";
 import * as zlib from "node:zlib";
-import { browserAvailable, closeBrowser, openBrowser } from "../src/browser.js";
+import { browserAvailable, closeBrowser, keepBrowserWarm, openBrowser } from "../src/browser.js";
 import { call } from "../src/execute.js";
 import { BrokenCompression, RedirectRefused, send } from "../src/http.js";
 import { guestCookieNames } from "../src/login.js";
@@ -28,7 +28,8 @@ import { type FixtureProxy, startProxy } from "./fixture/proxy.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-proxy-"));
 process.env.API_ANYTHING_HOME = HOME;
-after(() => rmSync(HOME, { recursive: true, force: true }));
+// on Windows a browser that has just closed can still hold files of its profile
+after(() => rmSync(HOME, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }));
 
 const cfg = (proxy: string, noProxy = "") =>
   proxyConfig({ API_ANYTHING_PROXY: proxy, API_ANYTHING_NO_PROXY: noProxy })!;
@@ -179,6 +180,9 @@ describe("site traffic through a local proxy", () => {
   const zstdCompress = (zlib as Partial<typeof zlib>).zstdCompressSync;
 
   before(async () => {
+    // these tests drive the browser themselves: no call of the product's holds it, so it would close after 3 s,
+    // in the middle of a test on a slow machine
+    keepBrowserWarm(120_000);
     proxy = await startProxy({ user: "u", pass: "hunter22" });
     const hits: IncomingMessage[] = [];
     const server = createServer((req, res) => {
@@ -218,6 +222,7 @@ describe("site traffic through a local proxy", () => {
     };
   });
   after(async () => {
+    keepBrowserWarm(3000);
     await closeBrowser();
     await proxy.close();
     await site.close();

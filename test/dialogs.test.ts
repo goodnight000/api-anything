@@ -15,11 +15,12 @@ import { parseSite, type Site } from "../src/spec.js";
 import { updateSite } from "../src/store.js";
 import type { CaptureResult } from "../src/types.js";
 import { vetShared } from "../src/vet.js";
+import { unmatched } from "./fixture/clock.js";
 import { type Fixture, startFixture } from "./fixture/server.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-dialogs-"));
 process.env.API_ANYTHING_HOME = HOME;
-after(() => rmSync(HOME, { recursive: true, force: true }));
+after(() => rmSync(HOME, { recursive: true, force: true, maxRetries: 10 }));
 
 const ORIGIN = "https://shop.example.com";
 
@@ -280,7 +281,9 @@ describe("dialogs in browser runs", { skip: !browserAvailable() && "no Chromium 
         trigger: { ...o.trigger, url: `${fx.url}/delete/{id}?wording=new` },
       })),
     }));
-    const reworded = await call("dlg", "deletePost", { id: "70707" }, { minIntervalMs: 0, allowWrites: true });
+    const reworded = await unmatched(
+      call("dlg", "deletePost", { id: "70707" }, { minIntervalMs: 0, allowWrites: true }),
+    );
     assert.equal(reworded.ok, false);
     assert.equal(reworded.tier, 3);
     assert.match(
@@ -301,7 +304,9 @@ describe("dialogs in browser runs", { skip: !browserAvailable() && "no Chromium 
         trigger: { url: `${fx.url}/delete/{id}`, steps: o.trigger.steps },
       })),
     }));
-    const unrecorded = await call("dlg", "deletePost", { id: "80808" }, { minIntervalMs: 0, allowWrites: true });
+    const unrecorded = await unmatched(
+      call("dlg", "deletePost", { id: "80808" }, { minIntervalMs: 0, allowWrites: true }),
+    );
     assert.match(unrecorded.reason ?? "", /told no, since this write's learning recorded none/);
     await sleep(300);
     assert.deepEqual(deletes(), ["/api/delete?id=60606"], "a confirm nobody recorded was accepted");
@@ -334,13 +339,15 @@ describe("dialogs in browser runs", { skip: !browserAvailable() && "no Chromium 
 
   test("a read add on a page whose request waits on a confirm says the confirm was told no", async () => {
     await assert.rejects(
-      addOperation({
-        site: "dlg",
-        op: "notARead",
-        trigger: { url: `${fx.url}/delete/{id}`, steps: [{ action: "click", selector: "#delete" }] },
-        examples: [{ id: "48213" }],
-        match: { path: "/api/delete" },
-      }),
+      unmatched(
+        addOperation({
+          site: "dlg",
+          op: "notARead",
+          trigger: { url: `${fx.url}/delete/{id}`, steps: [{ action: "click", selector: "#delete" }] },
+          examples: [{ id: "48213" }],
+          match: { path: "/api/delete" },
+        }),
+      ),
       /asked to confirm at steps\[0\] and a read never confirms: if what it asks about is a write, add it with --write/,
     );
   });

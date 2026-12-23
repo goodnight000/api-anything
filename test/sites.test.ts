@@ -193,47 +193,21 @@ test("google-flights search/top read the results the page embeds, so a metro cod
   );
 });
 
-test("google-flights search sends the places as free text in q=, which Google resolves (NYC, a city name)", () => {
-  for (const name of ["search", "top"]) {
-    const u = new URL(
-      buildRequest(
-        op("google-flights", name),
-        { origin: "SFO", destination: "New York", date: "2026-10-21" },
-        noSession,
-      ).url,
-    );
-    assert.equal(u.pathname, "/travel/flights");
-    assert.equal(u.searchParams.get("q"), "Flights from SFO to New York on 2026-10-21 one way");
-    assert.equal(u.searchParams.get("curr"), "USD");
-  }
-});
-
-test("google-flights search/top quote prices in the currency param, default USD", () => {
-  for (const name of ["search", "top"]) {
-    const args = { origin: "SFO", destination: "NYC", date: "2026-10-21" };
-    const request = (currency?: string) =>
-      new URL(buildRequest(op("google-flights", name), currency ? { ...args, currency } : args, noSession).url);
-    assert.equal(request("EUR").searchParams.get("curr"), "EUR");
-    assert.equal(request("JPY").searchParams.get("curr"), "JPY");
-    assert.equal(request().searchParams.get("curr"), "USD");
-  }
-});
-
-test("google-flights search/top open the page their args name, currency included, never a literal placeholder", () => {
-  for (const name of ["search", "top"]) {
-    const o = op("google-flights", name);
-    const trigger = (currency?: string) =>
-      new URL(
-        fillTrigger(
-          o.trigger!,
-          withDefaults(o, { origin: "SFO", destination: "NYC", date: "2026-10-21", ...(currency ? { currency } : {}) }),
-        ).url,
-      );
-    assert.equal(trigger("BHD").searchParams.get("curr"), "BHD");
-    assert.equal(trigger().searchParams.get("curr"), "USD");
-    assert.equal(trigger("BHD").searchParams.get("q"), "Flights from SFO to NYC on 2026-10-21 one way");
-    assert.doesNotMatch(trigger("BHD").href, /\{/);
-  }
+test("google-flights search/top: the request and the page opened name the places as free text, and the currency, default USD", () => {
+  for (const name of ["search", "top"])
+    for (const currency of [undefined, "EUR", "BHD"]) {
+      const o = op("google-flights", name);
+      // Google resolves the text: a metro code like NYC, a city name
+      const args = { origin: "SFO", destination: "New York", date: "2026-10-21", ...(currency ? { currency } : {}) };
+      const request = new URL(buildRequest(o, args, noSession).url);
+      assert.equal(request.pathname, "/travel/flights");
+      const trigger = new URL(fillTrigger(o.trigger!, withDefaults(o, args)).url);
+      assert.doesNotMatch(trigger.href, /\{/, "no literal placeholder");
+      for (const u of [request, trigger]) {
+        assert.equal(u.searchParams.get("q"), "Flights from SFO to New York on 2026-10-21 one way");
+        assert.equal(u.searchParams.get("curr"), currency ?? "USD");
+      }
+    }
 });
 
 test("google-flights priceCalendar: the page's dates are cut to the caller's start..end", () => {

@@ -44,6 +44,7 @@ import { loadSession } from "../src/session.js";
 import { OperationSchema, parseSite } from "../src/spec.js";
 import { cooling, saveSite } from "../src/store.js";
 import { coolStep, wallStep } from "../src/wall.js";
+import { pass, unsolved } from "./fixture/clock.js";
 import { type Fixture, startFixture } from "./fixture/server.js";
 import {
   freePort,
@@ -73,7 +74,7 @@ const restore = () => {
 };
 after(() => {
   restore();
-  rmSync(HOME, { recursive: true, force: true });
+  rmSync(HOME, { recursive: true, force: true, maxRetries: 10 });
 });
 
 /** A directory that stands in for Chrome's default user data directory: what API_ANYTHING_CDP=chrome reads. */
@@ -384,7 +385,9 @@ describe("the user's own context of a running Chromium", { skip: !BIN && "no Chr
       "one process at a time, as attached",
     );
     // the idle close comes 3 s after the last use, and takes api-anything's tab only
-    await sleep(4500);
+    pass(3500);
+    for (const end = performance.now() + 5000; (await userTabs(port)).length > 1 && performance.now() < end; )
+      await sleep(50);
     assert.deepEqual(await userTabs(port), [tab]);
     assert.equal(user!.proc.exitCode, null, "the browser is still running");
   });
@@ -732,7 +735,7 @@ describe("the user's own context of a running Chromium", { skip: !BIN && "no Chr
         ],
       }),
     );
-    const walled = await call("gate", "data", {}, fast);
+    const walled = await unsolved(call("gate", "data", {}, fast));
     assert.equal(walled.class, "blocked", JSON.stringify(walled));
     assert.match(
       walled.next ?? "",

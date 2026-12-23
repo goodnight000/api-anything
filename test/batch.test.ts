@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { type BatchItem, type BatchOptions, type BatchResult, callReads } from "../src/index.js";
 import { createServer, READ_HINTS } from "../src/mcp.js";
 import { parseSite } from "../src/spec.js";
-import { coolDown, saveSite } from "../src/store.js";
+import { BURST, coolDown, saveSite } from "../src/store.js";
+import { cliProcess, cli as runCli } from "./fixture/cli-run.js";
 import { type Fixture, startFixture } from "./fixture/server.js";
 
 let home: string;
@@ -75,27 +74,16 @@ function seed(name: string): void {
 const user = (name: string, site = "batch"): BatchItem => ({ site, op: "user", args: { name } });
 async function collect(items: readonly BatchItem[], opts: BatchOptions = {}) {
   const results: BatchResult[] = [];
-  for await (const r of callReads(items, { maxTier: 1, ...opts })) results.push(r);
+  for await (const r of callReads(items, { maxTier: 1, minIntervalMs: 0, ...opts })) results.push(r);
   return results;
 }
 
-test("ordered results, caller ids, partial failures, no caching and normal pacing", async () => {
-  const sent: number[] = [];
-  const r = await collect(
-    [
-      { ...user("alice"), id: "first" },
-      { site: "batch", op: "missing" },
-      { ...user("alice"), id: 0 },
-    ],
-    {
-      fetchImpl: async (...args) => {
-        sent.push(Date.now());
-        return fetch(...args);
-      },
-      // a loopback site's default is no wait, so the slot spacing is asked for here
-      minIntervalMs: 1000,
-    },
-  );
+test("ordered results, caller ids, partial failures and no caching", async () => {
+  const r = await collect([
+    { ...user("alice"), id: "first" },
+    { site: "batch", op: "missing" },
+    { ...user("alice"), id: 0 },
+  ]);
   assert.deepEqual(
     r.map((x) => [x.id, x.site, x.op, x.class]),
     [
@@ -110,11 +98,29 @@ test("ordered results, caller ids, partial failures, no caching and normal pacin
   assert.equal(r[1]!.nextCall?.action, "fix_args");
   assert.ok(r[1]!.next);
   assert.equal(fx.calls.length, 2, "a repeat is sent again, not cached");
-  assert.ok(sent[1]! - sent[0]! >= 650, "store.ts's >=700ms send slots still apply");
   assert.equal(
     r.some((x) => "args" in x),
     false,
   );
+});
+
+test("a batch takes the site's send slots: an item past the burst (burst.test.ts) waits", async () => {
+  const sent: number[] = [];
+  const began = Date.now();
+  const names = Array.from({ length: BURST + 1 }, (_, i) => `u${i}`);
+  const r = await collect(
+    names.map((n) => user(n)),
+    {
+      fetchImpl: async (...args) => {
+        sent.push(Date.now());
+        return fetch(...args);
+      },
+      minIntervalMs: undefined, // the default: a second
+    },
+  );
+  assert.ok(r.every((x) => x.ok));
+  // from before the first: a slow machine can hold up a request after its slot
+  assert.ok(sent[BURST]! - began >= 695, `the item past the burst went ${sent[BURST]! - began} ms in`);
 });
 
 test("a batch's minIntervalMs paces each item's sends, as one call's would", async () => {
@@ -320,23 +326,16 @@ test("stopping concurrent iteration waits for active calls without starting queu
   }
 });
 
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
-function cli(args: string[], stdin = ""): Promise<{ code: number; stdout: string; stderr: string }> {
-  return new Promise((resolve) => {
-    const child = execFile(
-      process.execPath,
-      ["--import", "tsx", join(ROOT, "src/cli.ts"), ...args],
-      { cwd: ROOT, env: { ...process.env, API_ANYTHING_HOME: home } },
-      (err, stdout, stderr) => resolve({ code: err ? Number(err.code ?? 1) : 0, stdout, stderr }),
-    );
-    child.stdin!.on("error", () => {});
-    child.stdin!.end(stdin);
-  });
-}
+const cli = (args: string[], stdin = "") => runCli(home, args, {}, stdin);
 const jsonl = (items: unknown[]) => `${items.map((i) => JSON.stringify(i)).join("\n")}\n`;
 
 test("CLI call --json - reads an object, preserving positional overrides", async () => {
-  const fromStdin = await cli(["call", "batch", "user", "--max-tier", "1", "--json", "-"], '{"name":"stdin"}');
+  const fromStdin = await cliProcess(
+    home,
+    ["call", "batch", "user", "--max-tier", "1", "--json", "-"],
+    {},
+    '{"name":"stdin"}',
+  );
   assert.equal(fromStdin.code, 0, fromStdin.stdout);
   assert.deepEqual(JSON.parse(fromStdin.stdout).data, { name: "stdin" });
   const r = await cli(["call", "batch", "user", "--max-tier", "1", "--json", "-", "name=override"], '{"name":"stdin"}');
@@ -357,7 +356,7 @@ test("CLI call --json - reads an object, preserving positional overrides", async
 
 test("CLI batches stdin and files as ordered JSONL, with partial failure exit status", async () => {
   const records = [user("first"), { site: "batch", op: "write", id: "no" }, user("last")];
-  const r = await cli(["batch", "-", "--max-tier", "1", "--concurrency", "4"], jsonl(records));
+  const r = await cliProcess(home, ["batch", "-", "--max-tier", "1", "--concurrency", "4"], {}, jsonl(records));
   assert.equal(r.code, 1);
   const results = r.stdout
     .trim()

@@ -9,10 +9,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { browserAvailable, closeBrowser } from "../../src/browser.js";
+import { browserAvailable, closeBrowser, runTrigger } from "../../src/browser.js";
 import { classify } from "../../src/classify.js";
 import { call } from "../../src/execute.js";
-import { addOperation, type CaptureFile, capturePage } from "../../src/heal.js";
+import { addOperation, type CaptureFile, profileDir } from "../../src/heal.js";
 import { learnOperation, rankCandidates } from "../../src/learn.js";
 import type { Operation } from "../../src/spec.js";
 import type { Exchange } from "../../src/types.js";
@@ -20,10 +20,7 @@ import { type Fixture, startFixture } from "./live-b.fixture.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-edge-live-b-"));
 process.env.API_ANYTHING_HOME = HOME;
-after(async () => {
-  await closeBrowser();
-  rmSync(HOME, { recursive: true, force: true });
-});
+after(() => rmSync(HOME, { recursive: true, force: true, maxRetries: 5 }));
 
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36";
@@ -244,21 +241,32 @@ describe("conditional request headers", () => {
     assert.equal(op.request.headers["dictionary-id"], undefined);
   });
 
-  describe("capture then add (the SKILL flow) on a site with stable ETags", {
+  describe("a page Chrome revalidates, on a site with stable ETags", {
     skip: !browserAvailable() && "no Chromium browser installed",
   }, () => {
     let fx: Fixture;
     before(async () => (fx = await startFixture()));
-    after(async () => fx.close());
+    after(async () => {
+      await closeBrowser();
+      await fx.close();
+    });
 
-    test("verify (the example args) still answers ok at tier 1", async () => {
-      await capturePage({ url: `${fx.url}/s?q=alpha` });
+    test("is learned from the 304, and the example args then answer at tier 1", async () => {
+      const load = async (q: string): Promise<CaptureFile> => {
+        const url = `${fx.url}/s?q=${q}`;
+        const run = await runTrigger({ url, profileDir: profileDir(), match: (e) => e.request.url === url });
+        return { ...run, id: `c-live-b-${nextId++}`, at: new Date().toISOString(), url };
+      };
+      await load("alpha");
+      const again = await load("alpha");
+      assert.equal(fx.conditional.length, 1, "Chrome asked whether its copy still holds");
       const r = await addOperation({
         site: "etag",
         op: "search",
-        trigger: { url: `${fx.url}/s?q={q}` },
         examples: [{ q: "alpha" }, { q: "bravo" }],
         response: { html: { items: "li.r", fields: { t: "a" } } },
+        from: { capture: again },
+        from2: await load("bravo"),
       });
       const res = await call("etag", "search", { q: "alpha" }, { minIntervalMs: 0, maxTier: 1 });
       assert.equal(

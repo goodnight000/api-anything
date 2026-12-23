@@ -11,8 +11,14 @@ test("the package ships dist, Bun source, every bundled spec and the skill, and 
   // npm ci builds dist (prepare); npm run smoke:pack builds, installs and runs the tarball in CI
   skip: !existsSync(new URL("../dist/cli.js", import.meta.url)) && "dist is not built",
 }, () => {
+  // npm is a .cmd file on Windows, which only a shell starts
+  const win = process.platform === "win32";
   const [packed] = JSON.parse(
-    execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd: ROOT, encoding: "utf8" }),
+    execFileSync(win ? "npm.cmd" : "npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
+      cwd: ROOT,
+      encoding: "utf8",
+      shell: win,
+    }),
   ) as { files: { path: string }[] }[];
   const files = packed!.files.map((f) => f.path);
   assert.deepEqual(packProblems(files), []);

@@ -201,10 +201,9 @@ test("CLI: call prints the heal and how to undo it; heals lists it; revert takes
   assert.equal(reverted.code, 0, reverted.stderr);
   assert.equal(JSON.parse(reverted.stdout).reverted.strategy, "rescan");
   assert.deepEqual(loadSite("fx")!.site.operations[0]!.request, first.request);
-  const again = await cli("revert", "fx", "getUser");
+  const [again, missing] = await Promise.all([cli("revert", "fx", "getUser"), cli("revert", "fx", "nope")]);
   assert.equal(again.code, 1);
   assert.match(again.stdout + again.stderr, /has no heal to revert/);
-  const missing = await cli("revert", "fx", "nope");
   assert.equal(missing.code, 1);
   assert.match(missing.stdout, /no operation \\"nope\\" on fx/);
   assert.match(missing.stderr, /^next: api-anything ops fx$/m);
