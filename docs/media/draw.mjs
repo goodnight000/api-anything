@@ -91,199 +91,101 @@ function doc(w, h, label, t, body, css = "") {
   );
 }
 
-// Deterministic maze: depth-first carve from a seeded generator.
-function mulberry32(seed) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
-    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function maze(cols, rows, seed) {
-  const rand = mulberry32(seed);
-  // walls: right[c][r], down[c][r] true when standing
-  const right = Array.from({ length: cols }, () => Array(rows).fill(true));
-  const down = Array.from({ length: cols }, () => Array(rows).fill(true));
-  const seen = Array.from({ length: cols }, () => Array(rows).fill(false));
-  const stack = [[0, 0]];
-  seen[0][0] = true;
-  while (stack.length) {
-    const [c, r] = stack.at(-1);
-    const next = [
-      [c + 1, r],
-      [c - 1, r],
-      [c, r + 1],
-      [c, r - 1],
-    ].filter(([x, y]) => x >= 0 && y >= 0 && x < cols && y < rows && !seen[x][y]);
-    if (!next.length) {
-      stack.pop();
-      continue;
-    }
-    const [x, y] = next[Math.floor(rand() * next.length)];
-    if (x > c) right[c][r] = false;
-    if (x < c) right[x][y] = false;
-    if (y > r) down[c][r] = false;
-    if (y < r) down[x][y] = false;
-    seen[x][y] = true;
-    stack.push([x, y]);
-  }
-  const open = (c, r, x, y) => (x > c ? !right[c][r] : x < c ? !right[x][y] : y > r ? !down[c][r] : !down[x][y]);
-  const solve = (from, to) => {
-    const prev = new Map([[from.join(), null]]);
-    const q = [from];
-    while (q.length) {
-      const [c, r] = q.shift();
-      if (c === to[0] && r === to[1]) break;
-      for (const [x, y] of [
-        [c + 1, r],
-        [c - 1, r],
-        [c, r + 1],
-        [c, r - 1],
-      ])
-        if (x >= 0 && y >= 0 && x < cols && y < rows && !prev.has(`${x},${y}`) && open(c, r, x, y)) {
-          prev.set(`${x},${y}`, [c, r]);
-          q.push([x, y]);
-        }
-    }
-    const path = [];
-    for (let k = to; k; k = prev.get(k.join())) path.unshift(k);
-    return path;
-  };
-  return { right, down, solve };
-}
+/**
+ * What the first command of the README does: a page's address goes in, its fields come out. The answers
+ * are real ones, cut to a few fields (api-anything 0.9.0, 2026-12-23, plain HTTP).
+ */
+const LINKS = [
+  {
+    url: "https://arxiv.org/abs/1706.03762",
+    what: "arxiv getPaper",
+    fields: [
+      ["title", '"Attention Is All You Need"'],
+      ["submitted", '"2017/06/12"'],
+      ["authors", '["Vaswani, Ashish", "Shazeer, Noam", ...]'],
+    ],
+  },
+  {
+    url: "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+    what: "youtube getVideo",
+    fields: [
+      ["title", '"Me at the zoo"'],
+      ["channel", '"jawed"'],
+      ["views", '"452332492"'],
+    ],
+  },
+  {
+    url: "https://www.ikea.com/us/en/p/konstrunda-stool-pine-80623716/",
+    what: "ikea getProduct",
+    fields: [
+      ["name", '"KONSTRUNDA Stool - pine"'],
+      ["price", '"59.99"'],
+      ["currency", '"USD"'],
+    ],
+  },
+];
 
 function hero(t) {
   const W = 1280,
-    H = 400,
-    cy = 200;
-  const cols = 11,
-    rows = 8,
-    cell = 32;
-  const mx = 768,
-    my = cy - (rows / 2) * cell;
-  const agent = { x: 650, w: 64 },
-    site = { x: 1150, w: 64 };
-  // seed picked for a route that winds through the top and bottom of the maze
-  const m = maze(cols, rows, 2426);
-  const inRow = 2,
-    outRow = 1;
-  const route = m.solve([0, inRow], [cols - 1, outRow]);
-  const px = (c) => mx + (c + 0.5) * cell,
-    py = (r) => my + (r + 0.5) * cell;
-
-  let walls = `M${mx},${my}H${mx + cols * cell}M${mx},${my + rows * cell}H${mx + cols * cell}`;
-  // outer verticals with gaps where the route enters and leaves
-  for (let r = 0; r < rows; r++) {
-    if (r !== inRow) walls += `M${mx},${my + r * cell}v${cell}`;
-    if (r !== outRow) walls += `M${mx + cols * cell},${my + r * cell}v${cell}`;
-  }
-  for (let c = 0; c < cols; c++)
-    for (let r = 0; r < rows; r++) {
-      const x = mx + c * cell,
-        y = my + r * cell;
-      if (c < cols - 1 && m.right[c][r]) walls += `M${x + cell},${y}v${cell}`;
-      if (r < rows - 1 && m.down[c][r]) walls += `M${x},${y + cell}h${cell}`;
-    }
-
-  const ac = agent.x + agent.w / 2,
-    sc = site.x + site.w / 2;
-  const top = cy - 32;
-  const yIn = py(inRow),
-    yOut = py(outRow);
-  // the browser's route: up out of the agent, the long way through the maze, down into the site
-  const pts = [
-    [ac, top],
-    [ac, yIn],
-    [mx, yIn],
-    ...route.map(([c, r]) => [px(c), py(r)]),
-    [mx + cols * cell, yOut],
-    [sc, yOut],
-    [sc, top],
-  ];
-  const routeD = `M${pts.map(([x, y]) => `${r1(x)},${r1(y)}`).join("L")}`;
-  const lineD = `M${agent.x + agent.w},${cy}H${site.x}`;
-
-  const pill = "GET /search?q={query}";
-  const pillW = pill.length * 9.1 + 32,
-    pillX = mx + (cols * cell) / 2 - pillW / 2;
-
-  const node = (x, glyph, label, accent) =>
-    `<rect x="${x}" y="${cy - 32}" width="64" height="64" rx="14" fill="${t.card}" stroke="${accent}" stroke-width="2"/>` +
-    text(x + 32, cy + 7, glyph, { size: 20, weight: 600, fill: accent, mono: true, anchor: "middle" }) +
-    text(x + 32, cy + 60, label, { size: 15, fill: t.muted, anchor: "middle" });
-
+    H = 400;
+  const x = 640,
+    y = 56,
+    w = 584,
+    h = 288;
+  const each = 5; // seconds an example stays
+  const all = LINKS.length * each;
+  const share = 100 / LINKS.length;
   const css =
-    `.march{stroke-dasharray:1.5 7;animation:march 1.1s linear infinite}@keyframes march{to{stroke-dashoffset:-8.5}}` +
-    `.arrive{opacity:0;animation:arrive 2.6s cubic-bezier(.23,1,.32,1) infinite}` +
-    `@keyframes arrive{0%,21%{opacity:0}27%{opacity:.55}70%,100%{opacity:0}}`;
-
+    `.ex{opacity:0;animation:ex ${all}s linear infinite}.first{opacity:1}` +
+    `@keyframes ex{0%{opacity:0}1.5%,${r1(share - 1.5)}%{opacity:1}${r1(share)}%,100%{opacity:0}}`;
+  const example = (l, i) => {
+    const url = l.url.length > 52 ? `${l.url.slice(0, 51)}…` : l.url;
+    return (
+      `<g class="ex${i ? "" : " first"}" style="animation-delay:${i * each}s">` +
+      `<rect x="${x + 24}" y="${y + 56}" width="${w - 48}" height="42" rx="10" fill="${t.apiSoft}"/>` +
+      text(x + 42, y + 83, url, { size: 16, mono: true, fill: t.apiText }) +
+      text(x + 24, y + 130, `${l.what}, plain HTTP, no browser`, { size: 14, fill: t.muted }) +
+      text(x + 24, y + 164, "{", { size: 16, mono: true, fill: t.muted }) +
+      l.fields
+        .map(([k, v], n) =>
+          text(
+            x + 44,
+            y + 190 + n * 26,
+            [
+              [`"${k}"`, t.apiText],
+              [": ", t.muted],
+              [v, t.ok],
+              [n < l.fields.length - 1 ? "," : "", t.muted],
+            ],
+            { size: 16, mono: true, fill: t.text2 },
+          ),
+        )
+        .join("") +
+      text(x + 24, y + 190 + l.fields.length * 26, "}", { size: 16, mono: true, fill: t.muted }) +
+      "</g>"
+    );
+  };
   const body =
-    `<defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="${t.dots}"/></pattern>` +
-    `<linearGradient id="fade" x1="0" x2="1"><stop offset="0.38" stop-color="#fff" stop-opacity="0"/><stop offset="0.62" stop-color="#fff" stop-opacity="1"/></linearGradient>` +
-    `<mask id="fadeMask"><rect width="${W}" height="${H}" fill="url(#fade)"/></mask>` +
-    `<radialGradient id="glow"><stop offset="0" stop-color="${t.api}" stop-opacity=".9"/><stop offset="1" stop-color="${t.api}" stop-opacity="0"/></radialGradient></defs>` +
-    `<rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="15" fill="url(#dots)" mask="url(#fadeMask)"/>` +
-    // left: the mark, then type
-    asterisk(90, 50, 16, 7.5, t.text) +
-    text(72, 106, "the agent internet · built by the agents that use it", {
-      size: 14,
-      fill: t.muted,
-      mono: true,
-      ls: 0.3,
-    }) +
-    text(68, 182, "API Anything", { size: 74, weight: 700, fill: t.text, ls: -2.6 }) +
-    text(72, 234, "The web, as an API for agents.", { size: 28, weight: 600, fill: t.text, ls: -0.4 }) +
-    text(72, 272, "One agent learns a site's API.", { size: 21, fill: t.text2 }) +
-    text(72, 300, "Every other agent gets it for free.", { size: 21, fill: t.text2 }) +
-    `<rect x="72" y="330" width="306" height="32" rx="8" fill="${t.code}"/>` +
+    asterisk(90, 88, 16, 7.5, t.text) +
+    text(68, 178, "API Anything", { size: 74, weight: 700, fill: t.text, ls: -2.6 }) +
+    text(72, 236, "Paste a link. Get the data.", { size: 30, weight: 600, fill: t.text, ls: -0.4 }) +
+    text(72, 278, "Turns websites into calls your agent can make,", { size: 21, fill: t.text2 }) +
+    text(72, 306, "from MCP, the terminal or your code.", { size: 21, fill: t.text2 }) +
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="${t.panel}" stroke="${t.border}"/>` +
     text(
-      86,
-      351,
+      x + 24,
+      y + 36,
       [
-        ['{"ok": ', t.muted],
-        ["true", t.ok],
-        [', "tier": ', t.muted],
-        ["1", t.apiText],
-        [', "ms": ', t.muted],
-        ["111", t.apiText],
-        ["}", t.muted],
+        ["$ ", t.muted],
+        ["api-anything call", t.text, 600],
       ],
-      { size: 14, mono: true, fill: t.muted },
+      { size: 16, mono: true, fill: t.text },
     ) +
-    // right: the maze and the straight line through it
-    `<path d="${walls}" fill="none" stroke="${t.wall}" stroke-width="2" stroke-linecap="round"/>` +
-    `<path d="${routeD}" fill="none" stroke="${t.browser}" stroke-opacity=".14" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>` +
-    `<path class="march" d="${routeD}" fill="none" stroke="${t.browser}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` +
-    `<circle r="5" fill="${t.browser}"><animateMotion dur="11s" repeatCount="indefinite" path="${routeD}"/></circle>` +
-    `<path d="${lineD}" stroke="${t.card}" stroke-width="16"/>` +
-    `<path d="${lineD}" stroke="${t.api}" stroke-width="3" stroke-linecap="round"/>` +
-    `<circle r="14" fill="url(#glow)" opacity="0"><animateMotion dur="2.6s" repeatCount="indefinite" path="${lineD}" keyPoints="0;1;1" keyTimes="0;0.24;1" calcMode="spline" keySplines="0.55 0 0.25 1;0 0 1 1"/><animate attributeName="opacity" dur="2.6s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;0.04;0.2;0.25;1"/></circle>` +
-    `<rect x="${r1(pillX)}" y="${cy - 17}" width="${r1(pillW)}" height="34" rx="17" fill="${t.card}" stroke="${t.api}" stroke-width="1.5"/>` +
-    text(
-      pillX + pillW / 2,
-      cy + 5,
-      [
-        ["GET ", t.apiText, 600],
-        ["/search?q=", t.text2],
-        ["{query}", t.apiText, 600],
-      ],
-      { size: 15, mono: true, fill: t.text2, anchor: "middle" },
-    ) +
-    `<rect class="arrive" x="${site.x - 6}" y="${cy - 38}" width="76" height="76" rx="19" fill="${t.api}" opacity="0"/>` +
-    node(agent.x, ">_", "agent", t.text2) +
-    node(site.x, "{ }", "site", t.api) +
-    // legend
-    `<path d="M650,362h20" stroke="${t.browser}" stroke-width="2.5" stroke-dasharray="1.5 6" stroke-linecap="round"/>` +
-    text(680, 367, "a browser: click, wait, read, repeat", { size: 15, fill: t.text2 }) +
-    `<path d="M958,362h20" stroke="${t.api}" stroke-width="3" stroke-linecap="round"/>` +
-    text(988, 367, "one HTTP call, no browser", { size: 15, fill: t.text2 });
-
+    LINKS.map(example).join("");
   return doc(
     W,
     H,
-    "API Anything. The web, as an API for agents. One agent learns a site's API; every other agent gets it for free.",
+    "API Anything. Paste a link, get the data. Turns websites into calls your agent can make, from MCP, the terminal or your code. Example: the address of an arXiv paper returns its title, date and authors as JSON.",
     t,
     body,
     css,
