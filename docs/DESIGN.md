@@ -1830,21 +1830,22 @@ stay stable. It cannot recover fields the stored recipe already discarded. `maxC
 integer from 256 to 200,000 JSON characters, default 20,000; the cap is on `data`, not the result
 envelope.
 
-When a view is cut, `results.ts` keeps the full extracted answer, before the call's view, in
-`API_ANYTHING_HOME/results.json` (otherwise `~/.api-anything/results.json`), atomically written
+When a view is cut, `results.ts` keeps the full extracted answer, before the call's view, in a file of
+its own, `API_ANYTHING_HOME/results/<resultId>.json` (otherwise `~/.api-anything/results/`), atomically written
 under the store's lock with 0700 directories and 0600 files, and sealed like a snapshot when the home
 seals (see Sealed files). Disk rather than MCP memory lets
-the next CLI process read the same answer. Only the newest 20 answers whose file fits 16 MiB are kept (sealed,
-the base64 envelope leaves the answers about 12 MiB; one larger alone is not kept, and evicts nothing), each for 15 minutes from creation, with opaque random `resultId`s. Reads never extend the TTL; expired
-records are inaccessible and removed on the next successful call or result-store access.
-The file can hold signed-in user data, just as `data` can: it is never a spec, heal log,
+the next CLI process read the same answer. Keeping or reading one opens no other: the limits are held from
+each file's size and modification time, which is when its answer was kept. Only the newest 20 answers whose files
+together fit 16 MiB are kept (sealed, the base64 envelope leaves the answers about 12 MiB; one larger alone is
+not kept, and evicts nothing), each for 15 minutes from creation, with opaque random `resultId`s. Reads never extend the TTL; expired
+answers are inaccessible and removed on the next successful call or result-store access, as is the
+`results.json` in which versions up to 0.8.1 kept them all.
+A file can hold signed-in user data, just as `data` can: it is never a spec, heal log,
 write-ledger entry or report. A retention failure, a key that cannot be had included, leaves the
 successful call successful but explicitly says that its full answer is unavailable: an answer is
-never kept in plaintext in a home that seals. A store that cannot be opened is not such a failure:
-one sealed with a key that has since changed, a damaged one, or one that is no list of kept answers
-is read as empty and written over (sealed, in a home that seals) by the next call or result access.
-Nothing in it outlives 15 minutes, and refusing it would keep no answer again until someone deleted
-the file.
+never kept in plaintext in a home that seals. A file that cannot be opened (sealed with a key that has
+since changed, or damaged) is not such a failure: its answer is gone, as an expired one is, and stops
+no other from being kept.
 
 A cut call returns `resultId` and `more: {resultId, offset, fields?, maxChars?, format?}`.
 `get_result` (CLI `result <id>`, library `getResult`) reads it without a site request, spec
@@ -2918,15 +2919,16 @@ AES-256-GCM (node:crypto) under one 32-byte data key. On macOS, `login` decrypts
 behind the Keychain; storing them less protected than the browser did would undo that.
 
 - **What is sealed**: `sessions/<site>.json`, `captures/<id>.json` and the kept answers in
-  `snapshots/<hash>.json` and `results.json` (a signed-in read's answer is the user's data), through `readSealed` and
+  `snapshots/<hash>.json` and `results/<id>.json` (a signed-in read's answer is the user's data), through `readSealed` and
   `writeSealed`, not through `writePrivate`, so no other file changes. A snapshot that cannot be
-  opened is a cache miss, and one that cannot be sealed is not kept (`Saved.reason`). `results.json`
-  (a cut answer's full text, see Response extraction) asks whether the home seals before it takes its
+  opened is a cache miss, and one that cannot be sealed is not kept (`Saved.reason`). Keeping a result
+  (a cut answer's full text, see Response extraction) asks whether the home seals before it takes the store's
   lock, since making the key can wait on the key store; a key error keeps no answer, a home with no
-  key writes it 0600 without the plaintext warning (which is about logins), and a plaintext one from
-  before is sealed the first time the store is read. Unlike a session, a `results.json` that cannot
-  be opened (another key's, or damaged) is read as empty and written over with the key in use: it is
-  a 15-minute cache, so nothing is lost that a call cannot make again. Captures keep their values,
+  key writes it 0600 without the plaintext warning (which is about logins), and plaintext ones from
+  before the home had a key are sealed in place by the next call that answers ok (Migration, below). Unlike a
+  session, a result that cannot be opened (another key's, or damaged) is simply gone, and results sealed
+  with a passphrase do not stop a new salt: it is a 15-minute cache, so nothing is lost that a call cannot
+  make again. Captures keep their values,
   because learning reads them: `learnOrExplain` takes the capture's `cookies` and `storage` as the
   live values (`ownSession`, `known`), `sentCookies` reads each request's `cookie` header, and add and
   learn_site merge the run's cookies and the session values found in its headers into the jar
@@ -2945,7 +2947,7 @@ behind the Keychain; storing them less protected than the browser did would undo
   and a JSON file that carries a `sealed` field without the first line are all "failed its integrity
   check", never a plaintext session; the decipher is created with `authTagLength: 16`, so a truncated
   tag cannot pass. The AAD is the file's role and name (`session:<site>`, `capture:<id>`), so a
-  sealed file renamed to another site's is refused. `kid` is an HMAC of the key, so a file sealed
+  sealed file renamed to another site's is refused; a kept answer's is `result:<id>`. `kid` is an HMAC of the key, so a file sealed
   under another key says which one (`key`) instead of failing as tampered.
 - **The key**, looked up once per process and cached:
   - `API_ANYTHING_KEY`, when set, overrides the OS store: scrypt (N=2^15, r=8, p=1) of the passphrase
@@ -2953,7 +2955,7 @@ behind the Keychain; storing them less protected than the browser did would undo
     clear error before anything is read or written. Containers and CI use this. A damaged
     `key-salt.json`, or a missing one while passphrase-sealed files exist, is an error whose `next`
     says to restore the original from a backup, or to start over (`logout` each site, delete
-    `results.json` and the captures and snapshots, log in again): a new salt would make another key
+    the captures, snapshots and results, log in again): a new salt would make another key
     and orphan those files.
   - macOS: the login Keychain through `/usr/bin/security`, service `api-anything`, account
     `data-key`, created on first need. The secret goes in on stdin (`security -i`), never on the
@@ -2994,7 +2996,7 @@ behind the Keychain; storing them less protected than the browser did would undo
   both (it does not turn sealing off where a key exists).
 - **Migration**: a plaintext file still reads, and is written sealed the next time it is saved. The
   first time a process has a key for a home whose `sealed.json` does not say `migrated`, the existing
-  session, capture and snapshot files are sealed in place (captures keep their modification time, which
+  session, capture, snapshot and result files are sealed in place (each keeps its modification time, which
   pruning reads). Each session (and snapshot) is re-read and sealed under the same lock its writers
   take (`tryLock(sessionFile(site))`), so an update made meanwhile is not lost; `withLock` is re-entrant
   within a process, so a caller already holding that lock (migration starts inside the first save)

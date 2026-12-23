@@ -130,7 +130,7 @@ let now = Date.now();
 beforeEach(() => {
   fx.resetListings();
   fx.calls.length = 0;
-  for (const f of ["snapshots", "results.json", "pace.json", "sends.json", "state.json", "writes.json", "sessions"])
+  for (const f of ["snapshots", "results", "pace.json", "sends.json", "state.json", "writes.json", "sessions"])
     rmSync(join(HOME, f), { recursive: true, force: true });
   delete process.env.API_ANYTHING_PACE;
   now = Date.now();
@@ -247,7 +247,7 @@ test("changesOnly answers the changes without data, and keeps no result view", a
   assert.equal("data" in r, false);
   assert.equal(r.resultId, undefined);
   assert.deepEqual((r.changes as { added: unknown[] }).added, [{ id: "e5", title: "Shelf", price: 30 }]);
-  assert.equal(existsSync(join(HOME, "results.json")), false);
+  assert.equal(existsSync(join(HOME, "results")), false);
 });
 
 test("changes: a declared key keeps an item's identity; with no id an item is its hash", async () => {

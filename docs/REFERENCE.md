@@ -664,7 +664,7 @@ go — avoid heavy automated traffic on it. Other ways in:
   A name that is no site, session or domain is an error.
 
 **How the session is stored.** The session file (`~/.api-anything/sessions/<site>.json`),
-captures and the answers kept for `--max-age` and `--changes` (`snapshots/`) or for `result` (`results.json`) are sealed with AES-256-GCM, so a backup, a synced folder or a copied home does not carry
+captures and the answers kept for `--max-age` and `--changes` (`snapshots/`) or for `result` (`results/`) are sealed with AES-256-GCM, so a backup, a synced folder or a copied home does not carry
 your logins. The key is made on first use and kept in the macOS Keychain (item `api-anything`,
 created by `security`, so reading it shows no dialog), the Secret Service on Linux (`secret-tool`),
 or DPAPI on Windows. On a machine with none of those, such as a container or CI, set
@@ -672,7 +672,7 @@ or DPAPI on Windows. On a machine with none of those, such as a container or CI,
 sealed files cannot be read, and a wrong one is an error, not an empty session. Keep `key-salt.json`
 too: if it goes missing while passphrase-sealed files exist, api-anything refuses to make a new one
 and says to restore it. To start over, run `api-anything logout <site>` for each site, delete
-`results.json` and the files in `captures/` and `snapshots/`, and log in again.
+the files in `captures/`, `snapshots/` and `results/`, and log in again.
 
 A sealed file starts with the line `#api-anything-sealed`. api-anything 0.3.2 and earlier refuse such
 a file as corrupt instead of reading it as an empty session, so going back to an older version does
@@ -801,14 +801,14 @@ fragments, then `JSON.parse`; do not append the initial shortened preview. Offse
 characters. Restart at offset 0 when changing fields in that mode.
 
 The full extracted answer, before the call's view, is private local user data. At most 20 cut
-answers, in a file of at most 16 MiB (about 12 MiB of answers when sealed; an answer over that alone is
-not kept, and its cut answer says so), are kept in `API_ANYTHING_HOME/results.json` (default `~/.api-anything`), with 0600
-permissions in a 0700 directory and sealed like the session when the home seals, for 15 minutes without renewal. Expired records are removed
+answers, in files of at most 16 MiB together (about 12 MiB of answers when sealed; an answer over that alone is
+not kept, and its cut answer says so), are kept in `API_ANYTHING_HOME/results/<resultId>.json` (default `~/.api-anything`), with 0600
+permissions in a 0700 directory and sealed like the session when the home seals, for 15 minutes without renewal. Expired answers are removed
 on the next successful call or result access; an expired or evicted id fails locally, never
 reruns the call. Answers do not enter specs, logs, or reports. If retention fails, the cut
-answer says it is unavailable instead of returning a continuation. A `results.json` that cannot be
-opened (sealed with a key you have since changed, or damaged) is treated as empty and replaced, so
-its older ids are gone and new answers are kept again.
+answer says it is unavailable instead of returning a continuation. An answer whose file cannot be
+opened (sealed with a key you have since changed, or damaged) is gone like an expired one, and new answers
+are kept as before.
 
 ## MCP server
 
