@@ -2076,7 +2076,11 @@ async function cmdServe({ v }: Parsed): Promise<number> {
     process.stderr.write(
       `api-anything serve: send Authorization: Bearer <token>; the token is ${file ? `in ${file}` : "API_ANYTHING_TOKEN"}\n`,
     );
-  const [{ settle }, { closeBrowser }] = await Promise.all([import("./report.js"), import("./browser.js")]);
+  const [{ settle }, { closeBrowser, keepBrowserWarm }] = await Promise.all([
+    import("./report.js"),
+    import("./browser.js"),
+  ]);
+  keepBrowserWarm();
   let stopping = false;
   const stop = () => {
     if (stopping) process.exit(130); // a second signal: stop now

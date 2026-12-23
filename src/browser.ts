@@ -48,7 +48,7 @@ import type { Request as Hop } from "./spec.js";
 import { carriesField, isEventStream, STREAM_IDLE_MS, STREAM_MAX_MS, type StreamCut, streamCut } from "./stream.js";
 import type { CaptureResult, Exchange, SeenDialog, StoredCookie, TriggerStep } from "./types.js";
 
-let current: { key: string; ctx: Promise<BrowserContext>; close: () => Promise<void> } | undefined;
+let current: { key: string; profileDir: string; ctx: Promise<BrowserContext>; close: () => Promise<void> } | undefined;
 let headlessUA: string | undefined;
 /** each context's tier-2 pages, by origin: a page in one context is never handed to a call that runs in another */
 const originPages = new WeakMap<BrowserContext, Map<string, OriginPage>>();
@@ -91,11 +91,15 @@ const locks = new WeakMap<Browser, () => void>();
 /** how many times an attached browser went away on its own: a call that saw one says so */
 let losses = 0;
 
-// A browser locks a profile to one process. A long-lived process (the MCP server) releases it
-// after this much idle time (an agent's calls are seconds apart, so the browser would mostly
-// relaunch anyway), and a second process waits up to LOCK_WAIT_MS for it.
+// A browser locks a profile to one process. An unused one is closed after this much idle time, or sooner
+// when another process is waiting for the profile, which it does for up to LOCK_WAIT_MS.
 const IDLE_CLOSE_MS = 3_000;
 const LOCK_WAIT_MS = 15_000;
+// A server's calls are seconds apart, and a launch costs about a CPU-second, some 100 times what a call in
+// an open browser does. An idle one costs about 5 ms a second, so past two minutes holding it costs more.
+const WARM_MS = 120_000;
+/** how often an idle browser's process looks for another one waiting */
+const YIELD_MS = 500;
 const LOCKED = /ProcessSingleton|profile (directory )?is already in use|SingletonLock/i;
 // Windows Chrome closes its singleton process instead of naming the lock; Playwright sees a closed target.
 const WINDOWS_LOCKED = /Target page, context or browser has been closed/i;
@@ -126,10 +130,40 @@ export class PageUnreachable extends Error {
 
 let users = 0;
 let idleTimer: NodeJS.Timeout | undefined;
+let idleMs = IDLE_CLOSE_MS;
+/** a run ended without its pages known to be closed: their guards last as long as the browser, so it is not kept */
+let unclean = false;
+
+/**
+ * Keep an unused browser open for `ms` instead of 3 s. For a server only: an open browser keeps its
+ * process alive, so a script that never calls `closeBrowser` would not end until then.
+ */
+export function keepBrowserWarm(ms = WARM_MS): void {
+  idleMs = ms;
+}
+
 function scheduleIdleClose(): void {
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => void (users === 0 && closeBrowser()), IDLE_CLOSE_MS);
-  idleTimer.unref();
+  const entry = current;
+  if (!entry) return;
+  const own = !entry.key.startsWith("attached ");
+  const since = Date.now();
+  const look = async () => {
+    const idle = Date.now() - since;
+    const spent = idle >= (own && !unclean ? idleMs : IDLE_CLOSE_MS);
+    const close = spent || (own && (await profileWanted(entry.profileDir)));
+    // a call may have come, or the browser gone, while the lock was asked about
+    if (users > 0 || current !== entry) return;
+    if (close) return void (await closeBrowser());
+    // a site's page is not left running its scripts, signed in, for as long as the browser is kept
+    if (idle >= IDLE_CLOSE_MS) await entry.ctx.then((c) => [...originsIn(c).values()].forEach(retire)).catch(() => {});
+    if (users === 0 && current === entry) next();
+  };
+  const next = () => {
+    idleTimer = setTimeout(() => void look(), YIELD_MS);
+    idleTimer.unref();
+  };
+  next();
 }
 /** Mark the browser busy; the returned function releases it (and starts the idle clock). */
 function hold(): () => void {
@@ -141,6 +175,42 @@ function hold(): () => void {
     released = true;
     if (--users === 0) scheduleIdleClose();
   };
+}
+
+/** Held by the process that waits for the profile, so its holder can tell, and lets go of it (lock.ts: the OS frees both). */
+const wantLock = (profileDir: string) => `${profileDir}.want`;
+
+/** Whether another process is waiting for the profile. */
+async function profileWanted(profileDir: string): Promise<boolean> {
+  try {
+    const turn = await claim(wantLock(profileDir), 0);
+    turn?.();
+    return !turn;
+  } catch {
+    return false; // a home that cannot be written: the wait is Chrome's own lock alone
+  }
+}
+
+/**
+ * The profile's lock, taken in turn: waiting for it needs no Chrome started to find it held, and a
+ * process that just gave the profile up queues behind the one it gave it up for.
+ */
+async function claimProfile(profileDir: string): Promise<() => void> {
+  const until = Date.now() + LOCK_WAIT_MS;
+  let held: (() => void) | undefined;
+  try {
+    const turn = await claim(wantLock(profileDir), LOCK_WAIT_MS);
+    if (turn)
+      try {
+        held = await claim(profileDir, Math.max(0, until - Date.now()));
+      } finally {
+        turn();
+      }
+  } catch {
+    return () => {}; // no lock can be kept in this home: Chrome's own is met at launch, as before
+  }
+  if (!held) throw new ProfileInUse(profileDir);
+  return held;
 }
 
 async function launch(
@@ -358,12 +428,13 @@ export function openBrowser({
       c.browser()?.on("disconnected", gone);
       return c;
     })();
-    return forRun(track({ key, ctx, close: () => leave(ctx) }), own);
+    return forRun(track({ key, profileDir, ctx, close: () => leave(ctx) }), own);
   }
   const ctx = (async () => {
     if (prev) await prev.close();
     if (headless) headlessUA ??= await headlessUserAgent();
     const proxy = browserProxy();
+    const letGo = await claimProfile(profileDir);
     const c = await launch(profileDir, {
       executablePath: browserChoice()?.bin,
       headless,
@@ -375,20 +446,25 @@ export function openBrowser({
       handleSIGTERM: false,
       // API_ANYTHING_PROXY: tiers 2 and 3, learning and `login --window` leave from the address tier 1 uses
       proxy,
+    }).catch((e) => {
+      letGo();
+      throw e;
     });
-    if (proxy) await guardCleartext(c);
     c.on("close", () => {
+      letGo();
       if (current?.ctx === ctx) current = undefined;
     });
+    if (proxy) await guardCleartext(c);
     return c;
   })();
-  return track({ key, ctx, close: () => closeContext(ctx) });
+  return track({ key, profileDir, ctx, close: () => closeContext(ctx) });
 }
 
 /** Make `entry` the process's browser, idle-closed once it is up and unused, forgotten if it fails. */
 function track(entry: NonNullable<typeof current>): Promise<BrowserContext> {
   const { ctx } = entry;
   current = entry;
+  unclean = false;
   void ctx.then(
     () => {
       if (users === 0 && current?.ctx === ctx) scheduleIdleClose();
@@ -874,6 +950,8 @@ export async function clearProfileSite(site: string, profileDir: string, origins
       if (under.test(host)) hosts.add(host);
     }
     await ctx.clearCookies({ domain: under });
+    // a page loaded while signed in may still show and use what it was given
+    for (const p of originsIn(ctx).values()) if (under.test(new URL(p.origin).hostname)) retire(p);
     const all = new Set([...hosts].flatMap((h) => [`https://${h}`, `http://${h}`]));
     for (const o of origins) {
       try {
@@ -2026,6 +2104,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
       // run's pages and its stray tabs are all gone, whichever goes last. That includes the socket
       // guard, though it drops every run's sends: a page that is still open can still write, and
       // time passing is no sign that it cannot. The browser is released regardless.
+      unclean = true;
       const retire = () => {
         if (!gone()) return;
         tabs?.watchers.delete(retire);
@@ -2119,6 +2198,8 @@ interface Watch {
 
 /** A cached tier-2 page and the fetches watching its requests. */
 interface OriginPage {
+  /** what it is kept under: its origin, apart for calls that send no cookies */
+  key: string;
   origin: string;
   /** the pages of its context, which it is kept in */
   pages: Map<string, OriginPage>;
@@ -2133,24 +2214,28 @@ class NotStarted extends Error {}
 /** Hand out a page no more, and close it once no fetch that may still be answered is using it. */
 function retire(e: OriginPage): void {
   e.retired = true;
-  if (e.pages.get(e.origin) === e) e.pages.delete(e.origin);
+  if (e.pages.get(e.key) === e) e.pages.delete(e.key);
   if ([...e.watches].every((w) => w.sealed)) void within(e.page.close(), undefined);
 }
 
-/** A page on `origin` to fetch from: its root, or a blank stand-in when the root redirects elsewhere (api.* to www). */
-async function originPage(ctx: BrowserContext, origin: string, left: () => number): Promise<OriginPage> {
+/**
+ * A page on `origin` to fetch from: its root, or a blank stand-in when the root redirects elsewhere (api.*
+ * to www). `bare`: always the stand-in, since loading the root would send the site the profile's cookies.
+ */
+async function originPage(ctx: BrowserContext, origin: string, left: () => number, bare: boolean): Promise<OriginPage> {
   const pages = originsIn(ctx);
-  const kept = pages.get(origin);
+  const key = bare ? `${origin} bare` : origin;
+  const kept = pages.get(key);
   if (kept && !kept.page.isClosed()) {
     if (new URL(kept.page.url()).origin === origin) return kept;
-    pages.delete(origin);
+    pages.delete(key);
     await within(kept.page.close(), undefined, Math.min(SEAL_MS, left()));
     if (left() <= 1) throw new Error("the origin page could not be replaced before the call's deadline");
   }
   const page = await openTab(ctx);
   // the same answers as a trigger run's, with no confirm accepted: this page only fetches
   page.on("dialog", (d) => answer(d, d.type() === "beforeunload"));
-  await page.goto(origin, { waitUntil: "domcontentloaded", timeout: left() }).catch(() => {});
+  if (!bare) await page.goto(origin, { waitUntil: "domcontentloaded", timeout: left() }).catch(() => {});
   let here = "";
   try {
     here = new URL(page.url()).origin;
@@ -2168,7 +2253,7 @@ async function originPage(ctx: BrowserContext, origin: string, left: () => numbe
   // Every request the page sends waits in the browser until it is let go here. So a fetch none of
   // whose requests was let go provably sent nothing, and one given up on can be kept from leaving
   // later, when a stalled page wakes up.
-  const entry: OriginPage = { origin, pages, page, watches: new Set() };
+  const entry: OriginPage = { key, origin, pages, page, watches: new Set() };
   const cdp = await ctx.newCDPSession(page);
   cdp.on("Fetch.requestPaused", ({ requestId, request }) => {
     let drop = false;
@@ -2184,7 +2269,7 @@ async function originPage(ctx: BrowserContext, origin: string, left: () => numbe
     ).catch(() => {}); // the page is gone
   });
   await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
-  pages.set(origin, entry);
+  pages.set(key, entry);
   return entry;
 }
 
@@ -2397,7 +2482,7 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
         if (entry.retired) retire(entry);
       }
     };
-    let entry = await originPage(ctx, o.origin, left);
+    let entry = await originPage(ctx, o.origin, left, o.credentials === "omit");
     let replaced = false;
     let navigated = false;
     /** `first`: no hop before this one was sent, so a hop that never left means the call sent nothing */
@@ -2411,7 +2496,7 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
             retire(entry);
             if (replaced || left() <= 1) throw first ? new PageUnreachable(e.message) : new Error(e.message);
             replaced = true;
-            entry = await originPage(ctx, o.origin, left);
+            entry = await originPage(ctx, o.origin, left, o.credentials === "omit");
             continue;
           }
           if (
@@ -2436,7 +2521,7 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
           if (here !== o.origin) {
             retire(entry);
             await within(page.close(), undefined, Math.min(SEAL_MS, left()));
-            entry = await originPage(ctx, o.origin, left);
+            entry = await originPage(ctx, o.origin, left, o.credentials === "omit");
           }
           // the fetch may have reached the site before the page went: sending it again is another request
           await o.pace?.();

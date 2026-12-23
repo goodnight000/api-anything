@@ -21,6 +21,7 @@ import {
   browserChoice,
   clearProfileSite,
   closeBrowser,
+  keepBrowserWarm,
   openBrowser,
   pageFetch,
   profileCookies,
@@ -581,11 +582,13 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
     ] as const)
       assert.ok(ms < 1200 + 500, `${what}: settled after ${ms} ms (${said}), for a timeout of 1200 ms`);
   });
-  test("idle close and closeBrowser() leave the browser and the user's tab as they were, and take api-anything's tabs", async () => {
+  test("idle close and closeBrowser() leave the browser and the user's tab as they were, and take api-anything's tabs", async (t) => {
+    keepBrowserWarm(60_000);
+    t.after(() => keepBrowserWarm(3000));
     await runTrigger({ url: `${fx.url}/u/alice`, profileDir: profileDir() });
     await pageFetch({ origin: fx.url, url: `${fx.url}/list`, method: "GET", headers: {}, profileDir: profileDir() });
     assert.ok((await userTabs(port)).length > 1, "api-anything's tab is open while it is busy");
-    // the idle close comes 3 s after the last use
+    // the idle close comes 3 s after the last use, in a server too: the browser is the user's
     await sleep(4500);
     assert.deepEqual(await userTabs(port), [tab]);
     assert.equal(user!.proc.exitCode, null, "the browser is still running");
