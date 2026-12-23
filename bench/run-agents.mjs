@@ -19,12 +19,24 @@ export const TASKS = {
     "I'm planning IKEA visits in California. Look up the street address of each of these IKEA stores on IKEA's US website: " +
     "Emeryville, East Palo Alto, West Sacramento, Costa Mesa, and San Diego. " +
     'Reply only with a JSON array of 5 objects with keys "store" and "address". Include street, city, state and ZIP in each address.',
+  "maps-1":
+    "I'm looking for ramen in Vancouver, BC. On Google Maps, search for ramen restaurants in Vancouver and, " +
+    "out of the first 20 results, tell me the 5 with the most reviews, with the rating and number of reviews of each. " +
+    'Reply only with a JSON array of 5 objects, most reviews first, with keys "name", "rating" (a number) and ' +
+    '"reviews" (a whole number).',
+  "youtube-1":
+    'On YouTube, search for "how to fold a fitted sheet" and tell me the 3 most viewed videos on the first page of ' +
+    "results, not counting Shorts, with the channel and view count of each. " +
+    'Reply only with a JSON array of 3 objects, most viewed first, with keys "title", "channel" and "views" ' +
+    "(a whole number, rounded is fine).",
   "flights-1":
-    "On Google Flights, find the cheapest nonstop one-way flight from SFO to JFK departing 2026-10-20. " +
+    "On Google Flights, find the cheapest nonstop one-way flight from SFO to JFK departing 2027-04-13. " +
     "Reply with one line: airline, departure time, price in USD.",
   "flights-5":
-    "On Google Flights, find the cheapest nonstop one-way flight from SFO to JFK for each departure date " +
-    "from 2026-10-20 through 2026-10-24. Reply with one line per date: date, airline, departure time, price in USD.",
+    "I'm flying one way from SFO to JFK and my dates are flexible. On Google Flights, find the cheapest nonstop flight " +
+    "for each departure date from 2027-04-13 to 2027-04-17. If several cost the same, any of them is fine. " +
+    'Reply only with a JSON array of 5 objects, in date order, with keys "date" (YYYY-MM-DD), "airline", ' +
+    '"departs" (24-hour HH:MM) and "price" (a number, in USD).',
   "goodreads-1":
     "On Goodreads, what are the average rating, number of ratings and page count of Circe by Madeline Miller? " +
     "Reply with one line: title, average rating, number of ratings, pages.",
@@ -43,11 +55,11 @@ export const BOOKS = {
 // Goodreads serves an empty page to headless Chrome's default user agent; the browser agent gets a normal one.
 const CHROME_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36";
-export const MODEL = "claude-opus-5-5";
-const PLAYWRIGHT_MCP = "@playwright/mcp@0.0.82";
+export const MODEL = "claude-opus-5-6";
+export const PLAYWRIGHT_MCP = "@playwright/mcp@0.0.86";
 const repo = resolve(import.meta.dirname, "..");
 
-function mcpConfig(task, arm, dir, video, seed) {
+function mcpConfig(task, arm, dir, { video, seed, headed }) {
   if (arm === "api") {
     // a learned spec the agent should have (bundled specs are always there)
     if (seed) {
@@ -58,13 +70,14 @@ function mcpConfig(task, arm, dir, video, seed) {
       "api-anything": {
         command: process.execPath,
         args: [join(repo, "dist/cli.js"), "mcp"],
-        env: { API_ANYTHING_HOME: join(dir, "home") },
+        // this checkout alone is measured, and a trial reports nothing to the shared catalog
+        env: { API_ANYTHING_HOME: join(dir, "home"), API_ANYTHING_LOCAL_ONLY: "1" },
       },
     };
   }
   const browser = {
     browserName: "chromium",
-    launchOptions: { channel: "chrome", headless: true },
+    launchOptions: { channel: "chrome", headless: !headed },
     contextOptions: {
       viewport: { width: 1280, height: 800 },
       ...(task.startsWith("goodreads") ? { userAgent: CHROME_UA } : {}),
@@ -72,8 +85,12 @@ function mcpConfig(task, arm, dir, video, seed) {
   };
   if (video) browser.contextOptions.recordVideo = { dir: video, size: { width: 1280, height: 800 } };
   writeFileSync(join(dir, "playwright.json"), JSON.stringify({ browser }));
+  const flags = ["--isolated", "--config", join(dir, "playwright.json")];
+  const cli = process.env.PLAYWRIGHT_MCP_CLI;
   return {
-    browser: { command: "npx", args: ["-y", PLAYWRIGHT_MCP, "--isolated", "--config", join(dir, "playwright.json")] },
+    browser: cli
+      ? { command: process.execPath, args: [cli, ...flags] }
+      : { command: "npx", args: ["-y", PLAYWRIGHT_MCP, ...flags] },
   };
 }
 
@@ -86,12 +103,16 @@ export function memoryFreePercent() {
   return free;
 }
 
-export function runTrial(task, arm, { log, video, onEvent, seed, budget, timeoutMs = 15 * 60_000 } = {}) {
+export function runTrial(
+  task,
+  arm,
+  { log, video, onEvent, seed, budget, headed, env = process.env, timeoutMs = 15 * 60_000 } = {},
+) {
   if (!TASKS[task] || !["api", "browser"].includes(arm)) throw new Error("Unknown task or arm");
   const memoryBefore = memoryFreePercent();
   if (memoryBefore !== null && memoryBefore <= 10) throw new Error("Memory use is at least 90%; not starting a trial");
   const dir = mkdtempSync(join(tmpdir(), `aa-bench-${arm}-`));
-  const servers = mcpConfig(task, arm, dir, video, seed);
+  const servers = mcpConfig(task, arm, dir, { video, seed, headed });
   writeFileSync(join(dir, "mcp.json"), JSON.stringify({ mcpServers: servers }));
   const args = [
     "-p",
@@ -115,7 +136,7 @@ export function runTrial(task, arm, { log, video, onEvent, seed, budget, timeout
   const start = Date.now();
   if (budget !== undefined) args.push("--max-budget-usd", String(budget));
   return new Promise((done) => {
-    const child = spawn("claude", args, { cwd: dir, detached: true, stdio: ["ignore", "pipe", "inherit"] });
+    const child = spawn("claude", args, { cwd: dir, env, detached: true, stdio: ["ignore", "pipe", "inherit"] });
     const stop = () => {
       if (!child.pid) return;
       try {

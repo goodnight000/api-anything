@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 process.env.API_ANYTHING_HOME ??= mkdtempSync(join(tmpdir(), "aa-truth-"));
 const { call } = await import("../dist/index.js");
 
-export const DATES = ["2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24"];
+export const DATES = ["2027-04-13", "2027-04-14", "2027-04-15", "2027-04-16", "2027-04-17"];
 
 export async function snapshot(dates = DATES) {
   const out = [];
