@@ -21,6 +21,7 @@ import type {
   Request,
   Response,
   Route,
+  WebSocketRoute,
 } from "playwright-core";
 import {
   ATTACH_MS,
@@ -1005,11 +1006,34 @@ const socketGuards = new WeakMap<BrowserContext, { guards: Set<SocketGuard>; rea
  * ponytail: a socket can't be traced to its page, so a concurrent run's sends are guarded too
  * while a write is being learned; that errs on the side of not sending.
  */
+/**
+ * Asks a context that other runs use too for a route. Playwright turns one on page by page, and a page of
+ * another run that closes meanwhile fails the ask, though the browser is as it was: it is asked again.
+ */
+async function askAgain(add: () => Promise<unknown>, undo?: () => Promise<void>): Promise<void> {
+  for (let left = 4; ; left--)
+    try {
+      await add();
+      return;
+    } catch (e) {
+      // Playwright keeps a route it could not turn on
+      await undo?.().catch(() => {});
+      if (!left) throw e;
+    }
+}
+
+type Handler = (route: Route) => unknown;
+export const routeAll = (ctx: BrowserContext, handler: Handler) =>
+  askAgain(
+    () => ctx.route("**/*", handler),
+    () => ctx.unroute("**/*", handler),
+  );
+
 async function guardSockets(ctx: BrowserContext, guard: SocketGuard): Promise<() => void> {
   let g = socketGuards.get(ctx);
   if (!g) {
     const guards = new Set<SocketGuard>();
-    const ready = ctx.routeWebSocket(/.*/, (ws) => {
+    const onSocket = (ws: WebSocketRoute) => {
       const server = ws.connectToServer();
       ws.onMessage((m) => {
         const ex: Exchange = {
@@ -1019,8 +1043,9 @@ async function guardSockets(ctx: BrowserContext, guard: SocketGuard): Promise<()
         };
         if (![...guards].some((drop) => drop(ex))) server.send(m);
       });
-    });
-    g = { guards, ready };
+    };
+    // of two routes that match, Playwright calls one: asking again adds no second handler to a socket
+    g = { guards, ready: askAgain(() => ctx.routeWebSocket(/.*/, onSocket)) };
     socketGuards.set(ctx, g);
   }
   g.guards.add(guard);
@@ -1510,6 +1535,17 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     uncarry = await seed(ctx, o.url, o.jar, Math.max(0, deadline - Date.now()));
     // a guarded run does not start without the browser's record of who opens which tab
     if (o.intercept) tabs = await tabsOf(ctx);
+    // before the page exists: one being created as the context's first route goes in is never intercepted
+    if (o.intercept && !theirs.has(ctx)) {
+      const c = ctx;
+      const passOn = (route: Route) => route.fallback();
+      const end = uncarry;
+      uncarry = () => {
+        end();
+        void c.unroute("**/*", passOn).catch(() => {});
+      };
+      await routeAll(c, passOn);
+    }
     page = await openTab(ctx);
   } catch (e) {
     release();
@@ -1952,7 +1988,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   };
 
   try {
-    if (guard) await (perPage ? page.route("**/*", guard) : ctx.route("**/*", guard));
+    if (guard) await (perPage ? page.route("**/*", guard) : routeAll(ctx, guard));
     // A chat "send" goes over an open socket, where no HTTP route sees it; a popup's socket too.
     if (intercept && !perPage) dropSocketSends = await guardSockets(ctx, (ex) => intercept(ex, acting));
     // in place before the first document, so that what it defers (fetchLater) passes through it

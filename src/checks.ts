@@ -232,6 +232,8 @@ async function runCases(name: string, op: Operation, opts: CallOptions): Promise
     let last: string | undefined;
     const r = await call(name, op.name, args, {
       ...opts,
+      // a check run keeps the site's pace throughout: an interval that is asked for takes no burst
+      minIntervalMs: opts.minIntervalMs ?? 1000,
       onAnswered: (o) => {
         last = opHash(o);
       },

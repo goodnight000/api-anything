@@ -308,7 +308,7 @@
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20one%20way&hl=en-US&gl=US&curr=USD",
+        "url": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20on%20{start}%20one%20way&hl=en-US&gl=US&curr=USD",
         "steps": [
           {
             "action": "wait",
@@ -322,7 +322,7 @@
           },
           {
             "action": "goto",
-            "value": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20one%20way&hl=en-US&gl=US&curr=USD"
+            "value": "https://www.google.com/travel/flights?q=Flights%20from%20{origin}%20to%20{destination}%20on%20{start}%20one%20way&hl=en-US&gl=US&curr=USD"
           },
           {
             "action": "wait",
@@ -392,25 +392,25 @@
           "name": "start",
           "type": "string",
           "required": true,
-          "description": "first departure date to return",
-          "example": "2026-12-15",
+          "description": "first departure date to return, today or later; the calendar opens on its month",
+          "example": "2027-04-01",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "hint": "the first departure date, as YYYY-MM-DD"
+          "hint": "the first departure date, today or later, as YYYY-MM-DD"
         },
         {
           "name": "end",
           "type": "string",
           "required": true,
-          "description": "last departure date to return, within the page's calendar (about two months from today)",
-          "example": "2027-01-31",
+          "description": "last departure date to return; the calendar covers the month of start and the next one",
+          "example": "2027-04-30",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-          "hint": "the last departure date as YYYY-MM-DD; dates past the page's calendar are not returned"
+          "hint": "the last departure date as YYYY-MM-DD; dates after the month that follows start's are not returned, so ask for them with a later start"
         }
       ],
       "readOnly": true,
       "minTier": 3,
       "learnedLoggedIn": false,
-      "description": "Cheapest one-way price per departure date between two airports, for the days from start to end that the page's calendar covers (about two months from today). The page's own picker window is requested; the answer is cut to [start,end]. Per item: date (YYYY-MM-DD), price (USD; missing when Google has no fare that day). Needs a browser instance Google does not treat as automated (no Google sign-in required). Then call search/top with the cheapest date for the flights themselves."
+      "description": "Cheapest one-way price per departure date between two airports, for the days from start to end that the page's calendar covers: the month of start and the next one. For a longer range, call again with a later start. Per item: date (YYYY-MM-DD), price (USD; missing when Google has no fare that day). Needs a browser instance Google does not treat as automated (no Google sign-in required). Then call search/top with the cheapest date for the flights themselves."
     }
   ]
 }

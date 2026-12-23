@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, beforeEach, test } from "node:test";
+import { after, before, beforeEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -28,7 +28,7 @@ import {
   type ResultCursor,
   resultView,
 } from "../src/results.js";
-import { isSealedText, type KeyStore, onPlaintext, setKeyStore } from "../src/seal.js";
+import { isSealedText, type KeyStore, onPlaintext, sealing, setKeyStore } from "../src/seal.js";
 import { parseSite } from "../src/spec.js";
 import { saveSite } from "../src/store.js";
 import { type Fixture, startFixture } from "./fixture/server.js";
@@ -712,4 +712,53 @@ test("CLI call views and result retrieval work across separate processes", async
   assert.deepEqual((next.data.data as unknown[])[0], { id: 2, name: "Label 2" });
   assert.equal(fx.calls.length, 1);
   assert.equal(missing.code, 1);
+});
+
+describe("answers kept in plaintext and sealed later (#399)", () => {
+  const t = Date.now();
+  const answer = (share: number) => [{ body: "x".repeat(Math.floor(RESULT_BYTES * share)) }, { body: "y" }];
+  /** keeps answers of these shares of the budget in a home with no key, then gives it one */
+  function sealedLater(shares: number[], check: (home: string, ids: string[]) => void) {
+    const home = mkdtempSync(join(tmpdir(), "aa-results-migrated-budget-"));
+    const passphrase = process.env.API_ANYTHING_KEY;
+    process.env.API_ANYTHING_HOME = home;
+    delete process.env.API_ANYTHING_KEY;
+    setKeyStore(null);
+    try {
+      const ids = shares.map((s) => resultView(answer(s), { maxChars: 256 }, t).resultId!);
+      assert.equal(keptIn(home).length, shares.length);
+      process.env.API_ANYTHING_KEY = "a later passphrase";
+      setKeyStore(null);
+      check(home, ids);
+    } finally {
+      if (passphrase === undefined) delete process.env.API_ANYTHING_KEY;
+      else process.env.API_ANYTHING_KEY = passphrase;
+      process.env.API_ANYTHING_HOME = HOME;
+      setKeyStore(undefined);
+      rmSync(home, { recursive: true, force: true });
+    }
+  }
+  const files = (ids: string[]) => ids.map((id) => `${id}.json`).sort();
+
+  // four fifths of the budget in plaintext, and over all of it a third larger
+  const four = [0.2, 0.2, 0.2, 0.2];
+  test("still fit the byte budget: the oldest go", () =>
+    sealedLater(four, (home, ids) => {
+      assert.equal(getResult(ids[3]!, {}, t).ok, true);
+      assert.ok(isSealedText(readFileSync(keptFile(home, ids[3]!), "utf8").slice(0, 64)));
+      assert.deepEqual(keptIn(home).sort(), files(ids.slice(1)));
+      assert.ok(storeSize(home) <= RESULT_BYTES, `${storeSize(home)} bytes`);
+    }));
+  test("fit it too when another command sealed them, from the next call on", () =>
+    sealedLater(four, (home, ids) => {
+      sealing();
+      assert.ok(storeSize(home) > RESULT_BYTES);
+      resultView([{ a: 1 }], {}, t);
+      assert.deepEqual(keptIn(home).sort(), files(ids.slice(1)));
+    }));
+  test("one that alone is over it goes, and makes no other go", () =>
+    sealedLater([0.06, 0.8], (home, ids) => {
+      assert.equal(getResult(ids[0]!, {}, t).ok, true);
+      assert.deepEqual(keptIn(home), files([ids[0]!]));
+    }));
 });
