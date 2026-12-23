@@ -1379,6 +1379,15 @@ test("paging: a call returns the next page's cursor, read from the whole answer 
   const silent = await call("t", "reviews", {}, opts(page(undefined)));
   assert.deepEqual([silent.ok, "nextPage" in silent, "hasMore" in silent], [true, false, false]);
 
+  // read out of a next-page URL, the cursor asks for the page that URL asks for
+  saveSite(pagedAndTodos({ param: "after", next: "data.pageInfo.next~[?&]after=([^&#]*)" }));
+  const url = "https://t.test/api/reviews?after=cD0yMDI0%3D%3D";
+  const linked = await call("t", "reviews", {}, opts(page(url)));
+  assert.equal(linked.nextPage, "cD0yMDI0==");
+  await call("t", "reviews", { after: String(linked.nextPage) }, opts(page(null)));
+  assert.equal(new URL(seen.at(-1)!.url).searchParams.get("after"), "cD0yMDI0==");
+  saveSite(pagedAndTodos({ param: "after", next: "data.pageInfo.next" }));
+
   // learned from the request that loads page 2, the template holds page 2's cursor: left out, the
   // cursor is cleared (empty, or null in JSON), never the captured one sent
   const learned = pagedAndTodos({ param: "after", next: "data.pageInfo.next" });

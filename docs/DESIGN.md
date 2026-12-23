@@ -2160,8 +2160,8 @@ away (for `embedded`, in the embedded JSON; never for `html`), to the next page'
 A call returns that value as `nextPage`, with `hasMore: true`. When the answer has `null`, `""` or
 `false` there, the site says this is the last page: `hasMore: false` and no `nextPage`. When the
 path finds nothing, neither field is set, because a moved path must not read as the last page.
-`next` may be `path~regex`, as a `pick` entry may (the same code, `getPathRegex`): `nextPage` is
-the regex's group 1 in the string there. A site that answers with a next-page URL
+`next` may be `path~regex`, as a `pick` entry may: `nextPage` is the regex's group 1 in the string
+there, percent-decoded when it is a query value, since the call encodes the arg again. A site that answers with a next-page URL
 (`"?page=2&q=x"`) gives the value to pass back, not the URL. `null`, `""` or `false` at the path is
 still the last page; a string the regex does not match sets neither field. The shared rules check
 the regex as they check a pick's (length, no nested quantifier), and the path before `~` as any

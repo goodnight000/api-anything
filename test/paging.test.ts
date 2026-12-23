@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { judge } from "../src/classify.js";
 import { pagingHints, standIn } from "../src/paging.js";
-import { parseSite } from "../src/spec.js";
+import { type Operation, parseSite } from "../src/spec.js";
 import type { Exchange } from "../src/types.js";
 
 let n = 0;
@@ -145,6 +145,42 @@ test("a cursor read with path~regex: nextPage is group 1, and null or no URL the
   assert.deepEqual([judge(op, answer(null)).hasMore, judge(op, answer(null)).nextPage], [false, undefined]);
   // a URL without the param says nothing: a moved param must not read as the last page
   assert.deepEqual([judge(op, answer("?q=x")).hasMore, judge(op, answer("?q=x")).nextPage], [undefined, undefined]);
+});
+
+test("a cursor read out of a next-page URL comes back decoded, so passing it back asks for that page", async () => {
+  const site = parseSite({
+    name: "items",
+    baseUrl: "https://items.example.com",
+    operations: [
+      {
+        name: "list",
+        request: { method: "GET", url: "https://items.example.com/api/items?cursor=x", headers: {} },
+        slots: [{ param: "cursor", at: ["query:cursor"] }],
+        trigger: { url: "https://items.example.com/items" },
+        match: { path: "/api/items" },
+        response: { extract: "results" },
+        params: [{ name: "cursor", required: false }],
+        paging: { param: "cursor", next: "next~[?&]cursor=([^&#]*)" },
+        readOnly: true,
+      },
+    ],
+  });
+  const op = site.operations[0]!;
+  const nextOf = (o: Operation, next: string) =>
+    judge(o, {
+      status: 200,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ results: [{ id: 1 }], next }),
+    }).nextPage;
+  // Django REST framework's cursor pagination answers with this shape
+  const next = "https://items.example.com/api/items?cursor=cD0yMDI0%3D%3D&limit=1";
+  assert.equal(nextOf(op, next), "cD0yMDI0==");
+  assert.equal(nextOf(op, "?cursor=a+b%2Bc"), "a b+c");
+  // not percent-encoding: kept as the site wrote it
+  assert.equal(nextOf(op, "?cursor=100%"), "100%");
+  // a capture that is not a query value is kept as written
+  const whole = { ...op, paging: { param: "cursor", next: "next~items(.*)$" } };
+  assert.equal(nextOf(whole, "/items?cursor=a%3D"), "?cursor=a%3D");
 });
 
 test("a short page value gets a stand-in at the place paging found, and the op gets each run's own value back", () => {

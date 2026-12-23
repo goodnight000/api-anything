@@ -1,6 +1,6 @@
 /** Classify every response, never by status code alone. See DESIGN.md "Failure classifier". */
 import type { HTMLElement } from "node-html-parser";
-import { BodyTooDeep, templateRefs } from "./codec.js";
+import { BodyTooDeep, decode, templateRefs } from "./codec.js";
 import { outputOf } from "./describe.js";
 import { siteOf } from "./domain.js";
 import {
@@ -10,7 +10,6 @@ import {
   type extractHtml,
   extractHtmlFrom,
   getPath,
-  getPathRegex,
   inferShape,
   isHtmlType,
   narrow,
@@ -1167,6 +1166,18 @@ export interface Judged extends Classified {
 }
 
 /**
+ * What `path~regex` finds in a string. A query value of a next-page URL is percent-encoded there and
+ * is encoded again when it is passed back as an arg, so it is returned decoded.
+ */
+function cursorIn(text: string, regex: string): string | undefined {
+  const m = new RegExp(regex, "d").exec(text);
+  if (!m) return undefined;
+  const value = m[1] ?? m[0];
+  const start = (m.indices?.[1] ?? m.indices?.[0])?.[0] ?? 0;
+  return /[?&][^?&#=]+=$/.test(text.slice(0, start)) && !/[&#]/.test(value) ? decode(value, true) : value;
+}
+
+/**
  * What the whole answer says about the next page. Nothing at the path says nothing: a moved path
  * must not read as the last page.
  */
@@ -1177,8 +1188,10 @@ function pageOf(op: Operation, read: Reads): Pick<Judged, "nextPage" | "hasMore"
   try {
     const whole = res.format === "embedded" ? res.embedded && read.embedded() : read.json();
     // `path~regex` reads the cursor out of a string (a next-page URL); null, "" or false there is still the last page
-    const raw = getPath(whole, splitRegex(at).path);
-    const v = raw === null || raw === "" || raw === false ? raw : getPathRegex(whole, at);
+    const { path, regex } = splitRegex(at);
+    const raw = getPath(whole, path);
+    const last = raw === null || raw === "" || raw === false;
+    const v = regex === undefined || last ? raw : typeof raw === "string" ? cursorIn(raw, regex) : undefined;
     if ((typeof v === "string" && v !== "") || (typeof v === "number" && Number.isFinite(v)))
       return { nextPage: v, hasMore: true };
     return v === null || v === "" || v === false ? { hasMore: false } : {};
