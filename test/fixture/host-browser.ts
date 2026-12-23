@@ -1,6 +1,6 @@
 /** node:test module mocks require --experimental-test-module-mocks; launched by host-browser.test.ts. */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, mock, test } from "node:test";
@@ -17,6 +17,8 @@ let pageStatus = 200;
 let triggerStatus = 200;
 let cookieReads = 0;
 let profileJar: StoredCookie[];
+/** Chrome is asked for the stubbed jar only when the profile on disk may hold cookies: one it cannot read may. */
+const profileOnDisk = () => mkdirSync(join(process.env.API_ANYTHING_HOME!, "profile"), { recursive: true });
 const cookie: StoredCookie = {
   name: "sid",
   value: "profile-other-account",
@@ -264,6 +266,7 @@ test("a callOnly read can refresh profile cookies and run tier 3 without healing
     ],
   });
   saveSession("fixture", { cookies: [], values: { bearer: "expired" } });
+  profileOnDisk();
   const before = original();
   const result = await callPlanned(plan("read"), { fetchImpl: response(401) });
   assert.ok(result.ok, JSON.stringify(result));
@@ -335,6 +338,7 @@ test("a public credential read stays auth after tier-2 recovery, without calling
   });
   profileJar = [];
   pageStatus = 401;
+  profileOnDisk();
   const before = original();
   const result = await callPlanned(plan("read"), { fetchImpl: response(401) });
   assert.equal(result.class, "auth", JSON.stringify(result));

@@ -110,6 +110,9 @@ function fakeExe(name: string) {
   chmodSync(join(bin, name), 0o755);
 }
 
+/** setup writes the sh entry on macOS and Linux only */
+const posix = { skip: process.platform === "win32" };
+
 test("GUI apps get npx by absolute path (from PATH, else beside the running node) with node on PATH; shell agents keep bare npx", async () => {
   fakeExe("npx"); // without node beside it, node's own directory goes on PATH
   assert.deepEqual(guiServer(), {
@@ -727,104 +730,111 @@ test("CLI: --verify and --no-verify, with --share-only too; verification needs s
 
 /* ----------------------------------------------------------------- pin */
 
-test("--pin writes this version into every config it writes, and moves an older pin of setup's own entry", async () => {
-  fakeExe("npx");
-  fakeExe("node");
-  write(paths.claudeJson(), "{}");
-  write(paths.cursorJson(), "{}");
-  write(paths.codexToml(), 'model = "o3"\n');
-  write(paths.hermesYaml(), "mcp_servers:\n  other:\n    command: x\n");
-  assert.deepEqual(serverEntry(true).args, ["-y", `api-anything@${VERSION}`, "mcp"]);
-  const pinned = launch(serverEntry(true)).args;
-  assert.deepEqual(pinned.slice(2), ["npx", `api-anything@${VERSION}`, "mcp"]);
-  const r = await setup({ agents: ["claude-code", "cursor", "codex", "hermes"], pin: true, share: false });
-  assert.deepEqual(
-    r.agents.map((a) => [a.agent, a.mcp, a.pinned]),
-    [
-      ["claude-code", "added", VERSION],
-      ["cursor", "added", VERSION],
-      ["codex", "added", VERSION],
-      ["hermes", "added", VERSION],
-    ],
-  );
-  assert.deepEqual(json(paths.claudeJson()).mcpServers["api-anything"], { command: "/bin/sh", args: pinned });
-  assert.deepEqual(json(paths.cursorJson()).mcpServers["api-anything"], launch(guiServer(true)));
-  assert.match(
-    read(paths.codexToml()),
-    new RegExp(`, "npx", "api-anything@${VERSION.replaceAll(".", "\\.")}", "mcp"\\]`),
-  );
-  assert.match(read(paths.hermesYaml()), new RegExp(`/npx","api-anything@${VERSION.replaceAll(".", "\\.")}","mcp"\\]`));
-  assert.deepEqual(
-    configPins().map((p) => [p.agent, p.pinned]),
-    [
-      ["claude-code", VERSION],
-      ["codex", VERSION],
-      ["cursor", VERSION],
-      ["hermes", VERSION],
-    ],
-  );
+test(
+  "--pin writes this version into every config it writes, and moves an older pin of setup's own entry",
+  posix,
+  async () => {
+    fakeExe("npx");
+    fakeExe("node");
+    write(paths.claudeJson(), "{}");
+    write(paths.cursorJson(), "{}");
+    write(paths.codexToml(), 'model = "o3"\n');
+    write(paths.hermesYaml(), "mcp_servers:\n  other:\n    command: x\n");
+    assert.deepEqual(serverEntry(true).args, ["-y", `api-anything@${VERSION}`, "mcp"]);
+    const pinned = launch(serverEntry(true)).args;
+    assert.deepEqual(pinned.slice(2), ["npx", `api-anything@${VERSION}`, "mcp"]);
+    const r = await setup({ agents: ["claude-code", "cursor", "codex", "hermes"], pin: true, share: false });
+    assert.deepEqual(
+      r.agents.map((a) => [a.agent, a.mcp, a.pinned]),
+      [
+        ["claude-code", "added", VERSION],
+        ["cursor", "added", VERSION],
+        ["codex", "added", VERSION],
+        ["hermes", "added", VERSION],
+      ],
+    );
+    assert.deepEqual(json(paths.claudeJson()).mcpServers["api-anything"], { command: "/bin/sh", args: pinned });
+    assert.deepEqual(json(paths.cursorJson()).mcpServers["api-anything"], launch(guiServer(true)));
+    assert.match(
+      read(paths.codexToml()),
+      new RegExp(`, "npx", "api-anything@${VERSION.replaceAll(".", "\\.")}", "mcp"\\]`),
+    );
+    assert.match(
+      read(paths.hermesYaml()),
+      new RegExp(`/npx","api-anything@${VERSION.replaceAll(".", "\\.")}","mcp"\\]`),
+    );
+    assert.deepEqual(
+      configPins().map((p) => [p.agent, p.pinned]),
+      [
+        ["claude-code", VERSION],
+        ["codex", VERSION],
+        ["cursor", VERSION],
+        ["hermes", VERSION],
+      ],
+    );
 
-  // a run without --pin leaves a pinned entry as it is
-  const plain = await setup({ agents: ["claude-code"], share: false });
-  assert.deepEqual([plain.agents[0]!.mcp, plain.agents[0]!.pinned], ["kept", VERSION]);
+    // a run without --pin leaves a pinned entry as it is
+    const plain = await setup({ agents: ["claude-code"], share: false });
+    assert.deepEqual([plain.agents[0]!.mcp, plain.agents[0]!.pinned], ["kept", VERSION]);
 
-  // an older version pinned them: --pin from this one moves each pin, and keeps the rest of the entry
-  const old = ["-y", "api-anything@0.0.1", "mcp"];
-  write(
-    paths.claudeJson(),
-    JSON.stringify({ mcpServers: { "api-anything": { type: "stdio", command: "npx", args: old, env: {} } } }),
-  );
-  write(paths.cursorJson(), JSON.stringify({ mcpServers: { "api-anything": { ...guiServer(), args: old } } }));
-  write(
-    paths.codexToml(),
-    `model = "o3"\n\n[mcp_servers.api-anything]\ncommand = "npx"\nargs = ["-y", "api-anything@0.0.1", "mcp"]\nstartup_timeout_sec = 30\n`,
-  );
-  write(
-    paths.hermesYaml(),
-    `mcp_servers:\n  api-anything:\n    enabled: true\n    command: "${guiServer().command}"\n    args: ${JSON.stringify(old)}\n  other:\n    command: x\n`,
-  );
-  assert.deepEqual(
-    configPins().map((p) => p.pinned),
-    ["0.0.1", "0.0.1", "0.0.1", "0.0.1"],
-  );
-  const dry = await setup({ agents: ["claude-code", "cursor", "codex", "hermes"], pin: true, dryRun: true });
-  assert.deepEqual(
-    dry.agents.map((a) => a.mcp),
-    ["would update", "would update", "would update", "would update"],
-  );
-  assert.match(summary(dry), new RegExp(`pin would move to api-anything@${VERSION.replaceAll(".", "\\.")}`));
-  const moved = await setup({ agents: ["claude-code", "cursor", "codex", "hermes"], pin: true, share: false });
-  assert.deepEqual(
-    moved.agents.map((a) => [a.mcp, a.pinned]),
-    [
-      ["updated", VERSION],
-      ["updated", VERSION],
-      ["updated", VERSION],
-      ["updated", VERSION],
-    ],
-  );
-  assert.deepEqual(json(paths.claudeJson()).mcpServers["api-anything"], {
-    type: "stdio",
-    command: "/bin/sh",
-    args: pinned,
-    env: {},
-  });
-  assert.match(read(paths.codexToml()), /startup_timeout_sec = 30\n$/, "the table's other keys are kept");
-  assert.match(read(paths.hermesYaml()), / {2}other:\n {4}command: x\n$/, "the other server is kept");
-  assert.deepEqual(
-    configPins().map((p) => p.pinned),
-    [VERSION, VERSION, VERSION, VERSION],
-  );
+    // an older version pinned them: --pin from this one moves each pin, and keeps the rest of the entry
+    const old = ["-y", "api-anything@0.0.1", "mcp"];
+    write(
+      paths.claudeJson(),
+      JSON.stringify({ mcpServers: { "api-anything": { type: "stdio", command: "npx", args: old, env: {} } } }),
+    );
+    write(paths.cursorJson(), JSON.stringify({ mcpServers: { "api-anything": { ...guiServer(), args: old } } }));
+    write(
+      paths.codexToml(),
+      `model = "o3"\n\n[mcp_servers.api-anything]\ncommand = "npx"\nargs = ["-y", "api-anything@0.0.1", "mcp"]\nstartup_timeout_sec = 30\n`,
+    );
+    write(
+      paths.hermesYaml(),
+      `mcp_servers:\n  api-anything:\n    enabled: true\n    command: "${guiServer().command}"\n    args: ${JSON.stringify(old)}\n  other:\n    command: x\n`,
+    );
+    assert.deepEqual(
+      configPins().map((p) => p.pinned),
+      ["0.0.1", "0.0.1", "0.0.1", "0.0.1"],
+    );
+    const dry = await setup({ agents: ["claude-code", "cursor", "codex", "hermes"], pin: true, dryRun: true });
+    assert.deepEqual(
+      dry.agents.map((a) => a.mcp),
+      ["would update", "would update", "would update", "would update"],
+    );
+    assert.match(summary(dry), new RegExp(`pin would move to api-anything@${VERSION.replaceAll(".", "\\.")}`));
+    const moved = await setup({ agents: ["claude-code", "cursor", "codex", "hermes"], pin: true, share: false });
+    assert.deepEqual(
+      moved.agents.map((a) => [a.mcp, a.pinned]),
+      [
+        ["updated", VERSION],
+        ["updated", VERSION],
+        ["updated", VERSION],
+        ["updated", VERSION],
+      ],
+    );
+    assert.deepEqual(json(paths.claudeJson()).mcpServers["api-anything"], {
+      type: "stdio",
+      command: "/bin/sh",
+      args: pinned,
+      env: {},
+    });
+    assert.match(read(paths.codexToml()), /startup_timeout_sec = 30\n$/, "the table's other keys are kept");
+    assert.match(read(paths.hermesYaml()), / {2}other:\n {4}command: x\n$/, "the other server is kept");
+    assert.deepEqual(
+      configPins().map((p) => p.pinned),
+      [VERSION, VERSION, VERSION, VERSION],
+    );
 
-  // an entry setup did not write (a global install) is never touched, pin or not
-  const own = { command: "api-anything", args: ["mcp"] };
-  write(paths.cursorJson(), JSON.stringify({ mcpServers: { "api-anything": own } }));
-  assert.equal((await setup({ agents: ["cursor"], pin: true, share: false })).agents[0]!.mcp, "kept");
-  assert.deepEqual(json(paths.cursorJson()).mcpServers["api-anything"], own);
-  assert.equal(configPins().find((p) => p.agent === "cursor")?.pinned, "custom");
-});
+    // an entry setup did not write (a global install) is never touched, pin or not
+    const own = { command: "api-anything", args: ["mcp"] };
+    write(paths.cursorJson(), JSON.stringify({ mcpServers: { "api-anything": own } }));
+    assert.equal((await setup({ agents: ["cursor"], pin: true, share: false })).agents[0]!.mcp, "kept");
+    assert.deepEqual(json(paths.cursorJson()).mcpServers["api-anything"], own);
+    assert.equal(configPins().find((p) => p.agent === "cursor")?.pinned, "custom");
+  },
+);
 
-test("moving a pin changes only the launch: the npx it names, env, cwd and other fields stay", async () => {
+test("moving a pin changes only the launch: the npx it names, env, cwd and other fields stay", posix, async () => {
   fakeExe("npx");
   fakeExe("node");
   const old = ["-y", "api-anything@0.0.1", "mcp"];
@@ -929,7 +939,7 @@ test("CLI: mcp --print-config --pin prints the pinned npx form; status shows eac
 
 /* ------------------------------------------------------- what setup writes */
 
-test("Windows, which has no sh, keeps the plain npx entry", () => {
+test("Windows, which has no sh, keeps the plain npx entry", posix, () => {
   const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
   Object.defineProperty(process, "platform", { ...platform, value: "win32" });
   try {
@@ -940,112 +950,116 @@ test("Windows, which has no sh, keeps the plain npx entry", () => {
   assert.equal(launch(SERVER).command, "/bin/sh");
 });
 
-test("the command holds nothing a client would expand or have to escape", () => {
+test("the command holds nothing a client would expand or have to escape", posix, () => {
   const script = launch(SERVER).args[1]!;
   assert.ok(!script.includes("${"), "Claude Code, Cursor, VS Code and Hermes expand a braced name");
   assert.doesNotMatch(script, /['\\\n]/);
   assert.deepEqual(launch(guiServer(true)).args.slice(0, 2), ["-c", script], "npx's path is an argument, not in it");
 });
 
-test("setup run again moves its old npx entries to the new form, and keeps env, pins and every other field", async () => {
-  fakeExe("npx");
-  fakeExe("node");
-  const env = { API_ANYTHING_HOME: "/data/a b", API_ANYTHING_LOCAL_ONLY: "1" };
-  const old = (pkg: string, command = "npx") => ({ command, args: ["-y", pkg, "mcp"] });
-  const now = (pkg: string, command = "npx") => launch(old(pkg, command));
-  const path = guiServer().env!.PATH!;
-  const servers = (e: object) => JSON.stringify({ mcpServers: { other: { command: "x" }, "api-anything": e } });
-  write(paths.claudeJson(), servers({ type: "stdio", ...old("api-anything"), env }));
-  write(paths.cursorJson(), servers({ ...old("api-anything", "/nvm/v22/bin/npx"), env: { PATH: "/p", ...env } }));
-  write(paths.desktopJson(), servers({ ...old("api-anything@0.7.0"), env }));
-  write(paths.geminiJson(), servers({ ...old("api-anything"), trust: true }));
-  write(
-    paths.vscodeJson(),
-    JSON.stringify({ servers: { "api-anything": { type: "stdio", ...old("api-anything"), envFile: "/e" } } }),
-  );
-  const toml = (command: string, args: string) =>
-    `[mcp_servers.api-anything]\ncommand = ${command}\nargs = ${args}\nstartup_timeout_sec = 30\n\n[mcp_servers.api-anything.env]\nAPI_ANYTHING_HOME = "/data/a b"\n`;
-  write(paths.codexToml(), toml('"npx"', '["-y", "api-anything@0.7.0", "mcp"]'));
-  const yaml = (command: string, args: string[]) =>
-    `mcp_servers:\n  api-anything:\n    enabled: true\n    command: ${command}\n    args: ${JSON.stringify(args)}\n    env:\n      PATH: "/p"\n      API_ANYTHING_HOME: "/data/a b"\n  other:\n    command: x\n`;
-  write(paths.hermesYaml(), yaml("/nvm/v22/bin/npx", old("api-anything").args));
-  const files = [
-    paths.claudeJson(),
-    paths.codexToml(),
-    paths.cursorJson(),
-    paths.desktopJson(),
-    paths.hermesYaml(),
-    paths.geminiJson(),
-    paths.vscodeJson(),
-  ];
-  const before = files.map(read);
-  const pins = configPins();
-  assert.deepEqual(
-    pins.map((p) => p.pinned),
-    [false, "0.7.0", false, "0.7.0", false, false, false],
-  );
+test(
+  "setup run again moves its old npx entries to the new form, and keeps env, pins and every other field",
+  posix,
+  async () => {
+    fakeExe("npx");
+    fakeExe("node");
+    const env = { API_ANYTHING_HOME: "/data/a b", API_ANYTHING_LOCAL_ONLY: "1" };
+    const old = (pkg: string, command = "npx") => ({ command, args: ["-y", pkg, "mcp"] });
+    const now = (pkg: string, command = "npx") => launch(old(pkg, command));
+    const path = guiServer().env!.PATH!;
+    const servers = (e: object) => JSON.stringify({ mcpServers: { other: { command: "x" }, "api-anything": e } });
+    write(paths.claudeJson(), servers({ type: "stdio", ...old("api-anything"), env }));
+    write(paths.cursorJson(), servers({ ...old("api-anything", "/nvm/v22/bin/npx"), env: { PATH: "/p", ...env } }));
+    write(paths.desktopJson(), servers({ ...old("api-anything@0.7.0"), env }));
+    write(paths.geminiJson(), servers({ ...old("api-anything"), trust: true }));
+    write(
+      paths.vscodeJson(),
+      JSON.stringify({ servers: { "api-anything": { type: "stdio", ...old("api-anything"), envFile: "/e" } } }),
+    );
+    const toml = (command: string, args: string) =>
+      `[mcp_servers.api-anything]\ncommand = ${command}\nargs = ${args}\nstartup_timeout_sec = 30\n\n[mcp_servers.api-anything.env]\nAPI_ANYTHING_HOME = "/data/a b"\n`;
+    write(paths.codexToml(), toml('"npx"', '["-y", "api-anything@0.7.0", "mcp"]'));
+    const yaml = (command: string, args: string[]) =>
+      `mcp_servers:\n  api-anything:\n    enabled: true\n    command: ${command}\n    args: ${JSON.stringify(args)}\n    env:\n      PATH: "/p"\n      API_ANYTHING_HOME: "/data/a b"\n  other:\n    command: x\n`;
+    write(paths.hermesYaml(), yaml("/nvm/v22/bin/npx", old("api-anything").args));
+    const files = [
+      paths.claudeJson(),
+      paths.codexToml(),
+      paths.cursorJson(),
+      paths.desktopJson(),
+      paths.hermesYaml(),
+      paths.geminiJson(),
+      paths.vscodeJson(),
+    ];
+    const before = files.map(read);
+    const pins = configPins();
+    assert.deepEqual(
+      pins.map((p) => p.pinned),
+      [false, "0.7.0", false, "0.7.0", false, false, false],
+    );
 
-  const dry = await setup({ agents: [...ALL], dryRun: true });
-  assert.deepEqual(
-    dry.agents.map((a) => a.mcp),
-    ALL.map(() => "would update"),
-  );
-  assert.match(summary(dry), /Codex: entry would be updated, so npx no longer stays running beside the server/);
-  assert.deepEqual(files.map(read), before);
-  assert.ok(!files.some((f) => existsSync(`${f}.bak-api-anything`)));
+    const dry = await setup({ agents: [...ALL], dryRun: true });
+    assert.deepEqual(
+      dry.agents.map((a) => a.mcp),
+      ALL.map(() => "would update"),
+    );
+    assert.match(summary(dry), /Codex: entry would be updated, so npx no longer stays running beside the server/);
+    assert.deepEqual(files.map(read), before);
+    assert.ok(!files.some((f) => existsSync(`${f}.bak-api-anything`)));
 
-  const r = await setup({ agents: [...ALL], share: false });
-  assert.deepEqual(
-    r.agents.map((a) => [a.mcp, a.pinned, a.backup]),
-    files.map((f, i) => ["updated", pins[i]!.pinned || undefined, `${f}.bak-api-anything`]),
-  );
-  assert.match(summary(r), /Codex: entry updated, so npx .* \(pinned to api-anything@0\.7\.0\)/);
-  assert.deepEqual(
-    files.map((f) => read(`${f}.bak-api-anything`)),
-    before,
-  );
-  const entry = (file: string) => json(file).mcpServers["api-anything"];
-  assert.deepEqual(entry(paths.claudeJson()), { type: "stdio", ...now("api-anything"), env });
-  assert.deepEqual(json(paths.claudeJson()).mcpServers.other, { command: "x" });
-  assert.deepEqual(entry(paths.cursorJson()), {
-    ...now("api-anything", "/nvm/v22/bin/npx"),
-    env: { PATH: "/p", ...env },
-  });
-  assert.deepEqual(entry(paths.desktopJson()), { ...now("api-anything@0.7.0"), env: { ...env, PATH: path } });
-  assert.deepEqual(entry(paths.geminiJson()), { ...now("api-anything"), trust: true });
-  assert.deepEqual(json(paths.vscodeJson()).servers["api-anything"], {
-    type: "stdio",
-    ...now("api-anything"),
-    envFile: "/e",
-    env: { PATH: path },
-  });
-  assert.equal(
-    read(paths.codexToml()),
-    toml(
-      '"/bin/sh"',
-      `[${now("api-anything@0.7.0")
-        .args.map((a) => JSON.stringify(a))
-        .join(", ")}]`,
-    ),
-  );
-  assert.equal(read(paths.hermesYaml()), yaml('"/bin/sh"', now("api-anything", "/nvm/v22/bin/npx").args));
+    const r = await setup({ agents: [...ALL], share: false });
+    assert.deepEqual(
+      r.agents.map((a) => [a.mcp, a.pinned, a.backup]),
+      files.map((f, i) => ["updated", pins[i]!.pinned || undefined, `${f}.bak-api-anything`]),
+    );
+    assert.match(summary(r), /Codex: entry updated, so npx .* \(pinned to api-anything@0\.7\.0\)/);
+    assert.deepEqual(
+      files.map((f) => read(`${f}.bak-api-anything`)),
+      before,
+    );
+    const entry = (file: string) => json(file).mcpServers["api-anything"];
+    assert.deepEqual(entry(paths.claudeJson()), { type: "stdio", ...now("api-anything"), env });
+    assert.deepEqual(json(paths.claudeJson()).mcpServers.other, { command: "x" });
+    assert.deepEqual(entry(paths.cursorJson()), {
+      ...now("api-anything", "/nvm/v22/bin/npx"),
+      env: { PATH: "/p", ...env },
+    });
+    assert.deepEqual(entry(paths.desktopJson()), { ...now("api-anything@0.7.0"), env: { ...env, PATH: path } });
+    assert.deepEqual(entry(paths.geminiJson()), { ...now("api-anything"), trust: true });
+    assert.deepEqual(json(paths.vscodeJson()).servers["api-anything"], {
+      type: "stdio",
+      ...now("api-anything"),
+      envFile: "/e",
+      env: { PATH: path },
+    });
+    assert.equal(
+      read(paths.codexToml()),
+      toml(
+        '"/bin/sh"',
+        `[${now("api-anything@0.7.0")
+          .args.map((a) => JSON.stringify(a))
+          .join(", ")}]`,
+      ),
+    );
+    assert.equal(read(paths.hermesYaml()), yaml('"/bin/sh"', now("api-anything", "/nvm/v22/bin/npx").args));
 
-  assert.deepEqual(configPins(), pins, "status reports the same pins from the new form");
-  const after = files.map(read);
-  const again = await setup({ agents: [...ALL], share: false });
-  assert.ok(again.agents.every((a) => a.mcp === "unchanged" || a.mcp === "kept"));
-  assert.deepEqual(files.map(read), after);
+    assert.deepEqual(configPins(), pins, "status reports the same pins from the new form");
+    const after = files.map(read);
+    const again = await setup({ agents: [...ALL], share: false });
+    assert.ok(again.agents.every((a) => a.mcp === "unchanged" || a.mcp === "kept"));
+    assert.deepEqual(files.map(read), after);
 
-  // --pin moves the pin of the new form too
-  const pinned = await setup({ agents: [...ALL], pin: true, share: false });
-  assert.deepEqual(
-    pinned.agents.map((a) => [a.mcp, a.pinned]),
-    ALL.map(() => ["updated", VERSION]),
-  );
-  assert.deepEqual(entry(paths.claudeJson()), { type: "stdio", ...now(`api-anything@${VERSION}`), env });
-});
+    // --pin moves the pin of the new form too
+    const pinned = await setup({ agents: [...ALL], pin: true, share: false });
+    assert.deepEqual(
+      pinned.agents.map((a) => [a.mcp, a.pinned]),
+      ALL.map(() => ["updated", VERSION]),
+    );
+    assert.deepEqual(entry(paths.claudeJson()), { type: "stdio", ...now(`api-anything@${VERSION}`), env });
+  },
+);
 
-test("an npx or sh entry setup did not write stays as it is, --pin or not", async () => {
+test("an npx or sh entry setup did not write stays as it is, --pin or not", posix, async () => {
   const { command, args } = launch(SERVER);
   for (const mine of [
     { command: "npx", args: ["-y", "api-anything", "mcp", "--allow-writes"] },
@@ -1121,7 +1135,6 @@ function run(e: { command: string; args: string[] }, o: { input?: string; onUp?:
     child.on("close", (code) => resolve({ pid: child.pid!, code, stdout, stderr })),
   );
 }
-const posix = { skip: process.platform === "win32" };
 
 test(
   "the command run for real: the server replaces the shell, and stdin, stdout and signals are its own",
