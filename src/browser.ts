@@ -1184,6 +1184,10 @@ export interface Streaming {
   unread?: boolean;
   /** taken by an exchange */
   claimed?: boolean;
+  /** what the browser says it received, decoded, whether or not it hands the pieces over */
+  size?: number;
+  /** its loading failed: what came is not all of it */
+  failed?: boolean;
 }
 
 /**
@@ -1205,7 +1209,7 @@ export function keepPiece(s: Streaming, buf: Buffer): Buffer {
  * never reads an EventSource's. Each stream's pieces are kept up to `MAX_BODY_BYTES`; the page itself
  * is not touched and gets every byte as before.
  */
-async function streamTap(ctx: BrowserContext, page: Page) {
+export async function streamTap(ctx: Pick<BrowserContext, "newCDPSession">, page: Page) {
   const cdp = await ctx.newCDPSession(page);
   const methods = new Map<string, string>();
   const streams = new Map<string, Streaming>();
@@ -1215,6 +1219,17 @@ async function streamTap(ctx: BrowserContext, page: Page) {
     if (!s || !data) return;
     const kept = keepPiece(s, Buffer.from(data, "base64"));
     if (kept.byteLength && carriesField(decoders.get(id)!.decode(kept, { stream: true }))) s.last = Date.now();
+  };
+  /**
+   * A short stream can be over before the ask to follow it reaches a busy browser, which then refuses it.
+   * It still holds the body and has said how long it is, so one within the cap is read whole. True when it was.
+   */
+  const finished = async (requestId: string, s: Streaming) => {
+    for (const end = Date.now() + 1000; !s.ended && Date.now() < end; ) await sleep(20);
+    if (!s.ended || s.failed || (s.size ?? 0) > MAX_BODY_BYTES) return false;
+    const r = await cdp.send("Network.getResponseBody", { requestId });
+    add(requestId, r.base64Encoded ? r.body : Buffer.from(r.body).toString("base64"));
+    return true;
   };
   cdp.on("Network.requestWillBeSent", (e) => void methods.set(e.requestId, e.request.method));
   cdp.on("Network.responseReceived", (e) => {
@@ -1238,20 +1253,28 @@ async function streamTap(ctx: BrowserContext, page: Page) {
         add(e.requestId, r.bufferedData);
         s.ready = true;
       },
-      () => {
-        s.unread = true;
+      async () => {
+        s.unread = !(await finished(e.requestId, s).catch(() => false));
         s.ready = true;
       },
     );
   });
-  cdp.on("Network.dataReceived", (e) => add(e.requestId, e.data));
+  cdp.on("Network.dataReceived", (e) => {
+    const s = streams.get(e.requestId);
+    if (s) s.size = (s.size ?? 0) + e.dataLength;
+    add(e.requestId, e.data);
+  });
   const done = ({ requestId }: { requestId: string }) => {
     methods.delete(requestId);
     const s = streams.get(requestId);
     if (s) s.ended = true;
   };
   cdp.on("Network.loadingFinished", done);
-  cdp.on("Network.loadingFailed", done);
+  cdp.on("Network.loadingFailed", (e) => {
+    const s = streams.get(e.requestId);
+    if (s) s.failed = true;
+    done(e);
+  });
   await cdp.send("Network.enable");
   return {
     /** the stream answering this request, once the session has seen its response (up to a second later) */
