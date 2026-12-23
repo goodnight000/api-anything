@@ -1984,7 +1984,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
       sealed = true;
       const tapOf = (p: Page) => within(Promise.resolve(taps.get(p)), undefined);
       const emptied = new Set<Page>();
-      for (const end = Date.now() + 3 * SEAL_MS; Date.now() < end; ) {
+      for (let end = Date.now() + 3 * SEAL_MS; Date.now() < end; ) {
         // an attached browser that went away has no tab left to empty, and reports none closing
         if (inAttached(ctx) && !ctx.browser()?.isConnected()) break;
         await within(Promise.all([...adopting, ...taps.values()]), []);
@@ -2005,7 +2005,10 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
         }
         if (fresh.length) {
           await sleep(LATE_MS);
+          end += LATE_MS; // it takes nothing from the time a page that comes meanwhile gets
           await Promise.all(fresh.map(async (p) => within(Promise.resolve((await tapOf(p))?.answered()), undefined)));
+          // a popup that came meanwhile is the run's own once its guard is on, and no stray to close as it is
+          await within(Promise.all([...adopting, ...taps.values()]), []);
         }
         while (deciding > 0 && Date.now() < end) await sleep(20);
         // Through the browser's own session: a stray has no page to close it by, and the page
