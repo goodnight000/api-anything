@@ -590,7 +590,11 @@ export function holdRecovery(
   let set = false;
   updateState((s) => {
     set = (s.ended[safeName(site)] ?? 0) < began;
-    if (set) s.recovery[key(safeName(site), op)] = held;
+    if (!set) return;
+    s.recovery[key(safeName(site), op)] = held;
+    // a re-import of the same cookies is told as `unchanged` for as long as the hold lasts, or it would end it
+    const pushed = s.pushed[safeName(site)];
+    if (pushed && pushed.until > now) pushed.until = held.until;
   });
   return set ? held : undefined;
 }
