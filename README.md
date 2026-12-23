@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.svg">
-  <img alt="API Anything. Paste a link, get the data. The address of an arXiv paper returns its title, date and authors as JSON." src="docs/media/hero-light.svg" width="100%">
+  <img alt="API Anything. Website data in one call, no API key. The address of a Google Maps search for ramen in Vancouver returns 20 places with their ratings and review counts." src="docs/media/hero-light.svg" width="100%">
 </picture>
 
 [![npm](https://img.shields.io/npm/v/api-anything?color=cb3837&logo=npm&logoColor=white)](https://www.npmjs.com/package/api-anything)
@@ -11,7 +11,7 @@
 [![CI](https://github.com/goodnight000/api-anything/actions/workflows/ci.yml/badge.svg)](https://github.com/goodnight000/api-anything/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3987e5)](LICENSE)
 
-[What it does](#what-you-can-do-with-it) · [Connect your agent](#connect-your-agent) · [Sites](#sites-that-work-out-of-the-box) · [Teach it a site](#teach-it-a-new-site) · [Speed](#compared-with-driving-a-browser) · [Safety](#safety) · [Docs](#docs) · [Website](https://apianything.sh)
+[Why not curl](#why-not-just-curl-the-page) · [What it does](#what-you-can-do-with-it) · [Connect your agent](#connect-your-agent) · [Sites](#sites-that-work-out-of-the-box) · [Teach it a site](#teach-it-a-new-site) · [Speed](#compared-with-driving-a-browser) · [Safety](#safety) · [Docs](#docs) · [Website](https://apianything.sh)
 
 </div>
 
@@ -22,52 +22,63 @@ soon as you install it, and you can teach it more.
 Try it. You need Node 22.13 or newer, and no account, API key or browser:
 
 ```sh
-npx -y api-anything call https://arxiv.org/abs/1706.03762 --fields title,submitted
+npx -y api-anything call 'https://www.google.com/maps/search/ramen+in+vancouver' --fields name,rating,reviews
 ```
 
-```json
-{"ok":true,"class":"ok","tier":1,"data":[{"title":"Attention Is All You Need","submitted":"2017/06/12"}],
- "ms":88,"resolved":{"site":"arxiv","op":"getPaper"}}
+```text
+{"ok":true,"class":"ok","tier":1,"data":[
+  {"name":"KINTON RAMEN ROBSON","rating":4.6,"reviews":2025},
+  {"name":"Ramen Danbo Robson","rating":4.6,"reviews":5957},
+  {"name":"Ichiya Japanese Ramen","rating":4.7,"reviews":578}, ...]}
 ```
 
 `tier: 1` means plain HTTP, with no browser. If a call fails, the answer says why and what to do next.
 
-## What you can do with it
+## Why not just curl the page?
 
-Every answer below is a real one from December 23, 2026, cut short.
+Because the page often doesn't have the answer in it. The browser asks for the data afterwards, and that
+is the request API Anything learned. The same addresses on December 23, 2026, with `curl` sending
+Chrome's user agent:
+
+| | What `curl` gets | What this gets |
+|---|---|---|
+| Google Maps, ramen in Vancouver | 217 KB, and not one restaurant in it | 20 places with ratings, 3 KB |
+| NASA's profile on X | 15 KB, an empty shell | bio, followers and post count, 1 KB |
+| Google Flights, SFO to New York | 3.9 MB, with the prices inside scripts | flights with prices, 2 KB |
+| YouTube, a search | 1.5 MB, with the videos inside scripts | 20 videos with view counts, 3 KB |
+
+An agent that reads pages pays for every one of those kilobytes. Here it gets only the fields you name.
+
+## What you can do with it
 
 **Ask your agent things that live on websites.** [Connect it](#connect-your-agent), then ask:
 
-> What does Goodreads rate Piranesi, and what is the cheapest flight from SFO to New York on April 15?
+> Find a ramen place in Vancouver with at least 4.7 stars, and the cheapest flight there from SFO on April 15.
 
-```text
-goodreads searchBooks       Piranesi, Susanna Clarke, 4.19
-google-flights search       JetBlue, SFO to JFK, $139
-```
+It picks the calls itself, here `google-maps searchPlaces` and `google-flights search`, and answers from
+their JSON.
 
-**Turn a page into a spreadsheet.** A jobs board's first 50 openings as CSV:
+**Turn a search into a spreadsheet.** The same 20 places as a CSV file:
 
 ```sh
-npx -y api-anything call https://job-boards.greenhouse.io/anthropic --fields title,location,url --out jobs.csv
+npx -y api-anything call 'https://www.google.com/maps/search/ramen+in+vancouver' \
+  --fields name,rating,reviews,website --out ramen.csv
 ```
 
-**Hear only what changed.** Run it on a schedule. It remembers its last answer and reports what is
-new, gone or different:
+**Watch a price.** Run this on a schedule. It remembers its last answer and reports only what is new,
+gone or different:
 
 ```sh
-npx -y api-anything call hacker-news frontPage --changes-only --watch news
-```
-
-```json
-{"changed":[{"item":{"title":"Shellvetica","points":"553 points"},"was":{"points":"550 points"}}],"unchanged":13}
+npx -y api-anything call google-flights search origin=SFO destination=NYC date=2027-04-15 \
+  --changes-only --watch april-trip
 ```
 
 **Look up many things at once.** One JSON line in, one line out, in order, from different sites:
 
 ```sh
 printf '%s\n' \
-  '{"site":"arxiv","op":"getPaper","args":{"id":"1706.03762"}}' \
-  '{"site":"npm","op":"getLatestVersion","args":{"name":"api-anything"}}' |
+  '{"site":"x","op":"getUser","args":{"screen_name":"NASA"}}' \
+  '{"site":"youtube","op":"search","args":{"q":"nasa launch"}}' |
   npx -y api-anything batch -
 ```
 
@@ -76,8 +87,8 @@ printf '%s\n' \
 ```ts
 import { call } from "api-anything";
 
-const r = await call("ikea", "getProduct", { slug: "konstrunda-stool-pine-80623716" });
-if (r.ok) console.log(r.data); // { name: "KONSTRUNDA Stool - pine", price: "59.99", currency: "USD", ... }
+const r = await call("google-maps", "searchPlaces", { query: "ramen in vancouver" });
+if (r.ok) console.log(r.data); // [{ name: "KINTON RAMEN ROBSON", rating: 4.6, reviews: 2025, ... }, ...]
 ```
 
 It can also write a [typed client](docs/REFERENCE.md) for a site, run as a
@@ -164,7 +175,7 @@ installs check them before they go live. [Learning, step by step](docs/QUICKSTAR
 ## Compared with driving a browser
 
 A browser agent can use any page, so it is the more general tool. API Anything is for the reads you
-repeat: it skips the page and returns only the fields you name.
+repeat: it skips the page.
 
 <!-- race -->
 

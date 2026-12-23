@@ -92,35 +92,36 @@ function doc(w, h, label, t, body, css = "") {
 }
 
 /**
- * What the first command of the README does: a page's address goes in, its fields come out. The answers
- * are real ones, cut to a few fields (api-anything 0.9.0, 2026-12-23, plain HTTP).
+ * What a call answers where the page itself says nothing: the addresses of a Google Maps and a YouTube
+ * search, and a Google Flights read by name. Real answers, cut to a few fields (api-anything 0.9.0,
+ * 2026-12-23, plain HTTP). Pick only sites whose data curl does not get: the point of the picture.
  */
-const LINKS = [
+const EXAMPLES = [
   {
-    url: "https://arxiv.org/abs/1706.03762",
-    what: "arxiv getPaper",
-    fields: [
-      ["title", '"Attention Is All You Need"'],
-      ["submitted", '"2017/06/12"'],
-      ["authors", '["Vaswani, Ashish", "Shazeer, Noam", ...]'],
+    in: "google.com/maps/search/ramen+in+vancouver",
+    what: "20 places, plain HTTP, no browser, no API key",
+    rows: [
+      ["KINTON RAMEN ROBSON", "4.6", "2,025 reviews"],
+      ["Ramen Danbo Robson", "4.6", "5,957 reviews"],
+      ["Ichiya Japanese Ramen", "4.7", "578 reviews"],
     ],
   },
   {
-    url: "https://www.youtube.com/watch?v=jNQXAC9IVRw",
-    what: "youtube getVideo",
-    fields: [
-      ["title", '"Me at the zoo"'],
-      ["channel", '"jawed"'],
-      ["views", '"452332492"'],
+    in: "google-flights search origin=SFO destination=NYC ...",
+    what: "flights with prices, plain HTTP, no browser, no API key",
+    rows: [
+      ["JetBlue", "$139", "SFO to JFK"],
+      ["United", "$149", "SFO to LGA"],
+      ["American", "$149", "SFO to EWR"],
     ],
   },
   {
-    url: "https://www.ikea.com/us/en/p/konstrunda-stool-pine-80623716/",
-    what: "ikea getProduct",
-    fields: [
-      ["name", '"KONSTRUNDA Stool - pine"'],
-      ["price", '"59.99"'],
-      ["currency", '"USD"'],
+    in: "youtube.com/results?search_query=how+to+fold+a+...",
+    what: "20 videos, plain HTTP, no browser, no API key",
+    rows: [
+      ["How to Fold A Fitted Sheet", "", "25,089,843 views"],
+      ["How to Fold a Fitted Sheet ...", "", "6,298,993 views"],
+      ["Martha Stewart's Best Fold...", "", "4,086,775 views"],
     ],
   },
 ];
@@ -133,44 +134,33 @@ function hero(t) {
     w = 584,
     h = 288;
   const each = 5; // seconds an example stays
-  const all = LINKS.length * each;
-  const share = 100 / LINKS.length;
+  const share = 100 / EXAMPLES.length;
   const css =
-    `.ex{opacity:0;animation:ex ${all}s linear infinite}.first{opacity:1}` +
+    `.ex{opacity:0;animation:ex ${EXAMPLES.length * each}s linear infinite}.first{opacity:1}` +
     `@keyframes ex{0%{opacity:0}1.5%,${r1(share - 1.5)}%{opacity:1}${r1(share)}%,100%{opacity:0}}`;
-  const example = (l, i) => {
-    const url = l.url.length > 52 ? `${l.url.slice(0, 51)}…` : l.url;
-    return (
-      `<g class="ex${i ? "" : " first"}" style="animation-delay:${i * each}s">` +
-      `<rect x="${x + 24}" y="${y + 56}" width="${w - 48}" height="42" rx="10" fill="${t.apiSoft}"/>` +
-      text(x + 42, y + 83, url, { size: 16, mono: true, fill: t.apiText }) +
-      text(x + 24, y + 130, `${l.what}, plain HTTP, no browser`, { size: 14, fill: t.muted }) +
-      text(x + 24, y + 164, "{", { size: 16, mono: true, fill: t.muted }) +
-      l.fields
-        .map(([k, v], n) =>
-          text(
-            x + 44,
-            y + 190 + n * 26,
-            [
-              [`"${k}"`, t.apiText],
-              [": ", t.muted],
-              [v, t.ok],
-              [n < l.fields.length - 1 ? "," : "", t.muted],
-            ],
-            { size: 16, mono: true, fill: t.text2 },
-          ),
-        )
-        .join("") +
-      text(x + 24, y + 190 + l.fields.length * 26, "}", { size: 16, mono: true, fill: t.muted }) +
-      "</g>"
-    );
-  };
+  const example = (e, i) =>
+    `<g class="ex${i ? "" : " first"}" style="animation-delay:${i * each}s">` +
+    `<rect x="${x + 24}" y="${y + 56}" width="${w - 48}" height="42" rx="10" fill="${t.apiSoft}"/>` +
+    text(x + 42, y + 83, e.in, { size: 16, mono: true, fill: t.apiText }) +
+    e.rows
+      .map(([name, mid, end], n) => {
+        const ry = y + 134 + n * 40;
+        return (
+          text(x + 24, ry, name, { size: 18, weight: 600, fill: t.text }) +
+          (mid ? text(x + 372, ry, mid, { size: 18, weight: 600, fill: t.ok, anchor: "end" }) : "") +
+          text(x + w - 24, ry, end, { size: 16, fill: t.text2, anchor: "end" }) +
+          `<path d="M${x + 24},${ry + 14}H${x + w - 24}" stroke="${t.border}"/>`
+        );
+      })
+      .join("") +
+    text(x + 24, y + 262, e.what, { size: 14, fill: t.muted }) +
+    "</g>";
   const body =
     asterisk(90, 88, 16, 7.5, t.text) +
     text(68, 178, "API Anything", { size: 74, weight: 700, fill: t.text, ls: -2.6 }) +
-    text(72, 236, "Paste a link. Get the data.", { size: 30, weight: 600, fill: t.text, ls: -0.4 }) +
-    text(72, 278, "Turns websites into calls your agent can make,", { size: 21, fill: t.text2 }) +
-    text(72, 306, "from MCP, the terminal or your code.", { size: 21, fill: t.text2 }) +
+    text(72, 236, "Website data in one call, no API key.", { size: 29, weight: 600, fill: t.text, ls: -0.5 }) +
+    text(72, 278, "One call from your agent, your terminal or your code.", { size: 20, fill: t.text2 }) +
+    text(72, 306, "JSON back, usually without opening a browser.", { size: 20, fill: t.text2 }) +
     `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="${t.panel}" stroke="${t.border}"/>` +
     text(
       x + 24,
@@ -181,11 +171,11 @@ function hero(t) {
       ],
       { size: 16, mono: true, fill: t.text },
     ) +
-    LINKS.map(example).join("");
+    EXAMPLES.map(example).join("");
   return doc(
     W,
     H,
-    "API Anything. Paste a link, get the data. Turns websites into calls your agent can make, from MCP, the terminal or your code. Example: the address of an arXiv paper returns its title, date and authors as JSON.",
+    "API Anything. Website data in one call, no API key: one call from your agent, your terminal or your code, JSON back, usually without opening a browser. Example: the address of a Google Maps search for ramen in Vancouver returns 20 places with their ratings and review counts.",
     t,
     body,
     css,
