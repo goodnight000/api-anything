@@ -65,14 +65,14 @@ jobs:
           REQUIRE_BROWSER: "1"
 
   windows:
-    # Observe Windows failures without gating CI while the Windows suite is being fixed (#316).
+    # In more parts than Linux: a Windows runner takes about twice as long for the same files.
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
-    name: windows (${{ matrix.shard }}/3)
+        shard: [1, 2, 3, 4, 5]
+    name: windows (${{ matrix.shard }}/5)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,8 +81,11 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      # a new machine's first Chrome can take over 30 s to start beside four test files that wait for it
       - run: >-
-          node --import tsx --test --test-shard=${{ matrix.shard }}/3
+          node -e "require('playwright-core').chromium.launch({ channel: 'chrome', timeout: 120000 }).then((b) => b.close())"
+      - run: >-
+          node --import tsx --test --test-shard=${{ matrix.shard }}/5
           "test/*.test.ts" "test/edge/*.test.ts" "registry/test/*.test.ts"
       - run: npm run smoke:pack
         if: ${{ !cancelled() && matrix.shard == 1 }}
@@ -163,7 +166,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [static, test, python, secrets]
+    needs: [static, test, windows, python, secrets]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

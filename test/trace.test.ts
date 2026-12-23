@@ -16,6 +16,7 @@ import { parseSite } from "../src/spec.js";
 import { saveSite } from "../src/store.js";
 import { traceEntry, traceOf } from "../src/trace.js";
 import { cli } from "./fixture/cli-run.js";
+import { removeDir } from "./fixture/home.js";
 import { type Fixture, startFixture } from "./fixture/server.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "aa-trace-"));
@@ -36,7 +37,7 @@ before(async () => {
 after(async () => {
   await closeBrowser();
   await fx.close();
-  rmSync(HOME, { recursive: true, force: true });
+  removeDir(HOME);
 });
 beforeEach(() => {
   rmSync(join(HOME, "state.json"), { force: true });

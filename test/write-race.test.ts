@@ -36,6 +36,11 @@ describe("two guarded runs at once", { skip }, () => {
     server = createServer((req, res) => {
       const url = new URL(req.url!, "http://x");
       if (url.pathname === "/item") sent.push(`${req.method} ${url.searchParams.get("id")}`);
+      if (url.pathname === "/late") return void setTimeout(() => res.end("{}"), 1500);
+      if (url.pathname === "/slow") {
+        res.setHeader("content-type", "text/html");
+        return void res.end("<script>fetch('/late')</script>");
+      }
       if (url.pathname !== "/page") return void res.end("{}");
       const [method, id] = [url.searchParams.get("method"), url.searchParams.get("id")];
       res.setHeader("content-type", "text/html");
@@ -91,7 +96,8 @@ describe("two guarded runs at once", { skip }, () => {
         await p.close();
         assert.equal(asked, 1);
       }
-      await ctx.unroute("**/*", count);
+      // a page still closing fails this too; the handler is gone all the same
+      await ctx.unroute("**/*", count).catch(() => {});
     }
   });
 
@@ -107,6 +113,43 @@ describe("two guarded runs at once", { skip }, () => {
     );
     for (const [i, id] of ids.entries())
       assert.equal(runs[i]!.exchanges.find((e) => e.request.url.endsWith(`/item?id=${id}`))?.aborted, true, id);
+    assert.deepEqual(sent, []);
+  });
+
+  // Playwright's first socket route fails when a page closes meanwhile, and Playwright keeps that failure for the
+  // life of the context: every later guarded run in the browser used to fail too
+  test("a browser that cannot take the socket guard is left to its other runs, and the guarded ones take a new one", async () => {
+    await closeBrowser();
+    sent = [];
+    const spoil = async (times: number) => {
+      const ctx = await openBrowser({ profileDir: profileDir() });
+      // the server side of the context, in this process: where the page that closes is met
+      const { _connection } = ctx as unknown as { _connection: { toImpl(x: unknown): Record<string, unknown> } };
+      const impl = _connection.toImpl(ctx) as { doExposePlaywrightBinding(): Promise<void> };
+      const expose = impl.doExposePlaywrightBinding.bind(impl);
+      impl.doExposePlaywrightBinding = async () => {
+        if (times-- > 0) throw new Error("Target page, context or browser has been closed");
+        return expose();
+      };
+      return ctx;
+    };
+    const first = await spoil(1);
+    let closed = false;
+    first.on("close", () => {
+      closed = true;
+    });
+    const reading = capturePage({ url: `${base}/slow` }).then((r) => ({ r, closed }));
+    const guarded = await Promise.all(["x", "y"].map((id) => run("POST", id, true)));
+    for (const [i, id] of ["x", "y"].entries())
+      assert.equal(guarded[i]!.exchanges.find((e) => e.request.url.endsWith(`/item?id=${id}`))?.aborted, true, id);
+    const read = await reading;
+    assert.equal(read.r.exchanges.find((e) => e.request.url.endsWith("/late"))?.response?.status, 200);
+    assert.deepEqual([read.closed, closed], [false, true], "closed only after its other run had its answer");
+
+    const next = await openBrowser({ profileDir: profileDir() });
+    assert.notEqual(next, first);
+    await run("POST", "z", true);
+    assert.equal(await openBrowser({ profileDir: profileDir() }), next, "the new browser is kept");
     assert.deepEqual(sent, []);
   });
 });

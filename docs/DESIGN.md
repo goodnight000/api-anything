@@ -542,7 +542,10 @@ pages took about 21 s). The guards are lifted only when every page of the run an
 is known to be closed. If one is not, the browser is still released, and both guards stay until the
 last of them is gone: the route, which acts on the run's pages only, and the socket guard, although
 it drops every run's sends. A page that is still open can still write, and time passing is no sign
-that it cannot. Service workers are blocked in the profile, since their fetches bypass routing (a
+that it cannot. The socket route goes in before the run's page exists. It fails when a page of another
+run closes at that moment, and Playwright keeps that failure for the life of the context, so such a
+browser takes no more guarded runs: it is closed when the runs in it end, and the guarded one starts
+in a new browser, once. Service workers are blocked in the profile, since their fetches bypass routing (a
 dedicated worker's are routed). Not covered: a shared worker's writes (see Browser below). The op is learned from the intercepted
 request. A read's tier-3 trigger also aborts unsafe requests other than the op's own once its steps
 run, so a spec that says "read" can't write. The op's own request is one with the method of the op's

@@ -1,10 +1,15 @@
 /** A user's home folder for a test, on every system: os.homedir() reads HOME, and USERPROFILE on Windows. */
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 
 const NAMES = ["HOME", "USERPROFILE"] as const;
 
 /** The environment of a process whose home folder is `dir`. */
-export const homeEnv = (dir: string): Record<(typeof NAMES)[number], string> => ({ HOME: dir, USERPROFILE: dir });
+export function homeEnv(dir: string): Record<(typeof NAMES)[number], string> {
+  // every Windows user's folder has it, and Chrome started where it is missing never answers
+  if (process.platform === "win32") mkdirSync(join(dir, "AppData", "Local"), { recursive: true });
+  return { HOME: dir, USERPROFILE: dir };
+}
 
 /** Makes `dir` this process's home folder; the function returned puts the old one back. */
 export function useHome(dir: string): () => void {
