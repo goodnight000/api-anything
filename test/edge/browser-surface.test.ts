@@ -7,7 +7,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { browserAvailable, closeBrowser, openBrowser, pageFetch, runTrigger } from "../../src/browser.js";
+import {
+  browserAvailable,
+  closeBrowser,
+  openBrowser,
+  PageUnreachable,
+  pageFetch,
+  runTrigger,
+} from "../../src/browser.js";
 import { hurry } from "../fixture/clock.js";
 import { type EdgeFixture, startEdgeFixture } from "./browser-surface.fixture.js";
 
@@ -156,6 +163,12 @@ describe("runTrigger on awkward pages", { skip: noChrome }, () => {
     const r = await runTrigger({ url: `${fx.url}/beacon-page?name=bea`, profileDir: prof, timeoutMs: 15_000 });
     assert.ok(data(r, "bea"));
     assert.ok(Date.now() - t0 < 6000, `took ${Date.now() - t0} ms (the whole timeout)`);
+  });
+
+  test("a page that does not load is said to be unreachable, not a page that sent nothing", async () => {
+    const gone = await startEdgeFixture();
+    await gone.close();
+    await assert.rejects(runTrigger({ url: `${gone.url}/data-page`, profileDir: prof }), PageUnreachable);
   });
 
   test("a run leaves no timer behind that would keep the process alive", async () => {

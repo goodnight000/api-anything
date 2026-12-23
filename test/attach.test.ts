@@ -608,6 +608,10 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
     // the idle close comes 3 s after the last use, in a server too: the browser is the user's
     pass(3500);
     await until("api-anything's tabs are gone", async () => (await userTabs(port)).length === 1, 5000);
+    // and it has let go of the browser, not only closed its page: another process may attach
+    let lock: (() => void) | undefined;
+    await until("the lock is free", async () => (lock = await claim(attachLock(`127.0.0.1:${port}`), 0)), 5000);
+    lock!();
     assert.deepEqual(await userTabs(port), [tab]);
     assert.equal(user!.proc.exitCode, null, "the browser is still running");
     await pageFetch({ origin: fx.url, url: `${fx.url}/list`, method: "GET", headers: {}, profileDir: profileDir() });

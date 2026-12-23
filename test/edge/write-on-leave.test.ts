@@ -131,6 +131,7 @@ describe("a page that is left or stays open", { skip: !browserAvailable() && "no
       assert.equal(page.isClosed(), false, "the page is still open, with its socket");
       // the socket guard used to be dropped 30 s after such a run: time passing does not make a page unable to write
       pass(120_000);
+      await sleep(300); // what that set off has run
       await send();
       await sleep(300);
       assert.equal(fx.wsMessages(), before, "a page the run never managed to close sent over its socket");
