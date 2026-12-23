@@ -4,6 +4,7 @@
  * wrapper around it.
  */
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -20,6 +21,7 @@ import { recoveryHold, rememberedTier, rememberTier, saveSite, staleMark } from 
 import type { StoredCookie } from "../src/types.js";
 import { makeChromiumDb } from "./fixture/cookie-db.js";
 
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const chrome = browserChoice()?.bin;
 const skip = process.platform === "win32" ? "counts starts with a shell script" : !chrome && "no Chromium browser";
 
@@ -30,10 +32,12 @@ describe("a failed sign-in recovery is held", { skip }, () => {
   const saved = { browser: process.env.API_ANYTHING_BROWSER, allow: process.env.API_ANYTHING_ALLOW_IMPORT };
   let server: Server;
   let base = "";
-  let hits: { method: string; path: string; page: boolean }[] = [];
+  let hits: { method: string; path: string; page: boolean; browser: boolean }[] = [];
   /** the session /api/me honours; whether a refusal sets a new visitor cookie; whether /api/list lost its data */
   let state = { sid: "none", rotate: false, moved: false, blocked: false };
   let visitor = 0;
+  /** what the browser's request to /api/slow waits for */
+  let release: Promise<void> = Promise.resolve();
 
   const sent = (path: string, method = "GET") => hits.filter((h) => h.path === path && h.method === method).length;
   const pages = () => hits.filter((h) => h.page).length;
@@ -69,8 +73,8 @@ describe("a failed sign-in recovery is held", { skip }, () => {
 
   before(async () => {
     server = createServer((req, res) => {
-      const { pathname } = new URL(req.url!, "http://x");
-      hits.push({ method: req.method!, path: pathname, page: isPage(req) });
+      const { pathname, searchParams } = new URL(req.url!, "http://x");
+      hits.push({ method: req.method!, path: pathname, page: isPage(req), browser: isBrowser(req) });
       const json = (status: number, body: unknown, headers = {}) =>
         void res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body));
       const html = (body: string) => void res.writeHead(200, { "content-type": "text/html" }).end(body);
@@ -84,6 +88,10 @@ describe("a failed sign-in recovery is held", { skip }, () => {
           const cookie = state.rotate ? { "set-cookie": `visitor=v${++visitor}; Path=/` } : {};
           return json(401, { error: "login required" }, cookie);
         }
+        case "/api/echo":
+          return json(401, { error: `login required, not ${searchParams.get("token")}` });
+        case "/api/slow":
+          return void (isBrowser(req) ? release : Promise.resolve()).then(() => json(401, { error: "login required" }));
         case "/api/list":
           return json(200, state.moved ? { rows: [1] } : { items: [1] });
         case "/list":
@@ -294,5 +302,65 @@ describe("a failed sign-in recovery is held", { skip }, () => {
     assert.deepEqual([again.r.class, again.starts], ["auth", 0], JSON.stringify(again.r));
     assert.equal(sent("/api/save", "POST"), 1);
     assert.match(again.r.reason ?? "", held);
+  });
+
+  test("a credential the call's args held is not kept, nor said to a later call", async () => {
+    site(
+      "echo",
+      op("me", "/api/echo?token=t", { params: [{ name: "token" }], slots: [{ param: "token", at: ["query:token"] }] }),
+    );
+    const mine = randomBytes(16).toString("hex");
+    await closeBrowser();
+    const first = await call("echo", "me", { token: mine }, o);
+    assert.equal(first.class, "auth", JSON.stringify(first));
+    assert.ok(recoveryHold("echo", "me"), "the failure is held");
+    const files = readFileSync(join(process.env.API_ANYTHING_HOME!, "state.json"), "utf8");
+    assert.ok(!files.includes(mine), files);
+    const other = await call("echo", "me", { token: randomBytes(16).toString("hex") }, o);
+    assert.match(other.reason ?? "", held);
+    assert.ok(!JSON.stringify(other).includes(mine), JSON.stringify(other));
+  });
+
+  test("a held write goes as it is remembered to, once: no other tier is tried first", async () => {
+    site(
+      "write",
+      op("save", "/api/save", {
+        readOnly: false,
+        request: { method: "POST", url: `${base}/api/save`, headers: {}, body: "x=1" },
+        match: { method: "POST", path: "/api/save" },
+        response: { format: "json" },
+      }),
+    );
+    rememberTier("write", "save", 2);
+    const first = await cold("write", "save", { allowWrites: true });
+    assert.equal(first.r.class, "auth", JSON.stringify(first.r));
+    // plain HTTP would answer a bare 403, and the write climb from it
+    state.blocked = true;
+    const session = recoveryHold("write", "save")?.session;
+    assert.ok(session, "the failure is held");
+    await cold("write", "save", { allowWrites: true, again: true });
+    const posts = hits.filter((h) => h.path === "/api/save");
+    assert.deepEqual(
+      posts.map((h) => h.browser),
+      [true],
+      JSON.stringify(posts),
+    );
+  });
+
+  test("a login while a failing call is still out leaves no hold on the new session", async () => {
+    site("slow", op("me", "/api/slow"));
+    let open = () => {};
+    release = new Promise((r) => (open = r));
+    await closeBrowser();
+    hits = [];
+    const out = call("slow", "me", {}, o);
+    for (const end = Date.now() + 30_000; !hits.some((h) => h.path === "/api/slow" && h.browser); await sleep(20))
+      assert.ok(Date.now() < end, "the browser never asked");
+    const file = join(ROOT, "cookies.json");
+    writeFileSync(file, JSON.stringify([{ ...sid("new"), secure: false }]));
+    assert.ok(await importSession("slow", `${base}/app`, { file, pushProfile: false }));
+    open();
+    assert.equal((await out).class, "auth");
+    assert.equal(recoveryHold("slow", "me"), undefined);
   });
 });

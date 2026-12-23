@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, openSync, readdirSync, readSync, rmSync, statSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { capOutput, pick, pickEntry, splitRegex, type Truncation } from "./extract.js";
-import { isSealedText, MAGIC, readSealed, sealing, writeSealed } from "./seal.js";
+import { isSealedText, MAGIC, RESULT_FILE, readSealed, sealing, writeSealed } from "./seal.js";
 import { home, withLock, writePrivate } from "./session.js";
 
 export type { Truncation };
@@ -90,7 +90,7 @@ interface KeptFile {
   bytes: number;
 }
 
-/** Every file of the store, newest first: what a crashed write left too, which ages out like the rest. */
+/** Every file of the store's own, newest first: what a crashed write left too, which ages out like the rest. */
 function files(): KeptFile[] {
   let names: string[];
   try {
@@ -99,6 +99,7 @@ function files(): KeptFile[] {
     return []; // no store
   }
   return names
+    .filter((name) => RESULT_FILE.test(name))
     .flatMap((name): KeptFile[] => {
       const path = join(dir(), name);
       try {

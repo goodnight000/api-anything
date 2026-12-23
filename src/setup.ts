@@ -80,7 +80,8 @@ function ownEntry(e: Current | undefined): { npx: string; pkg: string; pin?: str
   const [pkg, mcp, ...rest] = args;
   if (typeof npx !== "string" || !/^npx(\.cmd)?$/.test(basename(npx))) return undefined;
   if (typeof pkg !== "string" || mcp !== "mcp" || rest.length) return undefined;
-  const m = /^api-anything(?:@([\w.+-]+))?$/.exec(pkg);
+  // a pin is a whole version: a tag (`@next`) or a range is a choice setup never wrote
+  const m = /^api-anything(?:@(\d+\.\d+\.\d+(?:-[\w.-]+)?))?$/.exec(pkg);
   return m ? { npx, pkg, ...(m[1] ? { pin: m[1] } : {}) } : undefined;
 }
 

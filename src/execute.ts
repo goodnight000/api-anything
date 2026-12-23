@@ -2100,8 +2100,9 @@ async function run(
   if (failedBefore && failedBefore.session === sessionPrint(op, session, site.loginCookies)) hold = failedBefore;
   // a proof's op is named by a label, not one the site holds
   const remembered = proof ? undefined : rememberedTier(siteName, op.name);
-  // held, the call starts at the op's own tier: the remembered one failed too
-  const tiers = callTiers(site, op, opts.maxTier, hold ? undefined : remembered);
+  // Held, a read starts at the op's own tier: the remembered one failed too. A write keeps to the one it was
+  // remembered (and a host's plan was approved) with: another would be one more attempt.
+  const tiers = callTiers(site, op, opts.maxTier, hold && op.readOnly ? undefined : remembered);
   let tier = tiers.tier;
   if (tier === 3 && tier > tiers.maxTier && op.params.some((p) => p.type === "file"))
     return done(tierBlocked(site, op, tiers, opts.maxTier));
@@ -2235,13 +2236,19 @@ async function run(
     setHold: (a) => {
       const session = holds && (a.class === "auth" || a.class === "blocked") ? printNow() : undefined;
       if (!session) return;
-      nextHold = holdRecovery(siteName, op.name, {
-        session,
-        class: a.class as RecoveryHold["class"],
-        reason: a.reason,
-        ...(a.status ? { status: a.status } : {}),
-        ...(a.missing ? { missing: true } : {}),
-      });
+      nextHold = holdRecovery(
+        siteName,
+        op.name,
+        {
+          session,
+          class: a.class as RecoveryHold["class"],
+          // kept on disk and said to later calls, which cannot know what credentials this one's args held
+          reason: hide(a.reason, [credentialArgs(given)], true),
+          ...(a.status ? { status: a.status } : {}),
+          ...(a.missing ? { missing: true } : {}),
+        },
+        t0,
+      );
     },
   };
   /**

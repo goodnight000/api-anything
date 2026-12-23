@@ -317,6 +317,8 @@ interface State {
   cool: Record<string, CoolDown>;
   /** per op; apart from `cool`, which stops a call before it sends and which every import clears */
   recovery: Record<string, RecoveryHold>;
+  /** per site: when a login or logout last ended its holds, so a call that began before it sets none after */
+  ended: Record<string, number>;
   /** per site: the cookies an import last put into api-anything's own Chrome profile, as an HMAC */
   pushed: Record<string, { print: string; until: number }>;
 }
@@ -342,6 +344,7 @@ function readState(): State {
     healedAt: s.healedAt ?? {},
     cool: s.cool ?? {},
     recovery: s.recovery ?? {},
+    ended: s.ended ?? {},
     pushed: s.pushed ?? {},
   };
 }
@@ -573,17 +576,21 @@ export function recoveryHold(site: string, op: string, now = Date.now()): Recove
   return h && h.until > now ? h : undefined;
 }
 
+/** `began`: when the call that failed did. A login since then has a session the failure says nothing about: none is set. */
 export function holdRecovery(
   site: string,
   op: string,
   h: Omit<RecoveryHold, "at" | "until">,
+  began: number,
   now = Date.now(),
-): RecoveryHold {
+): RecoveryHold | undefined {
   const held = { ...h, reason: hidden(site, h.reason), at: now, until: now + RECOVERY_HOLD_MS };
+  let set = false;
   updateState((s) => {
-    s.recovery[key(safeName(site), op)] = held;
+    set = (s.ended[safeName(site)] ?? 0) < began;
+    if (set) s.recovery[key(safeName(site), op)] = held;
   });
-  return held;
+  return set ? held : undefined;
 }
 
 /** The same session under a new print (the site rotated a cookie as it refused): the hold goes on, unless it was ended or replaced. */
@@ -599,11 +606,12 @@ export function moveRecoveryHold(site: string, op: string, held: RecoveryHold, s
 export function clearRecoveryHold(site: string, op?: string): void {
   const name = safeName(site);
   const applies = (k: string) => (op === undefined ? k.startsWith(`${name}/`) : k === key(name, op));
-  const { recovery, pushed } = loadState();
-  if (!Object.keys(recovery).some(applies) && !(op === undefined && pushed[name])) return;
+  if (op !== undefined && !Object.keys(loadState().recovery).some(applies)) return;
   updateState((s) => {
     for (const k of Object.keys(s.recovery).filter(applies)) delete s.recovery[k];
-    if (op === undefined) delete s.pushed[name];
+    if (op !== undefined) return;
+    delete s.pushed[name];
+    s.ended[name] = Date.now();
   });
 }
 

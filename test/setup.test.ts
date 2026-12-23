@@ -228,6 +228,19 @@ test("setup run again changes nothing", async () => {
   assert.deepEqual([r.share, loadSettings().askedAt], [true, askedAt], "the earlier answer stands");
 });
 
+test("an npx entry that names a tag or a range is the user's choice, with --pin too", async () => {
+  seed();
+  for (const pkg of ["api-anything@next", "api-anything@latest", "api-anything@0.8"]) {
+    const mine = { command: "npx", args: ["-y", pkg, "mcp"] };
+    for (const pin of [false, true]) {
+      write(paths.cursorJson(), JSON.stringify({ mcpServers: { "api-anything": mine } }));
+      const r = await setup({ agents: ["cursor"], share: false, pin });
+      assert.equal(r.agents[0]!.mcp, "kept", `${pkg}, pin ${pin}`);
+      assert.deepEqual(JSON.parse(read(paths.cursorJson())).mcpServers["api-anything"], mine);
+    }
+  }
+});
+
 test("an api-anything entry that is already there, set up another way, is left as it is", async () => {
   const mine = { command: "api-anything", args: ["mcp", "--allow-writes"] };
   write(paths.cursorJson(), JSON.stringify({ mcpServers: { "api-anything": mine } }));

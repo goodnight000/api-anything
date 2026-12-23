@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -410,6 +411,26 @@ test("a call that keeps nothing removes what expired, a crashed write's file too
   assert.equal(keptIn(HOME).length, 3);
   assert.deepEqual(resultView([1], {}, t + RESULT_TTL_MS + 1), { data: [1] });
   assert.deepEqual(keptIn(HOME), [`${ids[1]}.json`]);
+});
+
+test("a file in the folder that is not the store's own is left alone, however old", () => {
+  mkdirSync(join(HOME, "results"), { recursive: true });
+  const mine = ["notes.txt", "export.json"].map((f) => join(HOME, "results", f));
+  try {
+    for (const f of mine) {
+      writeFileSync(f, "[1]");
+      utimesSync(f, new Date(0), new Date(0));
+    }
+    assert.deepEqual(resultView([1]), { data: [1] });
+    const value = Array.from({ length: 20 }, (_, id) => ({ id, body: "row ".repeat(30) }));
+    assert.ok(resultView(value, { maxChars: 256 }).resultId);
+    assert.deepEqual(
+      mine.map((f) => readFileSync(f, "utf8")),
+      ["[1]", "[1]"],
+    );
+  } finally {
+    for (const f of mine) rmSync(f, { force: true });
+  }
 });
 
 test("a call that keeps nothing never asks the key store about sealed answers, expired ones included", () => {

@@ -267,6 +267,8 @@ const DIRS = [
 ] as const;
 /** Kept for 15 minutes (results.ts): sealed in place like the rest, but never a reason to refuse a new key. */
 const RESULTS = ["results", "result"] as const;
+/** The names results.ts gives its files, and `writePrivate` their temporary ones: nothing else in the folder is its. */
+export const RESULT_FILE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json(?:\.\d+\.tmp)?$/;
 
 interface Marker {
   v: 1;
@@ -642,7 +644,9 @@ function migrate(k: DataKey): void {
   for (const [dir, kind] of [...DIRS, RESULTS]) {
     let files: string[];
     try {
-      files = readdirSync(join(home(), dir)).filter((f) => f.endsWith(".json"));
+      files = readdirSync(join(home(), dir)).filter(
+        (f) => f.endsWith(".json") && (kind !== "result" || RESULT_FILE.test(f)),
+      );
     } catch {
       continue;
     }
