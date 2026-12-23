@@ -2107,22 +2107,26 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
     // the child test above left a slot in the future
     rmSync(join(HOME, "pace.json"), { force: true });
     answer = reply(200, { items: [1] });
+    // From before the first call: its slot is no sooner, and the second's is the interval after that. A busy
+    // machine can hold up the first request more than the second, so the gap between arrivals says nothing.
     const t0 = hits.length;
+    const began = Date.now();
     await call("local", "get", { q: "a" }, { maxTier: 1 });
     await call("local", "get", { q: "b" }, { maxTier: 1 });
     const loopback = hits.slice(t0);
     assert.equal(loopback.length, 2);
-    assert.ok(loopback[1]! - loopback[0]! >= 650, `loopback gap ${loopback[1]! - loopback[0]!} ms`);
+    assert.ok(loopback[1]! - began >= 695, `the second came ${loopback[1]! - began} ms after the first call`);
 
     // a spec's pace is a floor under --min-interval 0
     rmSync(join(HOME, "pace.json"), { force: true });
     saveSite({ ...local(), pace: { minIntervalMs: 400 } });
     const t1 = hits.length;
+    const again = Date.now();
     await call("local", "get", { q: "c" }, { maxTier: 1, minIntervalMs: 0 });
     await call("local", "get", { q: "d" }, { maxTier: 1, minIntervalMs: 0 });
     const paced = hits.slice(t1);
     assert.equal(paced.length, 2);
-    assert.ok(paced[1]! - paced[0]! >= 280, `spec floor gap ${paced[1]! - paced[0]!} ms`);
+    assert.ok(paced[1]! - again >= 275, `the second came ${paced[1]! - again} ms after the first call`);
 
     // a public host keeps the 1 s default: two sends land at least 0.7 s apart
     const sentAt: number[] = [];

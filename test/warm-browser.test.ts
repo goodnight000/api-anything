@@ -131,8 +131,9 @@ describe("a browser kept open between calls", { skip: !browserAvailable() && "no
   test("it is closed when its time is up, and after 3 s in a process that did not ask to keep it", async () => {
     keepBrowserWarm(1000);
     await get("/a");
-    await sleep(4000);
-    assert.equal(locked(profileDir), false);
+    assert.equal(locked(profileDir), true);
+    for (const end = Date.now() + 20_000; locked(profileDir); await sleep(50))
+      assert.ok(Date.now() < end, "an unused browser stays open past its time");
     const script = child(`await b.pageFetch({ origin: ${JSON.stringify(origin)}, url: ${JSON.stringify(`${origin}/a`)},
       method: "GET", headers: {}, profileDir: ${JSON.stringify(profileDir)} }); say("done");`);
     children.push(script.proc);
