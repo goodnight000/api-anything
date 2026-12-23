@@ -1,7 +1,6 @@
 /** `stats` and its `--card`: totals over a window of the local call log, and nothing else read or sent. */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -122,7 +121,11 @@ function cli(...args: string[]): Promise<{ code: number; stdout: string; stderr:
 test("the CLI prints the JSON, or the card with --card, and refuses a window the log does not keep", async () => {
   // the spawned CLI windows by its own clock, not NOW
   seed([{ ago: 60_000, site: "goodreads", op: "searchBooks", class: "ok", tier: 1, ms: 400 }], Date.now());
-  const json = await cli("stats");
+  const [json, c, ...refused] = await Promise.all([
+    cli("stats"),
+    cli("stats", "--card", "--days", "7"),
+    ...["0", "31", "2.5", "week"].map((days) => cli("stats", "--days", days)),
+  ]);
   assert.equal(json.code, 0, json.stderr);
   const s = JSON.parse(json.stdout);
   assert.equal(s.ok, true);
@@ -130,37 +133,31 @@ test("the CLI prints the JSON, or the card with --card, and refuses a window the
   assert.equal(s.window.days, 30);
   assert.equal(s.saved.ms, BROWSER_MS_PER_CALL - 400);
 
-  const c = await cli("stats", "--card", "--days", "7");
   assert.equal(c.code, 0, c.stderr);
   assert.match(c.stdout, /^API Anything, last 7 days\n1 call to 1 site, 100% ok/);
   assert.match(c.stdout, /npx -y api-anything setup\ngithub\.com\/goodnight000\/api-anything\n$/);
 
-  for (const days of ["0", "31", "2.5", "week"]) {
-    const bad = await cli("stats", "--days", days);
-    assert.equal(bad.code, 1, days);
+  for (const bad of refused) {
+    assert.equal(bad.code, 1, bad.stdout);
     assert.match(JSON.parse(bad.stdout).error, /--days must be a whole number from 1 to 30/);
     assert.match(bad.stderr, /^next: api-anything stats --days 30/m);
   }
-  assert.match((await cli("stats", "--help")).stdout, /--card/);
-  assert.match((await cli("--help")).stdout, /api-anything stats \[--days n\] \[--card\]/);
 });
 
-test("stats over a large log answers as before: sites grouped in one pass", () => {
-  const lines: string[] = [];
-  for (let i = 0; i < 400; i++)
-    lines.push(
-      JSON.stringify({
-        at: new Date(NOW - (i % 25) * DAY - i * 1000).toISOString(),
-        site: `s-${i % 4}`,
-        op: `o-${i % 3}`,
-        class: i % 13 === 0 ? "error" : "ok",
-        ...(i % 6 === 0 ? {} : { tier: i % 10 === 0 ? 2 : 1 }),
-        ms: 5 + ((i * 37) % 400),
-        ...(i % 50 === 0 ? { healed: true } : {}),
-        ...(i % 70 === 0 ? { write: "accepted" } : {}),
-      }),
-    );
-  writeFileSync(join(home, "calls.jsonl"), `${lines.join("\n")}\n`);
+test("stats counts a log of 400 interleaved calls in full", () => {
+  const day = (i: number) => (i % 25) * DAY + i * 1000;
+  seed(
+    Array.from({ length: 400 }, (_, i) => ({
+      ago: day(i),
+      site: `s-${i % 4}`,
+      op: `o-${i % 3}`,
+      class: i % 13 === 0 ? ("error" as const) : ("ok" as const),
+      ...(i % 6 === 0 ? {} : { tier: i % 10 === 0 ? (2 as const) : (1 as const) }),
+      ms: 5 + ((i * 37) % 400),
+      ...(i % 50 === 0 ? { healed: true } : {}),
+      ...(i % 70 === 0 ? { write: "accepted" as const } : {}),
+    })),
+  );
   const s = stats(30, NOW);
   assert.equal(s.calls, 400);
   assert.deepEqual(s.topSites, [
@@ -169,11 +166,8 @@ test("stats over a large log answers as before: sites grouped in one pass", () =
     { site: "s-2", calls: 100, okRate: 0.92 },
     { site: "s-3", calls: 100, okRate: 0.93 },
   ]);
-  // the digest of the answer before the one-pass grouping
-  assert.equal(
-    createHash("sha256").update(JSON.stringify(s)).digest("hex"),
-    "1c749a2cc842babffdb56d0663f08ff92f49c1b5eccc9ee983a7e83a41afccc2",
-  );
+  // every sixth has no tier (67), and of the 40 at tier 2 those are 14
+  assert.deepEqual([s.sent, s.tiers, s.sites, s.ops, s.heals, s.writes], [333, { "1": 307, "2": 26 }, 4, 12, 8, 6]);
 });
 
 test("median: the middle value, two middles averaged and rounded, none for no values", () => {

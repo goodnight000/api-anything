@@ -12,7 +12,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -26,9 +26,10 @@ import { mcpNext, createServer as mcpServer } from "../../src/mcp.js";
 import { type Operation, parseSite } from "../../src/spec.js";
 import { exportSite, loadSite, saveSite } from "../../src/store.js";
 import type { Exchange, StoredCookie } from "../../src/types.js";
+import { shareBrowser } from "../fixture/share-browser.js";
 
 const TMP = mkdtempSync(join(tmpdir(), "aa-round3-"));
-after(() => rmSync(TMP, { recursive: true, force: true }));
+after(() => rmSync(TMP, { recursive: true, force: true, maxRetries: 5 }));
 let homes = 0;
 const newHome = () => {
   const h = join(TMP, `home${++homes}`);
@@ -625,11 +626,15 @@ describe("agent surface", () => {
 
 /* ---------------------------------------------------------------- browser */
 
-describe("browser", { skip: noChrome }, () => {
+// each has a site and a server of its own, and most of its time is a page's waits
+describe("browser", { skip: noChrome, concurrency: 4 }, () => {
+  before(async () => {
+    newHome();
+    await shareBrowser();
+  });
   after(() => closeBrowser());
 
   test("1. a read's tier-3 run lets a JS challenge POST its proof, then guards the real page", async () => {
-    newHome();
     let verifies = 0;
     let tracks = 0;
     const { server, base } = await listen((req, res) => {
@@ -699,7 +704,6 @@ describe("browser", { skip: noChrome }, () => {
   });
 
   test("2. a capture records the SPA's pushState location, so add refuses the analytics beacon", async () => {
-    newHome();
     const beacons: string[] = [];
     const b = await listen((req, res) => {
       let s = "";
@@ -768,7 +772,6 @@ describe("browser", { skip: noChrome }, () => {
   });
 
   test("5. a tier-2 read retries once when the origin page navigates mid-fetch; a write never does", async () => {
-    newHome();
     const { server, base } = await listen((req, res) => {
       const u = new URL(req.url ?? "/", "http://x");
       if (u.pathname === "/api/slow") {
@@ -808,7 +811,6 @@ describe("browser", { skip: noChrome }, () => {
   });
 
   test("10. learning a write aborts a stylesheet, font or media load pointed at the site's own endpoint", async () => {
-    newHome();
     const votes: string[] = [];
     let css = 0;
     const { server, base } = await listen((req, res) => {

@@ -1,10 +1,9 @@
 /**
  * Answers that arrive as server-sent events (text/event-stream): the decoding, the classifier, and
- * learning and calling such an op at every tier against the fixture's /live/* pages.
+ * calling such an op over plain HTTP. Through the browser: test/stream-browser.test.ts.
  */
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -13,22 +12,20 @@ import { browserAvailable, closeBrowser, keepPiece, readTapped, type Streaming }
 import { classify, judge } from "../src/classify.js";
 import { call } from "../src/execute.js";
 import { capOutput, extract, inferShape, parseBody, pick } from "../src/extract.js";
-import { addOperation, capturePage } from "../src/heal.js";
 import { MAX_BODY_BYTES } from "../src/http.js";
 import { learnOperation } from "../src/learn.js";
 import { outline } from "../src/outline.js";
-import { loadSession } from "../src/session.js";
-import { type Operation, OperationSchema, type Site } from "../src/spec.js";
+import { type Operation, OperationSchema } from "../src/spec.js";
 import { looksLikeEventStream, parseEventStream, STREAM_IDLE_MS, STREAM_MAX_MS } from "../src/stream.js";
-import { vetShared } from "../src/vet.js";
 import { type Fixture, startFixture } from "./fixture/server.js";
+import { items, recipe, whileItPasses, writeSite } from "./fixture/streams.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-stream-"));
 process.env.API_ANYTHING_HOME = HOME;
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const CLI = join(ROOT, "src", "cli.ts");
+const _CLI = join(ROOT, "src", "cli.ts");
 const fast = { minIntervalMs: 0 };
-const noChrome = !browserAvailable() && "no Chromium browser installed";
+const _noChrome = !browserAvailable() && "no Chromium browser installed";
 
 describe("parseEventStream follows the WHATWG event-stream rules", () => {
   test("fields, comments, retry and unknown fields; the event name defaults to message", () => {
@@ -338,35 +335,6 @@ describe("the classifier judges the decoded events", () => {
   });
 });
 
-/** What `api-anything` prints, run from source. */
-function cli(...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
-  return new Promise((resolve) =>
-    execFile(
-      process.execPath,
-      ["--import", "tsx", CLI, ...args],
-      { cwd: ROOT, env: { ...process.env, API_ANYTHING_HOME: HOME } },
-      (err, stdout, stderr) => resolve({ code: err ? Number(err.code ?? 1) : 0, stdout, stderr }),
-    ),
-  );
-}
-
-const specFile = (site: string) => join(HOME, "sites", `${site}.json`);
-const readSite = (site: string): Site => JSON.parse(readFileSync(specFile(site), "utf8"));
-const writeSite = (s: Site) => {
-  mkdirSync(join(HOME, "sites"), { recursive: true });
-  writeFileSync(specFile(s.name), JSON.stringify(s));
-};
-/** Put one op of a site in place, the others kept. */
-function putOp(site: string, o: Operation): void {
-  const s = readSite(site);
-  writeSite({ ...s, operations: [...s.operations.filter((x) => x.name !== o.name), o] });
-}
-const items = (word: string) => [
-  { name: `${word} one`, rank: 1 },
-  { name: `${word} two`, rank: 2 },
-];
-const recipe = { extract: "[*].data.items", pick: ["name", "rank"] };
-
 describe("against the fixture", () => {
   let fx: Fixture;
   before(async () => {
@@ -375,7 +343,7 @@ describe("against the fixture", () => {
   after(async () => {
     await closeBrowser();
     await fx.close();
-    rmSync(HOME, { recursive: true, force: true });
+    rmSync(HOME, { recursive: true, force: true, maxRetries: 10 });
   });
 
   describe("tier 1, no browser", () => {
@@ -417,7 +385,7 @@ describe("against the fixture", () => {
 
     test("a stream that never ends answers within its bound, marked cut, with what arrived", async () => {
       const t0 = Date.now();
-      const r = await call(SITE, "forever", { q: "echo" }, one);
+      const r = await whileItPasses(fx, call(SITE, "forever", { q: "echo" }, one), "/api/live/plain", 1500);
       const took = Date.now() - t0;
       assert.equal(r.ok, true, JSON.stringify(r));
       assert.ok((r.data as unknown[]).length > 10, JSON.stringify(r.data).slice(0, 200));
@@ -438,13 +406,14 @@ describe("against the fixture", () => {
 
     test("a cached answer of a cut stream says it was cut, and so does a comparison with one", async () => {
       const keep = { ...one, ignoreCoolDown: true, maxAgeMs: 60_000, changes: true };
-      const first = await call(SITE, "idle", { q: "lima" }, keep);
+      const first = await whileItPasses(fx, call(SITE, "idle", { q: "lima" }, keep), "/api/live/plain", 1000);
       assert.match(first.truncated ?? "", /no event for 3 s/, JSON.stringify(first));
       const hit = await call(SITE, "idle", { q: "lima" }, { ...one, maxAgeMs: 60_000 });
       assert.equal(hit.cached, true, JSON.stringify(hit));
       assert.deepEqual(hit.data, first.data);
       assert.equal(hit.truncated, first.truncated, "the cache entry says what its answer said");
-      const next = await call(SITE, "idle", { q: "lima" }, { ...one, ignoreCoolDown: true, changes: true });
+      const again = call(SITE, "idle", { q: "lima" }, { ...one, ignoreCoolDown: true, changes: true });
+      const next = await whileItPasses(fx, again, "/api/live/plain", 1000);
       const changes = next.changes as { sinceTruncated?: string } | undefined;
       assert.equal(changes?.sinceTruncated, first.truncated, JSON.stringify(next.changes));
     });
@@ -460,196 +429,6 @@ describe("against the fixture", () => {
       const empty = await call(SITE, "empty", { q: "golf" }, past);
       assert.equal(empty.ok, true, JSON.stringify(empty));
       assert.deepEqual(empty.data, []);
-    });
-  });
-
-  describe("learned and called at every tier", { skip: noChrome }, () => {
-    const SITE = "live";
-    let search: Operation;
-
-    test("add learns the fetch-read stream, with no credential in the spec, and tier 1 calls it", async () => {
-      const r = await addOperation({
-        site: SITE,
-        op: "search",
-        trigger: { url: `${fx.url}/live/fetch?q={q}` },
-        examples: [{ q: "alpha" }, { q: "bravo" }],
-        response: recipe,
-      });
-      search = r.operation;
-      assert.equal(search.request.url.split("?")[0], `${fx.url}/api/live/stream`, r.warnings.join("\n"));
-      assert.match(search.response.contentType ?? "", /text\/event-stream/);
-      assert.ok(search.slots.some((s) => s.ref === "cookie:ct0"));
-      const ct0 = loadSession(SITE).cookies.find((c) => c.name === "ct0");
-      assert.ok(ct0);
-      assert.ok(!readFileSync(specFile(SITE), "utf8").includes(ct0.value), "the spec never holds a credential");
-      const res = await call(SITE, "search", { q: "carol" }, fast);
-      assert.equal(res.ok, true, JSON.stringify(res));
-      assert.equal(res.tier, 1);
-      assert.deepEqual(res.data, items("carol"));
-    });
-
-    test("tier 2's page fetch and tier 3's trigger run answer it too", async () => {
-      for (const tier of [2, 3] as const) {
-        putOp(SITE, { ...search, minTier: tier });
-        const res = await call(SITE, "search", { q: `tier${tier}` }, fast);
-        assert.equal(res.ok, true, JSON.stringify(res));
-        assert.equal(res.tier, tier);
-        assert.deepEqual(res.data, items(`tier${tier}`));
-      }
-      putOp(SITE, search);
-    });
-
-    test("an EventSource's stream is captured, learned and called", async () => {
-      const r = await addOperation({
-        site: SITE,
-        op: "searchEs",
-        trigger: { url: `${fx.url}/live/es?q={q}` },
-        examples: [{ q: "alpha" }, { q: "bravo" }],
-        response: recipe,
-      });
-      assert.equal(r.operation.request.url.split("?")[0], `${fx.url}/api/live/es`, r.warnings.join("\n"));
-      assert.ok(r.operation.slots.some((s) => s.ref === "cookie:ct0" && s.at[0] === "query:t"));
-      for (const tier of [1, 3] as const) {
-        putOp(SITE, { ...r.operation, minTier: tier });
-        const res = await call(SITE, "searchEs", { q: `es${tier}` }, fast);
-        assert.equal(res.ok, true, JSON.stringify(res));
-        assert.equal(res.tier, tier);
-        assert.deepEqual(res.data, items(`es${tier}`));
-      }
-    });
-
-    test("capture keeps the stream's body, and inspect reads it with a recipe and as an outline", async () => {
-      const c = await capturePage({ url: `${fx.url}/live/fetch?q=alpha` });
-      const e = c.exchanges.find((x) => x.request.url.includes("/api/live/stream"));
-      if (!e?.response) throw new Error(`no stream captured: ${c.exchanges.map((x) => x.request.url).join(", ")}`);
-      assert.ok(e.response.body?.includes("alpha one"), JSON.stringify(e.response));
-      assert.equal(e.response.truncated, undefined);
-      const read = await cli("inspect", c.id, String(e.id), "--extract", "[*].data.items", "--pick", "name");
-      assert.equal(read.code, 0, read.stderr);
-      assert.deepEqual(JSON.parse(read.stdout).data, [{ name: "alpha one" }, { name: "alpha two" }]);
-      const o = await cli("inspect", c.id, String(e.id), "--outline", "--example", "q=alpha one");
-      assert.equal(o.code, 0, o.stderr);
-      assert.match(o.stdout, /items/);
-    });
-
-    test("a stream the page's DevTools session does not see is not read whole with no cap: the exchange is cut, saying why", async () => {
-      // 3 MiB, under the cap: the read that would have buffered it has no cap of its own
-      const c = await capturePage({ url: `${fx.url}/live/framed?q=alpha&mb=3` });
-      const e = c.exchanges.find((x) => x.request.url.includes("/api/live/plain?mode=big"));
-      if (!e?.response) throw new Error(`no stream captured: ${c.exchanges.map((x) => x.request.url).join(", ")}`);
-      const shown = JSON.stringify({
-        ...e.response,
-        body: e.response.body?.slice(0, 80),
-        length: e.response.body?.length,
-      });
-      assert.equal(e.response.body, undefined, shown);
-      assert.match(e.response.truncated ?? "", /did not hand the event stream over as it arrived.*not read/, shown);
-    });
-
-    test("a capture of a page whose stream never ends, or goes idle, finishes within the bound, marked cut", async () => {
-      for (const [page, cut] of [
-        ["forever", /still open after/],
-        ["idle", /no event for 3 s/],
-      ] as const) {
-        const t0 = Date.now();
-        const c = await capturePage({ url: `${fx.url}/live/${page}?q=alpha` });
-        const took = Date.now() - t0;
-        const e = c.exchanges.find((x) => x.request.url.includes(`/api/live/${page}`));
-        assert.match(e?.response?.truncated ?? "", cut, JSON.stringify(e?.response));
-        assert.ok((parseBody(e!.response!.body ?? "") as unknown[]).length >= 2);
-        assert.ok(took < STREAM_MAX_MS + 10_000, `${page}: took ${took} ms`);
-      }
-    });
-
-    test("an endless stream at tiers 2 and 3 answers within its bound, marked cut, with data", async () => {
-      const forever: Operation = {
-        ...search,
-        name: "forever",
-        trigger: { url: `${fx.url}/live/forever?q={q}` },
-        request: { ...search.request, url: search.request.url.replace("/api/live/stream", "/api/live/forever") },
-        match: { ...search.match, path: "/api/live/forever" },
-        response: { format: "json", extract: "[*].data" },
-      };
-      for (const tier of [2, 3] as const) {
-        putOp(SITE, { ...forever, minTier: tier });
-        const t0 = Date.now();
-        const res = await call(SITE, "forever", { q: `hotel${tier}` }, fast);
-        const took = Date.now() - t0;
-        assert.equal(res.ok, true, JSON.stringify(res).slice(0, 500));
-        assert.equal(res.tier, tier);
-        assert.deepEqual((res.data as unknown[])[0], { tick: 0, q: `hotel${tier}` });
-        assert.match(res.truncated ?? "", /still open after|browser run ended/);
-        assert.ok(took < STREAM_MAX_MS + 15_000, `tier ${tier}: took ${took} ms`);
-      }
-    });
-
-    test("vetShared says of a stream op what it says of the same request answered as JSON", () => {
-      const shared = (o: Operation): Site => ({ name: "live", baseUrl: "https://live.example", operations: [o] });
-      const pub = { ...search, request: { ...search.request, url: "https://live.example/api/live/stream?q=alpha" } };
-      const json = { ...pub, response: { ...pub.response, contentType: "application/json" } };
-      assert.deepEqual(vetShared(shared(pub)), vetShared(shared(json)));
-    });
-
-    test("a streamed POST is judged as a plain POST: stopped unless --write or pinned, and a write stays a write", async () => {
-      const learn = (path: string, o: { write?: boolean; match?: boolean } = {}) =>
-        addOperation({
-          site: SITE,
-          op: `${path.replace("-", "_")}${o.write ? "_w" : o.match ? "_m" : ""}`,
-          trigger: { url: `${fx.url}/live/${path}?q={q}`, steps: [{ action: "click", selector: "#ask" }] },
-          examples: [{ q: "alpha" }, { q: "bravo" }],
-          ...(o.write ? { write: true } : {}),
-          ...(o.match ? { match: { method: "POST", path: `/api/live/${path}` } } : {}),
-        });
-      const said = async (p: Promise<unknown>) => {
-        try {
-          await p;
-          return "learned";
-        } catch (e) {
-          return (e as Error).message.replaceAll("ask-plain", "ask").replaceAll("ask_plain", "ask");
-        }
-      };
-      const sent = () => fx.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/live/ask")).length;
-      const before = sent();
-      assert.equal(await said(learn("ask")), await said(learn("ask-plain")));
-      assert.match(await said(learn("ask")), /stopped in the browser/);
-      assert.equal(sent(), before, "nothing was sent while learning");
-
-      const [w, wp] = [await learn("ask", { write: true }), await learn("ask-plain", { write: true })];
-      assert.equal(sent(), before, "a write is never sent to learn it");
-      assert.deepEqual(
-        [w.operation.readOnly, w.operation.minTier, w.operation.slots.map((s) => s.ref ?? s.param)],
-        [wp.operation.readOnly, wp.operation.minTier, wp.operation.slots.map((s) => s.ref ?? s.param)],
-      );
-      assert.equal(w.operation.readOnly, false);
-      const refused = await call(SITE, w.operation.name, { q: "x" }, fast);
-      const refusedPlain = await call(SITE, wp.operation.name, { q: "x" }, fast);
-      assert.deepEqual([refused.class, refusedPlain.class], ["refused", "refused"]);
-      assert.equal(sent(), before);
-
-      // pinned with --match, both are sent on each learning run and saved as reads
-      const [m, mp] = [await learn("ask", { match: true }), await learn("ask-plain", { match: true })];
-      assert.deepEqual([m.operation.readOnly, mp.operation.readOnly], [true, true]);
-      const read = await call(SITE, m.operation.name, { q: "india" }, fast);
-      assert.equal(read.ok, true, JSON.stringify(read));
-      assert.ok(JSON.stringify(read.data).includes("asked india"), JSON.stringify(read.data));
-    });
-
-    test("after the stream's field is renamed the call is drift, and heals by recapture", async () => {
-      putOp(SITE, search);
-      fx.moveStream();
-      const res = await call(SITE, "search", { q: "juliet" }, fast);
-      assert.equal(res.ok, true, JSON.stringify(res));
-      assert.equal(res.healed, true);
-      assert.equal(res.heal?.strategy, "recapture");
-      assert.deepEqual(res.data, items("juliet"));
-      const healed = readSite(SITE).operations.find((o) => o.name === "search")!;
-      assert.ok(
-        healed.slots.some((s) => s.param === "q" && s.at[0] === "query:query"),
-        JSON.stringify(healed.slots),
-      );
-      const again = await call(SITE, "search", { q: "kilo" }, fast);
-      assert.equal(again.tier, 1, JSON.stringify(again));
-      assert.deepEqual(again.data, items("kilo"));
     });
   });
 });

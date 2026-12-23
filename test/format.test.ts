@@ -1,6 +1,5 @@
 /** `--format` and `--out`: which rows an answer holds, how each format writes them, and the file they go to. */
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -17,12 +16,11 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { ExportError, planExport, render, writeExport } from "../src/format.js";
+import { cliProcess, cli as runCli } from "./fixture/cli-run.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "aa-format-"));
 const OUT = join(HOME, "out");
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 /** A csv or tsv reader that keeps to RFC 4180's quoting, to read back what was written. */
 function parse(text: string, separator = ","): string[][] {
@@ -178,15 +176,9 @@ describe("the CLI", () => {
   let sent: string[] = [];
   const BIG = Array.from({ length: 400 }, (_, i) => ({ id: i, body: "x".repeat(200) }));
 
-  const cli = (...args: string[]) =>
-    new Promise<{ code: number; stdout: string; stderr: string }>((done) =>
-      execFile(
-        process.execPath,
-        ["--import", "tsx", join(ROOT, "src", "cli.ts"), ...args],
-        { cwd: ROOT, env: { ...process.env, API_ANYTHING_HOME: join(HOME, "home") }, maxBuffer: 64 * 1024 * 1024 },
-        (err, stdout, stderr) => done({ code: err ? Number(err.code ?? 1) : 0, stdout, stderr }),
-      ),
-    );
+  const home = join(HOME, "home");
+  const cli = (...args: string[]) => runCli(home, args);
+
   const call = (op: string, ...args: string[]) =>
     cli("call", "sheet", op, "--max-tier", "1", "--min-interval", "0", ...args);
   const op = (name: string, response: object = { format: "json" }, more: object = {}) => ({
@@ -258,7 +250,7 @@ describe("the CLI", () => {
   });
 
   test("--format csv prints the rows alone; --out writes them, 0600, and prints one line of JSON", async () => {
-    const shown = await call("hostile", "--format", "csv");
+    const shown = await cliProcess(home, ["call", "sheet", "hostile", "--max-tier", "1", "--format", "csv"]);
     assert.equal(shown.code, 0, shown.stderr);
     assert.equal(shown.stdout, render(HOSTILE, "csv").text);
 
@@ -334,7 +326,7 @@ describe("the CLI", () => {
     const cut = JSON.parse((await call("big", "--max-chars", "300")).stdout);
     assert.ok(cut.resultId && cut.truncated);
     sent = [];
-    const lines = await cli("result", cut.resultId, "--format", "jsonl");
+    const lines = await cliProcess(home, ["result", cut.resultId, "--format", "jsonl"]);
     assert.equal(lines.stdout, render(BIG, "jsonl").text);
     const json = join(OUT, "big.json");
     const whole = await cli("result", cut.resultId, "--out", json, "--max-chars", "300");

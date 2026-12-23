@@ -56,11 +56,11 @@ function twoLinkedInProfiles(): string {
   return root;
 }
 
-const runCli = (home: string, ...args: string[]) =>
+const runCli = (home: string, env: Record<string, string>, ...args: string[]) =>
   new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
     const p = spawn(process.execPath, ["--import", "tsx", join(ROOT, "src/cli.ts"), ...args], {
       cwd: ROOT,
-      env: { ...process.env, API_ANYTHING_HOME: home },
+      env: { ...process.env, API_ANYTHING_HOME: home, ...env },
     });
     let out = "";
     let err = "";
@@ -93,15 +93,16 @@ describe("login", () => {
     const home = newHome();
     twoLinkedInProfiles();
     try {
+      const [unasked, r] = await Promise.all([
+        runCli(home, {}, "login", "linkedin.com"),
+        // pre-approved (automation the user set up): still no guess between two accounts
+        runCli(home, { API_ANYTHING_ALLOW_IMPORT: "linkedin.com" }, "login", "linkedin.com"),
+      ]);
       // with no terminal, a first import reads nothing at all, so no profile is listed either
-      const refused = JSON.parse((await runCli(home, "login", "linkedin.com")).out);
+      const refused = JSON.parse(unasked.out);
       assert.equal(refused.ok, false);
       assert.match(refused.error, /needs a yes from a person at a terminal/);
       assert.equal(refused.candidates, undefined);
-      // pre-approved (automation the user set up): still no guess between two accounts
-      process.env.API_ANYTHING_ALLOW_IMPORT = "linkedin.com";
-      const r = await runCli(home, "login", "linkedin.com");
-      delete process.env.API_ANYTHING_ALLOW_IMPORT;
       assert.equal(r.code, 1, r.out + r.err);
       const out = JSON.parse(r.out);
       assert.equal(out.ok, false);
