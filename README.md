@@ -182,7 +182,7 @@ repeat. It asks for the data the page would have asked for, and skips the page.
 | A site it has never seen | Works | Has to learn the read first, which takes two page loads |
 | A read it knows | Opens the page, waits, reads it | One call, usually without a browser |
 | What the agent reads | The page, or what it picks out of it | The fields it asked for |
-| Clicking and typing its way through a site | Yes | No |
+| Clicking and typing its way through a site | Yes | Only the steps of something it has learned |
 | Writes | Whatever the page allows | Off until you allow them, and never sent to learn them |
 
 [Earlier measurements, with their methods](bench/README.md)
