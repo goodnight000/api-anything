@@ -1,5 +1,5 @@
 /** Bounded, ordered reads. Every attempt uses call()'s pacing, cool-downs and tier ladder. */
-import { z } from "zod";
+import * as z from "zod";
 import { type CallOptions, type CallResult, call } from "./execute.js";
 
 export const BATCH_MAX = 200;

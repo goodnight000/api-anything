@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import { isIP } from "node:net";
 import { join } from "node:path";
-import { z } from "zod";
+import * as z from "zod";
 import { loadRecord, opHash } from "./checks.js";
 import { retryAfter } from "./classify.js";
 import { loadSettings, localOnly, localOnlyOff, signedHeaders } from "./identity.js";

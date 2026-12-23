@@ -1,5 +1,5 @@
 /** Site spec schema: one JSON file per site, zod-validated. Unknown fields are stripped. */
-import { z } from "zod";
+import * as z from "zod";
 import { parsePath } from "./extract.js";
 
 /** A step through decoded request layers; see codec.ts. */
