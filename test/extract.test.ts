@@ -521,6 +521,17 @@ test("unclosed elements nested by the thousand, or one holding thousands of chil
   }
 });
 
+test("a page that ends inside a table keeps every row and cell, the open one too", () => {
+  for (const n of [1, 50, 2000]) {
+    const doc = parsePage(`<html><body><table>${'<tr id="r"><td>x'.repeat(n)}<td class="last">y`);
+    assert.deepEqual(
+      [doc.querySelectorAll("tr").length, doc.querySelectorAll("td").length, doc.querySelector("tr > td.last")?.text],
+      [n, n + 1, "y"],
+      `${n} rows`,
+    );
+  }
+});
+
 test("a page with a few unclosed elements parses as the parser's own default does", () => {
   for (const page of [
     "<ul><li>a<li>b<li>c</ul>",
