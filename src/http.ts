@@ -17,7 +17,7 @@ import {
 import { isHtmlType } from "./extract.js";
 import { answersFile, fileCap } from "./files.js";
 import { matches } from "./match.js";
-import { CleartextRefused, hasRawZstd, refuseCleartext, renewSitePool, siteFetch } from "./proxy.js";
+import { CleartextRefused, hasRawZstd, refuseCleartext, siteFetch } from "./proxy.js";
 import { credentialName, SESSION_HEADER } from "./secrets.js";
 import { cookieHeaderFor, cookieValue, insecureSet, parseSetCookie, type Session } from "./session.js";
 import type { Match, Operation, Param, Request } from "./spec.js";
@@ -828,7 +828,6 @@ export async function send(
         .catch((e: unknown) => {
           if (askedAgain || !wasReset(e) || !repeatable(op, hop)) throw e;
           askedAgain = true;
-          renewSitePool();
           return ask();
         })
         .catch((e: unknown) => transportFailure(op, hop, e, false, t0));

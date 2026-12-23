@@ -241,15 +241,6 @@ export function armSitePool(): void {
   longLived = true;
 }
 
-/**
- * Site requests from now on open connections of their own: one kept from before was found closed, and so may
- * the others be. What is under way on them goes on, and idle ones close by themselves.
- */
-export function renewSitePool(): void {
-  direct = undefined;
-  agent = undefined;
-}
-
 const hasCookie = (headers: RequestInit["headers"]) => !!headers && new Headers(headers as HeadersInit).has("cookie");
 
 /** Whether a request carries a credential-shaped value in its headers, query or body text:
