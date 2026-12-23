@@ -1368,6 +1368,13 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
     }
   }
 
+  /** Re-learning gives the same request, and even the examples get no data: the response recipe is what moved. */
+  const relearnRecipe = (): Partial<Result> => ({
+    next: `if the site works in a browser, re-learn the response recipe: api-anything add ${ctx.site} ${op.name} ... --extract <path> (api-anything capture <trigger url> shows the response); otherwise report it`,
+    nextCall: { action: "relearn" },
+    ...dropped(a),
+  });
+
   let guard: string | undefined;
   // verify is the explicit check: its drift heals (and a heal that saves clears the mark)
   const stale = ctx.opts.ignoreStale ? undefined : staleMark(ctx.site, op.name);
@@ -1393,7 +1400,7 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
     const next = op.readOnly
       ? `wait for the stale mark to expire, or force it: api-anything heal ${ctx.site} ${op.name}`
       : `wait for the stale mark to expire, or re-learn it: api-anything add ${ctx.site} ${op.name} ... --write`;
-    return fail(a, { reason: `${a.reason}; ${guard}`, next });
+    return fail(a, { reason: `${a.reason}; ${guard}`, next, ...(stale?.recipe ? relearnRecipe() : {}) });
   }
 
   // A candidate is validated by replaying it; at tier 3 the site's own request would answer instead, validating nothing.
@@ -1430,16 +1437,10 @@ async function onDrift(ctx: Ctx, site: Site, op: Operation, a: Attempt): Promise
     return success(h.fallback, { reason: `heal failed (${h.reason}); answered by the site's own request` });
   if (h.outcome === "identical") {
     if (examplesFail) {
-      // Same request, and even the examples get no data: the response recipe drifted (a renamed field), or the site is down.
-      return fail(
-        { ...a, class: "drift" },
-        {
-          reason: `the site takes the same request but its response lacks the data (${a.reason}), for the op's example args too`,
-          next: `if the site works in a browser, re-learn the response recipe: api-anything add ${ctx.site} ${op.name} ... --extract <path> (api-anything capture <trigger url> shows the response); otherwise report it`,
-          nextCall: { action: "relearn" },
-          ...dropped(a),
-        },
-      );
+      // The response recipe drifted (a renamed field), or the site is down: another browser run learns the same.
+      const reason = `the site takes the same request but its response lacks the data (${a.reason}), for the op's example args too`;
+      markStale(ctx.site, op.name, reason, undefined, undefined, { tier3: false, recipe: true });
+      return fail({ ...a, class: "drift" }, { reason, ...relearnRecipe() });
     }
     return fail(
       { ...a, class: "input" },

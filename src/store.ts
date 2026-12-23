@@ -278,6 +278,8 @@ export interface StaleMark {
   reason: string;
   /** false when the site's own frontend did not answer either, so a tier-3 read is pointless */
   tier3?: boolean;
+  /** true when re-learning gave the same request, so only a new response recipe helps, never a heal */
+  recipe?: boolean;
 }
 
 /** A rate limit or block: the affected calls are answered without sending until `until`. */
@@ -434,7 +436,7 @@ export function markStale(
   reason: string,
   ttlMs = 30 * 60_000,
   now = Date.now(),
-  extra: { tier3?: boolean } = {},
+  extra: Pick<StaleMark, "tier3" | "recipe"> = {},
 ): void {
   const why = hidden(site, reason);
   updateState((s) => {

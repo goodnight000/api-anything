@@ -936,7 +936,9 @@ answers, nothing drifted and the call returns `input`. This costs two requests i
 run. If that replay is
 throttled, challenged or logged out, the call stops there with that class and nothing is healed.
 If the examples get no data either and re-learning gives the same request, the response recipe
-drifted (a renamed field): `drift`, with a hint to re-add with a new `--extract`.
+drifted (a renamed field): `drift`, with a hint to re-add with a new `--extract`. The op is then marked
+stale with tier 3 off and that hint kept (`recipe`), so the calls of the next 30 minutes send the stored
+template and the example args, and start no browser to learn the same request again.
 
 **A picked field that went is missing data too**, not an `ok` without it: a field of the `pick` that
 the learned shape typed (not `null`) and that no item carries now, or none with that type (`price`
