@@ -410,9 +410,9 @@ export function parsePage(body: string): HTMLElement {
   }
   const page = cutUnclosed(body);
   // A parse that a deadline stopped (deadline.ts) can leave the parser's shared attribute pattern part way
-  // through a tag, and the next page's first element would lose its id and classes: an element with no
-  // attributes resets it.
-  parseHtml("<i>");
+  // through a tag, and the next page's first element would lose its id and classes. The parser runs that
+  // pattern only on a tag with an id or a class, to its end, which resets it.
+  parseHtml('<i id="">');
   const kept = parseHtml(page, { parseNoneClosedTags: true });
   const steps = repairSteps(kept, page);
   return steps === undefined || steps > MAX_REPAIR_STEPS ? kept : parseHtml(page);
