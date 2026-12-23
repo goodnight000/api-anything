@@ -11,6 +11,7 @@
 import { BlockList, isIP } from "node:net";
 import type { LaunchOptions } from "playwright-core";
 import type { Dispatcher } from "undici";
+import { without } from "./quiet.js";
 import { credentialName, isCredential, SESSION_HEADER } from "./secrets.js";
 
 export interface ProxyConfig {
@@ -399,7 +400,10 @@ export async function siteFetch(input: string | URL | Request, init?: RequestIni
   let strict: Dispatcher = dispatcher;
   let zstdCoding: string | undefined;
   if (method.toUpperCase() !== "HEAD") {
-    strictGzip ??= undici.interceptors.decompress({ skipErrorResponses: false, skipStatusCodes: [204, 205, 304] });
+    // undici says once per process that this interceptor is experimental: noise on every CLI call's stderr
+    strictGzip ??= without("DecompressInterceptor is experimental", () =>
+      undici.interceptors.decompress({ skipErrorResponses: false, skipStatusCodes: [204, 205, 304] }),
+    );
     strict = dispatcher.compose(
       gzipOnly(strictGzip, (coding) => {
         zstdCoding = coding;

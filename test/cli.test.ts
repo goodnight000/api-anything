@@ -235,6 +235,12 @@ describe("flags and command names", () => {
     assert.match(JSON.parse(badEnv.stdout).error, /^API_ANYTHING_TIMEOUT_MS must be milliseconds/);
   });
 
+  test("a call that works says nothing on stderr, a library's warnings included", async () => {
+    const r = await cli("call", "plain", "getUser", "name=quiet");
+    assert.equal(r.code, 0, r.stdout);
+    assert.equal(r.stderr, "");
+  });
+
   test("ops <site> <op> --schema prints a portable contract without calling the site", async () => {
     const r = await cli("ops", "plain", "getUser", "--schema");
     assert.equal(r.code, 0, r.stderr);
