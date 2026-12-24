@@ -40,6 +40,7 @@ import {
 } from "./codec.js";
 import { acceptedConfirms, recordedConfirms } from "./confirm.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
+import { siteOf, siteOfUrl } from "./domain.js";
 import { capOutput, escapeRe, extract, tagsOf } from "./extract.js";
 import { bytesOf, isFileBody, isFileRead, mayBeFile } from "./files.js";
 import {
@@ -91,7 +92,6 @@ import {
   type Session,
   safeName,
   sentCookies,
-  siteOf,
 } from "./session.js";
 import {
   type Match,
@@ -292,14 +292,6 @@ export const writeGuard = (m?: Match, o: { url?: string; args?: Args } = {}) => 
     (!!m && Object.keys(m).length > 0 && matches(m, e.request));
 };
 
-const hostnameOf = (url: string) => {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return undefined;
-  }
-};
-
 /** A step path at `at` or below it: the same steps, the last one a JSON pointer at or under `at`'s. */
 const below = (leaf: Step[], at: Step[]) =>
   at.every(
@@ -420,14 +412,6 @@ export function requestLabel(e: Exchange, site: string | undefined): string {
     return e.request.method.toUpperCase();
   }
 }
-
-const siteOfUrl = (url: string) => {
-  try {
-    return siteOf(new URL(url).hostname);
-  } catch {
-    return undefined;
-  }
-};
 
 /**
  * A read being learned (`add`, `capture` without --write): once the steps run, an unsafe request is
@@ -1987,7 +1971,7 @@ export async function rescan(
     return h;
   };
   const off = (u: string) => !op.readOnly && matches(ownMatch(op), { method: "GET", url: u, headers: {} });
-  if (hostnameOf(url) === undefined) return undefined;
+  if (!URL.canParse(url)) return undefined;
   // an op an agent learned over MCP: its trigger's own origin is held to the public-address rule too
   const from = { off, home: op.publicOnly ? "" : new URL(url).origin, budget: { left: MAX_BODY_BYTES } };
   const { text: doc, url: docUrl } = await fetchText(url, headers, fetchImpl, from);

@@ -11,5 +11,9 @@ export const siteOf = (host: string): string => {
   return getDomain(h, { allowPrivateDomains: true }) ?? h;
 };
 
+/** The site of a URL's host; undefined when it is no URL. */
+export const siteOfUrl = (url: string): string | undefined =>
+  URL.canParse(url) ? siteOf(new URL(url).hostname) : undefined;
+
 /** The name the registry gives a new site: its registrable domain with dots as dashes (crates.io: crates-io). */
 export const slugOf = (host: string): string => siteOf(host).replace(/\./g, "-");

@@ -11,7 +11,7 @@ import { botWall, consentReason, judge } from "./classify.js";
 import { cleanCall } from "./clean.js";
 import { asText, decode } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
-import { siteOf, slugOf } from "./domain.js";
+import { siteOf, siteOfUrl, slugOf } from "./domain.js";
 import { call, type NextCall } from "./execute.js";
 import { capOutput, extract } from "./extract.js";
 import { isFileRead } from "./files.js";
@@ -218,14 +218,6 @@ export const hooks = { share: shareOps };
 
 const clip = (u: string) => (u.length > 160 ? `${u.slice(0, 157)}...` : u);
 
-/** The registrable domain of a URL, or undefined when it is none. */
-const domainOf = (url: string) => {
-  try {
-    return siteOf(new URL(url).hostname.toLowerCase());
-  } catch {
-    return undefined;
-  }
-};
 const empty = (d: unknown) =>
   d === undefined || d === null || (Array.isArray(d) && !d.length) || (typeof d === "object" && !Object.keys(d).length);
 
@@ -562,8 +554,8 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
   // One name is one site, as pull holds it (registry.ts) and the default name does (`defaultSiteName`):
   // an operation saved under a site on another registrable domain would be called as that site's.
   // An alias is no exception: it finds the site in a search, and never makes its domain a host the site's ops call.
-  const pageDomain = domainOf(input.trigger);
-  if (existing && domainOf(existing.baseUrl) !== pageDomain)
+  const pageDomain = siteOfUrl(input.trigger);
+  if (existing && siteOfUrl(existing.baseUrl) !== pageDomain)
     return {
       ok: false,
       class: "refused",
