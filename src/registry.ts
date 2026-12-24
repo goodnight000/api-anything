@@ -8,7 +8,7 @@ import { rmSync } from "node:fs";
 import { isIP } from "node:net";
 import { join } from "node:path";
 import * as z from "zod";
-import { loadRecord, opHash } from "./checks.js";
+import { loadRecord, opHash, verdict } from "./checks.js";
 import { retryAfter } from "./classify.js";
 import { loadSettings, localOnly, localOnlyOff, signedHeaders } from "./identity.js";
 import {
@@ -426,11 +426,7 @@ function siteRecord(site: string): ReturnType<typeof loadRecord> {
 function localEvidence(record: ReturnType<typeof loadRecord>, op: Operation): LocalEvidence {
   const r = Object.hasOwn(record, op.name) ? record[op.name] : undefined;
   if (!r || r.hash !== opHash(op) || !r.results?.length) return { status: "unknown" };
-  const outcomes = r.results.map((c) => c.outcome);
-  return {
-    status: outcomes.includes("fail") ? "fail" : outcomes.includes("inconclusive") ? "inconclusive" : "pass",
-    at: r.at,
-  };
+  return { status: verdict(r.results), at: r.at };
 }
 
 const FoundOpSchema = z.object({

@@ -376,12 +376,16 @@ function preflight(site: Site, op: Operation, s: Session | undefined, readback: 
   };
 }
 
+/** What an op's cases say together, as verify's exit code reads them: one that tested nothing is no pass. */
+export function verdict(results: { outcome: Outcome }[]): Outcome {
+  if (results.some((r) => r.outcome === "fail")) return "fail";
+  return results.length && results.every((r) => r.outcome === "pass") ? "pass" : "inconclusive";
+}
+
 /** How a read's own cases did in this run, for the write it is the readback of. */
 function readbackOutcome(run: Run | undefined): ReadbackOutcome {
   if (!run) return "not run";
-  if ("skipped" in run) return "skipped";
-  if (run.results.some((r) => r.outcome === "fail")) return "fail";
-  return run.results.every((r) => r.outcome === "pass") ? "pass" : "inconclusive";
+  return "skipped" in run ? "skipped" : verdict(run.results);
 }
 
 /**

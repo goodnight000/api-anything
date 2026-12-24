@@ -5,7 +5,7 @@
  */
 import { join } from "node:path";
 import { askWindow, userSessions } from "./attach.js";
-import { loadRecord, type Outcome, opHash } from "./checks.js";
+import { loadRecord, type Outcome, opHash, verdict } from "./checks.js";
 import { settingsFix, settingsProblem } from "./identity.js";
 import { strayLogin } from "./login.js";
 import { meansOf, nextStep, type ReviewCategory } from "./review.js";
@@ -200,12 +200,6 @@ function stepFor(
       if (write) return "the write may have gone through: check the site before sending it again";
       return `api-anything verify ${site} shows whether its example still answers; if it fails the same way, report the reason`;
   }
-}
-
-// as verify's exit code and search's local evidence read it: one case that tested nothing is no pass
-function verdict(results: { outcome: Outcome }[]): Outcome {
-  if (results.some((r) => r.outcome === "fail")) return "fail";
-  return results.length && results.every((r) => r.outcome === "pass") ? "pass" : "inconclusive";
 }
 
 /**
