@@ -11,7 +11,9 @@ name first (`stripe`, `airbnb`, `databricks`). A name with no board answers `inp
   continuation for the rest.
 - `publishedAt` is when the job was first posted. `updatedAt` often changes for all jobs at once and
   says little.
-- `getJob` returns `description` as HTML; `introduction` and `conclusion` hold the text the company
+- `getJobDetails` reads one job of any board. `getJob` is the older read: a one-element list with the
+  description as plain text, only for boards that stay on `job-boards.greenhouse.io`. Prefer `getJobDetails`.
+- `getJobDetails` returns `description` as HTML; `introduction` and `conclusion` hold the text the company
   puts on every job. `payRanges` is empty when the company publishes no pay. Some companies write the pay
   only in `description` or `conclusion`. A closed job answers `input`.
 - There are no application operations.

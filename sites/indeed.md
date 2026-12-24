@@ -5,7 +5,8 @@ No account is needed. Covers indeed.com, the United States site, in English.
   many there are, so you can tell when a search is narrow enough.
 - Both open a page in a browser, so a call takes 5 to 10 seconds and needs Chrome. Leave a few seconds between calls.
 - `salary` is the text Indeed shows; `payMin` and `payMax` are the same numbers with `payPeriod` (`YEARLY`, `HOURLY`).
-  A job with no public pay has none of them. `publishedAt` is milliseconds since 1970; `posted` is the same in words.
+  A job with no public pay has none of them. `publishedAt` is milliseconds since 1970; `posted` is Indeed's own wording
+  and can be much later (a job shown as "16 days ago" had a `publishedAt` 23 months back): go by `posted` for how fresh it is.
 - `sponsored` jobs are adverts, and can be from outside the place or the filters. `snippet` is HTML, only the first lines.
 - The full description is not covered: Indeed sends an unknown visitor from a job page to its sign-in. Give the user
   `https://www.indeed.com/viewjob?jk=<jobKey>` to open.
