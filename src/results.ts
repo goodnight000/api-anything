@@ -43,6 +43,7 @@ export interface AnswerLimits {
   truncated?: string;
   nextPage?: string | number;
   hasMore?: boolean;
+  total?: number;
 }
 
 export const RESULT_TTL_MS = 15 * 60_000;

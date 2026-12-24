@@ -1183,6 +1183,7 @@ test("the shared rules check paging: a param of the read that goes in a slot, an
   );
   // numbered pages: the caller gives the page number
   assert.deepEqual(errors(spec({}, { paging: { param: "q" } })), []);
+  assert.deepEqual(errors(spec({}, { paging: { param: "q", total: "meta.total~of (\\d+)" } })), []);
   const html = { format: "html", html: { items: "li", fields: { t: "a" } } };
   const refused: [string, Site, RegExp][] = [
     [
@@ -1209,6 +1210,13 @@ test("the shared rules check paging: a param of the read that goes in a slot, an
       /a write has no pages/,
     ],
     ["html", spec({}, { response: html, paging: { param: "q", next: "next" } }), /paging next reads JSON/],
+    ["html total", spec({}, { response: html, paging: { param: "q", total: "n" } }), /paging total reads JSON/],
+    ["many totals", spec({}, { paging: { param: "q", total: "hits[*].n" } }), /paging total .* one value/],
+    [
+      "a slow total",
+      spec({}, { paging: { param: "q", total: "n~(a+)+$" } }),
+      /paging total regex \/\(a\+\)\+\$\/ nests a quantifier/,
+    ],
     ["many values", spec({}, { paging: { param: "q", next: "hits[*].cursor" } }), /paging next .* one value/],
     ["not a path", spec({}, { paging: { param: "q", next: "a..b" } }), /paging next "a\.\.b" is not a path/],
     ["long", spec({}, { paging: { param: "q", next: "a".repeat(201) } }), /paging next is 201 characters/],

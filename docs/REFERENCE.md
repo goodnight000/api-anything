@@ -61,6 +61,7 @@ Every call answers in fields, so an agent or a script can act without parsing pr
 | `retry` | `safe` `after_wait` `after_fix` `no` | whether to send it again; `retryAfterMs` says when |
 | `nextCall` | `login` `relearn` `fix_args` `check_site` `allow_writes` ... | the one step to take next; over MCP, with the tool and its args |
 | `nextPage`, `hasMore` | the site's own cursor | how to get the next page of a list |
+| `total` | a number | how many the site counts in the whole list, when the op's spec says where (`paging.total`): `data` can be one page of it |
 | `heal` | `{strategy, changes}` | how a call that repaired the op did it, and what changed in its request; `api-anything revert` undoes it |
 | `wall` | `consent` | with `error`: the site sent the read to its cookie-consent page; `next` says how to answer it once |
 
@@ -299,6 +300,10 @@ flags that learn the list from page 2:
 Add the list's other `--example` values to those flags. `add` from such a capture without `--paging`
 warns that the request is one of two pages. The suggestion is never applied silently: two unrelated
 requests can look like pages of a list.
+
+When the answer also counts the whole list (`totalResults`, `numFound`), add its path to the op's `paging`
+in the spec: `"paging": {"param": "page", "total": "totalResults"}`. Each call then returns it as `total`, a
+number, beside that page's `data`. `path~regex` reads it out of a text.
 
 When the answer gives the next page as a URL rather than a value (crates.io's
 `meta.next_page: "?per_page=10&q=reqwest&page=2"`), read the value out of it with `path~regex`, as

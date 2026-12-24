@@ -1123,6 +1123,7 @@ function exported(plan: ExportPlan, r: Partial<CallResult>, fields?: string[]): 
     if (r.truncated) process.stderr.write(`warning: these are not all the rows: ${r.truncated}\n`);
     if (r.hasMore)
       process.stderr.write(`note: this is one page; the site has more, from nextPage ${JSON.stringify(r.nextPage)}\n`);
+    if (r.total !== undefined) process.stderr.write(`note: the site counts ${r.total} in all\n`);
     if (r.trace) process.stderr.write(`trace: ${JSON.stringify(r.trace)}\n`);
     return 0;
   }
@@ -1140,6 +1141,7 @@ function exported(plan: ExportPlan, r: Partial<CallResult>, fields?: string[]): 
     ...(r.truncated ? { truncated: r.truncated } : {}),
     ...(r.nextPage !== undefined ? { nextPage: r.nextPage } : {}),
     ...(r.hasMore !== undefined ? { hasMore: r.hasMore } : {}),
+    ...(r.total !== undefined ? { total: r.total } : {}),
     ...(r.trace ? { trace: r.trace } : {}),
   });
   return 0;

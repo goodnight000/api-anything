@@ -300,6 +300,15 @@ export const PagingSchema = z.object({
       "the regex after ~ in next must be valid",
     )
     .optional(),
+  /** path in the whole answer, read as `next` is, to the site's count of the whole list: a call returns it as `total` */
+  total: z
+    .string()
+    .min(1)
+    .refine(
+      (p) => !p.includes("~") || validRegex(p.slice(p.indexOf("~") + 1)),
+      "the regex after ~ in total must be valid",
+    )
+    .optional(),
 });
 
 /** the read's args */

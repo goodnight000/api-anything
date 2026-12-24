@@ -152,9 +152,10 @@ export interface Attempt {
   reason: string;
   status?: number;
   data?: unknown;
-  /** see Judged.nextPage and Judged.hasMore */
+  /** see Judged.nextPage, Judged.hasMore and Judged.total */
   nextPage?: string | number;
   hasMore?: boolean;
+  total?: number;
   ambiguous?: boolean;
   /** the args may be the problem (data missing, or a bare 403); see Classified.missing */
   missing?: boolean;

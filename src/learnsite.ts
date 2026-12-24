@@ -132,6 +132,8 @@ export interface LearnSiteResult {
   /** the page after `data`: pass it as the paging param (see CallResult.nextPage) */
   nextPage?: string | number;
   hasMore?: boolean;
+  /** see CallResult.total */
+  total?: number;
   alternatives?: Choice[];
   proof?: {
     holdout: { args: Args; ok: boolean; class: string; tier?: 1 | 2 | 3; reason?: string };
@@ -1057,6 +1059,7 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
     ...(paged ? { paging: { ...paged.paging, auto: paged.auto } } : {}),
     ...(j.nextPage !== undefined ? { nextPage: j.nextPage } : {}),
     ...(j.hasMore !== undefined ? { hasMore: j.hasMore } : {}),
+    ...(j.total !== undefined ? { total: j.total } : {}),
     alternatives,
     proof,
     shared,

@@ -15,6 +15,8 @@ import { type CallResult, call, finish, heal, stepOf } from "../src/execute.js";
 import { type Attempt, PROFILE_HINT } from "../src/heal.js";
 import { buildRequest, MAX_BODY_BYTES, sizeLabel } from "../src/http.js";
 import { importSession } from "../src/login.js";
+import { getResult } from "../src/results.js";
+import { CALL_RESULT_SCHEMA, learnSiteSchema } from "../src/schema.js";
 import { OMITTED } from "../src/secrets.js";
 import { loadSession, lockWait, saveSession } from "../src/session.js";
 import { parseSite } from "../src/spec.js";
@@ -1412,6 +1414,21 @@ test("paging: a call returns the next page's cursor, read from the whole answer 
   saveSite(pagedAndTodos({ param: "after" }));
   const numbered = await call("t", "reviews", { after: "1" }, opts(page("c2")));
   assert.deepEqual([numbered.ok, "nextPage" in numbered, "hasMore" in numbered], [true, false, false]);
+});
+
+test("paging.total: a call says how many the site counts beside its page, from the cache and the kept answer too", async () => {
+  saveSite(pagedAndTodos({ param: "after", next: "data.pageInfo.next", total: "data.totalCount" }));
+  const edges = Array.from({ length: 40 }, (_, i) => ({ id: `${i}-${"x".repeat(1000)}` }));
+  const answer = opts(() => json({ data: { totalCount: 734, edges, pageInfo: { next: "c2" } } }));
+  const r = await call("t", "reviews", {}, { ...answer, maxAgeMs: 60_000 });
+  assert.deepEqual([r.ok, r.total, r.nextPage], [true, 734, "c2"], JSON.stringify(r).slice(0, 300));
+  assert.match(r.truncated ?? "", /the site counts 734 in all/);
+  const cached = await call("t", "reviews", {}, { ...answer, maxAgeMs: 60_000 });
+  assert.deepEqual([cached.cached, cached.total], [true, 734]);
+  const kept = getResult(r.resultId!, { whole: true });
+  assert.equal(kept.ok && kept.total, 734);
+  for (const schema of [CALL_RESULT_SCHEMA, learnSiteSchema()])
+    assert.deepEqual((schema.properties as Record<string, unknown>).total, { type: "number" });
 });
 
 test("paging: a page cut to fit the output cap says the cut items are not on the next page either", async () => {

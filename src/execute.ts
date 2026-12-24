@@ -284,6 +284,8 @@ export interface CallResult {
   nextPage?: string | number;
   /** true with nextPage; false when the site's answer says this is the last page; absent when it says neither */
   hasMore?: boolean;
+  /** reads with `paging.total`: how many the whole list holds by the site's own count, not how many are in `data` */
+  total?: number;
   tier?: Tier;
   healed?: boolean;
   /**
@@ -782,6 +784,7 @@ function success(a: Attempt, extra: Partial<Result> = {}): Result {
     data: a.data,
     ...(a.nextPage !== undefined ? { nextPage: a.nextPage } : {}),
     ...(a.hasMore !== undefined ? { hasMore: a.hasMore } : {}),
+    ...(a.total !== undefined ? { total: a.total } : {}),
     ...(a.truncated ? { truncated: a.truncated } : {}),
     ...extra,
   };
@@ -1815,6 +1818,7 @@ function shape(
       data: out.data,
       ...(out.nextPage !== undefined ? { nextPage: out.nextPage } : {}),
       ...(out.hasMore !== undefined ? { hasMore: out.hasMore } : {}),
+      ...(out.total !== undefined ? { total: out.total } : {}),
       // the stream's own cut (the view's is added below): an answer kept, and served, says it
       ...(out.truncated ? { truncated: out.truncated } : {}),
     };
@@ -1855,7 +1859,9 @@ function shape(
         truncated: out.truncated,
         nextPage: out.nextPage,
         hasMore: out.hasMore,
+        total: out.total,
       });
+  if (viewed.truncated && out.total !== undefined) viewed.truncated += `; the site counts ${out.total} in all`;
   if (viewed.truncated && out.nextPage !== undefined)
     viewed.truncated += `; nextPage starts after the last item of this page, cut or not${opts.callOnly ? "" : "; more stays on this page"}`;
   // a stream read to a bound (out.truncated) and the view's cap each say what they cut
@@ -2181,6 +2187,7 @@ async function run(
             data: hit.data,
             ...(hit.nextPage !== undefined ? { nextPage: hit.nextPage } : {}),
             ...(hit.hasMore !== undefined ? { hasMore: hit.hasMore } : {}),
+            ...(hit.total !== undefined ? { total: hit.total } : {}),
             ...(hit.truncated ? { truncated: hit.truncated } : {}),
             cached: true,
             ageMs,

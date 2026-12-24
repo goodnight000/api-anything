@@ -183,6 +183,64 @@ test("a cursor read out of a next-page URL comes back decoded, so passing it bac
   assert.equal(nextOf(whole, "/items?cursor=a%3D"), "?cursor=a%3D");
 });
 
+test("paging.total: the site's count of the whole list, a number wherever the answer gives one", () => {
+  const read = (total: string, over: Record<string, unknown> = {}) =>
+    parseSite({
+      name: "s",
+      baseUrl: "https://s.example.com",
+      operations: [
+        {
+          name: "list",
+          request: { method: "GET", url: "https://s.example.com/api?page=1", headers: {} },
+          slots: [{ param: "page", at: ["query:page"] }],
+          trigger: { url: "https://s.example.com/" },
+          response: { extract: "hits" },
+          params: [{ name: "page", required: false }],
+          paging: { param: "page", total },
+          readOnly: true,
+          ...over,
+        },
+      ],
+    }).operations[0]!;
+  const answer = (whole: object, type = "application/json", wrap = (s: string) => s) => ({
+    status: 200,
+    headers: { "content-type": type },
+    body: wrap(JSON.stringify({ hits: [{ id: 1 }], ...whole })),
+  });
+  const cases: [string, object, number | undefined][] = [
+    ["totalResults", { totalResults: 734 }, 734],
+    ["totalResults", { totalResults: 0 }, 0],
+    ["totalResults", { totalResults: "734" }, 734],
+    ["meta.page.count", { meta: { page: { count: 5 } } }, 5],
+    ["label~of (\\d+)", { label: "1 - 20 of 734" }, 734],
+    // no count: nothing is said, and the answer stands
+    ["totalResults", {}, undefined],
+    ["label~of (\\d+)", { label: "many" }, undefined],
+    ...[null, "", "many", "1,234", true, [], { value: 3 }, -1, 1.5, "9007199254740993"].map(
+      (v): [string, object, undefined] => ["totalResults", { totalResults: v }, undefined],
+    ),
+  ];
+  for (const [path, whole, want] of cases) {
+    const r = judge(read(path), answer(whole));
+    assert.deepEqual([r.class, r.data, r.total], ["ok", [{ id: 1 }], want], JSON.stringify(whole));
+    assert.equal("total" in r, want !== undefined);
+  }
+  // beside the next page, and each without the other
+  const both = read("n", { paging: { param: "page", next: "next", total: "n" } });
+  const pageOf = (whole: object) => {
+    const { nextPage, hasMore, total } = judge(both, answer(whole));
+    return [nextPage, hasMore, total];
+  };
+  assert.deepEqual(pageOf({ n: 40, next: 2 }), [2, true, 40]);
+  assert.deepEqual(pageOf({ n: 40, next: null }), [undefined, false, 40]);
+  assert.deepEqual(pageOf({ next: 2 }), [2, true, undefined]);
+  // the JSON a page embeds
+  const embedded = read("n", { response: { format: "embedded", embedded: { regex: "DATA=(\\{)" }, extract: "hits" } });
+  const page = answer({ n: 12 }, "text/html", (s) => `<html><script>DATA=${s}</script></html>`);
+  assert.deepEqual([judge(embedded, page).data, judge(embedded, page).total], [[{ id: 1 }], 12]);
+  assert.throws(() => read("n~("), /the regex after ~ in total must be valid/);
+});
+
 test("a short page value gets a stand-in at the place paging found, and the op gets each run's own value back", () => {
   const page = (p: number) => ({ crates: [{ id: `c${p}` }], meta: { next_page: `?page=${p + 1}&q=x` } });
   const run = (q: string) => ({

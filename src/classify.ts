@@ -1175,6 +1175,8 @@ export interface Judged extends Classified {
   nextPage?: string | number;
   /** true with a nextPage; false when the answer says there is none (null, "" or false there) */
   hasMore?: boolean;
+  /** how many the whole list holds by the site's own count, from `paging.total`; only when ok */
+  total?: number;
   /** the data is from the part of an event stream read before a bound; see Observed.truncated */
   truncated?: string;
 }
@@ -1191,24 +1193,35 @@ function cursorIn(text: string, regex: string): string | undefined {
   return /[?&][^?&#=]+=$/.test(text.slice(0, start)) && !/[&#]/.test(value) ? decode(value, true) : value;
 }
 
+/** A count of a list, as a number or its digits; anything else is none (a -1 or a "many" says it is not known). */
+function countOf(v: unknown): number | undefined {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v) : Number.NaN;
+  return Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+}
+
 /**
- * What the whole answer says about the next page. Nothing at the path says nothing: a moved path
- * must not read as the last page.
+ * What the whole answer says about the next page and the list's length. Nothing at a path says nothing:
+ * a moved path must not read as the last page.
  */
-function pageOf(op: Operation, read: Reads): Pick<Judged, "nextPage" | "hasMore"> {
-  const at = op.paging?.next;
+function pageOf(op: Operation, read: Reads): Pick<Judged, "nextPage" | "hasMore" | "total"> {
+  const { next, total } = op.paging ?? {};
   const res = op.response;
-  if (!at || res.format === "html") return {};
+  if ((!next && !total) || res.format === "html") return {};
   try {
     const whole = res.format === "embedded" ? res.embedded && read.embedded() : read.json();
-    // `path~regex` reads the cursor out of a string (a next-page URL); null, "" or false there is still the last page
-    const { path, regex } = splitRegex(at);
-    const raw = getPath(whole, path);
-    const last = raw === null || raw === "" || raw === false;
-    const v = regex === undefined || last ? raw : typeof raw === "string" ? cursorIn(raw, regex) : undefined;
+    // `path~regex` reads the value out of a string (a next-page URL); null, "" or false there is still the last page
+    const valueAt = (at: string) => {
+      const { path, regex } = splitRegex(at);
+      const raw = getPath(whole, path);
+      const last = raw === null || raw === "" || raw === false;
+      return regex === undefined || last ? raw : typeof raw === "string" ? cursorIn(raw, regex) : undefined;
+    };
+    const count = total ? countOf(valueAt(total)) : undefined;
+    const said = count === undefined ? {} : { total: count };
+    const v = next ? valueAt(next) : undefined;
     if ((typeof v === "string" && v !== "") || (typeof v === "number" && Number.isFinite(v)))
-      return { nextPage: v, hasMore: true };
-    return v === null || v === "" || v === false ? { hasMore: false } : {};
+      return { nextPage: v, hasMore: true, ...said };
+    return v === null || v === "" || v === false ? { hasMore: false, ...said } : said;
   } catch {
     return {};
   }

@@ -2109,7 +2109,7 @@ must not load `deadline.ts`, which needs `node:vm`.
 agent hosts do that. A scheduled read needs two things from a call, and they are kept apart, in
 `~/.api-anything/snapshots/<hash>.json`: a **cache entry** (what `maxAgeMs` answers from) and each
 watcher's **baseline** (what `changes` compares with). Each holds an `ok` answer (the extracted
-answer before the call's view, with `nextPage` and `hasMore`). A file's name hashes what it is for:
+answer before the call's view, with `nextPage`, `hasMore` and `total`). A file's name hashes what it is for:
 the site, the op, the args as the request takes them (`requestArgs`: defaults filled, each coerced to
 its param's type and checked, so `1`, `"1.0"` and `"01"` for a number are one; an arg no request can
 carry is refused before any lookup), the session it was answered for, and for a baseline the
@@ -2176,7 +2176,7 @@ default: a plain call writes none.
   option, and a write keeps its `data`. A cached answer compared with a baseline it already is reports
   nothing changed.
 
-A read whose list pages carries `paging: {param, next?}`. `param` is the arg that asks for the
+A read whose list pages carries `paging: {param, next?, total?}`. `param` is the arg that asks for the
 next page. `next` is a path in the whole answer, read before `extract` and `pick` throw the rest
 away (for `embedded`, in the embedded JSON; never for `html`), to the next page's cursor or number.
 A call returns that value as `nextPage`, with `hasMore: true`. When the answer has `null`, `""` or
@@ -2192,6 +2192,14 @@ Without `next` the pages are numbered, and a call says nothing about the next on
 page + 1` while the list is non-empty would be a guess: the last page is non-empty too, and many
 sites answer a page past the end with the last page again, so an agent paging by it might never
 stop. The agent sets the param itself, and `verify` checks that page n+1 is not page n.
+
+`paging.total` is the path to the site's own count of the whole list (`totalResults`, `numFound`,
+`label~of (\d+)`), read as `next` is: from the whole answer or the embedded JSON, `path~regex` included,
+with or without a `next`. A call returns it as `total`, beside `nextPage` and `hasMore`, so 20 items of 734
+are not taken for all. It is a whole number of 0 or more, or its digits as text; anything else there (`"many"`,
+`-1`, `"1,234"`), and a path that finds nothing, sets nothing. An HTML recipe has none: its answer is no
+JSON, and the shared rules refuse the path there as they refuse `next`. A cut answer's `truncated` names the
+count too.
 
 A cursor op is learned from the request that loads page 2 ("Show more"), since page 1's request
 often has no cursor field. `add --paging <param>=<path>` makes that param optional and drops its
