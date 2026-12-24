@@ -7,13 +7,13 @@
 import { AttachError, askWindow, learnAgain, userSessions } from "./attach.js";
 import { browserAvailable, ProfileInUse } from "./browser.js";
 import { type Proof, recordCases } from "./checks.js";
-import { botWall, consentReason, judge } from "./classify.js";
-import { cleanCall } from "./clean.js";
+import { botWall, consentReason } from "./classify.js";
+import { cleanCall, judgeInTime } from "./clean.js";
 import { asText, decode } from "./codec.js";
-import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
+import { DEADLINE, within } from "./deadline.js";
 import { siteOf, siteOfUrl, slugOf } from "./domain.js";
 import { call, type NextCall } from "./execute.js";
-import { capOutput, extract } from "./extract.js";
+import { capOutput } from "./extract.js";
 import { isFileRead } from "./files.js";
 import {
   type AddInput,
@@ -26,7 +26,9 @@ import {
   loadCapture,
   loginWall,
   NotARead,
+  observed,
   PROFILE_HINT,
+  recipeData,
 } from "./heal.js";
 import { buildRequest } from "./http.js";
 import { answerShare, loadSettings, localOnly, QUESTION } from "./identity.js";
@@ -265,25 +267,8 @@ function lookedUpData(run: CaptureFile, args: Args): { id: number; why: string }
 }
 
 /** The recipe reads something out of this answer. */
-function resolves(r: Recipe, answer: Exchange["response"]): boolean {
-  const body = answer?.body;
-  if (!body) return false;
-  try {
-    const d = within(
-      () =>
-        extract(
-          { format: r.html ? "html" : r.embedded ? "embedded" : "json", ...r },
-          body,
-          undefined,
-          answer.contentType,
-        ),
-      DEADLINE.read,
-    );
-    return !empty(d);
-  } catch {
-    return false;
-  }
-}
+const resolves = (r: Recipe, answer: Exchange["response"]): boolean =>
+  !empty(recipeData({ format: r.html ? "html" : r.embedded ? "embedded" : "json", ...r }, answer));
 
 /** A name from the trigger's last word of path (`/search?q=` -> search), else get<FirstParam>. */
 function opName(trigger: string, args: Args): string {
@@ -854,24 +839,7 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
   // the user's answer, from run 1: page 1 of a list that pages
   const asked = exchange(paged?.page1 ?? chosen.request)!;
   const answered = input.responseFile ? answeredBy(c1.exchanges, asked) : asked;
-  const res = answered.response!;
-  let j: ReturnType<typeof judge>;
-  try {
-    j = within(
-      () =>
-        judge(added.operation, {
-          status: res.status,
-          headers: res.headers,
-          body: res.body ?? "",
-          url: answered.request.url,
-          truncated: res.truncated,
-        }),
-      DEADLINE.read,
-    );
-  } catch (e) {
-    if (!(e instanceof DeadlineExceeded)) throw e;
-    j = { class: "error", reason: `the answer was not read: ${e.message}` };
-  }
+  const j = judgeInTime(added.operation, observed(answered)!);
   if (j.class !== "ok" || empty(j.data))
     return fail(
       `the op was saved, but on run 1's answer it reads ${j.class === "ok" ? "no data" : `${j.class}: ${j.reason}`}`,

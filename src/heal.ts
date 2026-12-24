@@ -862,14 +862,8 @@ export function judgeExchange(op: Operation, e: Exchange): Attempt | undefined {
   return {
     tier: 3,
     status: r.status,
-    ...judged(op, {
-      status: r.status,
-      headers: r.headers,
-      body: r.body ?? "",
-      url: e.request.url,
-      redirected: e.redirected,
-      truncated: r.truncated,
-    }),
+    // the redirect counts here alone: it can make the answer the site's consent step
+    ...judged(op, { ...observed(e)!, redirected: e.redirected }),
   };
 }
 
@@ -1224,16 +1218,21 @@ function learnOrExplain(
   }
 }
 
+/** What the recipe reads in this answer; undefined when it has no body, or cannot be read (in time). */
+export function recipeData(spec: ResponseSpec, answer: Exchange["response"]): unknown {
+  const body = answer?.body;
+  if (!body) return undefined;
+  try {
+    return within(() => extract(spec, body, undefined, answer.contentType), DEADLINE.read);
+  } catch {
+    return undefined;
+  }
+}
+
 /** The recipe finds data in this body (a non-empty list, or a value). */
 function resolves(spec: ResponseSpec, answer: Exchange["response"]): boolean {
-  const body = answer?.body;
-  if (!body) return false;
-  try {
-    const d = within(() => extract(spec, body, undefined, answer.contentType), DEADLINE.read);
-    return d !== undefined && d !== null && !(Array.isArray(d) && !d.length);
-  } catch {
-    return false;
-  }
+  const d = recipeData(spec, answer);
+  return d !== undefined && d !== null && !(Array.isArray(d) && !d.length);
 }
 
 /** The data the op's recipe reads from an answer, as JSON; undefined when it is no data, or empty. */
@@ -1247,7 +1246,8 @@ function answerOf(op: Operation, r: Observed | undefined): string | undefined {
   return JSON.stringify(j.data);
 }
 
-const observed = (e: Exchange | undefined): Observed | undefined =>
+/** A captured exchange as the answer `judge` reads; undefined when it has none. */
+export const observed = (e: Exchange | undefined): Observed | undefined =>
   e?.response
     ? {
         status: e.response.status,
@@ -1341,15 +1341,9 @@ function saveOperation(
   examples: readonly (Record<string, unknown> | undefined)[] = [],
 ): Omit<AddResult, "captures"> {
   let preview: AddResult["preview"];
-  const res = exchange?.response;
-  if (exchange && res) {
-    const j = judged(operation, {
-      status: res.status,
-      headers: res.headers,
-      body: res.body ?? "",
-      url: exchange.request.url,
-      truncated: res.truncated,
-    });
+  const res = observed(exchange);
+  if (res) {
+    const j = judged(operation, res);
     if (j.class === "ok") preview = previewOf(j.data);
     else if (learnedNothing(j)) {
       // A wall's request is not the op's (heal treats it the same way), and editing the recipe fixes nothing.
