@@ -8,6 +8,9 @@ No account is needed. `company` is the slug in `apply.workable.com/<company>`, a
 - All companies: `searchJobs` gives the first 20 matches only, and `countSearchedJobs` the total. Narrow by `location`,
   `workplace`, `employmentType` or `postedWithinDays` to see the rest. Its `id` goes to `getSearchedJob`,
   not to `getJob`.
+- The search across companies has a low daily limit per network address. After a few dozen requests it answers `rate` for
+  about 24 hours, for `searchJobs` and `countSearchedJobs`. Use them sparingly; for a known company use the board
+  operations, which are on another host.
 - `getSearchedJob` has `salaryFrom` and `salaryTo`, null when the company publishes no pay.
 - `getJob` returns description, requirements and benefits as HTML. Fields such as employment type or benefits can be
   absent or empty.
@@ -18,6 +21,9 @@ No account is needed. `company` is the slug in `apply.workable.com/<company>`, a
 Updated 2026-12-24, logged out: `verify` passed 23 of 23 from an empty home, tier 1. REEDS has 52 jobs in both
 `listJobs` and the total of the board's own search. Python jobs across companies: 7,619, of which 28 in Berlin, 4
 of those remote and 3 in the last 30 days, so each filter is read.
+
+Later that day, after a few dozen requests, `jobs.workable.com` answered HTTP 429 with a Retry-After of 86,038 seconds, so its
+three operations could not be run again after the commit. The board operations on `apply.workable.com` still passed.
 
 `searchCompanyJobs` is the board page's own `POST /api/v3/accounts/<company>/jobs`, a search that changes nothing.
 Its department filter takes internal numbers that no public answer lists. `searchJobs` has a
