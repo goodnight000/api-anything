@@ -36,7 +36,7 @@ Longer description, where a directory has room:
 > repair the operation shares the fix. The catalog stores specs and counts reports and never proxies
 > a request. In a benchmark on Google Flights (Claude Opus 5.5, median of 5 runs), the same agent
 > answered 1.5 to 2 times sooner with about half the tokens, at the same cost or less, 20 of 20
-> correct. 373 read operations across 122 sites today. MIT licensed, no account, no API key.
+> correct. Read operations for over 100 sites are bundled. MIT licensed, no account, no API key.
 
 Categories, in order of fit: Web data or Search & Data Extraction; Browser Automation; Developer
 tools. Tags: web scraping, API, browser, reverse engineering, self-healing, MCP, Claude Code.
@@ -48,7 +48,7 @@ Media: `docs/media/logo.svg` (icon; export a square PNG for directories that ref
 
 | # | where | how | cost | status on 2026-10-31 |
 |---|---|---|---|---|
-| 1 | Official MCP Registry | automatic from `release.yml` on each release; or by hand, see DISTRIBUTION.md | free | listed, 0.10.1 is the latest |
+| 1 | Official MCP Registry | automatic from `release.yml` on each release; or by hand, see DISTRIBUTION.md | free | listed |
 | 2 | Glama (glama.ai/mcp/servers/goodnight000/api-anything) | sign in with GitHub as goodnight000, claim the listing (glama.json names you), rename it | free | listed under the old name site2api, "cannot be deployed", not graded |
 | 3 | punkpeye/awesome-mcp-servers | pull request adding one line (below) | free | asks for a Glama listing first |
 | 4 | GitHub MCP Registry (github.com/mcp) | reads the official registry | free | follows #1 |

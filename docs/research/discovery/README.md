@@ -8,7 +8,7 @@ The user stopped discovery on 2026-10-28. The continuation schedule is disabled,
 
 Caller contracts are in `sites/<site>.md`. Raw captures, response bodies, session values and profiles remain in ignored local evidence directories. Published reports retain source URLs, hashes, field interpretations, qualification limits and receipt defects.
 
-## Sites screened without a spec, October 2026
+## Sites screened in October 2026 and left without a spec then
 
 - Argos and Currys answered the first request with HTTP 403. Tasty, Flipkart, Coles, Vrbo and Meesho were stopped at an access control.
 - Temu showed no access control, but one retained example was a loading skeleton and the other an unavailable product.
