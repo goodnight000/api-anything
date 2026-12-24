@@ -93,7 +93,8 @@ npm run verify:live -- [site ...]  # verify every bundled site against the real 
 
 CI runs `lint`, `check` and `smoke:pack`, the whole suite on Node 22 and 24 with `REQUIRE_BROWSER=1`
 (a missing Chrome fails the run instead of skipping the browser tests), and a gitleaks secret scan of
-the working tree and the full history, on every pull request, a fork's included. The suite is split by
+the working tree and the full history, on every pull request, a fork's included. A new commit on a pull
+request stops the run of the one before; every commit on main gets its whole run. The suite is split by
 test file over several runners, so a file that takes long holds up everyone: keep each under 40 seconds
 on its own, share one browser per file, and wait for an event, never a fixed time. The scan uses
 `.gitleaks.toml`: gitleaks' default rules, with a few fake test values allowed by exact value. A
