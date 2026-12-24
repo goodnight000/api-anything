@@ -10,6 +10,8 @@ No account is needed. US homes only; prices are in USD.
   `city`, and `marketTrends` answers an empty object.
 - `searchHomes` and `soldHomes` page by `start`: add `limit`. `countHomes` gives the total for sale. No
   op counts sales.
+- `countHomes` can answer `input: no results` where homes exist: for some filters Redfin sends no totals
+  (Seattle, $700,000 to $800,000). Never report that as zero: check with `searchHomes`.
 - To compare a home with recent sales, use `comparableSales`, or `soldHomes` with limits around
   its beds, `sqft` and `yearBuilt`. `soldDate` and `dateMs` are milliseconds since 1970.
 - Sale prices are not public in some states, Texas among them. There `salePriceHidden`
