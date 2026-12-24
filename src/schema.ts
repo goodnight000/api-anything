@@ -261,6 +261,7 @@ export function getResultSchema(): JsonSchema {
       truncated: str,
       resultId: str,
       more: MORE,
+      total: num,
       encoding: oneOf(["json"]),
     },
     ["ok"],

@@ -210,6 +210,10 @@ test("rate: a failed page is a limit only when what it shows says so, and a page
   assert.equal(cls(listing, html(403, page(`<h1>Forbidden</h1>${script}`))), "blocked");
   assert.equal(cls(listing, html(500, page(`<h1>Error</h1>${script}`))), "error");
 
+  // a page may begin with text, and one too large to read says nothing
+  assert.equal(cls(listing, html(404, `This property has gone ${script}`)), "input");
+  assert.equal(cls(listing, html(503, page(`<p>Down</p>${script}${"<br>".repeat(200_001)}`))), "error");
+
   const limits: Observed[] = [
     html(403, page("<h1>Too many requests</h1><p>Try again later.</p>")),
     html(503, page("<title>Slow down</title>")),

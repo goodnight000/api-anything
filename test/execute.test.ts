@@ -1428,6 +1428,8 @@ test("paging.total: a call says how many the site counts beside its page, from t
   assert.deepEqual([cached.cached, cached.total], [true, 734]);
   const kept = getResult(r.resultId!, { whole: true });
   assert.equal(kept.ok && kept.total, 734);
+  const rest = getResult(r.resultId!, { offset: 1 });
+  assert.equal(rest.ok && rest.total, 734);
   for (const schema of [CALL_RESULT_SCHEMA, learnSiteSchema()])
     assert.deepEqual((schema.properties as Record<string, unknown>).total, { type: "number" });
 });

@@ -853,12 +853,14 @@ function reads(op: Operation, r: Observed, base?: string): Reads {
 function saysLimit(r: Observed, isHtml: boolean, pages: Pages): boolean {
   const body = r.body ?? "";
   if (!RATE.test(body)) return false;
-  if (!isHtml || !/^\s*</.test(body)) return true;
+  // a bare message or JSON under a framework's default type is no page
+  if (!isHtml || !/<[a-z!/]/i.test(body)) return true;
   if (r.status === 404 || r.status === 410) return false;
   try {
     return RATE.test(pages.shown().text);
   } catch (e) {
-    if (e instanceof PageTooLarge) return true;
+    // not read, so nothing it shows is known to say so
+    if (e instanceof PageTooLarge) return false;
     throw e;
   }
 }
