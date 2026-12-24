@@ -32,6 +32,9 @@ const dataFetch = (name: string) =>
 /** A session cookie in base64 with "/", "+" and "=" (percent-encoded whenever a page puts it in a URL). */
 export const TOKEN = "q2Fz/9kLmT0vX+Yb7NcW1pRe/Hs3JuQa8Df+Lg6ZoVy4=";
 
+/** Loads /acting.css when clicked: as a run's first step, the server sees when the steps have begun. */
+const CSS_BUTTON = `<button id="css" onclick="const l=document.createElement('link');l.rel='stylesheet';l.href='/acting.css';document.head.appendChild(l)">css</button>`;
+
 export async function startEdgeFixture(o: { rootRedirect?: boolean } = {}): Promise<EdgeFixture> {
   const calls: string[] = [];
   const hanging = new Set<ServerResponse>();
@@ -134,7 +137,7 @@ export async function startEdgeFixture(o: { rootRedirect?: boolean } = {}): Prom
             // an asset the write guard allows, answered with a redirect to the write
             `<button id="hop" onclick="const l=document.createElement('link');l.rel='stylesheet';l.href='/safe.css';document.head.appendChild(l)">hop</button>` +
             // an asset load the write guard allows during the steps: the server seeing it shows they have started
-            `<button id="css" onclick="const l=document.createElement('link');l.rel='stylesheet';l.href='/acting.css';document.head.appendChild(l)">css</button>` +
+            CSS_BUTTON +
             // a client that sends a failed request again (axios-retry, Apollo's RetryLink), here with no backoff
             `<button id="retry" onclick="const go=()=>fetch('/api/vote?how=retry').catch(go);go()">retry</button>` +
             dataFetch(name),
@@ -174,7 +177,7 @@ export async function startEdgeFixture(o: { rootRedirect?: boolean } = {}): Prom
         return html(res, `${dataFetch(name)}<script>setTimeout(()=>{for(;;){}},300)</script>`);
       case "/chain-page":
         // opens a tab that opens the slow tab and closes itself: the slow tab's opener is gone when its page comes
-        return html(res, `<script>window.open("/chain-tab")</script>${dataFetch(name)}`);
+        return html(res, `${CSS_BUTTON}<script>window.open("/chain-tab")</script>${dataFetch(name)}`);
       case "/chain-tab":
         return html(res, `<script>window.open("/held-vote");setTimeout(()=>window.close(),200)</script>`);
       case "/held-vote":
