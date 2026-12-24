@@ -2115,8 +2115,6 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
       // A step can depend on what the page's first requests bring (a cursor, a token).
       // Bounded: a page that keeps polling must still reach its steps.
       await idle(5000);
-      // the quiet that ends the run counts from the steps: a debounced request comes a moment after one
-      lastActivity = Date.now();
     }
     // The step the time ran out in: the caller is told, since what the rest would have sent is not missing.
     let cut: number | undefined;
@@ -2134,6 +2132,8 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
         break;
       }
     }
+    // the quiet that ends the run counts from the last step: a debounced request comes a moment after it
+    if (o.steps?.length) lastActivity = Date.now();
     await waitForData();
     // A JS challenge (AWS WAF, Cloudflare) solves itself and reloads, often after a second or more:
     // judging now would take the interstitial for the page. Wait (bounded) for a real document.

@@ -142,20 +142,23 @@ describe("runTrigger on awkward pages", { skip: noChrome }, () => {
       }
     });
 
-    test("a step's debounced request is captured on a page that was quiet when the steps began", async () => {
+    test("the last step's debounced request is captured on a page quiet since before it", async () => {
       const server = createServer((req, res) => {
         if (req.url === "/")
           return void res
             .writeHead(200, { "content-type": "text/html" })
             .end(`<!doctype html><input id="q"><script>fetch("/api/config");let t;document.getElementById("q").oninput =
-              (e) => { clearTimeout(t); t = setTimeout(() => fetch("/api/search?q=" + e.target.value), 600); };</script>`);
+              (e) => { clearTimeout(t); t = setTimeout(() => fetch("/api/search?q=" + e.target.value), 450); };</script>`);
         res.writeHead(200, { "content-type": "application/json" }).end("{}");
       });
       await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
       try {
         const r = await runTrigger({
           url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
-          steps: [{ action: "fill", selector: "#q", value: "kittens" }],
+          steps: [
+            { action: "wait", ms: 600 },
+            { action: "fill", selector: "#q", value: "kittens" },
+          ],
           profileDir: prof,
         });
         assert.ok(
