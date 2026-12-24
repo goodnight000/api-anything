@@ -5,7 +5,7 @@ command, so the agent needs a shell. They need Node 22.13 or newer. They work in
 Cursor and any other agent that can run `npx`.
 
 Claude Code users can first install the plugin from the
-[README](../README.md#claude-code-plugin); skip the manual MCP registration if you do. Without the
+[README](../README.md#connect-your-agent); skip the manual MCP registration if you do. Without the
 plugin, `npx -y api-anything setup` asks which client to configure and then adds the MCP server, or
 you can skip setup and use the CLI as the prompts do. Plugin details:
 [.claude-plugin](https://github.com/goodnight000/api-anything/blob/main/.claude-plugin/plugin.json),

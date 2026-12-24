@@ -182,6 +182,19 @@ const sites = listSites().map((name) => loadSite(name).site);
 const [read] = matchUrl("https://arxiv.org/abs/2401.12345", sites);
 if (read) console.log(await call(read.site, read.op, read.args));
 ```
+### What `curl` gets from the same address
+
+A page often doesn't hold its own answer: the browser asks for the data afterwards, and that request is
+the one an operation sends. The same addresses on December 23, 2026, with `curl` sending Chrome's user
+agent:
+
+| | What `curl` gets | What a call answers |
+|---|---|---|
+| Google Maps, ramen in Vancouver | 217 KB, and not one restaurant in it | 20 places with ratings, 3 KB |
+| NASA's profile on X | 15 KB, an empty shell | bio, followers and post count, 1 KB |
+| Google Flights, SFO to New York | 3.9 MB, with the prices inside scripts | flights with prices, 2 KB |
+| YouTube, a search | 1.5 MB, with the videos inside scripts | 20 videos with view counts, 3 KB |
+
 ## Creating an operation from captured traffic
 
 Suppose you want Hacker News search as an operation. Start by seeing which requests the page makes:
