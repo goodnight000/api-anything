@@ -1,0 +1,507 @@
+{
+  "name": "ons",
+  "displayName": "Office for National Statistics",
+  "baseUrl": "https://www.ons.gov.uk",
+  "description": "Search UK official statistics and read time series and bulletins on inflation, GDP, wages and unemployment, and see what is released when.",
+  "operations": [
+    {
+      "name": "searchSeries",
+      "description": "Search UK official time series, datasets, bulletins and articles by words.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.beta.ons.gov.uk/v1/search?q=%7Bquery%7D&content_type=%7Btype%7D&sort=%7Bsort%7D&limit=%7Blimit%7D&offset=%7Boffset%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "type",
+          "at": [
+            "query:content_type"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.beta.ons.gov.uk/v1/search?q={query}&content_type={type}&sort={sort}&limit={limit}&offset={offset}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.beta.ons.gov.uk",
+        "path": "/v1/search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "items",
+        "pick": [
+          "title",
+          "type",
+          "seriesId=cdid",
+          "datasetId=dataset_id",
+          "path=uri",
+          "released=release_date",
+          "summary"
+        ],
+        "key": "path",
+        "shape": {
+          "items[].uri": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words, or a series id such as D7G7.",
+          "example": "consumer price inflation",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "description": "timeseries, dataset_landing_page for datasets, bulletin or article. Empty is everything.",
+          "default": "timeseries",
+          "enum": [
+            "",
+            "timeseries",
+            "dataset_landing_page",
+            "bulletin",
+            "article"
+          ]
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "relevance, release_date (newest first) or title.",
+          "default": "relevance",
+          "enum": [
+            "relevance",
+            "release_date",
+            "title"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, from 1 to 1000.",
+          "example": 20,
+          "default": 20,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "How many to skip: add limit to it for the next page.",
+          "example": 0,
+          "default": 0,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 0 to 100000",
+          "min": 0,
+          "max": 100000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "unemployment",
+            "type": "bulletin",
+            "sort": "release_date",
+            "limit": 3,
+            "offset": 1
+          },
+          "expect": "result",
+          "purpose": "Every argument at once: newest bulletins."
+        },
+        {
+          "args": {
+            "query": "zzqqxxwvnothing"
+          },
+          "expect": "empty",
+          "purpose": "Words in nothing."
+        }
+      ],
+      "paging": {
+        "param": "offset"
+      },
+      "links": [
+        {
+          "from": "path",
+          "to": {
+            "op": "getSeries",
+            "arg": "path"
+          }
+        },
+        {
+          "from": "path",
+          "to": {
+            "op": "getBulletin",
+            "arg": "path"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getSeries",
+      "description": "Read a UK time series: latest value, unit, release dates and every monthly, quarterly and yearly value.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.beta.ons.gov.uk/v1/data?uri=%7Bpath%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "path",
+          "at": [
+            "query:uri"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.beta.ons.gov.uk/v1/data?uri={path}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.beta.ons.gov.uk",
+        "path": "/v1/data"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "title=description.title",
+          "seriesId=description.cdid",
+          "unit=description.unit",
+          "note=description.keyNote",
+          "latest=description.number",
+          "latestPeriod=description.date",
+          "released=description.releaseDate",
+          "nextRelease=description.nextRelease",
+          "periodsMonthly=months[*].date",
+          "valuesMonthly=months[*].value",
+          "periodsQuarterly=quarters[*].date",
+          "valuesQuarterly=quarters[*].value",
+          "periodsYearly=years[*].date",
+          "valuesYearly=years[*].value"
+        ],
+        "shape": {
+          "description": "object"
+        }
+      },
+      "params": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "The path of a searchSeries result of type timeseries.",
+          "example": "/economy/inflationandpriceindices/timeseries/d7g7/mm23",
+          "pattern": "/[a-z0-9/]+",
+          "hint": "such as /economy/inflationandpriceindices/timeseries/d7g7/mm23"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "path": "/employmentandlabourmarket/peoplenotinwork/unemployment/timeseries/mgsx/lms"
+          },
+          "expect": "result",
+          "purpose": "The unemployment rate."
+        },
+        {
+          "args": {
+            "path": "/economy/inflationandpriceindices/timeseries/zzzz/mm23"
+          },
+          "expect": "input",
+          "purpose": "No such series."
+        }
+      ]
+    },
+    {
+      "name": "getBulletin",
+      "description": "Read a statistical bulletin: main points and every section as text.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.beta.ons.gov.uk/v1/data?uri=%7Bpath%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "path",
+          "at": [
+            "query:uri"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.beta.ons.gov.uk/v1/data?uri={path}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.beta.ons.gov.uk",
+        "path": "/v1/data"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "sections",
+        "pick": [
+          "section=title",
+          "text=markdown"
+        ],
+        "shape": {
+          "sections[].title": "string",
+          "sections[].markdown": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "The path of a searchSeries result of type bulletin.",
+          "example": "/economy/inflationandpriceindices/bulletins/consumerpriceinflation/november2026",
+          "pattern": "/[a-z0-9/]+",
+          "hint": "such as /economy/inflationandpriceindices/bulletins/consumerpriceinflation/november2026"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "path": "/economy/inflationandpriceindices/bulletins/consumerpriceinflation/january1900"
+          },
+          "expect": "input",
+          "purpose": "No such bulletin."
+        }
+      ]
+    },
+    {
+      "name": "listReleases",
+      "description": "List upcoming or past official statistics releases with date and state.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.beta.ons.gov.uk/v1/search/releases?query=%7Bquery%7D&release-type=%7Bstate%7D&fromDate=%7Bfrom%7D&toDate=%7Bto%7D&sort=%7Bsort%7D&limit=%7Blimit%7D&offset=%7Boffset%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:query"
+          ]
+        },
+        {
+          "param": "state",
+          "at": [
+            "query:release-type"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:fromDate"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:toDate"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.beta.ons.gov.uk/v1/search/releases?query={query}&release-type={state}&fromDate={from}&toDate={to}&sort={sort}&limit={limit}&offset={offset}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.beta.ons.gov.uk",
+        "path": "/v1/search/releases"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "releases",
+        "pick": [
+          "title=description.title",
+          "date=description.release_date",
+          "published=description.published",
+          "confirmed=description.finalised",
+          "postponed=description.postponed",
+          "cancelled=description.cancelled",
+          "summary=description.summary",
+          "path=uri"
+        ],
+        "key": "path",
+        "shape": {
+          "releases[].uri": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "description": "Words of the title, or empty for every release.",
+          "example": "inflation",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text without control characters"
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "required": false,
+          "description": "Upcoming, published or cancelled releases.",
+          "default": "type-upcoming",
+          "enum": [
+            "type-upcoming",
+            "type-published",
+            "type-cancelled"
+          ]
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First release date to include.",
+          "default": "",
+          "pattern": "(?:\\d{4}-\\d{2}-\\d{2})?",
+          "hint": "YYYY-MM-DD, or empty"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last release date to include.",
+          "default": "",
+          "pattern": "(?:\\d{4}-\\d{2}-\\d{2})?",
+          "hint": "YYYY-MM-DD, or empty"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Earliest or latest first.",
+          "default": "release_date_asc",
+          "enum": [
+            "release_date_asc",
+            "release_date_desc"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Releases per page, from 1 to 1000.",
+          "example": 20,
+          "default": 20,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "How many to skip: add limit to it for the next page.",
+          "example": 0,
+          "default": 0,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 0 to 100000",
+          "min": 0,
+          "max": 100000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "investment",
+            "state": "type-published",
+            "from": "2026-12-01",
+            "to": "2026-12-31",
+            "sort": "release_date_desc",
+            "limit": 2,
+            "offset": 0
+          },
+          "expect": "result",
+          "purpose": "Every filter at once: December 2026 releases on investment."
+        }
+      ],
+      "paging": {
+        "param": "offset"
+      }
+    }
+  ]
+}
