@@ -90,13 +90,21 @@ jobs:
       # as on Linux
       - run: >-
           node -e "require('playwright-core').chromium.launch({ channel: 'chrome', timeout: 120000 }).then((b) => b.close())"
+      # The tests write their homes and Chrome profiles to the temp folder. By default that is on C:, where a new
+      # profile's first page takes about 1 s, and 4 to 7 s beside three others; on the runner's own disk, under 1 s.
+      # There, four files at once leave the four cores some room; with five or six, waits inside tests ran out.
       - run: >-
-          node --import tsx --test --test-reporter=spec --test-shard=${{ matrix.shard }}/5
+          node --import tsx --test --test-reporter=spec --test-concurrency=4 --test-shard=${{ matrix.shard }}/5
           "test/*.test.ts" "test/edge/*.test.ts" "registry/test/*.test.ts"
         env:
           REQUIRE_BROWSER: "1"
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
       - run: npm run smoke:pack
         if: ${{ !cancelled() && matrix.shard == 1 }}
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
 
   python:
     # The Python client in python/: build it, install the wheel in a fresh venv and run the unit tests
