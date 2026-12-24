@@ -1,6 +1,6 @@
 /** Site spec schema: one JSON file per site, zod-validated. Unknown fields are stripped. */
 import * as z from "zod";
-import { parsePath } from "./extract.js";
+import { parsePath, splitRegex } from "./extract.js";
 
 /** A step through decoded request layers; see codec.ts. */
 const Step = z
@@ -143,6 +143,9 @@ function validRegex(p: string): boolean {
   }
 }
 
+/** The regex of a `path~regex` compiles; a path with none is fine. */
+const validTail = (p: string) => validRegex(splitRegex(p).regex ?? "");
+
 export const HtmlRecipeSchema = z.object({
   items: z.string(),
   fields: z.record(z.string(), z.string()),
@@ -187,16 +190,7 @@ const ResponseFields = z.object({
   failureWhen: z.array(FailureCondition).min(1).optional(),
   extract: z.string().optional(),
   /** paths kept per item; `name=path~regex` keeps what the regex's group 1 finds in a string */
-  pick: z
-    .array(
-      z
-        .string()
-        .refine(
-          (p) => !p.includes("~") || validRegex(p.slice(p.indexOf("~") + 1)),
-          "the regex after ~ in pick must be valid",
-        ),
-    )
-    .optional(),
+  pick: z.array(z.string().refine(validTail, "the regex after ~ in pick must be valid")).optional(),
   /** key path -> type, for drift detection */
   shape: z.record(z.string(), z.string()).optional(),
   html: HtmlRecipeSchema.optional(),
@@ -292,23 +286,9 @@ export const PagingSchema = z.object({
    * `path~regex` keeps what the regex's group 1 finds in the string there, as in `pick` (a next-page URL's
    * `page`: `meta.next_page~[?&]page=([^&]*)`).
    */
-  next: z
-    .string()
-    .min(1)
-    .refine(
-      (p) => !p.includes("~") || validRegex(p.slice(p.indexOf("~") + 1)),
-      "the regex after ~ in next must be valid",
-    )
-    .optional(),
+  next: z.string().min(1).refine(validTail, "the regex after ~ in next must be valid").optional(),
   /** path in the whole answer, read as `next` is, to the site's count of the whole list: a call returns it as `total` */
-  total: z
-    .string()
-    .min(1)
-    .refine(
-      (p) => !p.includes("~") || validRegex(p.slice(p.indexOf("~") + 1)),
-      "the regex after ~ in total must be valid",
-    )
-    .optional(),
+  total: z.string().min(1).refine(validTail, "the regex after ~ in total must be valid").optional(),
 });
 
 /** the read's args */

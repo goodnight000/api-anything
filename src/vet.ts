@@ -6,7 +6,7 @@
 import { parse } from "tldts";
 import { templateRefs, type WalkNotes, walk } from "./codec.js";
 import { siteOf } from "./domain.js";
-import { fieldSelector, parsePath, pickName, returnedFields } from "./extract.js";
+import { fieldSelector, parsePath, pickName, returnedFields, splitRegex } from "./extract.js";
 import { linkProblems } from "./links.js";
 import {
   credentialName,
@@ -541,19 +541,16 @@ function addresses(op: Operation): [string, string][] {
 }
 
 function regexes(op: Operation): [string, string][] {
+  const tail = (where: string, at = ""): [string, string][] => {
+    const { regex } = splitRegex(at);
+    return regex === undefined ? [] : [[where, regex]];
+  };
   return [
-    ...(op.response.pick ?? []).flatMap((p): [string, string][] =>
-      p.includes("~") ? [["pick", p.slice(p.indexOf("~") + 1)]] : [],
-    ),
+    ...(op.response.pick ?? []).flatMap((p) => tail("pick", p)),
     ...(op.response.embedded ? ([["embedded", op.response.embedded.regex]] as [string, string][]) : []),
-    ...(["next", "total"] as const).flatMap((k): [string, string][] => {
-      const at = op.paging?.[k];
-      return at?.includes("~") ? [[`paging ${k}`, at.slice(at.indexOf("~") + 1)]] : [];
-    }),
+    ...(["next", "total"] as const).flatMap((k) => tail(`paging ${k}`, op.paging?.[k])),
     ...op.params.flatMap((p): [string, string][] => (p.pattern ? [[`param ${p.name} pattern`, p.pattern]] : [])),
-    ...(op.links ?? []).flatMap((l): [string, string][] =>
-      l.transform?.includes("~") ? [["link transform", l.transform.slice(l.transform.indexOf("~") + 1)]] : [],
-    ),
+    ...(op.links ?? []).flatMap((l) => tail("link transform", l.transform)),
   ];
 }
 
