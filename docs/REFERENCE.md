@@ -183,6 +183,19 @@ const sites = listSites().map((name) => loadSite(name).site);
 const [read] = matchUrl("https://arxiv.org/abs/2401.12345", sites);
 if (read) console.log(await call(read.site, read.op, read.args));
 ```
+### What `curl` gets from the same address
+
+A page often doesn't hold its own answer: the browser asks for the data afterwards, and that request is
+the one an operation sends. The same addresses on December 23, 2026, with `curl` sending Chrome's user
+agent:
+
+| | What `curl` gets | What a call answers |
+|---|---|---|
+| Google Maps, ramen in Vancouver | 217 KB, and not one restaurant in it | 20 places with ratings, 3 KB |
+| NASA's profile on X | 15 KB, an empty shell | bio, followers and post count, 1 KB |
+| Google Flights, SFO to New York | 3.9 MB, with the prices inside scripts | flights with prices, 2 KB |
+| YouTube, a search | 1.5 MB, with the videos inside scripts | 20 videos with view counts, 3 KB |
+
 ## Creating an operation from captured traffic
 
 Suppose you want Hacker News search as an operation. Start by seeing which requests the page makes:
@@ -1296,8 +1309,8 @@ own MCP server or OpenAPI document shows up in search beside the operations agen
 
 ## Status and known limits
 
-This is an early release for developers and agents. It ships 373 read operations and one write
-operation across 122 sites ([the list](#bundled-sites)). Those operations cover selected features, not the entire sites. LinkedIn messaging and
+This is an early release for developers and agents. It ships 1,008 read operations and one write
+operation across 200 sites ([the list](#bundled-sites)). Those operations cover selected features, not the entire sites. LinkedIn messaging and
 posting are not bundled. The engine's write handling is tested against a local fixture, not
 against every site's real write endpoints. Treat `write: "accepted"` as taken, not done: give the
 op a `readback`, so a call can say `applied`, or check the site before treating delivery as confirmed.
@@ -1487,8 +1500,8 @@ Known limits in detail:
 
 ## Bundled sites
 
-122 sites, 373 read operations and one write operation ship with the package (`api-anything sites`
-from an empty home, 2026-12-11), and the catalog serves the same ones. They cover selected features, not whole sites.
+200 sites, 1,008 read operations and one write operation ship with the package (`api-anything sites`
+from an empty home, 2026-12-24), and the catalog serves the same ones. They cover selected features, not whole sites.
 On 2026-10-31, called from an empty home with their examples, 97 of the 99 operations that needed no
 account in the first 55 sites answered with data ([release notes](RELEASE-READINESS.md)). On
 2026-11-26, `npm run verify:live` from an empty home on a cloud VM: 291 of the 323 operations then
@@ -1510,127 +1523,205 @@ dates in `[start,end]`; it needs a browser instance Google does not treat as aut
 
 | site | ops | what |
 |---|---|---|
-| `airbnb` | 2 | Search Airbnb stays by date and inspect public listings |
+| `365scores` | 8 | Fixtures, live scores and results on 365Scores for football, basketball, tennis, American football, baseball, hockey, handball, rugby and volleyball, with form, head-to-head, line-ups and tables. |
+| `agoda` | 4 | Agoda signed out: hotels in a city with the real total for your dates, what a night costs day by day, and what guests say by topic. |
+| `airbnb` | 6 | Search Airbnb stays by date and inspect public listings |
 | `aldi` | 1 | Retailer descriptions and advertised technical details for public ALDI UK appliance product pages. |
 | `aljazeera` | 1 | Read Al Jazeera English section fronts. |
+| `alljobs` | 3 | Israel's AllJobs board: search open jobs by words, city and kind of job, count them, and read one job in full with its posting date and places. Results are in Hebrew. |
 | `allrecipes` | 4 | Allrecipes recipes, logged out: keyword search, ingredients, steps, nutrition and embedded reviews. |
 | `amazon` | 1 | Amazon.com product search |
 | `amazon-ca` | 1 | Public Amazon.ca product search. |
 | `amazon-in` | 1 | Public Amazon.in product search. |
+| `anilist` | 5 | Anime and manga on AniList: search and rank by genre, season, format, status and score, full details with where to stream, characters and voice actors, and the airing schedule. |
 | `apple` | 4 | Public US iPhone technical specifications from Apple model-family pages. Includes public iPhone, iPad and Mac model-family catalog links. Includes selected public US retail store business details and source-declared opening hours. |
+| `apple-podcasts` | 10 | Apple Podcasts, signed out: search shows and episodes, a show's rating, reviews, episodes and related shows, and each country's charts. |
 | `appstore` | 4 | Public App Store app listings, displayed reviews, developer shelves and US iPhone search results. |
+| `arbeitsagentur` | 3 | Germany's public job board, the Jobsuche of the Federal Employment Agency: search jobs and apprenticeships by title and place, count them, and read one in full with pay when published. |
 | `archive` | 2 | Search Internet Archive items and inspect Wayback Machine capture summaries without an account. |
-| `arxiv` | 4 | Public arXiv paper abstracts, search results and category submissions from arxiv.org HTML pages. |
-| `ashby` | 2 | Public Ashby-hosted company job boards and postings. |
+| `artificialanalysis` | 9 | Independent benchmarks of AI models: intelligence index, price, output speed and latency per model and per API provider, plus image, video, speech and transcription leaderboards. |
+| `arxiv` | 6 | Search arXiv papers by category, title, author, abstract and date, read abstracts, and list new and recent submissions. |
+| `ashby` | 4 | Company job boards hosted on Ashby (jobs.ashbyhq.com/<company>): every open job with team, location, posting date and pay, and one job in full. |
 | `auchan` | 1 | Public French product identities and general characteristics, without purchase-mode prices or availability. |
+| `autoscout24` | 4 | Used and new cars across Europe on AutoScout24: search by make, model, price, year, mileage and country, count matches, and open a listing. |
+| `autotrader-ca` | 4 | New and used cars in Canada on AutoTrader.ca: search by make, model, price, year, kilometres and province, count matches, and open a listing with its market price range. |
 | `bbc` | 3 | Read BBC section fronts and public news articles. |
 | `bbcgoodfood` | 2 | Signed-out recipe search and recipe details from Good Food public pages. |
+| `bestbuy` | 6 | Best Buy US, signed out: search electronics with filters, compare names, ratings and review counts, price in USD, and customer reviews. |
+| `binance` | 4 | Public spot market data from Binance: 24-hour price statistics for coin pairs, price candles and the order book. |
 | `bing` | 1 | Public organic web search results from the signed-out Bing results page. |
 | `bluesky` | 3 | Read public Bluesky profiles, author feeds and post threads without signing in. |
-| `booking` | 3 | Booking.com stays, logged out: search a destination for dates, a property's details, and its rooms and rates for dates. |
+| `booking` | 4 | Booking.com stays, logged out: search a destination for dates, a property's details, and its rooms and rates for dates. |
+| `cbr` | 3 | Official Bank of Russia data: ruble exchange rates for a day, a currency's history, and the key interest rate. |
+| `chesscom` | 6 | Public Chess.com data: a player's profile, ratings and records, their games month by month with results and openings, their tournaments, the leaderboards and the daily puzzle. |
 | `chownow` | 1 | Public restaurant identity and nested published menu data from ChowNow source documents. |
-| `clinicaltrials` | 2 | Search public clinical studies and read their registry records. |
+| `civitai` | 6 | Civitai's public model library, signed out: search and browse AI image models with their licence settings, versions, files and example images. Most mature models are filtered out. |
+| `clinicaltrials` | 5 | Search the US registry of clinical studies by condition, treatment, place, status and phase, and read records, sites, outcomes and posted results. |
 | `cnn` | 2 | CNN's public lightweight headlines and articles. |
 | `commons` | 3 | Public Wikimedia Commons image search, file pages and category galleries. |
+| `copart` | 4 | Used, salvage and repairable cars at Copart's online auctions: search lots by make, model, year, mileage, title, damage and place, count them, and open one lot. |
 | `costco` | 1 | Public US product identity and descriptive metadata, without membership prices or availability. |
 | `coursera` | 3 | Public course catalog search, course metadata and ordered specialization curricula from signed-out Coursera pages. |
-| `courtlistener` | 1 | Search public US court opinions on CourtListener, a Free Law Project service. |
-| `craigslist` | 3 | Search signed-out public for-sale listings in the San Francisco Bay Area. |
+| `courtlistener` | 7 | Search US court opinions and federal dockets by court, date and citations, read opinion text, and follow a case's filings. |
+| `craigslist` | 3 | Search signed-out public listings in any Craigslist area and category, and read a listing. |
 | `crates` | 8 | Search public Rust crates and inspect their releases, dependencies, reverse dependencies and owners, logged out. |
+| `crossref` | 6 | Search metadata of 160 million scholarly works, resolve DOIs, list references, and find corrections and retractions. |
+| `datagov` | 4 | Search the US government's open data catalog and get the download links of a dataset. |
+| `dell` | 6 | Dell US store, signed out: search laptops, desktops, monitors and accessories with filters, compare configurations by price in USD and specs, product rating, availability and reviews. |
+| `dexscreener` | 6 | Live prices, volume, liquidity, trades and market cap of tokens on decentralized exchanges across chains, found by name, token address or pair. |
 | `disneyplus` | 3 | Public signed-out title metadata from Disney+ entity documents in the observed US English context. |
 | `dockerhub` | 2 | Look up public container repositories and their first page of tags without an account. |
 | `docsrs` | 3 | Read public Rust crate documentation and release overviews on docs.rs. |
 | `dominos-au` | 3 |  |
 | `duckduckgo` | 2 | Signed-out web search results and search autocomplete suggestions. |
+| `ebay` | 6 | eBay (ebay.com), signed out: check a seller's feedback before buying, see what buyers paid for an item from that seller, browse a category's listings with prices, and today's deals. Search is not covered. |
 | `ecb` | 2 | Get official euro foreign-exchange reference rates and recent currency history. |
 | `edx` | 3 | Public provider course cards, course details and professional-certificate course membership from signed-out edX documents. |
-| `espn` | 4 | ESPN scores, standings and NBA rosters, logged out. |
-| `eventbrite` | 2 | Discover featured events by city and read public event details. |
+| `endoflife` | 5 | Support and end-of-life dates for 490 products: languages, frameworks, databases, operating systems, devices and server software, with the latest version of each release. |
+| `espn` | 12 | Scores, schedules, box scores, standings, injuries, and player profiles, season statistics and game logs from ESPN for the NFL, NBA, MLB, NHL, WNBA and US college sports. |
+| `europepmc` | 5 | Search life-science papers and preprints with abstracts, and follow citations and references. |
+| `eventbrite` | 3 | Discover featured events by city and read public event details. |
+| `fab` | 4 | Fab, Epic Games' asset marketplace, signed out: search 3D models, materials, audio and tools by licence and price, one listing's licences and prices, its reviews, and a seller's listings. |
 | `fandango` | 2 | Public movie discovery and metadata from Fandango search and movie overview pages. |
-| `federalregister` | 3 | Search public US federal regulations, notices and presidential documents and read their publication details. |
+| `fandom` | 15 | Fandom's fan wikis (games, films, series, anime, books): find a wiki, search pages on one wiki or all, and read pages, infoboxes and categories of the Star Wars, One Piece, Marvel and Minecraft wikis. |
+| `fda` | 8 | Search US recalls of drugs, food and devices, drug labels, adverse event reports, shortages and approvals. |
+| `federalregister` | 7 | Search US federal rules, proposed rules, notices and presidential documents by agency, type, docket and date, and track their effective dates and comment deadlines. |
 | `flashscore` | 2 | Public competition document pair navigation and identity/competition metadata for the fixture selected by a known football pair link. Pair links do not uniquely select a date or event. |
+| `flightaware` | 3 | Live flight status: departure and arrival times, gates and delays of a flight, its past and coming days, and the flights between two airports. |
+| `flipkart` | 7 | Flipkart India, signed out: search with filters and price range, product price in INR and availability, full specifications, rating breakdown and customer reviews. |
 | `flixbus` | 2 | Public city stop directories and published route guide FAQs. |
+| `fred` | 3 | U.S. and world economic data from the Federal Reserve Bank of St. Louis: find a series on rates, inflation, jobs or output, read its latest value and its history. |
+| `freesound` | 6 | Freesound's Creative Commons sound library, signed out: search with licence and length filters, a sound's licence and facts, its credit line, packs, uploads and comments. |
 | `github` | 13 | Public GitHub repository search, repository details, files, directories, releases, user profiles, issues and pull request lists, from github.com's own pages. With your own sign-in, `starRepo` stars a repository. |
 | `github-rest` | 8 | Public GitHub users, issues, commits and topics by search, and one pull request with its comments, branches and tags, through GitHub's own REST API while logged out. |
 | `goodreads` | 6 | Goodreads books, logged out: search, book details, an author's books, and community reviews. Explored and built by an agent with the api-anything skill (bench/explore). |
 | `google-flights` | 3 | Logged-out one-way flight search and a cheapest-date price calendar on Google Flights. Prices in the requested currency (default USD), en-US. |
-| `google-maps` | 1 | Public signed-out Google Maps place search with English/US result context. |
+| `google-maps` | 9 | Google Maps signed out: search places by text or inside a map area, one place's details and opening hours, and directions with travel times by car, bike, foot or transit. English, US context. |
 | `google-play` | 5 | Public Android app listing identity and displayed metadata in the response locale. |
-| `greenhouse` | 2 | Public Greenhouse-hosted company job boards and job descriptions. |
+| `govinfo` | 7 | Track US bills through Congress (status, actions, related bills, texts) and search federal publications. |
+| `greenhouse` | 7 | Open jobs of any company that hires through Greenhouse, including those that show them on their own careers page: search by word, department or office, with posting dates, full descriptions and pay ranges. |
 | `guardian` | 3 | Read Guardian news fronts, articles and topic pages. |
-| `gumtree` | 1 | Public UK listing product metadata from server-rendered detail documents. |
+| `gumtree` | 3 | UK classifieds, signed out: search used and new items by place, price and distance, read a listing, and see how its seller is rated. |
+| `gutenberg` | 8 | Find public-domain books by author, subject, bookshelf or popularity, read their records and full text. |
 | `habr` | 1 | Habr (habr.com), the Russian-language IT community, logged out: one article or news item by id. Results are in Russian. |
 | `hacker-news` | 7 | Hacker News front page (HTML) and story search via the Algolia index behind hn.algolia.com. Public, logged out. |
-| `hays` | 1 | Public structured job metadata from Hays UK posting pages. |
+| `hays` | 3 | Public structured job metadata from Hays UK posting pages. |
 | `healthline` | 1 | Public news article titles, source URLs, credits and publisher date labels. No article bodies or clinical guidance. |
 | `hh` | 2 | hh.ru (HeadHunter), the largest Russian job board, logged out: vacancy search by keywords and region, and one vacancy's details. Results are in Russian. |
 | `huggingface` | 10 | Hugging Face Hub: search and list public models, datasets and Spaces, and read their files and repository metadata while logged out. |
+| `idealista` | 7 | Homes for sale and to rent in Spain on idealista: search by town or district, price, size and bedrooms, open a listing, and compare with the area's price per square metre over time. |
 | `ietf` | 3 | Public RFC and Internet-Draft search and metadata from the IETF Datatracker. |
 | `ikea` | 4 | Public signed-out IKEA US English category products, individual product metadata and selected-store visit details. |
 | `imdb` | 1 | Find movies, TV series and people on IMDb |
+| `indeed` | 4 | Job search on Indeed (United States): the first page of open jobs for words and a place, with company rating, pay and posting date, the total count, and Indeed's own suggestions for job titles and places. |
 | `instacart` | 3 | Public city retailer directories, pantry category product discovery and product-detail metadata from Instacart. |
-| `instagram` | 2 | Public Instagram profiles, logged out: profile details and the 12 most recent posts, read from the Relay data embedded in the server-rendered profile page. |
+| `instagram` | 4 | Public Instagram profiles, logged out: profile details and the 12 most recent posts, read from the Relay data embedded in the server-rendered profile page. |
 | `jet2holidays` | 1 | Public destination descriptions, popular resort labels and editorial activity categories. |
 | `justwatch` | 1 | Regular public streaming, rental, purchase and other provider offers on US movie pages. |
-| `kayak` | 2 | Featured round-trip fares and historical monthly prices from KAYAK's public flight route guides. |
+| `kaggle` | 7 | Kaggle datasets, competitions and models: search and compare by votes, downloads, usability and size, dataset files, competition deadlines and prizes, and leaderboard scores. |
+| `kalshi` | 6 | Prices on Kalshi, a U.S. regulated prediction market: find events, compare the odds of each outcome, read the rules, and chart prices. |
+| `kayak` | 4 | Featured round-trip fares and historical monthly prices from KAYAK's public flight route guides. |
 | `khan-academy` | 2 | Public course identity and ordered unit metadata from signed-out Khan Academy course pages. |
-| `kiwi` | 2 | Featured fares and airport details from Kiwi.com's public pages. |
-| `lever` | 2 | Public job boards hosted on Lever (jobs.lever.co/<company>), read through Lever's public postings API: every open posting of a company, and one posting's full description. |
+| `kiwi` | 5 | Kiwi.com signed out: flight search across a range of dates with total prices, one way and return, place ids, plus route deals and airport facts. |
+| `kwork` | 6 | Kwork, the Russian fixed-price freelance marketplace, signed out: search services by price, delivery time and reviews, read one, check its seller and reviews, and list the jobs buyers posted. |
+| `lever` | 2 | Public job boards hosted on Lever (jobs.lever.co/<company>), read through Lever's public postings API: a company's open postings, all or by team, department, location and type, and one posting's full description and salary range. |
 | `linkedin` | 5 | LinkedIn read operations over the Voyager API: your own mini profile, a member profile, a company, people search, company search. Needs login: `api-anything login linkedin --profile <browser/profile>` imports your session. |
+| `makerworld` | 5 | 3D models to print on MakerWorld (Bambu Lab): search and rank by downloads, likes, trend or date, with a model's details, ready print profiles (time, weight, printer) and ratings. |
 | `mastodon` | 7 | Read public accounts and recent posts on mastodon.social without signing in. |
+| `maven` | 5 | Java and JVM packages on Maven Central: search, versions with dates and licences, usage counts, and any version's POM: licence, project links, parent and dependencies. |
 | `mcdonalds` | 2 | Public national US menu category product links and product descriptions. No restaurant pricing, availability or customized nutrition. |
 | `mdn` | 3 | Search English web platform documentation, read article sections, and inspect browser compatibility data without an account. |
-| `meetup` | 2 | Public event discovery and advertised schedules from signed-out Meetup pages. |
+| `meetup` | 3 | Public event discovery and advertised schedules from signed-out Meetup pages. |
 | `megabus` | 1 | Provider-advertised US route-guide identity, stop counts and travel summaries. |
 | `metacritic` | 6 | Public title search, scores, critic reviews and browse lists from Metacritic. |
 | `musicbrainz` | 7 | Search public artists, releases and recordings, and inspect artist and release pages. |
+| `myanimelist` | 10 | Anime and manga on MyAnimeList: search with filters, rankings, seasonal charts with where to stream, details, episodes with ratings, recommendations and reviews. |
+| `myntra` | 5 | Myntra India fashion and beauty, signed out: search with brand, colour, size and price filters, product details with price in INR, sizes in stock and seller, and customer reviews. |
 | `nasa-images` | 2 | Search NASA's public image, video and audio library and find available media assets. |
-| `nasdaq` | 1 | Public stock listing identity from observed Nasdaq frontend requests. |
+| `nasdaq` | 14 | U.S. stocks on Nasdaq's site: quotes, statements, EPS forecasts and surprises, price targets, dividends, price history, a screener, and earnings, dividend and IPO calendars. |
 | `netflix` | 3 | Public signed-out title metadata from Netflix title documents in the observed US English context. |
+| `newegg` | 6 | Newegg US, signed out: search computer parts and electronics with filters, compare specs, prices in USD, stock, marketplace sellers' offers and customer reviews. |
+| `nexusmods` | 7 | Game mods on Nexus Mods: find games and mods, rank them by downloads or endorsements, and read a mod's details, requirements, files and changelogs, and mod collections. |
 | `nike` | 5 | Public US catalog categories, product details and initial free-text search shelves, signed out. |
 | `npm` | 7 | Search public JavaScript and TypeScript packages, inspect npm releases and dependencies, and read download counts. |
 | `npr` | 3 | NPR's public text-only front page, sections and articles. |
+| `nse` | 13 | National Stock Exchange of India: share quotes with order book and delivery, index values and constituents, daily price history, option chains, announcements, dividends and splits, results filings and shareholding. |
+| `nuget` | 6 | .NET packages: search, one version's licence, vulnerabilities and deprecation, the version history with per-version warnings, and dependencies per target framework. |
+| `nvd` | 8 | CVE records from the US National Vulnerability Database: search by words, severity, product or date, CVSS scores, affected products, change history and known exploited vulnerabilities. |
+| `olx` | 4 | OLX Poland classifieds, signed out: search used and new items by city or category with price, condition and sort filters, read a listing, and check its seller's rating. |
+| `ons` | 4 | Search UK official statistics and read time series and bulletins on inflation, GDP, wages and unemployment, and see what is released when. |
+| `openalex` | 6 | Search 250 million scholarly works of every field, count them by year or field, and follow citations and references. |
 | `openfoodfacts` | 1 | Look up public food product information by barcode. |
 | `openlibrary` | 7 | Open Library (the Internet Archive's book catalog): book search from the site's search page, and a work's or an author's record from the site's own JSON. Public, logged out. |
+| `openrouter` | 9 | Compare AI models and the providers that serve them: search by price, context, modality and feature, price and speed per provider, and rankings by real usage. |
 | `openstreetmap` | 4 | Reverse-geocode coordinates and get driving, walking, and cycling directions using OpenStreetMap's public map. |
+| `osv` | 5 | Known vulnerabilities in open-source packages by ecosystem, package and version: npm, PyPI, Go, Maven, NuGet, crates.io, RubyGems, Packagist and Linux distributions. |
+| `packagist` | 7 | PHP packages for Composer: search, latest release and licence, version history, security advisories, abandoned packages and their replacements, downloads and dependents. |
 | `pinterest` | 1 | Public signed-out Pinterest search suggestions from the frontend typeahead. |
 | `pkggodev` | 3 | Search and inspect public Go packages and their documentation indexes. |
+| `polyhaven` | 6 | Poly Haven's free CC0 HDRIs, textures and 3D models: find by category, licence and credit, specifications, and download links. |
+| `polymarket` | 5 | Prediction market odds: find events, see the price of each outcome with volume and liquidity, read the resolution rules, and chart how odds moved. |
+| `printables` | 5 | 3D models to print on Printables: search and rank by downloads, likes, makes and rating, with a model's files, ready G-code, print time, material, license and price. |
+| `pubmed` | 7 | Search biomedical literature in PubMed and PubMed Central, read abstracts and open-access full text, and follow citations, references and similar articles. |
+| `pumpfun` | 7 | Coins launched on pump.fun and other Solana launchpads: search, trending, new and nearly graduated boards, price candles, trades and holder concentration. |
 | `pypi` | 3 | Public Python project metadata, release history and release files from PyPI project pages. |
 | `pythondocs` | 3 | Read Python 3 documentation pages and standard library API entries, and browse the module index without an account. |
-| `reddit` | 3 | Reddit, logged out: site-wide post search and sorted subreddit feeds, read from the pages reddit.com serves. Reddit challenges plain HTTP from many networks, so a first call can take the browser tier. |
+| `recreationgov` | 8 | US federal campgrounds, permits and tours: which campgrounds have free sites on given dates near a place, each site's nights, prices, visitor scores, alerts and when bookings open. |
+| `reddit` | 12 | Reddit, logged out: search posts, comments and subreddits by age and order, page through feeds, read a post with its comments, and a subreddit's rules. Reddit challenges plain HTTP from many networks, so a first call can take the browser tier. |
+| `redfin` | 8 | US homes on Redfin: search homes for sale and recent sales with price, size and bed filters, count them, read a home's facts and price history, and compare with nearby sales and market trends. |
+| `resy` | 4 | Restaurant tables signed out: which places near a point are free on a day for a party, a restaurant's details, its calendar and its free times. |
 | `rfceditor` | 1 | Public RFC text from the RFC Editor. |
-| `rightmove` | 1 | Public UK property-search location lookup from the Rightmove frontend. |
+| `rightmove` | 6 | UK homes for sale and to rent on Rightmove: search by price, beds and area, open a listing, and compare with recorded sold prices. |
+| `rome2rio` | 3 | How to get from one place to another by train, bus, plane, ferry, car or taxi: every option with its duration and usual fare, and the operators to buy from. |
 | `rottentomatoes` | 5 | Public movie search, scores, TV series profiles and movie lists from Rotten Tomatoes. |
-| `smartrecruiters` | 2 | Public company career pages and job postings hosted by SmartRecruiters. |
+| `rubygems` | 5 | Ruby gems: search, latest version, licences, release history, dependencies of any version, downloads and reverse dependencies. |
+| `sam` | 7 | Search US federal contract opportunities and assistance programs, read notices, list their files, and follow amendments. |
+| `samsung` | 6 | Samsung's own stores by country, signed out: list phones, TVs, tablets, watches and appliances with filters, compare models by price, stock, rating and review count, full specifications and customer reviews. |
+| `screener` | 11 | Financials of Indian listed companies: ten years of profit and loss, balance sheet, cash flow and ratios, quarterly results, shareholding, peers, price and valuation history, and public stock screens. |
+| `smartrecruiters` | 6 | Jobs of companies that hire through SmartRecruiters: search a company's whole board by word, place, department and date, with counts, and read one job in full. |
+| `sofascore` | 20 | Live scores, fixtures, results, line-ups, ratings, form, head-to-head, statistics and tables on Sofascore, for football, basketball, tennis and other sports, with team and player details. |
+| `soundcloud` | 5 | SoundCloud, signed out: search tracks, find Creative Commons music by what its licence allows, and read a track, an artist and their uploads. |
 | `spotify` | 5 | Public track, album, playlist, artist and podcast episode metadata from Spotify embed documents. |
+| `stackoverflow` | 6 | Stack Overflow questions and answers: search with tags and filters, full question and answer text with scores, related questions, and tags. |
 | `steam` | 5 | Public Steam storefront product search without an API key. |
-| `substack` | 1 | Find public Substack profiles and their primary publications. |
-| `target` | 1 | Public Target US product details by TCIN. |
-| `ticketmaster` | 1 | Search public event metadata from the Ticketmaster US frontend. |
-| `tiktok` | 2 | Public TikTok profiles and videos, logged out: a profile's bio and counts, and one video's caption, stats, music and author, read from the data embedded in the server-rendered page. |
+| `stockanalysis` | 12 | Company financial statements, ratios, valuation statistics, analyst ratings, dividends and price history for U.S. and foreign stocks, and a stock screener with about 300 fields. |
+| `substack` | 4 | Substack, signed out: find writers and publications, search posts, list a publication's posts and read one. |
+| `target` | 4 | Target US, signed out: product details, specifications, variants, rating breakdown and customer reviews. Search and prices are not covered. |
+| `telegram` | 4 | Public Telegram channels through the t.me web preview, signed out: a channel's details, its posts with paging, search inside a channel, and one post. |
+| `thetrainline` | 3 | Train routes in Britain and Europe: how long a route takes, how many trains a day, first and last departure, operators, sample departures, fares-from and practical questions. |
+| `threads` | 5 | Threads, signed out: search public posts by words with their likes and replies, and read a public account, its latest posts, one post and its replies. |
+| `ticketmaster` | 3 | Search public event metadata from the Ticketmaster US frontend. |
+| `tiktok` | 3 | Public TikTok profiles and videos, logged out: a profile's bio and counts, and one video's caption, stats, music and author, read from the data embedded in the server-rendered page. |
 | `timeanddate` | 2 | Local time, time zones and public holidays from timeanddate.com |
-| `tmdb` | 1 | Search public movie, television and person listings on The Movie Database. |
+| `tmdb` | 7 | Films, series and people on The Movie Database: search, details with scores and votes, cast, where to watch by country, episodes, popular and top rated lists, and reviews. |
 | `toscrape` | 4 | The toscrape.com scraping sandbox, read from its server-rendered pages: books.toscrape.com (a fake bookstore: a category's books and a book's details) and quotes.toscrape.com (quotes by tag and an author's bio). |
-| `tradingview` | 2 | Public instrument metadata and U.S. sector stock discovery from TradingView documents. |
+| `tradingview` | 6 | Stock screener over any country's listings, side-by-side comparison of named stocks, headlines, instrument details and U.S. sector lists from TradingView. |
+| `treasury` | 5 | Official U.S. Treasury data: the daily yield curve, real yields and bill rates, average interest on the debt, and total public debt. |
 | `trip` | 1 | Public destination hotel lists from Trip.com landing pages, without dates or live availability. |
+| `trustpilot` | 6 | Company ratings and customer reviews on Trustpilot: find a company, its score, review counts and how it replies, its reviews by stars, date, language and words, and the companies of a category. |
+| `twitch` | 9 | Public Twitch data without an account: live streams overall and by category, top categories, category and channel search, a channel's live status, followers and schedule, its past broadcasts and top clips. |
 | `ulta` | 3 | Public US beauty product documents. |
-| `uniqlo` | 1 | Signed-out Denmark English product metadata; excludes prices, inventory and variant selection. |
+| `uniqlo` | 7 | UNIQLO US, signed out: search clothes with gender, colour, size and price filters, price in USD, rating, stock by colour and size, and customer reviews. Also product metadata from the Denmark store. |
+| `usaspending` | 8 | Search US federal contracts and grants, read an award and its changes over time, and rank recipients. |
 | `usgs-earthquakes` | 3 | Explore recent earthquakes and search the USGS earthquake catalog. |
-| `vinted` | 1 | Document metadata for known public US resale items. |
+| `vinted` | 3 | Vinted US second-hand marketplace, signed out: search items with price, condition and category filters, and read one item. |
 | `waitrose` | 2 | Public UK product document metadata without a selected store. |
 | `weathergov` | 3 | Get public US National Weather Service point forecasts, hourly tables, and current weather observations. |
+| `wellfound` | 5 | Startup jobs on Wellfound (formerly AngelList Talent): open jobs by role and city or remote, how many there are, one job in full with salary, and a startup's size, funding and open job count. |
 | `wikidata` | 3 | Public Wikidata entity search, selected item claims, and English label resolution. |
 | `wikipedia` | 10 | English Wikipedia: search, article text, links, sections, categories, summaries, languages, Main Page highlights and public revision history. Public, logged out. |
 | `wikiquote` | 3 | Public English Wikiquote title suggestions, selected quotation list items and the current quote of the day. |
 | `wikivoyage` | 3 | English Wikivoyage destination search, summaries and travel-guide sections, available logged out. |
 | `wiktionary` | 3 | Public dictionary entry definitions, title suggestions, and English IPA pronunciations from English Wiktionary. |
-| `workable` | 1 | Public job postings on Workable-hosted company boards. |
-| `workday` | 1 | Public job metadata on Workday’s own employer careers tenant, not other employers using Workday. |
+| `workable` | 7 | Jobs of companies that hire through Workable: search one company's board, list all of it with dates, search every company at once on jobs.workable.com, and read one job in full. |
+| `workday` | 13 | Search the careers sites that companies run on Workday (<company>.wd5.myworkdayjobs.com): open jobs by word, location and category, filter values with counts, and one job in full. One set of operations per Workday data centre: wd1, wd3, wd5, wd12. |
+| `worldbank` | 5 | Get development indicators by country and year, find indicator codes by topic, and search World Bank reports. |
 | `x` | 3 | Public X (Twitter) profiles and posts, logged out: account details and follower counts, an account's newest posts, and any post by ID with its text, media and counts. |
-| `yahoo-finance` | 2 | Public stock quotes from Yahoo Finance's summary documents. |
+| `yahoo-finance` | 9 | Quotes, key statistics, yearly financial statements, analyst estimates, price charts, news, symbol search and ready-made stock lists from Yahoo Finance, for listings worldwide. |
 | `yandex` | 2 | Yandex Weather (yandex.ru/pogoda), logged out: current weather and the hourly forecast for a city. Results are in Russian. Yandex web search and Yandex Market answer a SmartCaptcha to automated browsers, so they are not covered. |
+| `ycombinator` | 7 | Y Combinator's startup directory and job board: find funded companies by words, batch, industry and hiring, read one company's profile and news, and list open startup jobs with pay, equity and visa. |
 | `youtube` | 7 | Search YouTube videos and browse public video and channel details |
-| `zalando` | 1 | Public UK article identity and colour metadata; excludes size selection, offers and inventory. |
+| `zalando` | 7 | Zalando UK, signed out: search fashion with brand, colour, size and price filters, product price in GBP, stock by size, rating and customer reviews. |
 | `zoho-books` | 25 | Zoho Books (US data center), signed in: invoices, customers, items, quotes, expenses, customer payments, accounts, bank accounts and transactions, and reports. Needs `api-anything login books.zoho.com`; omit `organization_id` to use the organization last opened in the browser. |
 
 ## Prior art

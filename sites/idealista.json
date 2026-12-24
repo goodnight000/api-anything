@@ -1,0 +1,1117 @@
+{
+  "name": "idealista",
+  "displayName": "idealista",
+  "baseUrl": "https://www.idealista.com",
+  "description": "Homes for sale and to rent in Spain on idealista: search by town or district, price, size and bedrooms, open a listing, and compare with the area's price per square metre over time.",
+  "pace": {
+    "minIntervalMs": 2000
+  },
+  "operations": [
+    {
+      "name": "searchHomes",
+      "description": "Homes in a town or province, 30 a page, with price, any price cut, price per square metre, bedrooms, size and floor.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.idealista.com/en/%7Boperation%7D/%7Blocation%7D/con-precio-hasta_%7BmaxPrice%7D,precio-desde_%7BminPrice%7D,metros-cuadrados-mas-de_%7BminSize%7D,metros-cuadrados-menos-de_%7BmaxSize%7D,%7Bbedrooms%7D/pagina-%7Bpage%7D.htm?ordenado-por=%7Bsort%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "operation",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "location",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "path:3"
+          ],
+          "template": "con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}"
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "path:3"
+          ],
+          "template": "con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}"
+        },
+        {
+          "param": "minSize",
+          "at": [
+            "path:3"
+          ],
+          "template": "con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}"
+        },
+        {
+          "param": "maxSize",
+          "at": [
+            "path:3"
+          ],
+          "template": "con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}"
+        },
+        {
+          "param": "bedrooms",
+          "at": [
+            "path:3"
+          ],
+          "template": "con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}"
+        },
+        {
+          "param": "page",
+          "at": [
+            "path:4"
+          ],
+          "template": "pagina-{page}.htm"
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:ordenado-por"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.idealista.com/en/{operation}/{location}/con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}/pagina-{page}.htm?ordenado-por={sort}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.idealista.com",
+        "path": "/en/*/*/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "article.item[data-element-id]",
+          "fields": {
+            "id": "@data-element-id",
+            "title": "a.item-link",
+            "price": ".item-price",
+            "priceBeforeCut": ".pricedown_price",
+            "cut": ".pricedown_icon",
+            "pricePerM2": ".item-price-by-area",
+            "features": "all:.item-detail",
+            "tags": "all:.listing-tags",
+            "description": ".item-description",
+            "url": "a.item-link@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "operation",
+          "type": "string",
+          "required": false,
+          "description": "venta-viviendas for sale, alquiler-viviendas for rent.",
+          "default": "venta-viviendas",
+          "example": "venta-viviendas",
+          "enum": [
+            "venta-viviendas",
+            "alquiler-viviendas"
+          ]
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": true,
+          "description": "Town and province as in the site's address: madrid-madrid, valencia-valencia, marbella-malaga, or a province such as malaga-provincia.",
+          "example": "madrid-madrid",
+          "pattern": "[a-z0-9-]+",
+          "hint": "lower case with hyphens, as in an idealista address"
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "Lowest price in euros; per month for rent.",
+          "default": "0",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "Highest price in euros; per month for rent.",
+          "default": "99999999",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minSize",
+          "type": "string",
+          "required": false,
+          "description": "Smallest built area in square metres.",
+          "default": "0",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxSize",
+          "type": "string",
+          "required": false,
+          "description": "Largest built area in square metres.",
+          "default": "99999",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "bedrooms",
+          "type": "string",
+          "required": false,
+          "description": "One or more, comma-separated: estudios, de-un-dormitorio, de-dos-dormitorios, de-tres-dormitorios, de-cuatro-cinco-habitaciones-o-mas. All when left out.",
+          "default": "estudios,de-un-dormitorio,de-dos-dormitorios,de-tres-dormitorios,de-cuatro-cinco-habitaciones-o-mas",
+          "pattern": "[a-z,-]+",
+          "hint": "words from the list, such as de-dos-dormitorios,de-tres-dormitorios"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "fecha-publicacion-desc (newest first), precios-asc, precios-desc, precio-metro-cuadrado-asc, area-desc or rebajas-desc (biggest price cuts first).",
+          "default": "fecha-publicacion-desc",
+          "enum": [
+            "fecha-publicacion-desc",
+            "precios-asc",
+            "precios-desc",
+            "precio-metro-cuadrado-asc",
+            "area-desc",
+            "rebajas-desc"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, 30 homes a page.",
+          "default": 1,
+          "example": 1,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "location": "valencia-valencia",
+            "minPrice": "250000",
+            "maxPrice": "300000",
+            "minSize": "80",
+            "maxSize": "100",
+            "bedrooms": "de-tres-dormitorios",
+            "sort": "precios-asc"
+          },
+          "expect": "result",
+          "purpose": "Valencia with every filter set: each leaves out homes a plain search returns."
+        },
+        {
+          "args": {
+            "operation": "alquiler-viviendas",
+            "location": "madrid-madrid",
+            "maxPrice": "1200",
+            "page": 2
+          },
+          "expect": "result",
+          "purpose": "Rentals up to 1,200 euros a month, page 2."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getHome",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "countHomes",
+      "description": "How many homes in a town or province match a search, in the page's own headline. Takes the filters of searchHomes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.idealista.com/en/%7Boperation%7D/%7Blocation%7D/con-precio-hasta_%7BmaxPrice%7D,precio-desde_%7BminPrice%7D,metros-cuadrados-mas-de_%7BminSize%7D,metros-cuadrados-menos-de_%7BmaxSize%7D,%7Bbedrooms%7D/pagina-1.htm",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "operation",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "location",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "path:3"
+          ],
+          "template": "con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}"
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "path:3"
+          ],
+          "template": "con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}"
+        },
+        {
+          "param": "minSize",
+          "at": [
+            "path:3"
+          ],
+          "template": "con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}"
+        },
+        {
+          "param": "maxSize",
+          "at": [
+            "path:3"
+          ],
+          "template": "con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}"
+        },
+        {
+          "param": "bedrooms",
+          "at": [
+            "path:3"
+          ],
+          "template": "con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.idealista.com/en/{operation}/{location}/con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}/pagina-1.htm"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.idealista.com",
+        "path": "/en/*/*/*/pagina-1.htm"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "h1#h1-container",
+          "fields": {
+            "headline": ""
+          }
+        },
+        "extract": "[0]",
+        "pick": [
+          "total=headline~([0-9][0-9,]*)",
+          "headline"
+        ]
+      },
+      "params": [
+        {
+          "name": "operation",
+          "type": "string",
+          "required": false,
+          "description": "venta-viviendas for sale, alquiler-viviendas for rent.",
+          "default": "venta-viviendas",
+          "example": "venta-viviendas",
+          "enum": [
+            "venta-viviendas",
+            "alquiler-viviendas"
+          ]
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": true,
+          "description": "Town and province as in the site's address: madrid-madrid, valencia-valencia, marbella-malaga, or a province such as malaga-provincia.",
+          "example": "madrid-madrid",
+          "pattern": "[a-z0-9-]+",
+          "hint": "lower case with hyphens, as in an idealista address"
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "Lowest price in euros; per month for rent.",
+          "default": "0",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "Highest price in euros; per month for rent.",
+          "default": "99999999",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minSize",
+          "type": "string",
+          "required": false,
+          "description": "Smallest built area in square metres.",
+          "default": "0",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxSize",
+          "type": "string",
+          "required": false,
+          "description": "Largest built area in square metres.",
+          "default": "99999",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "bedrooms",
+          "type": "string",
+          "required": false,
+          "description": "One or more, comma-separated: estudios, de-un-dormitorio, de-dos-dormitorios, de-tres-dormitorios, de-cuatro-cinco-habitaciones-o-mas. All when left out.",
+          "default": "estudios,de-un-dormitorio,de-dos-dormitorios,de-tres-dormitorios,de-cuatro-cinco-habitaciones-o-mas",
+          "pattern": "[a-z,-]+",
+          "hint": "words from the list, such as de-dos-dormitorios,de-tres-dormitorios"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "location": "madrid-madrid",
+            "minPrice": "300000",
+            "maxPrice": "400000",
+            "bedrooms": "de-tres-dormitorios"
+          },
+          "expect": "result",
+          "purpose": "A price range and one bedroom count leave out most of Madrid."
+        }
+      ]
+    },
+    {
+      "name": "searchDistrict",
+      "description": "Homes in one district of a city, with the filters and fields of searchHomes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.idealista.com/en/%7Boperation%7D/%7Bcity%7D/%7Bdistrict%7D/con-precio-hasta_%7BmaxPrice%7D,precio-desde_%7BminPrice%7D,metros-cuadrados-mas-de_%7BminSize%7D,metros-cuadrados-menos-de_%7BmaxSize%7D,%7Bbedrooms%7D/pagina-%7Bpage%7D.htm?ordenado-por=%7Bsort%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "operation",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "city",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "district",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "path:4"
+          ],
+          "template": "con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}"
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "path:4"
+          ],
+          "template": "con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}"
+        },
+        {
+          "param": "minSize",
+          "at": [
+            "path:4"
+          ],
+          "template": "con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}"
+        },
+        {
+          "param": "maxSize",
+          "at": [
+            "path:4"
+          ],
+          "template": "con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}"
+        },
+        {
+          "param": "bedrooms",
+          "at": [
+            "path:4"
+          ],
+          "template": "con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}"
+        },
+        {
+          "param": "page",
+          "at": [
+            "path:5"
+          ],
+          "template": "pagina-{page}.htm"
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:ordenado-por"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.idealista.com/en/{operation}/{city}/{district}/con-precio-hasta_{maxPrice},precio-desde_{minPrice},metros-cuadrados-mas-de_{minSize},metros-cuadrados-menos-de_{maxSize},{bedrooms}/pagina-{page}.htm?ordenado-por={sort}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.idealista.com",
+        "path": "/en/*/*/*/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "article.item[data-element-id]",
+          "fields": {
+            "id": "@data-element-id",
+            "title": "a.item-link",
+            "price": ".item-price",
+            "priceBeforeCut": ".pricedown_price",
+            "cut": ".pricedown_icon",
+            "pricePerM2": ".item-price-by-area",
+            "features": "all:.item-detail",
+            "tags": "all:.listing-tags",
+            "description": ".item-description",
+            "url": "a.item-link@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "operation",
+          "type": "string",
+          "required": false,
+          "description": "venta-viviendas for sale, alquiler-viviendas for rent.",
+          "default": "venta-viviendas",
+          "example": "venta-viviendas",
+          "enum": [
+            "venta-viviendas",
+            "alquiler-viviendas"
+          ]
+        },
+        {
+          "name": "city",
+          "type": "string",
+          "required": true,
+          "description": "City as in listDistricts, such as madrid or barcelona.",
+          "example": "madrid",
+          "pattern": "[a-z0-9-]+",
+          "hint": "lower case with hyphens, as in an idealista address"
+        },
+        {
+          "name": "district",
+          "type": "string",
+          "required": true,
+          "description": "District from listDistricts.",
+          "example": "chamberi",
+          "pattern": "[a-z0-9-]+",
+          "hint": "lower case with hyphens, as in an idealista address"
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "Lowest price in euros; per month for rent.",
+          "default": "0",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "Highest price in euros; per month for rent.",
+          "default": "99999999",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minSize",
+          "type": "string",
+          "required": false,
+          "description": "Smallest built area in square metres.",
+          "default": "0",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxSize",
+          "type": "string",
+          "required": false,
+          "description": "Largest built area in square metres.",
+          "default": "99999",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "bedrooms",
+          "type": "string",
+          "required": false,
+          "description": "One or more, comma-separated: estudios, de-un-dormitorio, de-dos-dormitorios, de-tres-dormitorios, de-cuatro-cinco-habitaciones-o-mas. All when left out.",
+          "default": "estudios,de-un-dormitorio,de-dos-dormitorios,de-tres-dormitorios,de-cuatro-cinco-habitaciones-o-mas",
+          "pattern": "[a-z,-]+",
+          "hint": "words from the list, such as de-dos-dormitorios,de-tres-dormitorios"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "fecha-publicacion-desc (newest first), precios-asc, precios-desc, precio-metro-cuadrado-asc, area-desc or rebajas-desc (biggest price cuts first).",
+          "default": "fecha-publicacion-desc",
+          "enum": [
+            "fecha-publicacion-desc",
+            "precios-asc",
+            "precios-desc",
+            "precio-metro-cuadrado-asc",
+            "area-desc",
+            "rebajas-desc"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, 30 homes a page.",
+          "default": 1,
+          "example": 1,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "city": "barcelona",
+            "district": "gracia",
+            "maxPrice": "500000",
+            "bedrooms": "de-dos-dormitorios"
+          },
+          "expect": "result",
+          "purpose": "A district of another city."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getHome",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listDistricts",
+      "description": "The districts of a city, or the areas of a province, with how many homes each has now.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.idealista.com/en/%7Boperation%7D/%7Blocation%7D/",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "operation",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "location",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.idealista.com/en/{operation}/{location}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.idealista.com",
+        "path": "/en/*/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "li.breadcrumb-dropdown-subitem-element-list",
+          "fields": {
+            "name": "a",
+            "homes": ".breadcrumb-navigation-sidenote",
+            "url": "a@href"
+          }
+        },
+        "extract": "[*]",
+        "pick": [
+          "name",
+          "homes",
+          "city=url~-viviendas/([^/]+)/[^/]+/$",
+          "district=url~-viviendas/[^/]+/([^/]+)/$",
+          "url"
+        ]
+      },
+      "params": [
+        {
+          "name": "operation",
+          "type": "string",
+          "required": false,
+          "description": "venta-viviendas for sale, alquiler-viviendas for rent.",
+          "default": "venta-viviendas",
+          "example": "venta-viviendas",
+          "enum": [
+            "venta-viviendas",
+            "alquiler-viviendas"
+          ]
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": true,
+          "description": "Town and province as in the site's address: madrid-madrid, valencia-valencia, marbella-malaga, or a province such as malaga-provincia.",
+          "example": "madrid-madrid",
+          "pattern": "[a-z0-9-]+",
+          "hint": "lower case with hyphens, as in an idealista address"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "location": "barcelona-barcelona"
+          },
+          "expect": "result",
+          "purpose": "Barcelona's districts, held out from the example."
+        }
+      ],
+      "links": [
+        {
+          "from": "city",
+          "to": {
+            "op": "searchDistrict",
+            "arg": "city"
+          }
+        },
+        {
+          "from": "district",
+          "to": {
+            "op": "searchDistrict",
+            "arg": "district"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getHome",
+      "description": "One listing: price, price per square metre, community costs, size, features, energy rating, address and description.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.idealista.com/en/inmueble/%7Bid%7D/",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.idealista.com/en/inmueble/{id}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.idealista.com",
+        "path": "/en/inmueble/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "main.detail-container",
+          "fields": {
+            "title": "h1",
+            "area": ".main-info__title-minor",
+            "price": ".info-data-price",
+            "priceBeforeCut": ".pricedown_price",
+            "summary": "all:.info-features > span",
+            "costs": "all:.price-features__container .flex-feature",
+            "features": "all:.details-property_features li",
+            "location": "all:#headerMap li",
+            "description": ".comment"
+          }
+        },
+        "extract": "[0]",
+        "pick": [
+          "title",
+          "area",
+          "price",
+          "priceBeforeCut",
+          "summary",
+          "costs",
+          "features",
+          "location",
+          "description"
+        ]
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "Listing id from searchHomes.",
+          "example": "106387165",
+          "pattern": "[0-9]+",
+          "hint": "the digits in idealista.com/inmueble/<id>"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "113371199"
+          },
+          "expect": "result",
+          "purpose": "Another listing, held out from the example."
+        },
+        {
+          "args": {
+            "id": "1"
+          },
+          "expect": "input",
+          "purpose": "A listing that does not exist is a 404."
+        }
+      ]
+    },
+    {
+      "name": "cityPrices",
+      "description": "Average asking price per square metre this month in the cities of a province, with changes and the record high.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.idealista.com/sala-de-prensa/informes-precio-vivienda/%7Boperation%7D/%7Bregion%7D/%7Bprovince%7D/",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "operation",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "region",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "province",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.idealista.com/sala-de-prensa/informes-precio-vivienda/{operation}/{region}/{province}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.idealista.com",
+        "path": "/sala-de-prensa/informes-precio-vivienda/*/*/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "table tr:has(td)",
+          "fields": {
+            "name": "td:nth-child(1)",
+            "pricePerM2": "td:nth-child(2)",
+            "monthChange": "td:nth-child(3)",
+            "quarterChange": "td:nth-child(4)",
+            "yearChange": "td:nth-child(5)",
+            "recordHigh": "td:nth-child(6)",
+            "url": "td:nth-child(1) a@href"
+          }
+        },
+        "extract": "[*]",
+        "pick": [
+          "name",
+          "pricePerM2",
+          "monthChange",
+          "quarterChange",
+          "yearChange",
+          "recordHigh",
+          "city=url~/([^/]+)/$"
+        ]
+      },
+      "params": [
+        {
+          "name": "operation",
+          "type": "string",
+          "required": false,
+          "description": "venta for sale, alquiler for rent.",
+          "default": "venta",
+          "example": "venta",
+          "enum": [
+            "venta",
+            "alquiler"
+          ]
+        },
+        {
+          "name": "region",
+          "type": "string",
+          "required": true,
+          "description": "Region as in the report's address, such as madrid-comunidad, cataluna or andalucia.",
+          "example": "madrid-comunidad",
+          "pattern": "[a-z0-9-]+",
+          "hint": "lower case with hyphens, as in an idealista address"
+        },
+        {
+          "name": "province",
+          "type": "string",
+          "required": true,
+          "description": "Province, such as madrid-provincia or barcelona-provincia.",
+          "example": "madrid-provincia",
+          "pattern": "[a-z0-9-]+",
+          "hint": "lower case with hyphens, as in an idealista address"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "region": "cataluna",
+            "province": "barcelona-provincia"
+          },
+          "expect": "result",
+          "purpose": "Another province, held out from the example."
+        }
+      ],
+      "links": [
+        {
+          "from": "city",
+          "to": {
+            "op": "priceHistory",
+            "arg": "city"
+          }
+        }
+      ]
+    },
+    {
+      "name": "priceHistory",
+      "description": "Average asking price per square metre in a city, month by month, with the change over a month, a quarter and a year.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.idealista.com/sala-de-prensa/informes-precio-vivienda/%7Boperation%7D/%7Bregion%7D/%7Bprovince%7D/%7Bcity%7D/historico/",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "operation",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "region",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "province",
+          "at": [
+            "path:4"
+          ]
+        },
+        {
+          "param": "city",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.idealista.com/sala-de-prensa/informes-precio-vivienda/{operation}/{region}/{province}/{city}/historico/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.idealista.com",
+        "path": "/sala-de-prensa/informes-precio-vivienda/*/*/*/*/historico/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "table tr:has(td)",
+          "fields": {
+            "month": "td:nth-child(1)",
+            "pricePerM2": "td:nth-child(2)",
+            "monthChange": "td:nth-child(3)",
+            "quarterChange": "td:nth-child(4)",
+            "yearChange": "td:nth-child(5)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "operation",
+          "type": "string",
+          "required": false,
+          "description": "venta for sale, alquiler for rent.",
+          "default": "venta",
+          "example": "venta",
+          "enum": [
+            "venta",
+            "alquiler"
+          ]
+        },
+        {
+          "name": "region",
+          "type": "string",
+          "required": true,
+          "description": "Region as in the report's address, such as madrid-comunidad, cataluna or andalucia.",
+          "example": "madrid-comunidad",
+          "pattern": "[a-z0-9-]+",
+          "hint": "lower case with hyphens, as in an idealista address"
+        },
+        {
+          "name": "province",
+          "type": "string",
+          "required": true,
+          "description": "Province, such as madrid-provincia or barcelona-provincia.",
+          "example": "madrid-provincia",
+          "pattern": "[a-z0-9-]+",
+          "hint": "lower case with hyphens, as in an idealista address"
+        },
+        {
+          "name": "city",
+          "type": "string",
+          "required": true,
+          "description": "City, such as madrid.",
+          "example": "madrid",
+          "pattern": "[a-z0-9-]+",
+          "hint": "lower case with hyphens, as in an idealista address"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "region": "madrid-comunidad",
+            "province": "madrid-provincia",
+            "city": "madrid",
+            "operation": "alquiler"
+          },
+          "expect": "result",
+          "purpose": "Rents, held out from the example."
+        }
+      ]
+    }
+  ]
+}

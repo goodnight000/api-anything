@@ -1,0 +1,574 @@
+{
+  "name": "artificialanalysis",
+  "displayName": "Artificial Analysis",
+  "baseUrl": "https://artificialanalysis.ai",
+  "description": "Independent benchmarks of AI models: intelligence index, price, output speed and latency per model and per API provider, plus image, video, speech and transcription leaderboards.",
+  "operations": [
+    {
+      "name": "getLeaderboard",
+      "description": "Language models ranked by the Artificial Analysis Intelligence Index, best first, with cost and time per task, latency and context window.",
+      "request": {
+        "method": "GET",
+        "url": "https://artificialanalysis.ai/leaderboards/models",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://artificialanalysis.ai/leaderboards/models"
+      },
+      "match": {
+        "method": "GET",
+        "host": "artificialanalysis.ai",
+        "path": "/leaderboards/models"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "table tbody tr",
+          "fields": {
+            "model": "td:nth-child(1)",
+            "intelligence": "td:nth-child(2)",
+            "costPerTask": "td:nth-child(3)",
+            "minutesPerTask": "td:nth-child(4)",
+            "secondsToFirstAnswer": "td:nth-child(5)",
+            "contextWindow": "td:nth-child(6)",
+            "url": "td:nth-child(7) a@href"
+          }
+        }
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "url",
+          "to": {
+            "op": "listModelProviders",
+            "arg": "model"
+          },
+          "transform": "lastPathSegment"
+        },
+        {
+          "from": "url",
+          "to": {
+            "op": "getModelFacts",
+            "arg": "model"
+          },
+          "transform": "lastPathSegment"
+        }
+      ]
+    },
+    {
+      "name": "listModels",
+      "description": "Every current language model with its token prices, measured output speed, latency and scores. Prices are USD per million tokens. Not sorted.",
+      "request": {
+        "method": "GET",
+        "url": "https://artificialanalysis.ai/leaderboards/models",
+        "headers": {
+          "accept": "text/x-component",
+          "rsc": "1"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://artificialanalysis.ai/leaderboards/models"
+      },
+      "match": {
+        "method": "GET",
+        "host": "artificialanalysis.ai",
+        "path": "/leaderboards/models"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/x-component",
+        "pick": [
+          "name",
+          "model=release.slug",
+          "creator=modelCreatorName",
+          "intelligence=intelligenceIndex",
+          "inputPrice=price1mInputTokens",
+          "outputPrice=price1mOutputTokens",
+          "cachedInputPrice=cacheHitPrice",
+          "tokensPerSecond=outputSpeed",
+          "secondsToFirstAnswer=timeToFirstAnswerToken",
+          "contextWindow=contextWindowTokens",
+          "openWeights=isOpenWeights",
+          "reasoning=isReasoning"
+        ],
+        "embedded": {
+          "regex": "\"initialModels\":(\\[)"
+        }
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "model",
+          "to": {
+            "op": "listModelProviders",
+            "arg": "model"
+          }
+        },
+        {
+          "from": "model",
+          "to": {
+            "op": "getModelFacts",
+            "arg": "model"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getModelFacts",
+      "description": "Questions and answers about one model: release date, creator, intelligence, speed, latency, price, context window, licence and modalities, each compared with similar models.",
+      "request": {
+        "method": "GET",
+        "url": "https://artificialanalysis.ai/models/%7Bmodel%7D",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "model",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://artificialanalysis.ai/models/{model}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "artificialanalysis.ai",
+        "path": "/models/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html",
+        "pick": [
+          "question=name",
+          "answer=acceptedAnswer.text"
+        ],
+        "embedded": {
+          "regex": "\"@type\":\"FAQPage\",\"mainEntity\":(\\[)"
+        }
+      },
+      "params": [
+        {
+          "name": "model",
+          "type": "string",
+          "required": true,
+          "description": "Model slug from listModels or getLeaderboard, such as gpt-6-3-astra.",
+          "example": "gpt-6-3-astra",
+          "pattern": "[a-z0-9][a-z0-9-]*",
+          "hint": "a slug such as gpt-6-3-astra"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "model": "gpt-4o"
+          },
+          "expect": "result",
+          "purpose": "An older model."
+        },
+        {
+          "args": {
+            "model": "zzqq-nope"
+          },
+          "expect": "input",
+          "purpose": "A model that does not exist."
+        }
+      ]
+    },
+    {
+      "name": "listModelProviders",
+      "description": "The API providers of one model with price per million tokens, output speed, latency, error rate and context window.",
+      "request": {
+        "method": "GET",
+        "url": "https://artificialanalysis.ai/models/%7Bmodel%7D/providers",
+        "headers": {
+          "accept": "text/x-component",
+          "rsc": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "model",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://artificialanalysis.ai/models/{model}/providers"
+      },
+      "match": {
+        "method": "GET",
+        "host": "artificialanalysis.ai",
+        "path": "/models/*/providers"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/x-component",
+        "pick": [
+          "provider=host.name",
+          "inputPrice=pricing.price1mInputTokens",
+          "outputPrice=pricing.price1mOutputTokens",
+          "cachedInputPrice=pricing.cacheHitPrice",
+          "tokensPerSecond=headline.outputSpeed",
+          "secondsToFirstToken=headline.timeToFirstToken",
+          "secondsToFirstAnswer=headline.timeToFirstAnswerToken",
+          "errorRate=headline.endpointErrorRate",
+          "contextWindow=contextWindowTokens",
+          "functionCalling",
+          "jsonMode"
+        ],
+        "embedded": {
+          "regex": "\"hostModels\":(\\[)"
+        }
+      },
+      "params": [
+        {
+          "name": "model",
+          "type": "string",
+          "required": true,
+          "description": "Model slug from listModels.",
+          "example": "deepseek-v4-1-flash",
+          "pattern": "[a-z0-9][a-z0-9-]*",
+          "hint": "a slug such as deepseek-v4-1-flash"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "model": "gpt-6-3-astra"
+          },
+          "expect": "result",
+          "purpose": "A model with one provider."
+        }
+      ]
+    },
+    {
+      "name": "listProviderOffers",
+      "description": "Every model and API provider pair the site measures, with price, speed and latency. Prices are USD per million tokens.",
+      "request": {
+        "method": "GET",
+        "url": "https://artificialanalysis.ai/leaderboards/providers",
+        "headers": {
+          "accept": "text/x-component",
+          "rsc": "1"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://artificialanalysis.ai/leaderboards/providers"
+      },
+      "match": {
+        "method": "GET",
+        "host": "artificialanalysis.ai",
+        "path": "/leaderboards/providers"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/x-component",
+        "pick": [
+          "label",
+          "provider=host.name",
+          "model=model.release.slug",
+          "intelligence=model.intelligenceIndex",
+          "inputPrice=pricing.price1mInputTokens",
+          "outputPrice=pricing.price1mOutputTokens",
+          "tokensPerSecond=performance.outputSpeed",
+          "secondsToFirstAnswer=performance.timeToFirstAnswerToken",
+          "contextWindow=features.contextWindowTokens"
+        ],
+        "embedded": {
+          "regex": "\"initialRows\":(\\[)"
+        }
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "model",
+          "to": {
+            "op": "listModelProviders",
+            "arg": "model"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getImageLeaderboard",
+      "description": "Image models ranked by Elo from blind votes, with samples, release and price per 1,000 images.",
+      "request": {
+        "method": "GET",
+        "url": "https://artificialanalysis.ai/image/leaderboard/%7Btask%7D",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "task",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://artificialanalysis.ai/image/leaderboard/{task}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "artificialanalysis.ai",
+        "path": "/image/leaderboard/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "rank",
+          "rankRange",
+          "model",
+          "elo=score~^(\\d+)",
+          "eloInterval=score~interval (.+)$",
+          "samples",
+          "released",
+          "price"
+        ],
+        "html": {
+          "items": "table tbody tr",
+          "fields": {
+            "rank": "td:nth-child(1)",
+            "rankRange": "td:nth-child(2)",
+            "model": "td:nth-child(3)",
+            "score": "td:nth-child(4)",
+            "samples": "td:nth-child(5)",
+            "released": "td:nth-child(6)",
+            "price": "td:nth-child(7)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "task",
+          "type": "string",
+          "required": false,
+          "description": "Making images or editing them.",
+          "example": "text-to-image",
+          "default": "text-to-image",
+          "enum": [
+            "text-to-image",
+            "editing"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "task": "editing"
+          },
+          "expect": "result",
+          "purpose": "The editing leaderboard."
+        }
+      ]
+    },
+    {
+      "name": "getVideoLeaderboard",
+      "description": "Video models ranked by Elo from blind votes, with samples, release and price per minute.",
+      "request": {
+        "method": "GET",
+        "url": "https://artificialanalysis.ai/video/leaderboard/%7Btask%7D",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "task",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://artificialanalysis.ai/video/leaderboard/{task}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "artificialanalysis.ai",
+        "path": "/video/leaderboard/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "rank",
+          "rankRange",
+          "model",
+          "elo=score~^(\\d+)",
+          "eloInterval=score~interval (.+)$",
+          "samples",
+          "released",
+          "price"
+        ],
+        "html": {
+          "items": "table tbody tr",
+          "fields": {
+            "rank": "td:nth-child(1)",
+            "rankRange": "td:nth-child(2)",
+            "model": "td:nth-child(3)",
+            "score": "td:nth-child(4)",
+            "samples": "td:nth-child(5)",
+            "released": "td:nth-child(6)",
+            "price": "td:nth-child(7)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "task",
+          "type": "string",
+          "required": false,
+          "description": "Video from text or from an image.",
+          "example": "text-to-video",
+          "default": "text-to-video",
+          "enum": [
+            "text-to-video",
+            "image-to-video"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "task": "image-to-video"
+          },
+          "expect": "result",
+          "purpose": "The image to video leaderboard."
+        }
+      ]
+    },
+    {
+      "name": "getSpeechLeaderboard",
+      "description": "Text-to-speech models ranked by Elo from blind votes, with price per million characters.",
+      "request": {
+        "method": "GET",
+        "url": "https://artificialanalysis.ai/text-to-speech/leaderboard",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://artificialanalysis.ai/text-to-speech/leaderboard"
+      },
+      "match": {
+        "method": "GET",
+        "host": "artificialanalysis.ai",
+        "path": "/text-to-speech/leaderboard"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "rank",
+          "rankRange",
+          "model",
+          "elo=score~^(\\d+)",
+          "eloInterval=score~interval (.+)$",
+          "samples",
+          "released",
+          "price"
+        ],
+        "html": {
+          "items": "table tbody tr",
+          "fields": {
+            "rank": "td:nth-child(1)",
+            "rankRange": "td:nth-child(2)",
+            "model": "td:nth-child(3)",
+            "score": "td:nth-child(4)",
+            "samples": "td:nth-child(5)",
+            "released": "td:nth-child(7)",
+            "price": "td:nth-child(8)"
+          }
+        }
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    },
+    {
+      "name": "getTranscriptionLeaderboard",
+      "description": "Speech-to-text models with word error rate, speed factor and price per 1,000 minutes.",
+      "request": {
+        "method": "GET",
+        "url": "https://artificialanalysis.ai/speech-to-text",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://artificialanalysis.ai/speech-to-text"
+      },
+      "match": {
+        "method": "GET",
+        "host": "artificialanalysis.ai",
+        "path": "/speech-to-text"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "table tbody tr",
+          "fields": {
+            "model": "td:nth-child(1)",
+            "provider": "td:nth-child(2)",
+            "wordErrorRate": "td:nth-child(4)",
+            "speedFactor": "td:nth-child(5)",
+            "pricePer1000Minutes": "td:nth-child(6)"
+          }
+        }
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    }
+  ]
+}

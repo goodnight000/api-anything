@@ -2,7 +2,7 @@
   "name": "yahoo-finance",
   "displayName": "Yahoo Finance",
   "baseUrl": "https://finance.yahoo.com",
-  "description": "Public stock quotes from Yahoo Finance's summary documents.",
+  "description": "Quotes, key statistics, yearly financial statements, analyst estimates, price charts, news, symbol search and ready-made stock lists from Yahoo Finance, for listings worldwide.",
   "operations": [
     {
       "name": "getQuote",
@@ -163,6 +163,747 @@
           },
           "expect": "result",
           "purpose": "Held-out Nvidia historical prices appear on its public history page."
+        }
+      ]
+    },
+    {
+      "name": "searchSymbols",
+      "description": "Find the Yahoo ticker of a stock, fund, index, currency or coin on any exchange by name or symbol.",
+      "request": {
+        "method": "GET",
+        "url": "https://query1.finance.yahoo.com/v1/finance/search?q=%7Bq%7D&quotesCount=%7Blimit%7D&newsCount=0",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:quotesCount"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://finance.yahoo.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "query1.finance.yahoo.com",
+        "path": "/v1/finance/search"
+      },
+      "response": {
+        "format": "json",
+        "extract": "quotes",
+        "pick": [
+          "symbol",
+          "name=longname",
+          "shortName=shortname",
+          "type=quoteType",
+          "exchange=exchDisp",
+          "sector",
+          "industry"
+        ],
+        "shape": {
+          "quotes[].symbol": "string"
+        },
+        "key": "symbol"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Company name or ticker.",
+          "example": "infosys"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many matches.",
+          "default": 8,
+          "min": 1,
+          "max": 20
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "toyota",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "another company, fewer matches"
+        },
+        {
+          "args": {
+            "q": "zzqqxxnomatch"
+          },
+          "expect": "empty",
+          "purpose": "nothing has this name"
+        }
+      ],
+      "links": [
+        {
+          "from": "symbol",
+          "to": {
+            "op": "getKeyStatistics",
+            "arg": "symbol"
+          }
+        },
+        {
+          "from": "symbol",
+          "to": {
+            "op": "getFinancials",
+            "arg": "symbol"
+          }
+        },
+        {
+          "from": "symbol",
+          "to": {
+            "op": "getChart",
+            "arg": "symbol"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getKeyStatistics",
+      "description": "One company's price with currency and time, valuation, margins, growth, returns, cash, debt, analyst targets, dividend and next earnings date, as plain numbers.",
+      "request": {
+        "method": "GET",
+        "url": "https://finance.yahoo.com/quote/%7Bsymbol%7D/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://finance.yahoo.com/quote/{symbol}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "finance.yahoo.com",
+        "path": "/quote/*/"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html",
+        "embedded": {
+          "regex": "finance/quoteSummary/[^>]*>(\\{)"
+        },
+        "extract": "body.quoteSummary.result[0]",
+        "pick": [
+          "symbol=price.symbol",
+          "name=price.longName",
+          "exchange=price.exchangeName",
+          "currency=price.currency",
+          "price=price.regularMarketPrice.raw",
+          "priceAtSeconds=price.regularMarketTime.raw",
+          "changeFraction=price.regularMarketChangePercent.raw",
+          "marketCap=summaryDetail.marketCap.raw",
+          "enterpriseValue=defaultKeyStatistics.enterpriseValue.raw",
+          "trailingPE=summaryDetail.trailingPE.raw",
+          "forwardPE=summaryDetail.forwardPE.raw",
+          "priceToSales=summaryDetail.priceToSalesTrailing12Months.raw",
+          "pbRatio=defaultKeyStatistics.priceToBook.raw",
+          "priceAtSeconds=price.regularMarketTime",
+          "statementCurrency=financialData.financialCurrency",
+          "revenueTtm=financialData.totalRevenue.raw",
+          "revenueGrowth=financialData.revenueGrowth.raw",
+          "earningsGrowth=financialData.earningsGrowth.raw",
+          "grossProfit=financialData.grossProfits.raw",
+          "ebitda=financialData.ebitda.raw",
+          "grossMargin=financialData.grossMargins.raw",
+          "operatingMargin=financialData.operatingMargins.raw",
+          "netMargin=financialData.profitMargins.raw",
+          "returnOnEquity=financialData.returnOnEquity.raw",
+          "returnOnAssets=financialData.returnOnAssets.raw",
+          "freeCashFlow=financialData.freeCashflow.raw",
+          "operatingCashFlow=financialData.operatingCashflow.raw",
+          "cash=financialData.totalCash.raw",
+          "debt=financialData.totalDebt.raw",
+          "debtToEquityPercent=financialData.debtToEquity.raw",
+          "currentRatio=financialData.currentRatio.raw",
+          "mostRecentQuarterSeconds=defaultKeyStatistics.mostRecentQuarter.raw",
+          "targetMean=financialData.targetMeanPrice.raw",
+          "targetLow=financialData.targetLowPrice.raw",
+          "targetHigh=financialData.targetHighPrice.raw",
+          "analysts=financialData.numberOfAnalystOpinions.raw",
+          "recommendation=financialData.recommendationKey",
+          "dividendRate=summaryDetail.dividendRate.raw",
+          "dividendYield=summaryDetail.dividendYield.raw",
+          "payoutRatio=summaryDetail.payoutRatio.raw",
+          "exDividendSeconds=summaryDetail.exDividendDate.raw",
+          "beta=summaryDetail.beta.raw",
+          "yearLow=summaryDetail.fiftyTwoWeekLow.raw",
+          "yearHigh=summaryDetail.fiftyTwoWeekHigh.raw",
+          "shortPercentOfFloat=defaultKeyStatistics.shortPercentOfFloat.raw",
+          "nextEarnings=calendarEvents.earnings.earningsDate[*].fmt",
+          "nextEarningsIsEstimate=calendarEvents.earnings.isEarningsDateEstimate",
+          "sector=summaryProfile.sector",
+          "industry=summaryProfile.industry",
+          "country=summaryProfile.country",
+          "employees=summaryProfile.fullTimeEmployees.raw",
+          "website=summaryProfile.website",
+          "about=summaryProfile.longBusinessSummary"
+        ]
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "Yahoo ticker as searchSymbols returns it: KO, BRK-B, INFY.NS, ^GSPC, EURUSD=X, BTC-USD.",
+          "example": "KO",
+          "pattern": "[A-Za-z0-9^][A-Za-z0-9.^=-]{0,19}",
+          "hint": "a Yahoo ticker such as KO or INFY.NS"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "INFY.NS"
+          },
+          "expect": "result",
+          "purpose": "a listing in rupees whose statements are in dollars"
+        },
+        {
+          "args": {
+            "symbol": "JPM"
+          },
+          "expect": "result",
+          "purpose": "a bank"
+        }
+      ]
+    },
+    {
+      "name": "getFinancials",
+      "description": "Yearly income statement, balance sheet or cash flow, one row per line with its currency, unit and period end dates.",
+      "request": {
+        "method": "GET",
+        "url": "https://finance.yahoo.com/quote/%7Bsymbol%7D/%7Bstatement%7D/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "statement",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://finance.yahoo.com/quote/{symbol}/{statement}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "finance.yahoo.com",
+        "path": "/quote/*/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "div:has(> span.currency), section table tr, section div.tableHeader div.row, section div.tableBody div.row",
+          "fields": {
+            "currency": "span.currency",
+            "unit": "span.subText",
+            "label": "td:first-child, th:first-child, div.column:first-child",
+            "p1": "div.column:nth-child(2), td:nth-child(2), th:nth-child(2)",
+            "p2": "div.column:nth-child(3), td:nth-child(3), th:nth-child(3)",
+            "p3": "div.column:nth-child(4), td:nth-child(4), th:nth-child(4)",
+            "p4": "div.column:nth-child(5), td:nth-child(5), th:nth-child(5)",
+            "p5": "div.column:nth-child(6), td:nth-child(6), th:nth-child(6)",
+            "p6": "div.column:nth-child(7), td:nth-child(7), th:nth-child(7)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "Yahoo ticker as searchSymbols returns it: KO, BRK-B, INFY.NS, ^GSPC, EURUSD=X, BTC-USD.",
+          "example": "KO",
+          "pattern": "[A-Za-z0-9^][A-Za-z0-9.^=-]{0,19}",
+          "hint": "a Yahoo ticker such as KO or INFY.NS"
+        },
+        {
+          "name": "statement",
+          "type": "string",
+          "required": false,
+          "description": "financials is the income statement.",
+          "default": "financials",
+          "enum": [
+            "financials",
+            "balance-sheet",
+            "cash-flow"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "MSFT",
+            "statement": "balance-sheet"
+          },
+          "expect": "result",
+          "purpose": "another statement and company"
+        },
+        {
+          "args": {
+            "symbol": "MSFT",
+            "statement": "cash-flow"
+          },
+          "expect": "result",
+          "purpose": "the cash flow statement"
+        }
+      ]
+    },
+    {
+      "name": "getAnalystEstimates",
+      "description": "Analysts' revenue and EPS estimates for this and next quarter and year, their revisions, EPS surprises of the last four quarters, and growth against the S&P 500.",
+      "request": {
+        "method": "GET",
+        "url": "https://finance.yahoo.com/quote/%7Bsymbol%7D/analysis/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://finance.yahoo.com/quote/{symbol}/analysis/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "finance.yahoo.com",
+        "path": "/quote/*/analysis/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "section[data-testid$=\"Estimate\"] div:has(> h2), section[data-testid$=\"Estimate\"] tr, section[data-testid^=\"eps\"] div:has(> h2), section[data-testid^=\"eps\"] tr, section[data-testid=\"earningsHistory\"] div:has(> h2), section[data-testid=\"earningsHistory\"] tr",
+          "fields": {
+            "table": "h2",
+            "label": "td:nth-child(1), th:nth-child(1)",
+            "c1": "td:nth-child(2), th:nth-child(2)",
+            "c2": "td:nth-child(3), th:nth-child(3)",
+            "c3": "td:nth-child(4), th:nth-child(4)",
+            "c4": "td:nth-child(5), th:nth-child(5)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "Yahoo ticker as searchSymbols returns it: KO, BRK-B, INFY.NS, ^GSPC, EURUSD=X, BTC-USD.",
+          "example": "KO",
+          "pattern": "[A-Za-z0-9^][A-Za-z0-9.^=-]{0,19}",
+          "hint": "a Yahoo ticker such as KO or INFY.NS"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "MSFT"
+          },
+          "expect": "result",
+          "purpose": "another company"
+        }
+      ]
+    },
+    {
+      "name": "getChart",
+      "description": "Open, high, low, close, dividend-adjusted close and volume over a chosen range and interval, with currency, dividends and splits. Works for any ticker.",
+      "request": {
+        "method": "GET",
+        "url": "https://query1.finance.yahoo.com/v8/finance/chart/%7Bsymbol%7D?range=%7Brange%7D&interval=%7Binterval%7D&events=div,split",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "range",
+          "at": [
+            "query:range"
+          ]
+        },
+        {
+          "param": "interval",
+          "at": [
+            "query:interval"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://finance.yahoo.com/quote/{symbol}/chart/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "query1.finance.yahoo.com",
+        "path": "/v8/finance/chart/*"
+      },
+      "response": {
+        "format": "json",
+        "extract": "chart.result[0]",
+        "pick": [
+          "symbol=meta.symbol",
+          "currency=meta.currency",
+          "exchange=meta.fullExchangeName",
+          "timezone=meta.exchangeTimezoneName",
+          "price=meta.regularMarketPrice",
+          "priceAtSeconds=meta.regularMarketTime",
+          "atSeconds=timestamp",
+          "open=indicators.quote[0].open",
+          "high=indicators.quote[0].high",
+          "low=indicators.quote[0].low",
+          "close=indicators.quote[0].close",
+          "adjustedClose=indicators.adjclose[0].adjclose",
+          "volume=indicators.quote[0].volume",
+          "dividends=events.dividends",
+          "splits=events.splits"
+        ],
+        "shape": {
+          "chart.result[].timestamp": "array",
+          "chart.result[].meta.currency": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "Yahoo ticker as searchSymbols returns it: KO, BRK-B, INFY.NS, ^GSPC, EURUSD=X, BTC-USD.",
+          "example": "KO",
+          "pattern": "[A-Za-z0-9^][A-Za-z0-9.^=-]{0,19}",
+          "hint": "a Yahoo ticker such as KO or INFY.NS"
+        },
+        {
+          "name": "range",
+          "type": "string",
+          "required": false,
+          "description": "How far back.",
+          "default": "1y",
+          "enum": [
+            "1d",
+            "5d",
+            "1mo",
+            "3mo",
+            "6mo",
+            "ytd",
+            "1y",
+            "2y",
+            "5y",
+            "10y",
+            "max"
+          ]
+        },
+        {
+          "name": "interval",
+          "type": "string",
+          "required": false,
+          "description": "Length of a bar. Minutes work only with 1d to 1mo.",
+          "default": "1wk",
+          "enum": [
+            "5m",
+            "15m",
+            "1h",
+            "1d",
+            "1wk",
+            "1mo",
+            "3mo"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "INFY.NS",
+            "range": "5y",
+            "interval": "1mo"
+          },
+          "expect": "result",
+          "purpose": "an Indian listing, five years by month"
+        },
+        {
+          "args": {
+            "symbol": "^GSPC",
+            "range": "5d",
+            "interval": "1h"
+          },
+          "expect": "result",
+          "purpose": "an index by the hour"
+        },
+        {
+          "args": {
+            "symbol": "ZZZZQQ"
+          },
+          "expect": "input",
+          "purpose": "no such ticker"
+        }
+      ]
+    },
+    {
+      "name": "getNews",
+      "description": "Latest headlines for a ticker or company, with publisher, time, link and related tickers.",
+      "request": {
+        "method": "GET",
+        "url": "https://query1.finance.yahoo.com/v1/finance/search?q=%7Bq%7D&quotesCount=0&newsCount=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:newsCount"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://finance.yahoo.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "query1.finance.yahoo.com",
+        "path": "/v1/finance/search"
+      },
+      "response": {
+        "format": "json",
+        "extract": "news",
+        "pick": [
+          "title",
+          "publisher",
+          "publishedSeconds=providerPublishTime",
+          "link",
+          "tickers=relatedTickers",
+          "id=uuid"
+        ],
+        "shape": {
+          "news[].title": "string"
+        },
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Ticker or company name.",
+          "example": "KO"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many headlines.",
+          "default": 10,
+          "min": 1,
+          "max": 20
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "NVDA",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "another company, fewer headlines"
+        }
+      ]
+    },
+    {
+      "name": "listStocks",
+      "description": "One of Yahoo's ready-made screens, such as day gainers or undervalued growth stocks, with price, change, volume, market cap and P/E.",
+      "request": {
+        "method": "GET",
+        "url": "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=%7Bscreen%7D&count=%7Bcount%7D&start=%7Bstart%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "screen",
+          "at": [
+            "query:scrIds"
+          ]
+        },
+        {
+          "param": "count",
+          "at": [
+            "query:count"
+          ]
+        },
+        {
+          "param": "start",
+          "at": [
+            "query:start"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://finance.yahoo.com/markets/stocks/gainers/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "query1.finance.yahoo.com",
+        "path": "/v1/finance/screener/predefined/saved"
+      },
+      "response": {
+        "format": "json",
+        "extract": "finance.result[0].quotes",
+        "pick": [
+          "symbol",
+          "name=longName",
+          "currency",
+          "price=regularMarketPrice",
+          "priceAtSeconds=regularMarketTime",
+          "changePercent=regularMarketChangePercent",
+          "volume=regularMarketVolume",
+          "marketCap",
+          "trailingPE",
+          "forwardPE",
+          "pbRatio=priceToBook",
+          "epsTtm=epsTrailingTwelveMonths",
+          "yearLow=fiftyTwoWeekLow",
+          "yearHigh=fiftyTwoWeekHigh",
+          "analystRating=averageAnalystRating",
+          "exchange=fullExchangeName"
+        ],
+        "key": "symbol"
+      },
+      "params": [
+        {
+          "name": "screen",
+          "type": "string",
+          "required": false,
+          "description": "Which list.",
+          "default": "day_gainers",
+          "enum": [
+            "day_gainers",
+            "day_losers",
+            "most_actives",
+            "undervalued_growth_stocks",
+            "undervalued_large_caps",
+            "growth_technology_stocks",
+            "aggressive_small_caps",
+            "small_cap_gainers",
+            "most_shorted_stocks"
+          ]
+        },
+        {
+          "name": "count",
+          "type": "number",
+          "required": false,
+          "description": "Stocks per page.",
+          "default": 25,
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "description": "Stocks to skip.",
+          "default": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "screen": "undervalued_large_caps",
+            "count": 3,
+            "start": 3
+          },
+          "expect": "result",
+          "purpose": "another list, a later page"
+        }
+      ],
+      "links": [
+        {
+          "from": "symbol",
+          "to": {
+            "op": "getKeyStatistics",
+            "arg": "symbol"
+          }
         }
       ]
     }

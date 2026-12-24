@@ -2,7 +2,7 @@
   "name": "workable",
   "displayName": "Workable job boards",
   "baseUrl": "https://apply.workable.com",
-  "description": "Public job postings on Workable-hosted company boards.",
+  "description": "Jobs of companies that hire through Workable: search one company's board, list all of it with dates, search every company at once on jobs.workable.com, and read one job in full.",
   "operations": [
     {
       "name": "getJob",
@@ -114,6 +114,748 @@
           },
           "expect": "result",
           "purpose": "A second public company, with a standing open application."
+        }
+      ]
+    },
+    {
+      "name": "searchCompanyJobs",
+      "description": "Search the open jobs of one company on Workable by word, place, workplace and job type, newest first, 10 a page.",
+      "links": [
+        {
+          "from": "shortcode",
+          "to": {
+            "op": "getJob",
+            "arg": "shortcode"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://apply.workable.com/api/v3/accounts/%7Bcompany%7D/jobs",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://apply.workable.com"
+        },
+        "body": "{\"query\":\"\",\"location\":[],\"department\":[],\"worktype\":[],\"workplace\":[],\"token\":null}"
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "query",
+          "at": [
+            "body",
+            "json:/query"
+          ]
+        },
+        {
+          "param": "locations",
+          "at": [
+            "body",
+            "json:/location"
+          ]
+        },
+        {
+          "param": "workTypes",
+          "at": [
+            "body",
+            "json:/worktype"
+          ]
+        },
+        {
+          "param": "workplaces",
+          "at": [
+            "body",
+            "json:/workplace"
+          ]
+        },
+        {
+          "param": "token",
+          "at": [
+            "body",
+            "json:/token"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://apply.workable.com/{company}/"
+      },
+      "match": {
+        "method": "POST",
+        "host": "apply.workable.com",
+        "path": "/api/v3/accounts/*/jobs"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "results",
+        "pick": [
+          "shortcode",
+          "title",
+          "department",
+          "location",
+          "remote",
+          "workplace",
+          "type",
+          "published",
+          "language"
+        ]
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The company board slug from apply.workable.com/<company>.",
+          "example": "reeds",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "description": "Words to look for in the job title.",
+          "default": ""
+        },
+        {
+          "name": "locations",
+          "type": "array",
+          "required": false,
+          "default": [],
+          "description": "Places, as listFilters gives them: [{\"country\":\"United States\",\"region\":\"North Carolina\",\"city\":\"Wilmington\"}]; leave out city or region for a wider place."
+        },
+        {
+          "name": "workplaces",
+          "type": "array",
+          "required": false,
+          "default": [],
+          "description": "Any of \"on_site\", \"hybrid\", \"remote\", as a list."
+        },
+        {
+          "name": "workTypes",
+          "type": "array",
+          "required": false,
+          "default": [],
+          "description": "Any of \"full\", \"part\", \"contract\", \"temporary\", \"other\", as a list."
+        },
+        {
+          "name": "token",
+          "type": "string",
+          "required": false,
+          "description": "The nextPage of the previous answer; leave out for the first page."
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "huggingface",
+            "query": "engineer",
+            "workplaces": "[\"remote\"]"
+          },
+          "expect": "result",
+          "purpose": "A second company, by word and workplace."
+        },
+        {
+          "args": {
+            "company": "reeds",
+            "locations": "[{\"country\":\"United States\",\"region\":\"North Carolina\",\"city\":\"Wilmington\"}]",
+            "workTypes": "[\"part\"]"
+          },
+          "expect": "result",
+          "purpose": "One city and part-time only: leaves out the first job of the example."
+        },
+        {
+          "args": {
+            "company": "reeds",
+            "query": "zzqqnosuchjob"
+          },
+          "expect": "empty",
+          "purpose": "A word no title holds."
+        },
+        {
+          "args": {
+            "company": "zzqqnotacompany"
+          },
+          "expect": "input",
+          "purpose": "A board that does not exist."
+        }
+      ],
+      "paging": {
+        "param": "token",
+        "next": "nextPage"
+      }
+    },
+    {
+      "name": "listJobs",
+      "description": "Every open job of one company on Workable in one answer, with department, place and posting date; keep only those posted between two dates.",
+      "links": [
+        {
+          "from": "shortcode",
+          "to": {
+            "op": "getJob",
+            "arg": "shortcode"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://apply.workable.com/api/v1/widget/accounts/%7Bcompany%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://apply.workable.com/api/v1/widget/accounts/{company}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "apply.workable.com",
+        "path": "/api/v1/widget/accounts/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "jobs",
+        "pick": [
+          "shortcode",
+          "title",
+          "department",
+          "city",
+          "state",
+          "country",
+          "remote=telecommuting",
+          "type=employment_type",
+          "function",
+          "experience",
+          "publishedAt=published_on",
+          "url"
+        ],
+        "range": {
+          "field": "publishedAt",
+          "from": "postedFrom",
+          "to": "postedTo"
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The company board slug from apply.workable.com/<company>.",
+          "example": "huggingface",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "postedFrom",
+          "type": "string",
+          "required": false,
+          "description": "Leave out jobs published before this date (YYYY-MM-DD).",
+          "default": "2000-01-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "postedTo",
+          "type": "string",
+          "required": false,
+          "description": "Leave out jobs published after this date (YYYY-MM-DD).",
+          "default": "2099-12-31",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "a date as YYYY-MM-DD"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "reeds",
+            "postedFrom": "2026-01-01",
+            "postedTo": "2026-11-30"
+          },
+          "expect": "result",
+          "purpose": "A second company: leaves out jobs published in December 2026."
+        },
+        {
+          "args": {
+            "company": "reeds",
+            "postedFrom": "2001-01-01",
+            "postedTo": "2001-01-02"
+          },
+          "expect": "empty",
+          "purpose": "No job is that old."
+        },
+        {
+          "args": {
+            "company": "zzqqnotacompany"
+          },
+          "expect": "input",
+          "purpose": "A board that does not exist."
+        }
+      ]
+    },
+    {
+      "name": "listFilters",
+      "description": "The departments and places a company on Workable has open jobs in: the values searchCompanyJobs takes as locations.",
+      "request": {
+        "method": "GET",
+        "url": "https://apply.workable.com/api/v1/accounts/%7Bcompany%7D/jobs/filters",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://apply.workable.com/api/v1/accounts/{company}/jobs/filters"
+      },
+      "match": {
+        "method": "GET",
+        "host": "apply.workable.com",
+        "path": "/api/v1/accounts/*/jobs/filters"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "pick": [
+          "departments",
+          "locations",
+          "worktypes",
+          "workplaces"
+        ]
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The company board slug from apply.workable.com/<company>.",
+          "example": "reeds",
+          "pattern": "[A-Za-z0-9_-]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "huggingface"
+          },
+          "expect": "result",
+          "purpose": "A second company."
+        },
+        {
+          "args": {
+            "company": "zzqqnotacompany"
+          },
+          "expect": "input",
+          "purpose": "A board that does not exist."
+        }
+      ]
+    },
+    {
+      "name": "searchJobs",
+      "description": "Search the open jobs of every company that hires through Workable, by word, place, workplace, job type and age: the first 20 matches, best first.",
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getSearchedJob",
+            "arg": "id"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://jobs.workable.com/api/v1/jobs?query=%7Bquery%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:query"
+          ]
+        },
+        {
+          "param": "location",
+          "at": [
+            "query:location"
+          ]
+        },
+        {
+          "param": "workplace",
+          "at": [
+            "query:workplace"
+          ]
+        },
+        {
+          "param": "employmentType",
+          "at": [
+            "query:employment_type"
+          ]
+        },
+        {
+          "param": "postedWithinDays",
+          "at": [
+            "query:day_range"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://jobs.workable.com/search?query={query}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "jobs.workable.com",
+        "path": "/api/v1/jobs"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "jobs",
+        "pick": [
+          "id",
+          "title",
+          "company=company.title",
+          "companyWebsite=company.website",
+          "locations",
+          "workplace",
+          "employmentType",
+          "department",
+          "created",
+          "url"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words to look for: a job title, a skill or a company.",
+          "example": "python"
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": false,
+          "description": "A city, region or country in words (Berlin, Germany)."
+        },
+        {
+          "name": "workplace",
+          "type": "string",
+          "required": false,
+          "description": "Only jobs done this way.",
+          "enum": [
+            "on_site",
+            "hybrid",
+            "remote"
+          ]
+        },
+        {
+          "name": "employmentType",
+          "type": "string",
+          "required": false,
+          "description": "Only this type of job.",
+          "enum": [
+            "full_time",
+            "part_time",
+            "contract",
+            "temporary",
+            "other"
+          ]
+        },
+        {
+          "name": "postedWithinDays",
+          "type": "string",
+          "required": false,
+          "description": "Only jobs posted in the last this many days (1, 7, 30).",
+          "pattern": "[1-9][0-9]{0,2}",
+          "hint": "a number of days, such as 7"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "python",
+            "location": "Berlin",
+            "workplace": "remote",
+            "employmentType": "full_time",
+            "postedWithinDays": "365"
+          },
+          "expect": "result",
+          "purpose": "Every filter set: each leaves out jobs of the example."
+        },
+        {
+          "args": {
+            "query": "zzqqnosuchjob"
+          },
+          "expect": "empty",
+          "purpose": "A word no job holds."
+        }
+      ]
+    },
+    {
+      "name": "countSearchedJobs",
+      "description": "How many jobs searchJobs finds across all companies on Workable for the same words and filters.",
+      "request": {
+        "method": "GET",
+        "url": "https://jobs.workable.com/api/v1/jobs?query=%7Bquery%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:query"
+          ]
+        },
+        {
+          "param": "location",
+          "at": [
+            "query:location"
+          ]
+        },
+        {
+          "param": "workplace",
+          "at": [
+            "query:workplace"
+          ]
+        },
+        {
+          "param": "employmentType",
+          "at": [
+            "query:employment_type"
+          ]
+        },
+        {
+          "param": "postedWithinDays",
+          "at": [
+            "query:day_range"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://jobs.workable.com/search?query={query}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "jobs.workable.com",
+        "path": "/api/v1/jobs"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "pick": [
+          "total=totalSize"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words to look for: a job title, a skill or a company.",
+          "example": "python"
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": false,
+          "description": "A city, region or country in words (Berlin, Germany)."
+        },
+        {
+          "name": "workplace",
+          "type": "string",
+          "required": false,
+          "description": "Only jobs done this way.",
+          "enum": [
+            "on_site",
+            "hybrid",
+            "remote"
+          ]
+        },
+        {
+          "name": "employmentType",
+          "type": "string",
+          "required": false,
+          "description": "Only this type of job.",
+          "enum": [
+            "full_time",
+            "part_time",
+            "contract",
+            "temporary",
+            "other"
+          ]
+        },
+        {
+          "name": "postedWithinDays",
+          "type": "string",
+          "required": false,
+          "description": "Only jobs posted in the last this many days (1, 7, 30).",
+          "pattern": "[1-9][0-9]{0,2}",
+          "hint": "a number of days, such as 7"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "python",
+            "location": "Berlin"
+          },
+          "expect": "result",
+          "purpose": "Fewer than the example, which has no place."
+        }
+      ]
+    },
+    {
+      "name": "getSearchedJob",
+      "description": "One job found with searchJobs in full: description, requirements, benefits, salary when published, dates and the company's own description.",
+      "request": {
+        "method": "GET",
+        "url": "https://jobs.workable.com/api/v1/jobs/%7Bid%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://jobs.workable.com/api/v1/jobs/{id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "jobs.workable.com",
+        "path": "/api/v1/jobs/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "pick": [
+          "id",
+          "title",
+          "company=company.title",
+          "companyWebsite=company.website",
+          "companyDescription=company.description",
+          "locations",
+          "workplace",
+          "employmentType",
+          "description",
+          "requirements=requirementsSection",
+          "benefits=benefitsSection",
+          "salaryFrom",
+          "salaryTo",
+          "salaryCurrency=salaryCurrencyIsoCode",
+          "salaryFrequency",
+          "created",
+          "updated",
+          "language",
+          "url"
+        ]
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "The job id from searchJobs.",
+          "example": "f048a263-867c-493c-97fc-e07f13117c7e",
+          "pattern": "[0-9a-f-]{36}"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "e899217c-68c6-48fa-bf85-41e026e1402d"
+          },
+          "expect": "result",
+          "purpose": "A second job."
+        },
+        {
+          "args": {
+            "id": "00000000-0000-4000-8000-000000000000"
+          },
+          "expect": "input",
+          "purpose": "A job that does not exist."
         }
       ]
     }

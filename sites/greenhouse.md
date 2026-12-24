@@ -1,37 +1,38 @@
-No account is needed. `company` is the board name in a Greenhouse URL such as
-`job-boards.greenhouse.io/discord`; job boards and postings change daily. This covers hosted
-boards that remain on `job-boards.greenhouse.io`, not companies that redirect to their own
-careers sites or use a different embedded board layout.
+No account is needed. `company` is the board name: the last part of `job-boards.greenhouse.io/<company>`,
+or the `for=` value a company's own careers page loads its jobs with. Try the company's plain lower-case
+name first (`stripe`, `airbnb`, `databricks`). A name with no board answers `input`.
 
-- `listJobs` returns one page, up to 50 jobs. `page` defaults to 1; increment it to continue.
-  The numbered paging recipe does not report a next page or total, so check the board when
-  completeness matters. Department may be absent; locations are the board's display text.
-- `getJob` returns a one-element list. Its description is plain text extracted from the page;
-  formatting and some spaces between adjacent sections may be lost. Large results may be
-  truncated, as indicated by the call result. Department and update time are available in
-  `listJobs`, not in this detail result.
-- There are no application operations. Closed or nonexistent postings may return `input`.
+- `listJobs` gives 50 jobs a page; `countJobs` takes the same filters and says how many jobs and pages
+  there are. `keyword` searches the job text too, so a title need not hold the word. `departmentId`
+  and `officeId` come from `listDepartments` and `listOffices`. An office at any depth of the
+  `children` tree works, and a region covers the offices under it.
+- `listAllJobs` gives the whole board in one answer, without departments. Use it for "what is new since a date"
+  (`postedFrom`, `postedTo`) or to read every title. A big board is cut to fit; follow the result's
+  continuation for the rest.
+- `publishedAt` is when the job was first posted. `updatedAt` often changes for all jobs at once and
+  says little.
+- `getJobDetails` reads one job of any board. `getJob` is the older read: a one-element list with the
+  description as plain text, only for boards that stay on `job-boards.greenhouse.io`. Prefer `getJobDetails`.
+- `getJobDetails` returns `description` as HTML; `introduction` and `conclusion` hold the text the company
+  puts on every job. `payRanges` is empty when the company publishes no pay. Some companies write the pay
+  only in `description` or `conclusion`. A closed job answers `input`.
+- There are no application operations.
 
 ## Maintainer notes
 
-Verified 2026-11-01, logged out. The final exported spec passed `verify greenhouse`: six cases,
-all tier 1. The first call from an empty home also used tier 1.
+Verified 2026-12-24, logged out, from an empty home: 22 of 22 cases, all tier 1.
 
-| op | learning captures | held-out comparison |
+| op | request | compared with |
 |---|---|---|
-| `listJobs` | Discord page 1, Anthropic page 2 | GitLab page 1 matched the hosted board, including Director, Support (Bengaluru), Bangalore, and its job URL. |
-| `getJob` | Discord 8840756002, GitLab 8629019002 | Anthropic 5387564008 matched the live page's title and San Francisco location; the call returned its description. |
+| `listJobs`, `countJobs` | `GET job-boards.greenhouse.io/embed/job_board?for=<company>` | Totals for stripe 724, figma 152, databricks 720 and airbnb 198 equal the public board API's `meta.total`. Page 2 and each filter change the rows; keyword + department + office together return the one job that all three allow. |
+| `listAllJobs` | `GET boards-api.greenhouse.io/v1/boards/<company>/jobs` | Same totals; a date window excludes jobs outside it. |
+| `getJob` | `GET job-boards.greenhouse.io/embed/job_app?for=<company>&token=<id>` | Anthropic 5514560008 (title, San Francisco, $210,000 to $260,000) against its hosted page and the board API. |
 
-Both operations send a GET to `job-boards.greenhouse.io`: the list reads `jobPosts.data` from
-the page's `window.__remixContext`, and the detail reads visible HTML. Only this host is in the
-spec; there is no off-site request or trigger in it. Anthropic's board showed 673 jobs, with
-different results on pages 1 and 2. The live board's JavaScript also sent its own analytics
-beacon during capture; detail pages made separate anonymous resource requests, including a
-`my.greenhouse.io` self check that returned 401. None is part of either operation.
+Until 2026-12-24 the list and the detail read `job-boards.greenhouse.io/<company>`, which redirects to the
+company's own site for stripe, figma, databricks and airbnb. The embed pages are what those sites load, do
+not redirect, and hold the same `window.__remixContext`. The embed page of some companies (stripe) shows
+only the application form, so the description is read from the page's data, not its markup. That changed
+`getJob`: it answers one object, not a list of one, and `description` is HTML. All earlier field names are kept.
 
-Figma's Greenhouse URL redirected to its own careers page, which fetched
-`boards-api.greenhouse.io/v1/boards/figma/jobs?content=true`. Airbnb and Stripe also redirected
-to their own careers pages. That public API was not used in this spec, which avoids depending
-on a second host but does not cover those redirects. The first verification using Discord as the
-list example was inconclusive because Discord had no second page; the example was changed to
-Anthropic and final verification passed. Public example jobs can close, requiring replacement.
+A missing job redirects to the board (HTTP 200), so `getJob` answers `input` only while its own example
+is open. The examples are old standing jobs; replace one that closes with the oldest from `listAllJobs`.

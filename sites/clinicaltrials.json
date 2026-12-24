@@ -2,89 +2,125 @@
   "name": "clinicaltrials",
   "displayName": "ClinicalTrials.gov",
   "baseUrl": "https://clinicaltrials.gov",
-  "description": "Search public clinical studies and read their registry records.",
+  "description": "Search the US registry of clinical studies by condition, treatment, place, status and phase, and read records, sites, outcomes and posted results.",
+  "pace": {
+    "minIntervalMs": 1000
+  },
   "operations": [
     {
       "name": "searchStudies",
-      "description": "Search the first ten studies by condition and optional additional search terms, ordered by relevance.",
+      "description": "Search studies by condition, terms, intervention, location, sponsor, status, phase, type and results. Returns up to limit studies (at most 1000); countStudies gives the total.",
       "request": {
         "method": "GET",
-        "url": "https://clinicaltrials.gov/api/int/studies?cond=%7Bcondition%7D&term=%7Bterm%7D&aggFilters=&checkSpell=true&from=0&limit=10&fields=OverallStatus%2CLastKnownStatus%2CStatusVerifiedDate%2CHasResults%2CBriefTitle%2CCondition%2CInterventionType%2CInterventionName%2CLocationFacility%2CLocationCity%2CLocationState%2CLocationCountry%2CLocationStatus%2CLocationZip%2CLocationGeoPoint%2CLocationContactName%2CLocationContactRole%2CLocationContactPhone%2CLocationContactPhoneExt%2CLocationContactEMail%2CCentralContactName%2CCentralContactRole%2CCentralContactPhone%2CCentralContactPhoneExt%2CCentralContactEMail%2CGender%2CMinimumAge%2CMaximumAge%2CStdAge%2CNCTId%2CStudyType%2CLeadSponsorName%2CAcronym%2CEnrollmentCount%2CStartDate%2CPrimaryCompletionDate%2CCompletionDate%2CStudyFirstPostDate%2CResultsFirstPostDate%2CLastUpdatePostDate%2COrgStudyId%2CSecondaryId%2CPhase%2CLargeDocLabel%2CLargeDocFilename%2CPrimaryOutcomeMeasure%2CSecondaryOutcomeMeasure%2CDesignAllocation%2CDesignInterventionModel%2CDesignMasking%2CDesignWhoMasked%2CDesignPrimaryPurpose%2CDesignObservationalModel%2CDesignTimePerspective%2CLeadSponsorClass%2CCollaboratorClass&columns=conditions%2Cinterventions%2Ccollaborators&highlight=true&sort=%40relevance",
+        "url": "https://clinicaltrials.gov/api/v2/studies?query.cond=%7Bcondition%7D&query.term=%7Bterm%7D&query.intr=%7Bintervention%7D&query.locn=%7Blocation%7D&query.spons=%7Bsponsor%7D&filter.overallStatus=%7Bstatus%7D&aggFilters=phase:%7Bphase%7D,studyType:%7BstudyType%7D,results:%7Bresults%7D&sort=%7Bsort%7D&pageSize=%7Blimit%7D&fields=NCTId,BriefTitle,Acronym,OverallStatus,Phase,StudyType,Condition,InterventionName,LeadSponsorName,EnrollmentCount,StartDate,PrimaryCompletionDate,CompletionDate,LastUpdatePostDate,HasResults",
         "headers": {
-          "accept": "application/json, text/plain, */*",
-          "accept-language": "en-US,en;q=0.9",
-          "priority": "u=1, i",
-          "referer": "https://clinicaltrials.gov/search?cond={condition}&term={term}&viewType=Card",
-          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
-          "sec-ch-ua-mobile": "?0",
-          "sec-ch-ua-platform": "\"macOS\"",
-          "sec-fetch-dest": "empty",
-          "sec-fetch-mode": "cors",
-          "sec-fetch-site": "same-origin",
-          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+          "accept": "application/json"
         }
       },
       "slots": [
         {
           "param": "condition",
           "at": [
-            "query:cond"
+            "query:query.cond"
           ]
         },
         {
           "param": "term",
           "at": [
-            "query:term"
+            "query:query.term"
           ]
         },
         {
-          "param": "condition",
+          "param": "intervention",
           "at": [
-            "header:referer"
+            "query:query.intr"
+          ]
+        },
+        {
+          "param": "location",
+          "at": [
+            "query:query.locn"
+          ]
+        },
+        {
+          "param": "sponsor",
+          "at": [
+            "query:query.spons"
+          ]
+        },
+        {
+          "param": "status",
+          "at": [
+            "query:filter.overallStatus"
+          ]
+        },
+        {
+          "param": "phase",
+          "at": [
+            "query:aggFilters"
           ],
-          "template": "https://clinicaltrials.gov/search?cond={condition}&term={term}&viewType=Card"
+          "template": "phase:{phase},studyType:{studyType},results:{results}"
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:pageSize"
+          ]
         }
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://clinicaltrials.gov/search?cond={condition}&term={term}"
+        "url": "https://clinicaltrials.gov/api/v2/studies?query.cond={condition}&query.term={term}&query.intr={intervention}&query.locn={location}&query.spons={sponsor}&filter.overallStatus={status}&aggFilters=phase:{phase},studyType:{studyType},results:{results}&sort={sort}&pageSize={limit}&fields=NCTId,BriefTitle,Acronym,OverallStatus,Phase,StudyType,Condition,InterventionName,LeadSponsorName,EnrollmentCount,StartDate,PrimaryCompletionDate,CompletionDate,LastUpdatePostDate,HasResults"
       },
       "match": {
-        "path": "/api/int/studies"
+        "method": "GET",
+        "host": "clinicaltrials.gov",
+        "path": "/api/v2/studies"
       },
       "response": {
         "format": "json",
         "contentType": "application/json",
-        "extract": "hits",
+        "extract": "studies",
         "pick": [
-          "nctId=id",
-          "title=study.protocolSection.identificationModule.briefTitle",
-          "status=study.protocolSection.statusModule.overallStatus",
-          "phases=study.protocolSection.designModule.phases",
-          "studyType=study.protocolSection.designModule.studyType",
-          "conditions=study.protocolSection.conditionsModule.conditions",
-          "interventions=columns.interventions.items",
-          "sponsor=study.protocolSection.sponsorCollaboratorsModule.leadSponsor.name",
-          "enrollment=study.protocolSection.designModule.enrollmentInfo.count",
-          "startDate=study.protocolSection.statusModule.startDateStruct.date"
+          "nctId=protocolSection.identificationModule.nctId",
+          "title=protocolSection.identificationModule.briefTitle",
+          "acronym=protocolSection.identificationModule.acronym",
+          "status=protocolSection.statusModule.overallStatus",
+          "phases=protocolSection.designModule.phases",
+          "studyType=protocolSection.designModule.studyType",
+          "conditions=protocolSection.conditionsModule.conditions",
+          "interventions=protocolSection.armsInterventionsModule.interventions[*].name",
+          "sponsor=protocolSection.sponsorCollaboratorsModule.leadSponsor.name",
+          "enrollment=protocolSection.designModule.enrollmentInfo.count",
+          "startDate=protocolSection.statusModule.startDateStruct.date",
+          "primaryCompletionDate=protocolSection.statusModule.primaryCompletionDateStruct.date",
+          "completionDate=protocolSection.statusModule.completionDateStruct.date",
+          "lastUpdated=protocolSection.statusModule.lastUpdatePostDateStruct.date",
+          "hasResults"
         ],
+        "key": "nctId",
         "shape": {
-          "hits[].id": "string",
-          "hits[].study.protocolSection.identificationModule.briefTitle": "string",
-          "hits[].study.protocolSection.statusModule.overallStatus": "string",
-          "hits[].study.protocolSection.conditionsModule.conditions": "array",
-          "hits[].study.protocolSection.designModule.studyType": "string",
-          "hits[].study.protocolSection.designModule.phases": "null",
-          "hits[].columns.interventions.items": "array"
+          "studies[].protocolSection.identificationModule.nctId": "string",
+          "studies[].protocolSection.identificationModule.briefTitle": "string",
+          "studies[].protocolSection.statusModule.overallStatus": "string"
         }
       },
       "params": [
         {
           "name": "condition",
           "type": "string",
-          "required": true,
-          "description": "Condition or disease to search for.",
-          "example": "breast cancer"
+          "required": false,
+          "description": "Condition or disease to search for, such as glioblastoma. Empty searches every condition.",
+          "example": "breast cancer",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text without control characters"
         },
         {
           "name": "term",
@@ -92,7 +128,105 @@
           "required": false,
           "description": "Additional search terms, or empty for no additional term.",
           "example": "surgery",
-          "default": ""
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text without control characters"
+        },
+        {
+          "name": "intervention",
+          "type": "string",
+          "required": false,
+          "description": "Drug, device, procedure or other treatment, such as temozolomide.",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text without control characters"
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": false,
+          "description": "Where a study has a site: a country, state, city or facility name, such as Germany or Boston.",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text without control characters"
+        },
+        {
+          "name": "sponsor",
+          "type": "string",
+          "required": false,
+          "description": "Lead sponsor or collaborator name.",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text without control characters"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "Recruitment status in capitals. Join several with |, such as RECRUITING|NOT_YET_RECRUITING. The default is every status.",
+          "default": "ACTIVE_NOT_RECRUITING|COMPLETED|ENROLLING_BY_INVITATION|NOT_YET_RECRUITING|RECRUITING|SUSPENDED|TERMINATED|WITHDRAWN|AVAILABLE|NO_LONGER_AVAILABLE|TEMPORARILY_NOT_AVAILABLE|APPROVED_FOR_MARKETING|WITHHELD|UNKNOWN",
+          "pattern": "[A-Z_|]+",
+          "hint": "registry statuses such as RECRUITING, COMPLETED, ACTIVE_NOT_RECRUITING, TERMINATED or WITHDRAWN, joined with |"
+        },
+        {
+          "name": "phase",
+          "type": "string",
+          "required": false,
+          "description": "Trial phase: 0 (early phase 1), 1, 2, 3 or 4. Several go with a space, such as \"2 3\". Empty is any phase, or none.",
+          "default": "",
+          "pattern": "(?:[0-4](?: [0-4]){0,4})?",
+          "hint": "phases 0 to 4 separated by spaces, or empty"
+        },
+        {
+          "name": "studyType",
+          "type": "string",
+          "required": false,
+          "description": "int for interventional trials, obs for observational studies, exp for expanded access, or empty for all.",
+          "default": "",
+          "enum": [
+            "",
+            "int",
+            "obs",
+            "exp"
+          ]
+        },
+        {
+          "name": "results",
+          "type": "string",
+          "required": false,
+          "description": "with for studies that posted results, without for those that have not, or empty for all.",
+          "default": "",
+          "enum": [
+            "",
+            "with",
+            "without"
+          ]
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order of the studies: relevance, or newest update, newest posting, latest start, or largest enrollment first.",
+          "default": "@relevance",
+          "enum": [
+            "@relevance",
+            "LastUpdatePostDate:desc",
+            "StudyFirstPostDate:desc",
+            "StartDate:desc",
+            "EnrollmentCount:desc"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Most studies to return, from 1 to 1000.",
+          "example": 20,
+          "default": 20,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
         }
       ],
       "readOnly": true,
@@ -101,39 +235,280 @@
       "checks": [
         {
           "args": {
+            "condition": "glioblastoma",
+            "term": "radiotherapy",
+            "location": "Germany",
+            "status": "RECRUITING",
+            "phase": "2 3",
+            "studyType": "int",
+            "results": "without",
+            "sort": "LastUpdatePostDate:desc",
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "Every filter at once: recruiting phase 2 or 3 interventional glioblastoma trials with a German site and no posted results."
+        },
+        {
+          "args": {
+            "condition": "glioblastoma",
+            "intervention": "temozolomide",
+            "sponsor": "Pfizer",
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "Intervention and sponsor narrow the search: glioblastoma trials with temozolomide and Pfizer as sponsor or collaborator."
+        },
+        {
+          "args": {
             "condition": "type 2 diabetes",
             "term": "metformin"
           },
           "expect": "result",
-          "purpose": "an additional term returns matching studies"
+          "purpose": "An additional term returns matching studies."
         },
         {
           "args": {
             "condition": "zzqqxxwvnothingmatch"
           },
           "expect": "empty",
-          "purpose": "an unmatched condition has no results"
+          "purpose": "A condition with no trials has no results."
+        },
+        {
+          "args": {
+            "condition": "glioblastoma",
+            "location": "zzqqxxwvnowhere"
+          },
+          "expect": "empty",
+          "purpose": "A location with no site excludes every study."
+        },
+        {
+          "args": {
+            "condition": "glioblastoma",
+            "phase": "5"
+          },
+          "expect": "input",
+          "purpose": "A phase outside 0 to 4 is refused."
+        }
+      ],
+      "links": [
+        {
+          "from": "nctId",
+          "to": {
+            "op": "getStudy",
+            "arg": "nctId"
+          }
+        },
+        {
+          "from": "nctId",
+          "to": {
+            "op": "listLocations",
+            "arg": "nctId"
+          }
+        },
+        {
+          "from": "nctId",
+          "to": {
+            "op": "getResults",
+            "arg": "nctId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "countStudies",
+      "description": "Total number of studies that match the same filters as searchStudies.",
+      "request": {
+        "method": "GET",
+        "url": "https://clinicaltrials.gov/api/v2/studies?query.cond=%7Bcondition%7D&query.term=%7Bterm%7D&query.intr=%7Bintervention%7D&query.locn=%7Blocation%7D&query.spons=%7Bsponsor%7D&filter.overallStatus=%7Bstatus%7D&aggFilters=phase:%7Bphase%7D,studyType:%7BstudyType%7D,results:%7Bresults%7D&countTotal=true&pageSize=1&fields=NCTId",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "condition",
+          "at": [
+            "query:query.cond"
+          ]
+        },
+        {
+          "param": "term",
+          "at": [
+            "query:query.term"
+          ]
+        },
+        {
+          "param": "intervention",
+          "at": [
+            "query:query.intr"
+          ]
+        },
+        {
+          "param": "location",
+          "at": [
+            "query:query.locn"
+          ]
+        },
+        {
+          "param": "sponsor",
+          "at": [
+            "query:query.spons"
+          ]
+        },
+        {
+          "param": "status",
+          "at": [
+            "query:filter.overallStatus"
+          ]
+        },
+        {
+          "param": "phase",
+          "at": [
+            "query:aggFilters"
+          ],
+          "template": "phase:{phase},studyType:{studyType},results:{results}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://clinicaltrials.gov/api/v2/studies?query.cond={condition}&query.term={term}&query.intr={intervention}&query.locn={location}&query.spons={sponsor}&filter.overallStatus={status}&aggFilters=phase:{phase},studyType:{studyType},results:{results}&countTotal=true&pageSize=1&fields=NCTId"
+      },
+      "match": {
+        "method": "GET",
+        "host": "clinicaltrials.gov",
+        "path": "/api/v2/studies"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "total=totalCount"
+        ],
+        "shape": {
+          "totalCount": "number"
+        }
+      },
+      "params": [
+        {
+          "name": "condition",
+          "type": "string",
+          "required": false,
+          "description": "Condition or disease to search for, such as glioblastoma. Empty searches every condition.",
+          "example": "breast cancer",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text without control characters"
+        },
+        {
+          "name": "term",
+          "type": "string",
+          "required": false,
+          "description": "Additional search terms, or empty for no additional term.",
+          "example": "surgery",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text without control characters"
+        },
+        {
+          "name": "intervention",
+          "type": "string",
+          "required": false,
+          "description": "Drug, device, procedure or other treatment, such as temozolomide.",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text without control characters"
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": false,
+          "description": "Where a study has a site: a country, state, city or facility name, such as Germany or Boston.",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text without control characters"
+        },
+        {
+          "name": "sponsor",
+          "type": "string",
+          "required": false,
+          "description": "Lead sponsor or collaborator name.",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text without control characters"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "Recruitment status in capitals. Join several with |, such as RECRUITING|NOT_YET_RECRUITING. The default is every status.",
+          "default": "ACTIVE_NOT_RECRUITING|COMPLETED|ENROLLING_BY_INVITATION|NOT_YET_RECRUITING|RECRUITING|SUSPENDED|TERMINATED|WITHDRAWN|AVAILABLE|NO_LONGER_AVAILABLE|TEMPORARILY_NOT_AVAILABLE|APPROVED_FOR_MARKETING|WITHHELD|UNKNOWN",
+          "pattern": "[A-Z_|]+",
+          "hint": "registry statuses such as RECRUITING, COMPLETED, ACTIVE_NOT_RECRUITING, TERMINATED or WITHDRAWN, joined with |"
+        },
+        {
+          "name": "phase",
+          "type": "string",
+          "required": false,
+          "description": "Trial phase: 0 (early phase 1), 1, 2, 3 or 4. Several go with a space, such as \"2 3\". Empty is any phase, or none.",
+          "default": "",
+          "pattern": "(?:[0-4](?: [0-4]){0,4})?",
+          "hint": "phases 0 to 4 separated by spaces, or empty"
+        },
+        {
+          "name": "studyType",
+          "type": "string",
+          "required": false,
+          "description": "int for interventional trials, obs for observational studies, exp for expanded access, or empty for all.",
+          "default": "",
+          "enum": [
+            "",
+            "int",
+            "obs",
+            "exp"
+          ]
+        },
+        {
+          "name": "results",
+          "type": "string",
+          "required": false,
+          "description": "with for studies that posted results, without for those that have not, or empty for all.",
+          "default": "",
+          "enum": [
+            "",
+            "with",
+            "without"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "condition": "glioblastoma",
+            "term": "radiotherapy",
+            "intervention": "temozolomide",
+            "location": "Germany",
+            "sponsor": "University",
+            "status": "COMPLETED",
+            "phase": "2",
+            "studyType": "int",
+            "results": "without"
+          },
+          "expect": "result",
+          "purpose": "Filters lower the count."
         }
       ]
     },
     {
       "name": "getStudy",
-      "description": "Read a study's registry record, eligibility, outcomes and location fields by NCT identifier.",
+      "description": "Read a study's registry record: status, dates, design, eligibility, arms, primary and secondary outcomes, and sites.",
       "request": {
         "method": "GET",
-        "url": "https://clinicaltrials.gov/api/int/studies/%7BnctId%7D?history=true",
+        "url": "https://clinicaltrials.gov/api/v2/studies/%7BnctId%7D?fields=NCTId,BriefTitle,OfficialTitle,Acronym,OverallStatus,WhyStopped,StartDate,PrimaryCompletionDate,CompletionDate,LastUpdatePostDate,ResultsFirstPostDate,HasResults,Phase,StudyType,EnrollmentCount,EnrollmentType,DesignAllocation,DesignInterventionModel,DesignMasking,DesignPrimaryPurpose,Condition,InterventionType,InterventionName,ArmGroupLabel,ArmGroupType,ArmGroupDescription,EligibilityCriteria,Sex,MinimumAge,MaximumAge,HealthyVolunteers,LeadSponsorName,CollaboratorName,PrimaryOutcomeMeasure,PrimaryOutcomeDescription,PrimaryOutcomeTimeFrame,SecondaryOutcomeMeasure,SecondaryOutcomeTimeFrame,LocationFacility,LocationStatus,LocationCity,LocationState,LocationCountry,BriefSummary,ReferencePMID,ReferenceType",
         "headers": {
-          "accept": "application/json, text/plain, */*",
-          "accept-language": "en-US,en;q=0.9",
-          "priority": "u=1, i",
-          "referer": "https://clinicaltrials.gov/study/{nctId}",
-          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
-          "sec-ch-ua-mobile": "?0",
-          "sec-ch-ua-platform": "\"macOS\"",
-          "sec-fetch-dest": "empty",
-          "sec-fetch-mode": "cors",
-          "sec-fetch-site": "same-origin",
-          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+          "accept": "application/json"
         }
       },
       "slots": [
@@ -142,69 +517,59 @@
           "at": [
             "path:3"
           ]
-        },
-        {
-          "param": "nctId",
-          "at": [
-            "header:referer"
-          ],
-          "template": "https://clinicaltrials.gov/study/{nctId}"
         }
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://clinicaltrials.gov/study/{nctId}"
+        "url": "https://clinicaltrials.gov/api/v2/studies/{nctId}?fields=NCTId,BriefTitle,OfficialTitle,Acronym,OverallStatus,WhyStopped,StartDate,PrimaryCompletionDate,CompletionDate,LastUpdatePostDate,ResultsFirstPostDate,HasResults,Phase,StudyType,EnrollmentCount,EnrollmentType,DesignAllocation,DesignInterventionModel,DesignMasking,DesignPrimaryPurpose,Condition,InterventionType,InterventionName,ArmGroupLabel,ArmGroupType,ArmGroupDescription,EligibilityCriteria,Sex,MinimumAge,MaximumAge,HealthyVolunteers,LeadSponsorName,CollaboratorName,PrimaryOutcomeMeasure,PrimaryOutcomeDescription,PrimaryOutcomeTimeFrame,SecondaryOutcomeMeasure,SecondaryOutcomeTimeFrame,LocationFacility,LocationStatus,LocationCity,LocationState,LocationCountry,BriefSummary,ReferencePMID,ReferenceType"
       },
       "match": {
-        "path": "/api/int/studies/*"
+        "method": "GET",
+        "host": "clinicaltrials.gov",
+        "path": "/api/v2/studies/*"
       },
       "response": {
         "format": "json",
-        "contentType": "",
-        "extract": "study.protocolSection",
+        "contentType": "application/json",
         "pick": [
-          "nctId=identificationModule.nctId",
-          "title=identificationModule.briefTitle",
-          "officialTitle=identificationModule.officialTitle",
-          "status=statusModule.overallStatus",
-          "phases=designModule.phases",
-          "studyType=designModule.studyType",
-          "conditions=conditionsModule.conditions",
-          "interventions=armsInterventionsModule.interventions[*].name",
-          "eligibility=eligibilityModule.eligibilityCriteria",
-          "sex=eligibilityModule.sex",
-          "minimumAge=eligibilityModule.minimumAge",
-          "maximumAge=eligibilityModule.maximumAge",
-          "enrollment=designModule.enrollmentInfo.count",
-          "sponsor=sponsorCollaboratorsModule.leadSponsor.name",
-          "startDate=statusModule.startDateStruct.date",
-          "completionDate=statusModule.completionDateStruct.date",
-          "primaryOutcomes=outcomesModule.primaryOutcomes",
-          "facilities=contactsLocationsModule.locations[*].facility",
-          "cities=contactsLocationsModule.locations[*].city",
-          "countries=contactsLocationsModule.locations[*].country",
-          "briefSummary=descriptionModule.briefSummary"
+          "nctId=protocolSection.identificationModule.nctId",
+          "title=protocolSection.identificationModule.briefTitle",
+          "officialTitle=protocolSection.identificationModule.officialTitle",
+          "acronym=protocolSection.identificationModule.acronym",
+          "status=protocolSection.statusModule.overallStatus",
+          "whyStopped=protocolSection.statusModule.whyStopped",
+          "phases=protocolSection.designModule.phases",
+          "studyType=protocolSection.designModule.studyType",
+          "design=protocolSection.designModule.designInfo",
+          "conditions=protocolSection.conditionsModule.conditions",
+          "interventions=protocolSection.armsInterventionsModule.interventions[*].name",
+          "arms=protocolSection.armsInterventionsModule.armGroups",
+          "eligibility=protocolSection.eligibilityModule.eligibilityCriteria",
+          "sex=protocolSection.eligibilityModule.sex",
+          "minimumAge=protocolSection.eligibilityModule.minimumAge",
+          "maximumAge=protocolSection.eligibilityModule.maximumAge",
+          "healthyVolunteers=protocolSection.eligibilityModule.healthyVolunteers",
+          "enrollment=protocolSection.designModule.enrollmentInfo.count",
+          "sponsor=protocolSection.sponsorCollaboratorsModule.leadSponsor.name",
+          "collaborators=protocolSection.sponsorCollaboratorsModule.collaborators[*].name",
+          "startDate=protocolSection.statusModule.startDateStruct.date",
+          "primaryCompletionDate=protocolSection.statusModule.primaryCompletionDateStruct.date",
+          "completionDate=protocolSection.statusModule.completionDateStruct.date",
+          "lastUpdated=protocolSection.statusModule.lastUpdatePostDateStruct.date",
+          "resultsPosted=protocolSection.statusModule.resultsFirstPostDateStruct.date",
+          "primaryOutcomes=protocolSection.outcomesModule.primaryOutcomes",
+          "secondaryOutcomes=protocolSection.outcomesModule.secondaryOutcomes",
+          "facilities=protocolSection.contactsLocationsModule.locations[*].facility",
+          "cities=protocolSection.contactsLocationsModule.locations[*].city",
+          "countries=protocolSection.contactsLocationsModule.locations[*].country",
+          "references=protocolSection.referencesModule.references",
+          "briefSummary=protocolSection.descriptionModule.briefSummary",
+          "hasResults"
         ],
         "shape": {
-          "study.protocolSection.identificationModule.nctId": "string",
-          "study.protocolSection.identificationModule.briefTitle": "string",
-          "study.protocolSection.identificationModule.officialTitle": "string",
-          "study.protocolSection.statusModule.overallStatus": "string",
-          "study.protocolSection.statusModule.startDateStruct.date": "string",
-          "study.protocolSection.statusModule.completionDateStruct.date": "string",
-          "study.protocolSection.sponsorCollaboratorsModule.leadSponsor.name": "string",
-          "study.protocolSection.descriptionModule.briefSummary": "string",
-          "study.protocolSection.conditionsModule.conditions": "array",
-          "study.protocolSection.designModule.studyType": "string",
-          "study.protocolSection.designModule.phases": "array",
-          "study.protocolSection.designModule.enrollmentInfo.count": "number",
-          "study.protocolSection.armsInterventionsModule.interventions[].name": "string",
-          "study.protocolSection.outcomesModule.primaryOutcomes": "array",
-          "study.protocolSection.eligibilityModule.eligibilityCriteria": "string",
-          "study.protocolSection.eligibilityModule.sex": "string",
-          "study.protocolSection.eligibilityModule.minimumAge": "string",
-          "study.protocolSection.contactsLocationsModule.locations[].city": "string",
-          "study.protocolSection.contactsLocationsModule.locations[].country": "string"
+          "protocolSection.identificationModule.nctId": "string",
+          "protocolSection.identificationModule.briefTitle": "string",
+          "protocolSection.statusModule.overallStatus": "string"
         }
       },
       "params": [
@@ -213,7 +578,9 @@
           "type": "string",
           "required": true,
           "description": "ClinicalTrials.gov NCT identifier, such as NCT01110954.",
-          "example": "NCT01110954"
+          "example": "NCT01110954",
+          "pattern": "[Nn][Cc][Tt][0-9]{8}",
+          "hint": "NCT followed by 8 digits"
         }
       ],
       "readOnly": true,
@@ -225,7 +592,147 @@
             "nctId": "NCT99999999"
           },
           "expect": "input",
-          "purpose": "a nonexistent study identifier is an input error"
+          "purpose": "A nonexistent study identifier is an input error."
+        }
+      ]
+    },
+    {
+      "name": "listLocations",
+      "description": "List every site of a study with its recruitment status, facility, city, state and country.",
+      "request": {
+        "method": "GET",
+        "url": "https://clinicaltrials.gov/api/v2/studies/%7BnctId%7D?fields=LocationFacility,LocationStatus,LocationCity,LocationState,LocationZip,LocationCountry",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "nctId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://clinicaltrials.gov/api/v2/studies/{nctId}?fields=LocationFacility,LocationStatus,LocationCity,LocationState,LocationZip,LocationCountry"
+      },
+      "match": {
+        "method": "GET",
+        "host": "clinicaltrials.gov",
+        "path": "/api/v2/studies/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "protocolSection.contactsLocationsModule.locations",
+        "pick": [
+          "facility",
+          "status",
+          "city",
+          "state",
+          "zip",
+          "country"
+        ]
+      },
+      "params": [
+        {
+          "name": "nctId",
+          "type": "string",
+          "required": true,
+          "description": "ClinicalTrials.gov NCT identifier, such as NCT01110954.",
+          "example": "NCT03548935",
+          "pattern": "[Nn][Cc][Tt][0-9]{8}",
+          "hint": "NCT followed by 8 digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "nctId": "NCT01110954"
+          },
+          "expect": "result",
+          "purpose": "A study with sites in one country."
+        },
+        {
+          "args": {
+            "nctId": "NCT99999999"
+          },
+          "expect": "input",
+          "purpose": "A nonexistent study identifier is an input error."
+        }
+      ]
+    },
+    {
+      "name": "getResults",
+      "description": "List the outcome measures a study posted results for, with groups, units and measured values.",
+      "request": {
+        "method": "GET",
+        "url": "https://clinicaltrials.gov/api/v2/studies/%7BnctId%7D?fields=OutcomeMeasuresModule",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "nctId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://clinicaltrials.gov/api/v2/studies/{nctId}?fields=OutcomeMeasuresModule"
+      },
+      "match": {
+        "method": "GET",
+        "host": "clinicaltrials.gov",
+        "path": "/api/v2/studies/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "resultsSection.outcomeMeasuresModule.outcomeMeasures",
+        "pick": [
+          "type",
+          "title",
+          "description",
+          "timeFrame",
+          "statistic=paramType",
+          "dispersion=dispersionType",
+          "unit=unitOfMeasure",
+          "groups",
+          "denominators=denoms",
+          "values=classes",
+          "analyses"
+        ]
+      },
+      "params": [
+        {
+          "name": "nctId",
+          "type": "string",
+          "required": true,
+          "description": "NCT identifier of a study with posted results (hasResults is true).",
+          "example": "NCT03548935",
+          "pattern": "[Nn][Cc][Tt][0-9]{8}",
+          "hint": "NCT followed by 8 digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "nctId": "NCT01310855"
+          },
+          "expect": "result",
+          "purpose": "Another study with posted results."
         }
       ]
     }

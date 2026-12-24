@@ -1,0 +1,1207 @@
+{
+  "name": "nse",
+  "displayName": "NSE India",
+  "baseUrl": "https://www.nseindia.in",
+  "aliases": [
+    "nseindia.com"
+  ],
+  "description": "National Stock Exchange of India: share quotes with order book and delivery, index values and constituents, daily price history, option chains, announcements, dividends and splits, results filings and shareholding.",
+  "operations": [
+    {
+      "name": "searchSymbols",
+      "description": "Find a listed company's NSE symbol by name or symbol.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nseindia.in/api/NextApi/globalSearch/equity?symbol=%7Bq%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:symbol"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nseindia.in/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nseindia.in",
+        "path": "/api/NextApi/globalSearch/equity"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "symbol",
+          "companyName",
+          "series",
+          "segment",
+          "path=webUrl"
+        ],
+        "shape": {
+          "data[].symbol": "string",
+          "data[].companyName": "string"
+        },
+        "key": "symbol"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Company name or symbol.",
+          "example": "infosys"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "tata motors"
+          },
+          "expect": "result",
+          "purpose": "a name of two words"
+        },
+        {
+          "args": {
+            "q": "zzqqxxnomatch"
+          },
+          "expect": "empty",
+          "purpose": "nothing has this name"
+        }
+      ],
+      "links": [
+        {
+          "from": "symbol",
+          "to": {
+            "op": "getQuote",
+            "arg": "symbol"
+          }
+        },
+        {
+          "from": "symbol",
+          "to": {
+            "op": "getPriceHistory",
+            "arg": "symbol"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getQuote",
+      "description": "Latest quote of a share in rupees with its time: day and year range, volume, delivered share, market cap, P/E beside the sector's, industry, index memberships and the order book.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getSymbolData&marketType=N&series=%7Bseries%7D&symbol=%7Bsymbol%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "series",
+          "at": [
+            "query:series"
+          ]
+        },
+        {
+          "param": "symbol",
+          "at": [
+            "query:symbol"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nseindia.in/get-quote/equity/{symbol}/x"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nseindia.in",
+        "path": "/api/NextApi/apiClient/GetQuoteApi"
+      },
+      "response": {
+        "format": "json",
+        "extract": "equityResponse",
+        "pick": [
+          "symbol=metaData.symbol",
+          "companyName=metaData.companyName",
+          "isin=metaData.isinCode",
+          "lastPrice=tradeInfo.lastPrice",
+          "change=metaData.change",
+          "changePercent=metaData.pChange",
+          "asOf=lastUpdateTime",
+          "open=metaData.open",
+          "dayHigh=metaData.dayHigh",
+          "dayLow=metaData.dayLow",
+          "previousClose=metaData.previousClose",
+          "closePrice=metaData.closePrice",
+          "vwap=metaData.averagePrice",
+          "yearHigh=priceInfo.yearHigh",
+          "yearHighDate=priceInfo.yearHightDt",
+          "yearLow=priceInfo.yearLow",
+          "yearLowDate=priceInfo.yearLowDt",
+          "volume=tradeInfo.totalTradedVolume",
+          "turnover=tradeInfo.totalTradedValue",
+          "deliveryPercent=tradeInfo.deliveryToTradedQuantity",
+          "marketCap=tradeInfo.totalMarketCap",
+          "freeFloatMarketCap=tradeInfo.ffmc",
+          "sharesIssued=tradeInfo.issuedSize",
+          "faceValue=tradeInfo.faceValue",
+          "pe=secInfo.pdSymbolPe",
+          "sectorPe=secInfo.pdSectorPe",
+          "sectorIndex=secInfo.pdSectorInd~^(.*\\S)",
+          "industry=secInfo.basicIndustry",
+          "sector=secInfo.sector",
+          "listingDate=secInfo.listingDate",
+          "priceBand=priceInfo.priceBand",
+          "annualVolatility=priceInfo.cmAnnualVolatility",
+          "indices=secInfo.indexList",
+          "orderBook"
+        ],
+        "shape": {
+          "equityResponse[].metaData.symbol": "string",
+          "equityResponse[].tradeInfo.lastPrice": "number",
+          "equityResponse[].lastUpdateTime": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "NSE trading symbol as searchSymbols returns it, in capitals.",
+          "example": "INFY",
+          "pattern": "[A-Z0-9][A-Z0-9&_-]{0,24}",
+          "hint": "an NSE symbol in capitals, such as INFY or M&M"
+        },
+        {
+          "name": "series",
+          "type": "string",
+          "required": false,
+          "description": "Series as searchSymbols returns it: EQ for most shares, BE for trade-to-trade, SM or ST for small companies.",
+          "default": "EQ",
+          "pattern": "[A-Z0-9]{2}",
+          "hint": "a two-character series such as EQ"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "M&M"
+          },
+          "expect": "result",
+          "purpose": "a symbol with an ampersand"
+        },
+        {
+          "args": {
+            "symbol": "SLONE",
+            "series": "SM"
+          },
+          "expect": "result",
+          "purpose": "a small-company share is only found under its own series"
+        },
+        {
+          "args": {
+            "symbol": "ZZZZ"
+          },
+          "expect": "input",
+          "purpose": "no such symbol"
+        }
+      ]
+    },
+    {
+      "name": "getReturns",
+      "description": "A share's price change in percent over a week up to five years, beside its index's.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getYearwiseData&symbol=%7Bidentifier%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "identifier",
+          "at": [
+            "query:symbol"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nseindia.in/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nseindia.in",
+        "path": "/api/NextApi/apiClient/GetQuoteApi"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "index=index_name",
+          "week=one_week_chng_per",
+          "month=one_month_chng_per",
+          "threeMonths=three_month_chng_per",
+          "sixMonths=six_month_chng_per",
+          "year=one_year_chng_per",
+          "twoYears=two_year_chng_per",
+          "threeYears=three_year_chng_per",
+          "fiveYears=five_year_chng_per",
+          "yearToDate=yesterday_chng_per",
+          "indexWeek=index_one_week_chng_per",
+          "indexMonth=index_one_month_chng_per",
+          "indexThreeMonths=index_three_month_chng_per",
+          "indexSixMonths=index_six_month_chng_per",
+          "indexYear=index_one_year_chng_per",
+          "indexTwoYears=index_two_year_chng_per",
+          "indexThreeYears=index_three_year_chng_per",
+          "indexFiveYears=index_five_year_chng_per"
+        ]
+      },
+      "params": [
+        {
+          "name": "identifier",
+          "type": "string",
+          "required": true,
+          "description": "Symbol, series and N joined: INFY in series EQ is INFYEQN.",
+          "example": "INFYEQN",
+          "pattern": "[A-Z0-9&_-]{4,30}N",
+          "hint": "symbol + series + N, such as INFYEQN"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "identifier": "TCSEQN"
+          },
+          "expect": "result",
+          "purpose": "another share"
+        }
+      ]
+    },
+    {
+      "name": "getPriceHistory",
+      "description": "Daily prices of a share in rupees, newest first: open, high, low, close, average price, volume, turnover, trades and delivered share. At most the last 70 trading days of the range.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nseindia.in/api/historicalOR/generateSecurityWiseHistoricalData?from=%7Bfrom%7D&to=%7Bto%7D&symbol=%7Bsymbol%7D&type=priceVolumeDeliverable&series=%7Bseries%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "from",
+          "at": [
+            "query:from"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:to"
+          ]
+        },
+        {
+          "param": "symbol",
+          "at": [
+            "query:symbol"
+          ]
+        },
+        {
+          "param": "series",
+          "at": [
+            "query:series"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nseindia.in/report-detail/eq_security"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nseindia.in",
+        "path": "/api/historicalOR/generateSecurityWiseHistoricalData"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "date=mTIMESTAMP",
+          "series=CH_SERIES",
+          "open=CH_OPENING_PRICE",
+          "high=CH_TRADE_HIGH_PRICE",
+          "low=CH_TRADE_LOW_PRICE",
+          "close=CH_CLOSING_PRICE",
+          "previousClose=CH_PREVIOUS_CLS_PRICE",
+          "vwap=VWAP",
+          "volume=CH_TOT_TRADED_QTY",
+          "turnover=CH_TOT_TRADED_VAL",
+          "trades=CH_TOTAL_TRADES",
+          "deliveredQuantity=COP_DELIV_QTY",
+          "deliveryPercent=COP_DELIV_PERC"
+        ],
+        "shape": {
+          "data[].mTIMESTAMP": "string",
+          "data[].CH_CLOSING_PRICE": "number"
+        },
+        "key": "date"
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "NSE trading symbol as searchSymbols returns it, in capitals.",
+          "example": "INFY",
+          "pattern": "[A-Z0-9][A-Z0-9&_-]{0,24}",
+          "hint": "an NSE symbol in capitals, such as INFY or M&M"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": true,
+          "description": "First day, DD-MM-YYYY.",
+          "example": "01-10-2026",
+          "pattern": "\\d{2}-\\d{2}-\\d{4}",
+          "hint": "DD-MM-YYYY"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": true,
+          "description": "Last day, DD-MM-YYYY.",
+          "example": "20-12-2026",
+          "pattern": "\\d{2}-\\d{2}-\\d{4}",
+          "hint": "DD-MM-YYYY"
+        },
+        {
+          "name": "series",
+          "type": "string",
+          "required": false,
+          "description": "EQ for most shares, or ALL.",
+          "default": "EQ",
+          "pattern": "[A-Z0-9]{2,3}",
+          "hint": "a series such as EQ, or ALL"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "TCS",
+            "from": "01-03-2025",
+            "to": "31-03-2025",
+            "series": "ALL"
+          },
+          "expect": "result",
+          "purpose": "an older month, every series"
+        },
+        {
+          "args": {
+            "symbol": "ZZZZ",
+            "from": "01-10-2026",
+            "to": "20-12-2026"
+          },
+          "expect": "empty",
+          "purpose": "no such symbol"
+        }
+      ]
+    },
+    {
+      "name": "listIndices",
+      "description": "Every NSE index with its level, day change, year range, P/E, P/B, dividend yield and returns over a month and a year.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nseindia.in/api/allIndices",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nseindia.in/market-data/index-performances"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nseindia.in",
+        "path": "/api/allIndices"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "index",
+          "group=key",
+          "last",
+          "change=variation",
+          "changePercent=percentChange",
+          "asOfDate=previousDay",
+          "open",
+          "high",
+          "low",
+          "previousClose",
+          "yearHigh",
+          "yearLow",
+          "pe",
+          "pb",
+          "dividendYield=dy",
+          "advances",
+          "declines",
+          "monthPercent=perChange30d",
+          "yearPercent=perChange365d"
+        ],
+        "shape": {
+          "data[].index": "string",
+          "data[].last": "number"
+        },
+        "key": "index"
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [],
+      "links": [
+        {
+          "from": "index",
+          "to": {
+            "op": "getIndexStocks",
+            "arg": "index"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getIndexStocks",
+      "description": "The shares of an index with price, day change, volume, turnover, free-float market cap, year range and returns. The first row is the index itself.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/marketWatchApi?functionName=getIndicesData&symbol=%7Bindex%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "index",
+          "at": [
+            "query:symbol"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nseindia.in/market-data/live-equity-market"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nseindia.in",
+        "path": "/api/NextApi/apiClient/marketWatchApi"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data.data",
+        "pick": [
+          "symbol",
+          "companyName",
+          "lastPrice",
+          "change",
+          "changePercent=pChange",
+          "asOf=lastUpdateTime",
+          "open",
+          "dayHigh",
+          "dayLow",
+          "previousClose",
+          "volume=totalTradedVolume",
+          "turnover=totalTradedValue",
+          "freeFloatMarketCap=ffmc",
+          "yearHigh",
+          "yearLow",
+          "monthPercent=perChange30d",
+          "yearPercent=perChange365d"
+        ],
+        "shape": {
+          "data.data[].symbol": "string",
+          "data.data[].lastPrice": "number"
+        },
+        "key": "symbol"
+      },
+      "params": [
+        {
+          "name": "index",
+          "type": "string",
+          "required": true,
+          "description": "Index name in capitals, as listIndices returns it.",
+          "example": "NIFTY 50",
+          "pattern": "[A-Z0-9][A-Z0-9 &:%/().-]{2,80}",
+          "hint": "an index name in capitals, such as NIFTY IT"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "index": "NIFTY IT"
+          },
+          "expect": "result",
+          "purpose": "a sector index"
+        }
+      ],
+      "links": [
+        {
+          "from": "symbol",
+          "to": {
+            "op": "getQuote",
+            "arg": "symbol"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getOptionExpiries",
+      "description": "Expiry dates and strike prices that trade for an index or share with options.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getOptionChainDropdown&symbol=%7Bsymbol%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "query:symbol"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nseindia.in/option-chain"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nseindia.in",
+        "path": "/api/NextApi/apiClient/GetQuoteApi"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "expiryDates",
+          "strikePrices=strikePrice"
+        ],
+        "shape": {
+          "expiryDates": "array"
+        }
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "Index or share with options: NIFTY, BANKNIFTY, INFY.",
+          "example": "NIFTY",
+          "pattern": "[A-Z0-9][A-Z0-9&_-]{0,24}",
+          "hint": "an NSE symbol in capitals, such as INFY or M&M"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "RELIANCE"
+          },
+          "expect": "result",
+          "purpose": "a share"
+        }
+      ]
+    },
+    {
+      "name": "getOptionChain",
+      "description": "Calls and puts of one expiry by strike: last price in rupees, bid, ask, implied volatility, volume, open interest in contracts and its change.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getOptionChainData&symbol=%7Bsymbol%7D&params=expiryDate=%7Bexpiry%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "query:symbol"
+          ]
+        },
+        {
+          "param": "expiry",
+          "at": [
+            "query:params"
+          ],
+          "template": "expiryDate={expiry}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nseindia.in/option-chain"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nseindia.in",
+        "path": "/api/NextApi/apiClient/GetQuoteApi"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "strike=strikePrice",
+          "expiry=expiryDates",
+          "callLast=CE.lastPrice",
+          "callChange=CE.change",
+          "callBid=CE.buyPrice1",
+          "callAsk=CE.sellPrice1",
+          "callIV=CE.impliedVolatility",
+          "callVolume=CE.totalTradedVolume",
+          "callOI=CE.openInterest",
+          "callOIChange=CE.changeinOpenInterest",
+          "callUnderlying=CE.underlyingValue",
+          "putLast=PE.lastPrice",
+          "putChange=PE.change",
+          "putBid=PE.buyPrice1",
+          "putAsk=PE.sellPrice1",
+          "putIV=PE.impliedVolatility",
+          "putVolume=PE.totalTradedVolume",
+          "putOI=PE.openInterest",
+          "putOIChange=PE.changeinOpenInterest",
+          "putUnderlying=PE.underlyingValue"
+        ],
+        "shape": {
+          "data[].strikePrice": "number"
+        },
+        "key": "strike"
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "Index or share with options: NIFTY, BANKNIFTY, INFY.",
+          "example": "NIFTY",
+          "pattern": "[A-Z0-9][A-Z0-9&_-]{0,24}",
+          "hint": "an NSE symbol in capitals, such as INFY or M&M"
+        },
+        {
+          "name": "expiry",
+          "type": "string",
+          "required": true,
+          "description": "Expiry date as getOptionExpiries returns it, such as 24-Jun-2031.",
+          "example": "24-Jun-2031",
+          "pattern": "\\d{2}-[A-Z][a-z]{2}-\\d{4}",
+          "hint": "DD-Mon-YYYY, such as 24-Jun-2031"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "NIFTY",
+            "expiry": "31-Dec-2030"
+          },
+          "expect": "result",
+          "purpose": "another expiry"
+        }
+      ]
+    },
+    {
+      "name": "getAnnouncements",
+      "description": "What companies told the exchange, newest first, with a summary and the filed document. For one company, a range of days, or both.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nseindia.in/api/corporate-announcements?index=equities",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "query:symbol"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:from_date"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:to_date"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nseindia.in/companies-listing/corporate-filings-announcements"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nseindia.in",
+        "path": "/api/corporate-announcements"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "symbol",
+          "company=sm_name",
+          "industry=smIndustry",
+          "subject=desc",
+          "summary=attchmntText",
+          "at=sort_date",
+          "document=attchmntFile",
+          "id=seq_id"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": false,
+          "description": "NSE symbol; leave it out for every company.",
+          "example": "INFY",
+          "pattern": "[A-Z0-9][A-Z0-9&_-]{0,24}",
+          "hint": "an NSE symbol in capitals, such as INFY or M&M"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First day, DD-MM-YYYY. Give it together with to.",
+          "example": "01-10-2026",
+          "pattern": "\\d{2}-\\d{2}-\\d{4}",
+          "hint": "DD-MM-YYYY"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last day, DD-MM-YYYY.",
+          "example": "20-12-2026",
+          "pattern": "\\d{2}-\\d{2}-\\d{4}",
+          "hint": "DD-MM-YYYY"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "TCS",
+            "from": "01-11-2026",
+            "to": "30-11-2026"
+          },
+          "expect": "result",
+          "purpose": "one company in one month"
+        }
+      ]
+    },
+    {
+      "name": "getCorporateActions",
+      "description": "Dividends, bonuses, splits and rights with ex-date and record date. For one company, a range of ex-dates, or both.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nseindia.in/api/corporates-corporateActions?index=equities",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "query:symbol"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:from_date"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:to_date"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nseindia.in/companies-listing/corporate-filings-actions"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nseindia.in",
+        "path": "/api/corporates-corporateActions"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "symbol",
+          "company=comp",
+          "action=subject",
+          "exDate",
+          "recordDate=recDate",
+          "faceValue=faceVal",
+          "series",
+          "isin"
+        ]
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": false,
+          "description": "NSE symbol; leave it out for every company.",
+          "example": "TCS",
+          "pattern": "[A-Z0-9][A-Z0-9&_-]{0,24}",
+          "hint": "an NSE symbol in capitals, such as INFY or M&M"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First ex-date, DD-MM-YYYY. Give it together with to.",
+          "example": "01-01-2026",
+          "pattern": "\\d{2}-\\d{2}-\\d{4}",
+          "hint": "DD-MM-YYYY"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last ex-date, DD-MM-YYYY.",
+          "example": "20-12-2026",
+          "pattern": "\\d{2}-\\d{2}-\\d{4}",
+          "hint": "DD-MM-YYYY"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "from": "21-12-2026",
+            "to": "24-12-2026"
+          },
+          "expect": "result",
+          "purpose": "every company in one week"
+        },
+        {
+          "args": {
+            "symbol": "INFY"
+          },
+          "expect": "result",
+          "purpose": "one company, no dates"
+        },
+        {
+          "args": {
+            "symbol": "TCS",
+            "from": "01-12-2026",
+            "to": "10-12-2026"
+          },
+          "expect": "empty",
+          "purpose": "TCS had no action in these days"
+        }
+      ]
+    },
+    {
+      "name": "getBoardMeetings",
+      "description": "Board meetings companies announced, with their purpose: results, dividend, fund raising. Future dates give the results calendar.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nseindia.in/api/corporate-board-meetings?index=equities",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "query:symbol"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:from_date"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:to_date"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nseindia.in/companies-listing/corporate-filings-board-meetings"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nseindia.in",
+        "path": "/api/corporate-board-meetings"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "symbol=bm_symbol",
+          "company=sm_name",
+          "meetingDate=bm_date",
+          "purpose=bm_purpose",
+          "details=bm_desc",
+          "announcedAt=bm_timestamp",
+          "document=attachment"
+        ]
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": false,
+          "description": "NSE symbol; leave it out for every company.",
+          "example": "INFY",
+          "pattern": "[A-Z0-9][A-Z0-9&_-]{0,24}",
+          "hint": "an NSE symbol in capitals, such as INFY or M&M"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First meeting date, DD-MM-YYYY. Give it together with to.",
+          "example": "01-10-2026",
+          "pattern": "\\d{2}-\\d{2}-\\d{4}",
+          "hint": "DD-MM-YYYY"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last meeting date, DD-MM-YYYY.",
+          "example": "31-01-2027",
+          "pattern": "\\d{2}-\\d{2}-\\d{4}",
+          "hint": "DD-MM-YYYY"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "from": "21-12-2026",
+            "to": "24-12-2026"
+          },
+          "expect": "result",
+          "purpose": "every company in one week"
+        }
+      ]
+    },
+    {
+      "name": "listResultFilings",
+      "description": "A company's quarterly results filings, newest first, standalone and consolidated, with links to the filed statements.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nseindia.in/api/integrated-filing-results?index=equities&symbol=%7Bsymbol%7D&period_ended=all&type=Integrated%20Filing-%20Financials&page=%7Bpage%7D&size=20",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "query:symbol"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nseindia.in/companies-listing/corporate-integrated-filing"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nseindia.in",
+        "path": "/api/integrated-filing-results"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "symbol",
+          "company=cmName",
+          "quarterEnd=qe_Date",
+          "basis=consolidated",
+          "audited",
+          "filedAt=broadcast_Date",
+          "statement=ixbrl",
+          "xbrl",
+          "id=seq_Id"
+        ],
+        "shape": {
+          "data[].symbol": "string",
+          "data[].qe_Date": "string"
+        },
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "NSE trading symbol as searchSymbols returns it, in capitals.",
+          "example": "INFY",
+          "pattern": "[A-Z0-9][A-Z0-9&_-]{0,24}",
+          "hint": "an NSE symbol in capitals, such as INFY or M&M"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, 20 filings each.",
+          "default": 1,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "RELIANCE"
+          },
+          "expect": "result",
+          "purpose": "another company"
+        },
+        {
+          "args": {
+            "symbol": "ZZZZ"
+          },
+          "expect": "empty",
+          "purpose": "no such symbol"
+        }
+      ]
+    },
+    {
+      "name": "getShareholding",
+      "description": "Promoter and public shareholding of a company in percent for each quarter, newest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nseindia.in/api/corporate-share-holdings-master?index=equities&symbol=%7Bsymbol%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "query:symbol"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nseindia.in/companies-listing/corporate-filings-shareholding-pattern"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nseindia.in",
+        "path": "/api/corporate-share-holdings-master"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "symbol",
+          "company=name",
+          "quarterEnd=date",
+          "promoterPercent=pr_and_prgrp",
+          "publicPercent=public_val",
+          "employeeTrustsPercent=employeeTrusts",
+          "submittedOn=submissionDate",
+          "xbrl"
+        ]
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "NSE trading symbol as searchSymbols returns it, in capitals.",
+          "example": "INFY",
+          "pattern": "[A-Z0-9][A-Z0-9&_-]{0,24}",
+          "hint": "an NSE symbol in capitals, such as INFY or M&M"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "RELIANCE"
+          },
+          "expect": "result",
+          "purpose": "another company"
+        }
+      ]
+    }
+  ]
+}

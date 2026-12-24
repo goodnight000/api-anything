@@ -1,0 +1,873 @@
+{
+  "name": "nvd",
+  "displayName": "NVD (National Vulnerability Database)",
+  "baseUrl": "https://nvd.nist.gov",
+  "description": "CVE records from the US National Vulnerability Database: search by words, severity, product or date, CVSS scores, affected products, change history and known exploited vulnerabilities.",
+  "pace": {
+    "minIntervalMs": 6000
+  },
+  "operations": [
+    {
+      "name": "searchCves",
+      "description": "Search all CVEs by words and severity, oldest first. For recent ones use searchCvesByDate.",
+      "request": {
+        "method": "GET",
+        "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=%7Bq%7D&cvssV3Severity=&resultsPerPage=%7BresultsPerPage%7D&startIndex=%7BstartIndex%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:keywordSearch"
+          ]
+        },
+        {
+          "param": "severity",
+          "at": [
+            "query:cvssV3Severity"
+          ]
+        },
+        {
+          "param": "resultsPerPage",
+          "at": [
+            "query:resultsPerPage"
+          ]
+        },
+        {
+          "param": "startIndex",
+          "at": [
+            "query:startIndex"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch={q}&cvssV3Severity={severity}&resultsPerPage={resultsPerPage}&startIndex={startIndex}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "services.nvd.nist.gov",
+        "path": "/rest/json/cves/2.0"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "vulnerabilities",
+        "pick": [
+          "id=cve.id",
+          "description=cve.descriptions[0].value",
+          "score=cve.metrics.cvssMetricV2[0].cvssData.baseScore",
+          "score=cve.metrics.cvssMetricV30[0].cvssData.baseScore",
+          "score=cve.metrics.cvssMetricV31[0].cvssData.baseScore",
+          "score=cve.metrics.cvssMetricV40[0].cvssData.baseScore",
+          "severity=cve.metrics.cvssMetricV2[0].baseSeverity",
+          "severity=cve.metrics.cvssMetricV30[0].cvssData.baseSeverity",
+          "severity=cve.metrics.cvssMetricV31[0].cvssData.baseSeverity",
+          "severity=cve.metrics.cvssMetricV40[0].cvssData.baseSeverity",
+          "status=cve.vulnStatus",
+          "published=cve.published",
+          "lastModified=cve.lastModified",
+          "exploitedSince=cve.cisaExploitAdd"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Words that must all be in the description.",
+          "example": "openssl"
+        },
+        {
+          "name": "severity",
+          "type": "string",
+          "required": false,
+          "description": "CVSS v3 severity.",
+          "example": "CRITICAL",
+          "enum": [
+            "LOW",
+            "MEDIUM",
+            "HIGH",
+            "CRITICAL"
+          ]
+        },
+        {
+          "name": "resultsPerPage",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 200.",
+          "example": 20,
+          "default": 20,
+          "min": 1,
+          "max": 200
+        },
+        {
+          "name": "startIndex",
+          "type": "number",
+          "required": false,
+          "description": "Zero-based offset of the first result: add resultsPerPage for the next page.",
+          "example": 0,
+          "default": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "log4j",
+            "severity": "HIGH",
+            "resultsPerPage": 2,
+            "startIndex": 2
+          },
+          "expect": "result",
+          "purpose": "Another severity, second page."
+        },
+        {
+          "args": {
+            "q": "zzqqxnomatch987"
+          },
+          "expect": "empty",
+          "purpose": "Words nothing matches."
+        }
+      ],
+      "paging": {
+        "param": "startIndex"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getCve",
+            "arg": "cveId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "getCveHistory",
+            "arg": "cveId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchCvesByDate",
+      "description": "CVEs published in a date window of at most 120 days, by words and severity, oldest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?pubStartDate=%7BpublishedFrom%7D&pubEndDate=%7BpublishedTo%7D&keywordSearch=&cvssV3Severity=&resultsPerPage=%7BresultsPerPage%7D&startIndex=%7BstartIndex%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "publishedFrom",
+          "at": [
+            "query:pubStartDate"
+          ]
+        },
+        {
+          "param": "publishedTo",
+          "at": [
+            "query:pubEndDate"
+          ]
+        },
+        {
+          "param": "q",
+          "at": [
+            "query:keywordSearch"
+          ]
+        },
+        {
+          "param": "severity",
+          "at": [
+            "query:cvssV3Severity"
+          ]
+        },
+        {
+          "param": "resultsPerPage",
+          "at": [
+            "query:resultsPerPage"
+          ]
+        },
+        {
+          "param": "startIndex",
+          "at": [
+            "query:startIndex"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?pubStartDate={publishedFrom}&pubEndDate={publishedTo}&keywordSearch={q}&cvssV3Severity={severity}&resultsPerPage={resultsPerPage}&startIndex={startIndex}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "services.nvd.nist.gov",
+        "path": "/rest/json/cves/2.0"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "vulnerabilities",
+        "pick": [
+          "id=cve.id",
+          "description=cve.descriptions[0].value",
+          "score=cve.metrics.cvssMetricV2[0].cvssData.baseScore",
+          "score=cve.metrics.cvssMetricV30[0].cvssData.baseScore",
+          "score=cve.metrics.cvssMetricV31[0].cvssData.baseScore",
+          "score=cve.metrics.cvssMetricV40[0].cvssData.baseScore",
+          "severity=cve.metrics.cvssMetricV2[0].baseSeverity",
+          "severity=cve.metrics.cvssMetricV30[0].cvssData.baseSeverity",
+          "severity=cve.metrics.cvssMetricV31[0].cvssData.baseSeverity",
+          "severity=cve.metrics.cvssMetricV40[0].cvssData.baseSeverity",
+          "status=cve.vulnStatus",
+          "published=cve.published",
+          "lastModified=cve.lastModified",
+          "exploitedSince=cve.cisaExploitAdd"
+        ]
+      },
+      "params": [
+        {
+          "name": "publishedFrom",
+          "type": "string",
+          "required": true,
+          "description": "Published on or after, UTC.",
+          "example": "2026-12-01T00:00:00.000",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}",
+          "hint": "2026-12-01T00:00:00.000"
+        },
+        {
+          "name": "publishedTo",
+          "type": "string",
+          "required": true,
+          "description": "Published on or before, UTC, at most 120 days later.",
+          "example": "2026-12-20T00:00:00.000",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}",
+          "hint": "2026-12-20T00:00:00.000"
+        },
+        {
+          "name": "q",
+          "type": "string",
+          "required": false,
+          "description": "Words that must all be in the description.",
+          "example": "wordpress"
+        },
+        {
+          "name": "severity",
+          "type": "string",
+          "required": false,
+          "description": "CVSS v3 severity.",
+          "enum": [
+            "LOW",
+            "MEDIUM",
+            "HIGH",
+            "CRITICAL"
+          ]
+        },
+        {
+          "name": "resultsPerPage",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 200.",
+          "example": 5,
+          "default": 20,
+          "min": 1,
+          "max": 200
+        },
+        {
+          "name": "startIndex",
+          "type": "number",
+          "required": false,
+          "description": "Zero-based offset of the first result: add resultsPerPage for the next page.",
+          "example": 0,
+          "default": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "publishedFrom": "2026-11-01T00:00:00.000",
+            "publishedTo": "2026-11-10T00:00:00.000",
+            "severity": "CRITICAL",
+            "resultsPerPage": 3
+          },
+          "expect": "result",
+          "purpose": "Another window, no words, one severity."
+        }
+      ],
+      "paging": {
+        "param": "startIndex"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getCve",
+            "arg": "cveId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listExploited",
+      "description": "CVEs in CISA's Known Exploited Vulnerabilities catalogue, by words, oldest CVE first.",
+      "request": {
+        "method": "GET",
+        "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?hasKev=&keywordSearch=&resultsPerPage=%7BresultsPerPage%7D&startIndex=%7BstartIndex%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:keywordSearch"
+          ]
+        },
+        {
+          "param": "resultsPerPage",
+          "at": [
+            "query:resultsPerPage"
+          ]
+        },
+        {
+          "param": "startIndex",
+          "at": [
+            "query:startIndex"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?hasKev=&keywordSearch={q}&resultsPerPage={resultsPerPage}&startIndex={startIndex}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "services.nvd.nist.gov",
+        "path": "/rest/json/cves/2.0"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "vulnerabilities",
+        "pick": [
+          "id=cve.id",
+          "description=cve.descriptions[0].value",
+          "score=cve.metrics.cvssMetricV2[0].cvssData.baseScore",
+          "score=cve.metrics.cvssMetricV30[0].cvssData.baseScore",
+          "score=cve.metrics.cvssMetricV31[0].cvssData.baseScore",
+          "score=cve.metrics.cvssMetricV40[0].cvssData.baseScore",
+          "severity=cve.metrics.cvssMetricV2[0].baseSeverity",
+          "severity=cve.metrics.cvssMetricV30[0].cvssData.baseSeverity",
+          "severity=cve.metrics.cvssMetricV31[0].cvssData.baseSeverity",
+          "severity=cve.metrics.cvssMetricV40[0].cvssData.baseSeverity",
+          "status=cve.vulnStatus",
+          "published=cve.published",
+          "lastModified=cve.lastModified",
+          "exploitedSince=cve.cisaExploitAdd",
+          "action=cve.cisaRequiredAction",
+          "actionDue=cve.cisaActionDue"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": false,
+          "description": "Words that must all be in the description.",
+          "example": "apache"
+        },
+        {
+          "name": "resultsPerPage",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 200.",
+          "example": 20,
+          "default": 20,
+          "min": 1,
+          "max": 200
+        },
+        {
+          "name": "startIndex",
+          "type": "number",
+          "required": false,
+          "description": "Zero-based offset of the first result: add resultsPerPage for the next page.",
+          "example": 0,
+          "default": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "chrome",
+            "resultsPerPage": 3
+          },
+          "expect": "result",
+          "purpose": "Other words."
+        }
+      ],
+      "paging": {
+        "param": "startIndex"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getCve",
+            "arg": "cveId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getCve",
+      "description": "One CVE: description, CVSS score and vector, weaknesses, affected product versions, references and CISA known-exploited dates.",
+      "request": {
+        "method": "GET",
+        "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=%7BcveId%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "cveId",
+          "at": [
+            "query:cveId"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://nvd.nist.gov/vuln/detail/{cveId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "services.nvd.nist.gov",
+        "path": "/rest/json/cves/2.0"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "vulnerabilities[0].cve",
+        "pick": [
+          "id=id",
+          "description=descriptions[0].value",
+          "score=metrics.cvssMetricV2[0].cvssData.baseScore",
+          "score=metrics.cvssMetricV30[0].cvssData.baseScore",
+          "score=metrics.cvssMetricV31[0].cvssData.baseScore",
+          "score=metrics.cvssMetricV40[0].cvssData.baseScore",
+          "severity=metrics.cvssMetricV2[0].baseSeverity",
+          "severity=metrics.cvssMetricV30[0].cvssData.baseSeverity",
+          "severity=metrics.cvssMetricV31[0].cvssData.baseSeverity",
+          "severity=metrics.cvssMetricV40[0].cvssData.baseSeverity",
+          "status=vulnStatus",
+          "published=published",
+          "lastModified=lastModified",
+          "exploitedSince=cisaExploitAdd",
+          "vector=metrics.cvssMetricV2[0].cvssData.vectorString",
+          "vector=metrics.cvssMetricV30[0].cvssData.vectorString",
+          "vector=metrics.cvssMetricV31[0].cvssData.vectorString",
+          "vector=metrics.cvssMetricV40[0].cvssData.vectorString",
+          "weaknesses=weaknesses[*].description[*].value",
+          "exploitedAction=cisaRequiredAction",
+          "exploitedActionDue=cisaActionDue",
+          "references=references[*].url"
+        ]
+      },
+      "params": [
+        {
+          "name": "cveId",
+          "type": "string",
+          "required": true,
+          "description": "CVE id.",
+          "example": "CVE-2021-44228",
+          "pattern": "CVE-\\d{4}-\\d{4,}",
+          "hint": "a CVE id such as CVE-2021-44228"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "cveId": "CVE-2014-0160"
+          },
+          "expect": "result",
+          "purpose": "A CVE with older scores."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getAffectedProducts",
+            "arg": "cveId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getAffectedProducts",
+      "description": "The product versions (CPE matches) one CVE affects, with version ranges.",
+      "request": {
+        "method": "GET",
+        "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=%7BcveId%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "cveId",
+          "at": [
+            "query:cveId"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://nvd.nist.gov/vuln/detail/{cveId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "services.nvd.nist.gov",
+        "path": "/rest/json/cves/2.0"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "vulnerabilities[0].cve.configurations[*].nodes[*].cpeMatch",
+        "pick": [
+          "cpe=criteria",
+          "vulnerable",
+          "fromIncluding=versionStartIncluding",
+          "fromExcluding=versionStartExcluding",
+          "toIncluding=versionEndIncluding",
+          "toExcluding=versionEndExcluding"
+        ]
+      },
+      "params": [
+        {
+          "name": "cveId",
+          "type": "string",
+          "required": true,
+          "description": "CVE id.",
+          "example": "CVE-2021-44228",
+          "pattern": "CVE-\\d{4}-\\d{4,}",
+          "hint": "a CVE id such as CVE-2021-44228"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "cveId": "CVE-2014-0160"
+          },
+          "expect": "result",
+          "purpose": "Another CVE."
+        }
+      ]
+    },
+    {
+      "name": "getCveHistory",
+      "description": "The changes made to one CVE record (analysis, score and reference updates), oldest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://services.nvd.nist.gov/rest/json/cvehistory/2.0?cveId=%7BcveId%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "cveId",
+          "at": [
+            "query:cveId"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://nvd.nist.gov/vuln/detail/{cveId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "services.nvd.nist.gov",
+        "path": "/rest/json/cvehistory/2.0"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "cveChanges",
+        "pick": [
+          "date=change.created",
+          "event=change.eventName",
+          "source=change.sourceIdentifier",
+          "details=change.details[*].type"
+        ]
+      },
+      "params": [
+        {
+          "name": "cveId",
+          "type": "string",
+          "required": true,
+          "description": "CVE id.",
+          "example": "CVE-2021-44228",
+          "pattern": "CVE-\\d{4}-\\d{4,}",
+          "hint": "a CVE id such as CVE-2021-44228"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "cveId": "CVE-2014-0160"
+          },
+          "expect": "result",
+          "purpose": "Another CVE."
+        }
+      ]
+    },
+    {
+      "name": "searchProducts",
+      "description": "Find a product version's CPE name, which searchCvesByProduct takes.",
+      "request": {
+        "method": "GET",
+        "url": "https://services.nvd.nist.gov/rest/json/cpes/2.0?keywordSearch=%7Bq%7D&resultsPerPage=%7BresultsPerPage%7D&startIndex=%7BstartIndex%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:keywordSearch"
+          ]
+        },
+        {
+          "param": "resultsPerPage",
+          "at": [
+            "query:resultsPerPage"
+          ]
+        },
+        {
+          "param": "startIndex",
+          "at": [
+            "query:startIndex"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://services.nvd.nist.gov/rest/json/cpes/2.0?keywordSearch={q}&resultsPerPage={resultsPerPage}&startIndex={startIndex}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "services.nvd.nist.gov",
+        "path": "/rest/json/cpes/2.0"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "products",
+        "pick": [
+          "cpeName=cpe.cpeName",
+          "title=cpe.titles[0].title",
+          "deprecated=cpe.deprecated",
+          "lastModified=cpe.lastModified"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Vendor, product and version words.",
+          "example": "apache tomcat 9.0"
+        },
+        {
+          "name": "resultsPerPage",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 200.",
+          "example": 20,
+          "default": 20,
+          "min": 1,
+          "max": 200
+        },
+        {
+          "name": "startIndex",
+          "type": "number",
+          "required": false,
+          "description": "Zero-based offset of the first result: add resultsPerPage for the next page.",
+          "example": 0,
+          "default": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "zzqqxnomatch987"
+          },
+          "expect": "empty",
+          "purpose": "Words nothing matches."
+        }
+      ],
+      "paging": {
+        "param": "startIndex"
+      },
+      "links": [
+        {
+          "from": "cpeName",
+          "to": {
+            "op": "searchCvesByProduct",
+            "arg": "cpeName"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchCvesByProduct",
+      "description": "CVEs that affect one exact product version.",
+      "request": {
+        "method": "GET",
+        "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?cpeName=%7BcpeName%7D&resultsPerPage=%7BresultsPerPage%7D&startIndex=%7BstartIndex%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "cpeName",
+          "at": [
+            "query:cpeName"
+          ]
+        },
+        {
+          "param": "resultsPerPage",
+          "at": [
+            "query:resultsPerPage"
+          ]
+        },
+        {
+          "param": "startIndex",
+          "at": [
+            "query:startIndex"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?cpeName={cpeName}&resultsPerPage={resultsPerPage}&startIndex={startIndex}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "services.nvd.nist.gov",
+        "path": "/rest/json/cves/2.0"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "vulnerabilities",
+        "pick": [
+          "id=cve.id",
+          "description=cve.descriptions[0].value",
+          "score=cve.metrics.cvssMetricV2[0].cvssData.baseScore",
+          "score=cve.metrics.cvssMetricV30[0].cvssData.baseScore",
+          "score=cve.metrics.cvssMetricV31[0].cvssData.baseScore",
+          "score=cve.metrics.cvssMetricV40[0].cvssData.baseScore",
+          "severity=cve.metrics.cvssMetricV2[0].baseSeverity",
+          "severity=cve.metrics.cvssMetricV30[0].cvssData.baseSeverity",
+          "severity=cve.metrics.cvssMetricV31[0].cvssData.baseSeverity",
+          "severity=cve.metrics.cvssMetricV40[0].cvssData.baseSeverity",
+          "status=cve.vulnStatus",
+          "published=cve.published",
+          "lastModified=cve.lastModified",
+          "exploitedSince=cve.cisaExploitAdd"
+        ]
+      },
+      "params": [
+        {
+          "name": "cpeName",
+          "type": "string",
+          "required": true,
+          "description": "Full CPE 2.3 name from searchProducts.",
+          "example": "cpe:2.3:a:apache:tomcat:9.0.50:*:*:*:*:*:*:*",
+          "pattern": "cpe:2\\.3:[aho]:.+",
+          "hint": "a CPE 2.3 name such as cpe:2.3:a:apache:tomcat:9.0.50:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "resultsPerPage",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 200.",
+          "example": 20,
+          "default": 20,
+          "min": 1,
+          "max": 200
+        },
+        {
+          "name": "startIndex",
+          "type": "number",
+          "required": false,
+          "description": "Zero-based offset of the first result: add resultsPerPage for the next page.",
+          "example": 0,
+          "default": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "cpeName": "cpe:2.3:a:openssl:openssl:1.0.1:*:*:*:*:*:*:*"
+          },
+          "expect": "result",
+          "purpose": "A different product."
+        }
+      ],
+      "paging": {
+        "param": "startIndex"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getCve",
+            "arg": "cveId"
+          }
+        }
+      ]
+    }
+  ]
+}
