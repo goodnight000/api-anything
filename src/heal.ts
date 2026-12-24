@@ -86,11 +86,11 @@ import {
   home,
   loadSession,
   mergeCapture,
-  parseCookieHeader,
   pruneCaptures,
   recordOrigins,
   type Session,
   safeName,
+  sentCookies,
   siteOf,
 } from "./session.js";
 import {
@@ -612,15 +612,7 @@ function withoutRangeOnly(op: Operation, args: Args): Args {
 }
 
 function carriesArgs(op: Operation, e: Exchange, args: Args): boolean {
-  const cookies = Object.entries(parseCookieHeader(e.request.headers.cookie ?? "")).map(([name, value]) => ({
-    name,
-    value,
-    domain: new URL(e.request.url).hostname,
-    path: "/",
-    expires: -1,
-    secure: false,
-    httpOnly: false,
-  }));
+  const cookies = sentCookies(e);
   let expected: Request;
   try {
     expected = within(() => buildRequest(op, args, { cookies, values: sessionValuesOf(op, e) }), DEADLINE.args);

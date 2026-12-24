@@ -7,7 +7,7 @@ import { siteOf } from "./domain.js";
 import { hold, LockBusy } from "./lock.js";
 import { readSealed, writeSealed } from "./seal.js";
 import { besideOrigins, credentialsOf, originsOf } from "./secrets.js";
-import type { StoredCookie } from "./types.js";
+import type { Exchange, StoredCookie } from "./types.js";
 
 export interface Session {
   cookies: StoredCookie[];
@@ -499,6 +499,18 @@ export function parseCookieHeader(raw: string): Record<string, string> {
   }
   return out;
 }
+
+/** The cookies a captured request itself sent, in the jar's shape: live even where the capture's jar lacks them. */
+export const sentCookies = (e: Exchange): StoredCookie[] =>
+  Object.entries(parseCookieHeader(e.request.headers.cookie ?? "")).map(([name, value]) => ({
+    name,
+    value,
+    domain: new URL(e.request.url).hostname,
+    path: "/",
+    expires: -1,
+    httpOnly: false,
+    secure: false,
+  }));
 
 // ponytail: name heuristic for "logged in"; a site's spec can pin exact names via loginCookies.
 export const AUTH_COOKIE =

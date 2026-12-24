@@ -44,7 +44,7 @@ import {
   triggerPages,
   URLISH,
 } from "./secrets.js";
-import { loggedIn, parseCookieHeader, type Session } from "./session.js";
+import { loggedIn, type Session, sentCookies } from "./session.js";
 import {
   type Lookup,
   type Match,
@@ -979,18 +979,6 @@ interface Live {
 // What to do instead when a request cannot be learned without keeping a credential.
 const ANOTHER_REQUEST =
   "learn another request for this data (capture, then add --from <id> --pick-request <n>), or the page itself with --html or --embedded";
-
-/** The cookies the request itself sent, in the jar's shape: live even where the capture's jar lacks them. */
-const sentCookies = (e: Exchange): StoredCookie[] =>
-  Object.entries(parseCookieHeader(e.request.headers.cookie ?? "")).map(([name, value]) => ({
-    name,
-    value,
-    domain: new URL(e.request.url).hostname,
-    path: "/",
-    expires: -1,
-    httpOnly: false,
-    secure: false,
-  }));
 
 /**
  * Live session values (8+ chars) a request may repeat: cookies (raw, unquoted, URL-decoded), the
