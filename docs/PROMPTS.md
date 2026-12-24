@@ -29,9 +29,9 @@ You should get `"ok":true` and `"tier":1`, which means plain HTTP, with about 30
 ```text
 Teach api-anything a page it doesn't know, then use it. Keep API_ANYTHING_LOCAL_ONLY=1 set for
 both commands, using the syntax for your shell. First run:
-npx -y api-anything learn 'https://lobste.rs/domains/{domain}' --args domain=github.com --args2 domain=arxiv.org --args3 domain=youtube.com --site lobsters --op byDomain
-Then call the new operation with a domain it hasn't seen:
-npx -y api-anything call lobsters byDomain domain=nature.com --fields title,url --max-tier 1
+npx -y api-anything learn 'https://lobste.rs/t/{tag}' --args tag=python --args2 tag=rust --args3 tag=security --site lobsters --op byTag
+Then call the new operation with a tag it hasn't seen:
+npx -y api-anything call lobsters byTag tag=databases --fields title,url --max-tier 1
 Tell me the first three stories, and whether the second call used a browser. Tier 1 means it did not.
 ```
 

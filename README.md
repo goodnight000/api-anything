@@ -68,7 +68,7 @@ The page often doesn't have the answer in it. Google Maps sends `curl` 217 KB wi
 <picture>
   <source media="(max-width: 700px)" srcset="docs/media/wall-phone.svg">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/wall-dark.svg">
-  <img alt="A moving wall of the bundled sites in eleven rows: travel, shopping, food, jobs, developers, research, social, news and search, films and music, money and courses, sport and weather. Among them Google Flights, Airbnb, Amazon, LinkedIn, GitHub, Wikipedia, X, Reddit, YouTube, Netflix and Yahoo Finance." src="docs/media/wall-light.svg" width="100%">
+  <img alt="A moving wall of the bundled sites in thirteen rows: travel, shopping, homes and cars, food, jobs, developers, research, design and 3D, social, news and search, films and music, money and courses, sport and weather. Among them Google Flights, Airbnb, Amazon, Redfin, Indeed, GitHub, PubMed, X, Reddit, YouTube, Netflix and Yahoo Finance." src="docs/media/wall-light.svg" width="100%">
 </picture>
 </p>
 
@@ -165,8 +165,8 @@ through any page. API Anything is for the reads you repeat.
 Give it a page address with a blank in it and three values, two to learn from and one to check itself:
 
 ```sh
-npx -y api-anything learn 'https://lobste.rs/domains/{domain}' \
-  --args domain=github.com --args2 domain=arxiv.org --args3 domain=youtube.com
+npx -y api-anything learn 'https://lobste.rs/t/{tag}' \
+  --args tag=python --args2 tag=rust --args3 tag=security
 ```
 
 It uses a Chromium browser on your machine and no language model. Your agent can do the same with the
