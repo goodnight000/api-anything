@@ -28,7 +28,7 @@ import { parseDuration, sitePace } from "./budget.js";
 import { botWall, consentReason, emptyResults, htmlFinds, loginPath, signInForm } from "./classify.js";
 import { HELP, usage } from "./cli-help.js";
 import { asText } from "./codec.js";
-import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
+import { DeadlineExceeded, withinArgs } from "./deadline.js";
 import { describeOperation } from "./describe.js";
 import type { CallOptions, CallResult, Tier } from "./execute.js";
 import { capOutput, extract, getPath, innerJson, isHtmlType, pick, returnedFields, splitPick } from "./extract.js";
@@ -1367,7 +1367,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     const caller = credentialArgs(args);
     let request: ReturnType<typeof buildRequest>;
     try {
-      request = within(() => buildRequest(op, args, session), DEADLINE.args);
+      request = withinArgs(() => buildRequest(op, args, session));
     } catch (e) {
       if (!(e instanceof DeadlineExceeded))
         throw new Error(redact((e as Error).message, caller, { shortNumbers: true }));

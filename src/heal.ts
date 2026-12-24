@@ -38,7 +38,7 @@ import {
   withoutMultipartFileData,
 } from "./codec.js";
 import { acceptedConfirms, recordedConfirms } from "./confirm.js";
-import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
+import { DEADLINE, DeadlineExceeded, within, withinArgs } from "./deadline.js";
 import { capOutput, extract, tagsOf } from "./extract.js";
 import { bytesOf, isFileBody, isFileRead, mayBeFile } from "./files.js";
 import {
@@ -623,7 +623,7 @@ function carriesArgs(op: Operation, e: Exchange, args: Args): boolean {
   }));
   let expected: Request;
   try {
-    expected = within(() => buildRequest(op, args, { cookies, values: sessionValuesOf(op, e) }), DEADLINE.args);
+    expected = withinArgs(() => buildRequest(op, args, { cookies, values: sessionValuesOf(op, e) }));
   } catch (x) {
     // args the op's patterns take too long to test: no exchange is shown to carry them
     if (x instanceof DeadlineExceeded) return false;
@@ -2053,7 +2053,7 @@ function template(op: Operation, args: Args): string {
   let req = op.request;
   try {
     // one seed for both sides: generated values are no change
-    req = within(() => buildRequest(op, args, { cookies: [], values: {} }, ""), DEADLINE.args);
+    req = withinArgs(() => buildRequest(op, args, { cookies: [], values: {} }, ""));
   } catch {
     /* compare raw */
   }

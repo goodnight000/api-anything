@@ -23,6 +23,7 @@ import { parseSite } from "../src/spec.js";
 import { coolDown, cooling, loadSite, saveSite, staleMark } from "../src/store.js";
 import type { StoredCookie } from "../src/types.js";
 import { makeChromiumDb } from "./fixture/cookie-db.js";
+import { cpuMs, STOPPED_CPU_MS } from "./fixture/cpu.js";
 import { holdInChild, kill } from "./fixture/locks.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-exec-"));
@@ -2394,20 +2395,22 @@ test("a param pattern that backtracks on the args is stopped at the args deadlin
       ],
     }),
   );
-  const was = DEADLINE.args;
-  DEADLINE.args = 100;
+  const was = { ...DEADLINE };
+  // what is tested is the args: a busy machine may take its time over the small answers below
+  Object.assign(DEADLINE, { args: 100, read: 60_000 });
   try {
-    const t0 = performance.now();
+    const before = cpuMs();
     const r = await call(
       "t",
       "redos",
-      { q: `${"a".repeat(30)}!` },
+      { q: `${"a".repeat(36)}!` },
       opts(() => json({ ok: true })),
     );
-    assert.ok(performance.now() - t0 < 3000, `${Math.round(performance.now() - t0)} ms`);
+    assert.ok(cpuMs() - before < STOPPED_CPU_MS, `${Math.round(cpuMs() - before)} ms of CPU`);
     assert.equal(r.ok, false, JSON.stringify(r));
     assert.match(r.reason ?? "", /took over 100 ms/);
     assert.deepEqual(seen, [], "nothing was sent");
+    DEADLINE.args = was.args;
     // args the pattern takes quickly still go, and an op with no pattern goes as before
     const fine = await call(
       "t",
@@ -2424,7 +2427,7 @@ test("a param pattern that backtracks on the args is stopped at the args deadlin
     );
     assert.equal(plain.ok, true, JSON.stringify(plain));
   } finally {
-    DEADLINE.args = was;
+    Object.assign(DEADLINE, was);
   }
 });
 

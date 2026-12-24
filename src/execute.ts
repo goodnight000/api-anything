@@ -18,7 +18,7 @@ import { BudgetSpent, limited, PaceConfigError, type SendBudget, sitePace } from
 import { type Changes, capChanges, changesOf } from "./changes.js";
 import { type Class, judge, signedInRead } from "./classify.js";
 import { asText, fillTemplate, templateRefs } from "./codec.js";
-import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
+import { DEADLINE, DeadlineExceeded, within, withinArgs } from "./deadline.js";
 import { getPath, MAX_PAGE_ELEMENTS, withinRange } from "./extract.js";
 import { answersFile, type FileData, fileCap, hideName, isFileRead, tierTwoOnly } from "./files.js";
 import {
@@ -928,7 +928,7 @@ const slowArgs = (op: Operation, e: DeadlineExceeded) => ({
  * linear in the args, so it runs without the cost of the deadline.
  */
 export const checkingArgs = <T>(op: Pick<Operation, "params">, work: () => T): T =>
-  op.params.some((p) => p.pattern !== undefined) ? within(work, DEADLINE.args) : work();
+  op.params.some((p) => p.pattern !== undefined) ? withinArgs(work) : work();
 
 async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Session } = {}): Promise<Attempt> {
   try {

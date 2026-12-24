@@ -17,7 +17,7 @@ import { idleWork } from "./background.js";
 import { BATCH_CONCURRENCY, BatchItemSchema, callReads } from "./batch.js";
 import { closeBrowser, keepBrowserWarm, ProfileInUse } from "./browser.js";
 import { type ContextAnswer, contextOf } from "./context.js";
-import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
+import { DeadlineExceeded, withinArgs } from "./deadline.js";
 import { describeOperation, inputSchema } from "./describe.js";
 import { type CallOptions, call, type NextCall } from "./execute.js";
 import { returnedFields } from "./extract.js";
@@ -978,7 +978,7 @@ export function createToolset({
               nextCall: {
                 tool: "call_operation",
                 // a link's transform is the spec's regex, run on the caller's item
-                args: within(() => prepareLink(r.site, prepare.op, prepare.item, link, prepare.args), DEADLINE.args),
+                args: withinArgs(() => prepareLink(r.site, prepare.op, prepare.item, link, prepare.args)),
               },
             });
           } catch (e) {
