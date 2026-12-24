@@ -25,6 +25,7 @@ import { parseSite, type Site } from "../src/spec.js";
 import { saveSite } from "../src/store.js";
 import { addressOf, matchUrl, shownMatch, shownQuery } from "../src/url-match.js";
 import { cliProcess, cli as runCli } from "./fixture/cli-run.js";
+import { cpuMs, STOPPED_CPU_MS } from "./fixture/cpu.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const bundled: Site[] = readdirSync(join(root, "sites"))
@@ -269,18 +270,12 @@ test("a value its param refuses is no match, and a slow pattern costs only its o
     ["one", "two", "three"].map((name) => ({ name, trigger: page, params: params({ pattern: "(a+)+" }) })),
   );
   const any = siteOf("any", "https://a.example", [{ name: "any", trigger: page, params: params({}) }]);
-  const was = DEADLINE.args;
-  DEADLINE.args = 100;
-  try {
-    const started = performance.now();
-    assert.deepEqual(
-      matchUrl(`https://a.example/i/${"a".repeat(60)}!`, [slow, any]).map((m) => m.op),
-      ["any"],
-    );
-    assert.ok(performance.now() - started < 5000);
-  } finally {
-    DEADLINE.args = was;
-  }
+  const before = cpuMs();
+  assert.deepEqual(
+    matchUrl(`https://a.example/i/${"a".repeat(60)}!`, [slow, any]).map((m) => m.op),
+    ["any"],
+  );
+  assert.ok(cpuMs() - before < STOPPED_CPU_MS);
 });
 
 test("an address thousands of characters long is matched in time that grows with its length", () => {

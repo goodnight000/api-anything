@@ -61,6 +61,7 @@ Every call answers in fields, so an agent or a script can act without parsing pr
 | `retry` | `safe` `after_wait` `after_fix` `no` | whether to send it again; `retryAfterMs` says when |
 | `nextCall` | `login` `relearn` `fix_args` `check_site` `allow_writes` ... | the one step to take next; over MCP, with the tool and its args |
 | `nextPage`, `hasMore` | the site's own cursor | how to get the next page of a list |
+| `total` | a number | how many the site counts in the whole list, when the op's spec says where (`paging.total`): `data` can be one page of it |
 | `heal` | `{strategy, changes}` | how a call that repaired the op did it, and what changed in its request; `api-anything revert` undoes it |
 | `wall` | `consent` | with `error`: the site sent the read to its cookie-consent page; `next` says how to answer it once |
 
@@ -300,6 +301,10 @@ Add the list's other `--example` values to those flags. `add` from such a captur
 warns that the request is one of two pages. The suggestion is never applied silently: two unrelated
 requests can look like pages of a list.
 
+When the answer also counts the whole list (`totalResults`, `numFound`), add its path to the op's `paging`
+in the spec: `"paging": {"param": "page", "total": "totalResults"}`. Each call then returns it as `total`, a
+number, beside that page's `data`. `path~regex` reads it out of a text.
+
 When the answer gives the next page as a URL rather than a value (crates.io's
 `meta.next_page: "?per_page=10&q=reqwest&page=2"`), read the value out of it with `path~regex`, as
 `--pick` does: `--paging 'page=meta.next_page~[?&]page=([^&#]*)'` returns `nextPage: "2"`. `capture`
@@ -310,6 +315,10 @@ With steps that load page 2, a cursor-paged list that both of its runs page the 
 with that paging: the result has `paging` (`auto: true`), `data` (page 1), `nextPage` and
 `hasMore`. The cursor is the op's own param, never in `--args`. For numbered pages, put the page in
 `--args`, `--args2` and `--args3` and pass `--paging page`.
+
+An optional param nobody gives still goes out as `key=`, and some sites answer an empty value wrongly.
+`"omit": true` on the param's slot, written by hand in the spec, leaves the whole query or form key out
+instead: `{"param": "set_aside", "at": ["query:set_aside"], "omit": true}`.
 
 A write can prove it landed. Name a read of the same site that shows it, filled from the write's
 args:

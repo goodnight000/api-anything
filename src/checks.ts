@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { asText, templateRefs } from "./codec.js";
-import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
+import { DeadlineExceeded, withinArgs } from "./deadline.js";
 import { type CallOptions, type CallResult, call } from "./execute.js";
 import { buildRequest } from "./http.js";
 import type { Evidence } from "./registry-api.js";
@@ -363,7 +363,7 @@ function preflight(site: Site, op: Operation, s: Session | undefined, readback: 
             { name: "preflight", type: p.accept?.[0] ?? "application/octet-stream", size: 1, digest: "", data: "AA==" },
           ]),
       );
-      within(() => buildRequest(op, example, session, undefined, files), DEADLINE.args);
+      withinArgs(() => buildRequest(op, example, session, undefined, files));
       builds = true;
     } catch (e) {
       problems.push(
