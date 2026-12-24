@@ -1,0 +1,706 @@
+{
+  "name": "pubmed",
+  "displayName": "PubMed",
+  "baseUrl": "https://pubmed.ncbi.nlm.nih.gov",
+  "description": "Search biomedical literature in PubMed and PubMed Central, read abstracts and open-access full text, and follow citations, references and similar articles.",
+  "operations": [
+    {
+      "name": "searchArticles",
+      "description": "Search PubMed with its full query language. Returns the total and a page of PMIDs; getArticles reads their titles and abstracts.",
+      "request": {
+        "method": "GET",
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&term=%7Bquery%7D&datetype=pdat&mindate=%7Bfrom%7D&maxdate=%7Bto%7D&sort=%7Bsort%7D&retstart=%7Bstart%7D&retmax=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:term"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:mindate"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:maxdate"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "start",
+          "at": [
+            "query:retstart"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:retmax"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&term={query}&datetype=pdat&mindate={from}&maxdate={to}&sort={sort}&retstart={start}&retmax={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "eutils.ncbi.nlm.nih.gov",
+        "path": "/entrez/eutils/esearch.fcgi"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "esearchresult",
+        "pick": [
+          "total=count",
+          "pmids=idlist",
+          "start=retstart",
+          "interpretedAs=querytranslation",
+          "warnings=warninglist.outputmessages"
+        ],
+        "shape": {
+          "esearchresult.count": "string",
+          "esearchresult.idlist": "array"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "PubMed query: words, field tags such as [tiab], [mh], [au], [ta] or [pt], AND, OR, NOT. Example: semaglutide[tiab] AND randomized controlled trial[pt].",
+          "example": "glioblastoma AND randomized controlled trial[pt]",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First publication date: YYYY, YYYY/MM or YYYY/MM/DD.",
+          "default": "1000",
+          "pattern": "\\d{4}(?:/\\d{2}(?:/\\d{2})?)?",
+          "hint": "YYYY, YYYY/MM or YYYY/MM/DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last publication date, in the same form.",
+          "default": "3000",
+          "pattern": "\\d{4}(?:/\\d{2}(?:/\\d{2})?)?",
+          "hint": "YYYY, YYYY/MM or YYYY/MM/DD"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "relevance, pub_date (newest first), or most recently added when date_added.",
+          "default": "relevance",
+          "enum": [
+            "relevance",
+            "pub_date",
+            "date_added"
+          ]
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "description": "How many results to skip: add limit to it for the next page.",
+          "example": 0,
+          "default": 0,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 0 to 9999",
+          "min": 0,
+          "max": 9999
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Identifiers per page, from 1 to 1000.",
+          "example": 50,
+          "default": 50,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "semaglutide[tiab] AND obesity[mh]",
+            "from": "2021",
+            "to": "2023/06",
+            "sort": "pub_date",
+            "start": 2,
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Every argument at once: papers from 2021 to June 2023, newest first, from the third on."
+        }
+      ],
+      "paging": {
+        "param": "start"
+      }
+    },
+    {
+      "name": "getArticles",
+      "description": "Read PubMed records: title, authors, journal, whole abstract, publication types, MeSH terms, DOI, PMC id, trial registry numbers and retraction notices.",
+      "request": {
+        "method": "GET",
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&retmode=xml&id=%7Bpmids%7D",
+        "headers": {
+          "accept": "application/xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "pmids",
+          "at": [
+            "query:id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&retmode=xml&id={pmids}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "eutils.ncbi.nlm.nih.gov",
+        "path": "/entrez/eutils/efetch.fcgi"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/xml",
+        "html": {
+          "items": "pubmedarticle",
+          "fields": {
+            "pmid": "medlinecitation > pmid",
+            "title": "articletitle",
+            "authors": "all:authorlist > author > lastname",
+            "groupAuthor": "collectivename",
+            "journal": "journal > title",
+            "journalAbbreviation": "medlineta",
+            "year": "journalissue > pubdate > year",
+            "medlineDate": "journalissue > pubdate > medlinedate",
+            "volume": "journalissue > volume",
+            "issue": "journalissue > issue",
+            "pages": "medlinepgn",
+            "abstract": "all:article > abstract > abstracttext",
+            "abstractSections": "all:article > abstract > abstracttext@label",
+            "publicationTypes": "all:publicationtype",
+            "meshTerms": "all:meshheading > descriptorname",
+            "keywords": "all:keywordlist > keyword",
+            "language": "article > language",
+            "doi": "pubmeddata > articleidlist > articleid[idtype=doi]",
+            "pmcid": "pubmeddata > articleidlist > articleid[idtype=pmc]",
+            "registryIds": "all:accessionnumber",
+            "retractedOrCorrectedBy": "all:commentscorrections[reftype=RetractionIn] > refsource, commentscorrections[reftype=ErratumIn] > refsource, commentscorrections[reftype=ExpressionOfConcernIn] > refsource"
+          }
+        },
+        "key": "pmid"
+      },
+      "params": [
+        {
+          "name": "pmids",
+          "type": "string",
+          "required": true,
+          "description": "PMIDs joined with commas, up to 50.",
+          "example": "33567185",
+          "pattern": "[0-9,]{1,500}",
+          "hint": "PMIDs such as 33567185,31978945"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "pmids": "31978945,27633186"
+          },
+          "expect": "result",
+          "purpose": "Two articles in one call."
+        },
+        {
+          "args": {
+            "pmids": "9500320"
+          },
+          "expect": "result",
+          "purpose": "A retracted article names its retraction."
+        }
+      ],
+      "links": [
+        {
+          "from": "pmcid",
+          "to": {
+            "op": "getFullText",
+            "arg": "pmcid"
+          }
+        },
+        {
+          "from": "pmid",
+          "to": {
+            "op": "listCitedBy",
+            "arg": "pmid"
+          }
+        },
+        {
+          "from": "pmid",
+          "to": {
+            "op": "listSimilar",
+            "arg": "pmid"
+          }
+        },
+        {
+          "from": "pmid",
+          "to": {
+            "op": "listReferences",
+            "arg": "pmid"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listCitedBy",
+      "description": "List the PMIDs of articles in PubMed Central that cite an article, newest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/elink.fcgi?dbfrom=pubmed&db=pubmed&linkname=pubmed_pubmed_citedin&retmode=json&id=%7Bpmid%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "pmid",
+          "at": [
+            "query:id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/elink.fcgi?dbfrom=pubmed&db=pubmed&linkname=pubmed_pubmed_citedin&retmode=json&id={pmid}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "eutils.ncbi.nlm.nih.gov",
+        "path": "/entrez/eutils/elink.fcgi"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "linksets[0].linksetdbs[0]",
+        "pick": [
+          "pmids=links"
+        ],
+        "shape": {
+          "linksets[].linksetdbs[].links": "array"
+        }
+      },
+      "params": [
+        {
+          "name": "pmid",
+          "type": "string",
+          "required": true,
+          "description": "PubMed identifier (PMID).",
+          "example": "33567185",
+          "pattern": "[0-9]{1,9}",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "pmid": "27633186"
+          },
+          "expect": "result",
+          "purpose": "Another cited article."
+        }
+      ]
+    },
+    {
+      "name": "listReferences",
+      "description": "List the references an article's PubMed record holds, with their PMIDs. Many records, mostly older ones, hold none.",
+      "request": {
+        "method": "GET",
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&retmode=xml&id=%7Bpmid%7D",
+        "headers": {
+          "accept": "application/xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "pmid",
+          "at": [
+            "query:id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&retmode=xml&id={pmid}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "eutils.ncbi.nlm.nih.gov",
+        "path": "/entrez/eutils/efetch.fcgi"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/xml",
+        "html": {
+          "items": "pubmedarticleset reference",
+          "fields": {
+            "citation": "citation",
+            "pmid": "articleid[idtype=pubmed]",
+            "doi": "articleid[idtype=doi]"
+          },
+          "empty": "pubmedarticle"
+        }
+      },
+      "params": [
+        {
+          "name": "pmid",
+          "type": "string",
+          "required": true,
+          "description": "PubMed identifier (PMID).",
+          "example": "32015507",
+          "pattern": "[0-9]{1,9}",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "pmid": "33567185"
+          },
+          "expect": "empty",
+          "purpose": "A record that holds no references."
+        }
+      ],
+      "links": [
+        {
+          "from": "pmid",
+          "to": {
+            "op": "getArticles",
+            "arg": "pmids"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listSimilar",
+      "description": "List the PMIDs PubMed finds most similar to an article, closest first (the article itself is first).",
+      "request": {
+        "method": "GET",
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/elink.fcgi?dbfrom=pubmed&db=pubmed&linkname=pubmed_pubmed&retmode=json&id=%7Bpmid%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "pmid",
+          "at": [
+            "query:id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/elink.fcgi?dbfrom=pubmed&db=pubmed&linkname=pubmed_pubmed&retmode=json&id={pmid}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "eutils.ncbi.nlm.nih.gov",
+        "path": "/entrez/eutils/elink.fcgi"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "linksets[0].linksetdbs[0]",
+        "pick": [
+          "pmids=links"
+        ],
+        "shape": {
+          "linksets[].linksetdbs[].links": "array"
+        }
+      },
+      "params": [
+        {
+          "name": "pmid",
+          "type": "string",
+          "required": true,
+          "description": "PubMed identifier (PMID).",
+          "example": "33567185",
+          "pattern": "[0-9]{1,9}",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "pmid": "27633186"
+          },
+          "expect": "result",
+          "purpose": "Another article."
+        }
+      ]
+    },
+    {
+      "name": "searchFullText",
+      "description": "Search the full text of articles in PubMed Central. Returns the total and a page of PMC ids; getFullText reads one.",
+      "request": {
+        "method": "GET",
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pmc&retmode=json&term=%7Bquery%7D&datetype=pdat&mindate=%7Bfrom%7D&maxdate=%7Bto%7D&sort=%7Bsort%7D&retstart=%7Bstart%7D&retmax=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:term"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:mindate"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:maxdate"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "start",
+          "at": [
+            "query:retstart"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:retmax"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pmc&retmode=json&term={query}&datetype=pdat&mindate={from}&maxdate={to}&sort={sort}&retstart={start}&retmax={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "eutils.ncbi.nlm.nih.gov",
+        "path": "/entrez/eutils/esearch.fcgi"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "esearchresult",
+        "pick": [
+          "total=count",
+          "pmcids=idlist",
+          "start=retstart",
+          "interpretedAs=querytranslation",
+          "warnings=warninglist.outputmessages"
+        ],
+        "shape": {
+          "esearchresult.count": "string",
+          "esearchresult.idlist": "array"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "PMC query: words match the whole article. Field tags such as [ti], [abstract] or [methods], and \"open access\"[filter].",
+          "example": "glioblastoma AND \"open access\"[filter]",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First publication date: YYYY, YYYY/MM or YYYY/MM/DD.",
+          "default": "1000",
+          "pattern": "\\d{4}(?:/\\d{2}(?:/\\d{2})?)?",
+          "hint": "YYYY, YYYY/MM or YYYY/MM/DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last publication date, in the same form.",
+          "default": "3000",
+          "pattern": "\\d{4}(?:/\\d{2}(?:/\\d{2})?)?",
+          "hint": "YYYY, YYYY/MM or YYYY/MM/DD"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "relevance, pub_date (newest first), or most recently added when date_added.",
+          "default": "relevance",
+          "enum": [
+            "relevance",
+            "pub_date",
+            "date_added"
+          ]
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "description": "How many results to skip: add limit to it for the next page.",
+          "example": 0,
+          "default": 0,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 0 to 9999",
+          "min": 0,
+          "max": 9999
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Identifiers per page, from 1 to 1000.",
+          "example": 50,
+          "default": 50,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "semaglutide[ti]",
+            "from": "2021",
+            "to": "2023/06",
+            "sort": "pub_date",
+            "start": 2,
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Every argument at once."
+        }
+      ],
+      "paging": {
+        "param": "start"
+      }
+    },
+    {
+      "name": "getFullText",
+      "description": "Read an open-access article in PubMed Central, one item per top-level section.",
+      "request": {
+        "method": "GET",
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=%7Bpmcid%7D",
+        "headers": {
+          "accept": "application/xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "pmcid",
+          "at": [
+            "query:id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id={pmcid}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "eutils.ncbi.nlm.nih.gov",
+        "path": "/entrez/eutils/efetch.fcgi"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/xml",
+        "html": {
+          "items": "article > body > sec",
+          "fields": {
+            "section": "title",
+            "text": "",
+            "tables": "all:table-wrap > label",
+            "figures": "all:fig > label"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "pmcid",
+          "type": "string",
+          "required": true,
+          "description": "PMC id, with or without the PMC prefix.",
+          "example": "PMC7095418",
+          "pattern": "(?:PMC)?[0-9]+",
+          "hint": "a PMC id such as PMC7095418"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "pmcid": "7095418"
+          },
+          "expect": "result",
+          "purpose": "An id without the prefix."
+        }
+      ]
+    }
+  ]
+}

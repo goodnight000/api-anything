@@ -1,0 +1,675 @@
+{
+  "name": "europepmc",
+  "displayName": "Europe PMC",
+  "baseUrl": "https://europepmc.org",
+  "description": "Search life-science papers and preprints with abstracts, and follow citations and references.",
+  "operations": [
+    {
+      "name": "searchArticles",
+      "description": "Search life-science papers, preprints and books with whole abstracts, open-access state and citation counts.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=(%7Bquery%7D)%20AND%20(FIRST_PDATE:%5B%7Bfrom%7D%20TO%20%7Bto%7D%5D)&resultType=core&format=json&pageSize=%7Blimit%7D&sort=%7Bsort%7D&cursorMark=%7Bcursor%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:query"
+          ],
+          "template": "({query}) AND (FIRST_PDATE:[{from} TO {to}])"
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:pageSize"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:cursorMark"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=({query}) AND (FIRST_PDATE:[{from} TO {to}])&resultType=core&format=json&pageSize={limit}&sort={sort}&cursorMark={cursor}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ebi.ac.uk",
+        "path": "/europepmc/webservices/rest/search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "resultList.result",
+        "pick": [
+          "id",
+          "source",
+          "pmid",
+          "pmcid",
+          "doi",
+          "title",
+          "authors=authorString",
+          "journal=journalInfo.journal.title",
+          "published=firstPublicationDate",
+          "year=pubYear",
+          "abstract=abstractText",
+          "citedByCount",
+          "isOpenAccess",
+          "publicationTypes=pubTypeList.pubType"
+        ],
+        "key": "id",
+        "shape": {
+          "resultList.result[].id": "string",
+          "resultList.result[].source": "string",
+          "resultList.result[].title": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Europe PMC query: words, phrases in quotes, AND, OR, NOT, and fields such as TITLE:, ABSTRACT:, AUTH:, JOURNAL:, OPEN_ACCESS:y, SRC:PPR for preprints or PUB_TYPE:\"randomized controlled trial\".",
+          "example": "glioblastoma AND PUB_TYPE:\"randomized controlled trial\"",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First publication date to include.",
+          "default": "1500-01-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last publication date to include.",
+          "default": "2100-12-31",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Empty for relevance, or CITED desc, P_PDATE_D desc (newest) or P_PDATE_D asc.",
+          "default": "",
+          "enum": [
+            "",
+            "CITED desc",
+            "P_PDATE_D desc",
+            "P_PDATE_D asc"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Articles per page, from 1 to 1000. Abstracts are long: 25 is about one full answer.",
+          "example": 10,
+          "default": 10,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "nextPage of the previous answer. Leave it out for the first page.",
+          "default": "*",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "the nextPage value"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "semaglutide AND OPEN_ACCESS:y",
+            "from": "2021-01-01",
+            "to": "2022-12-31",
+            "sort": "CITED desc",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Every filter at once, most cited first."
+        },
+        {
+          "args": {
+            "query": "zzqqxxwvnothing"
+          },
+          "expect": "empty",
+          "purpose": "Words in no article."
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "nextCursorMark"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getArticle",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "listCitations",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "listReferences",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "source",
+          "to": {
+            "op": "getArticle",
+            "arg": "source"
+          }
+        },
+        {
+          "from": "source",
+          "to": {
+            "op": "listCitations",
+            "arg": "source"
+          }
+        },
+        {
+          "from": "source",
+          "to": {
+            "op": "listReferences",
+            "arg": "source"
+          }
+        }
+      ]
+    },
+    {
+      "name": "countArticles",
+      "description": "Total number of articles that match the same query as searchArticles.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=(%7Bquery%7D)%20AND%20(FIRST_PDATE:%5B%7Bfrom%7D%20TO%20%7Bto%7D%5D)&resultType=idlist&format=json&pageSize=1",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:query"
+          ],
+          "template": "({query}) AND (FIRST_PDATE:[{from} TO {to}])"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=({query}) AND (FIRST_PDATE:[{from} TO {to}])&resultType=idlist&format=json&pageSize=1"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ebi.ac.uk",
+        "path": "/europepmc/webservices/rest/search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "total=hitCount"
+        ],
+        "shape": {
+          "hitCount": "number"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Europe PMC query: words, phrases in quotes, AND, OR, NOT, and fields such as TITLE:, ABSTRACT:, AUTH:, JOURNAL:, OPEN_ACCESS:y, SRC:PPR for preprints or PUB_TYPE:\"randomized controlled trial\".",
+          "example": "glioblastoma AND PUB_TYPE:\"randomized controlled trial\"",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First publication date to include.",
+          "default": "1500-01-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last publication date to include.",
+          "default": "2100-12-31",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "semaglutide",
+            "from": "2021-01-01",
+            "to": "2022-12-31"
+          },
+          "expect": "result",
+          "purpose": "Dates lower the count."
+        }
+      ]
+    },
+    {
+      "name": "getArticle",
+      "description": "Read one article: abstract, authors, MeSH terms, grants, full-text links, and comments or corrections.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=ext_id:%7Bid%7D%20src:%7Bsource%7D&resultType=core&format=json&pageSize=1",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "query:query"
+          ],
+          "template": "ext_id:{id} src:{source}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=ext_id:{id} src:{source}&resultType=core&format=json&pageSize=1"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ebi.ac.uk",
+        "path": "/europepmc/webservices/rest/search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "resultList.result",
+        "pick": [
+          "id",
+          "source",
+          "pmid",
+          "pmcid",
+          "doi",
+          "title",
+          "authors=authorString",
+          "journal=journalInfo.journal.title",
+          "published=firstPublicationDate",
+          "year=pubYear",
+          "abstract=abstractText",
+          "citedByCount",
+          "isOpenAccess",
+          "publicationTypes=pubTypeList.pubType",
+          "volume=journalInfo.volume",
+          "issue=journalInfo.issue",
+          "pages=pageInfo",
+          "meshTerms=meshHeadingList.meshHeading[*].descriptorName",
+          "keywords=keywordList.keyword",
+          "grants=grantsList.grant",
+          "fullTextUrls=fullTextUrlList.fullTextUrl[*].url",
+          "commentsAndCorrections=commentCorrectionList.commentCorrection",
+          "hasReferences"
+        ]
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "The id of a searchArticles result: a PMID when source is MED.",
+          "example": "33567185",
+          "pattern": "[A-Za-z0-9/._-]+",
+          "hint": "an id such as 33567185"
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "required": false,
+          "description": "MED for PubMed articles, PMC for PubMed Central only, PPR for preprints, or another source code of a search result.",
+          "example": "MED",
+          "default": "MED",
+          "pattern": "[A-Z]{3}",
+          "hint": "MED, PMC, PPR or another three-letter source"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "PPR112270",
+            "source": "PPR"
+          },
+          "expect": "result",
+          "purpose": "A preprint."
+        },
+        {
+          "args": {
+            "id": "999999999"
+          },
+          "expect": "empty",
+          "purpose": "No article has this id."
+        }
+      ]
+    },
+    {
+      "name": "listCitations",
+      "description": "List the articles that cite an article.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/%7Bsource%7D/%7Bid%7D/citations?page=%7Bpage%7D&pageSize=%7Blimit%7D&format=json",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "source",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "id",
+          "at": [
+            "path:4"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:pageSize"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/{source}/{id}/citations?page={page}&pageSize={limit}&format=json"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ebi.ac.uk",
+        "path": "/europepmc/webservices/rest/*/*/citations"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "citationList.citation",
+        "pick": [
+          "id",
+          "source",
+          "title",
+          "authors=authorString",
+          "journal=journalAbbreviation",
+          "year=pubYear",
+          "citedByCount",
+          "type=citationType"
+        ]
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "The id of a searchArticles result: a PMID when source is MED.",
+          "example": "33567185",
+          "pattern": "[A-Za-z0-9/._-]+",
+          "hint": "an id such as 33567185"
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "required": false,
+          "description": "MED for PubMed articles, PMC for PubMed Central only, PPR for preprints, or another source code of a search result.",
+          "example": "MED",
+          "default": "MED",
+          "pattern": "[A-Z]{3}",
+          "hint": "MED, PMC, PPR or another three-letter source"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results, from 1.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 10000",
+          "min": 1,
+          "max": 10000
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Articles per page, from 1 to 1000.",
+          "example": 25,
+          "default": 25,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "31978945",
+            "page": 2,
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Second page of another article."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getArticle",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "source",
+          "to": {
+            "op": "getArticle",
+            "arg": "source"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listReferences",
+      "description": "List the references of an article.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/%7Bsource%7D/%7Bid%7D/references?page=%7Bpage%7D&pageSize=%7Blimit%7D&format=json",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "source",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "id",
+          "at": [
+            "path:4"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:pageSize"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/{source}/{id}/references?page={page}&pageSize={limit}&format=json"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ebi.ac.uk",
+        "path": "/europepmc/webservices/rest/*/*/references"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "referenceList.reference",
+        "pick": [
+          "id",
+          "source",
+          "title",
+          "authors=authorString",
+          "journal=journalAbbreviation",
+          "year=pubYear",
+          "type=citationType",
+          "order=citedOrder"
+        ]
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "The id of a searchArticles result: a PMID when source is MED.",
+          "example": "33567185",
+          "pattern": "[A-Za-z0-9/._-]+",
+          "hint": "an id such as 33567185"
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "required": false,
+          "description": "MED for PubMed articles, PMC for PubMed Central only, PPR for preprints, or another source code of a search result.",
+          "example": "MED",
+          "default": "MED",
+          "pattern": "[A-Z]{3}",
+          "hint": "MED, PMC, PPR or another three-letter source"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results, from 1.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 10000",
+          "min": 1,
+          "max": 10000
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Articles per page, from 1 to 1000.",
+          "example": 25,
+          "default": 25,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "31978945",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Another article."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getArticle",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "source",
+          "to": {
+            "op": "getArticle",
+            "arg": "source"
+          }
+        }
+      ]
+    }
+  ]
+}

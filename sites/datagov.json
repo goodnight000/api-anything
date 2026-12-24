@@ -1,0 +1,464 @@
+{
+  "name": "datagov",
+  "displayName": "Data.gov",
+  "baseUrl": "https://data.gov",
+  "description": "Search the US government's open data catalog and get the download links of a dataset.",
+  "operations": [
+    {
+      "name": "searchDatasets",
+      "description": "Search open datasets of US federal, state and local government by words, organization, keyword, theme and publisher.",
+      "request": {
+        "method": "GET",
+        "url": "https://catalog.data.gov/api/v1/search?q=%7Bquery%7D&org_slug=%7Borg%7D&org_type=%7BorgType%7D&keyword=%7Bkeyword%7D&theme=%7Btheme%7D&publisher=%7Bpublisher%7D&sort=%7Bsort%7D&per_page=%7Blimit%7D&after=%7Bcursor%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "org",
+          "at": [
+            "query:org_slug"
+          ]
+        },
+        {
+          "param": "orgType",
+          "at": [
+            "query:org_type"
+          ]
+        },
+        {
+          "param": "keyword",
+          "at": [
+            "query:keyword"
+          ]
+        },
+        {
+          "param": "theme",
+          "at": [
+            "query:theme"
+          ]
+        },
+        {
+          "param": "publisher",
+          "at": [
+            "query:publisher"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:per_page"
+          ]
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:after"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://catalog.data.gov/api/v1/search?q={query}&org_slug={org}&org_type={orgType}&keyword={keyword}&theme={theme}&publisher={publisher}&sort={sort}&per_page={limit}&after={cursor}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "catalog.data.gov",
+        "path": "/api/v1/search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "datasetId=slug",
+          "title",
+          "description",
+          "organization=organization.name",
+          "orgSlug=organization.slug",
+          "orgType=organization.organization_type",
+          "publisher",
+          "keywords=keyword",
+          "themes=theme",
+          "modified=dcat.modified",
+          "frequency=dcat.accrualPeriodicity",
+          "period=dcat.temporal",
+          "formats=dcat.distribution[*].format",
+          "hasDownload=has_download",
+          "popularity"
+        ],
+        "key": "datasetId",
+        "shape": {
+          "results[].slug": "string",
+          "results[].title": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words of the title, description or keywords.",
+          "example": "water quality",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "required": false,
+          "description": "Organization slug from listOrganizations, such as noaa or census. Empty is every organization.",
+          "default": "",
+          "pattern": "[a-z0-9-]*",
+          "hint": "a slug such as noaa"
+        },
+        {
+          "name": "orgType",
+          "type": "string",
+          "required": false,
+          "description": "Kind of organization, or empty for all.",
+          "default": "",
+          "enum": [
+            "",
+            "Federal Government",
+            "State Government",
+            "County Government",
+            "City Government",
+            "University",
+            "Tribal",
+            "Non-Profit"
+          ]
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "description": "One keyword the dataset is tagged with, or empty.",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text"
+        },
+        {
+          "name": "theme",
+          "type": "string",
+          "required": false,
+          "description": "One theme the dataset is filed under, or empty.",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text"
+        },
+        {
+          "name": "publisher",
+          "type": "string",
+          "required": false,
+          "description": "Exact publisher name, or empty.",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Best match, most viewed, or most recently harvested first.",
+          "default": "relevance",
+          "enum": [
+            "relevance",
+            "popularity",
+            "last_harvested_date"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Datasets per page, from 1 to 1000.",
+          "example": 10,
+          "default": 10,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "nextPage of the previous answer. Leave it out for the first page.",
+          "default": "WzkwMDAwMDAwMDAwMDAwMDAuMCw5MDAwMDAwMDAwMDAwMDAwLjAsIn4iXQ==",
+          "pattern": "[A-Za-z0-9+/=_-]+",
+          "hint": "the nextPage value"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "water",
+            "org": "california",
+            "orgType": "State Government",
+            "keyword": "drought",
+            "theme": "Water",
+            "sort": "popularity",
+            "limit": 2
+          },
+          "expect": "result",
+          "purpose": "Every filter at once: state datasets tagged drought, most viewed first."
+        },
+        {
+          "args": {
+            "query": "climate",
+            "publisher": "National Aeronautics and Space Administration",
+            "limit": 2
+          },
+          "expect": "result",
+          "purpose": "One publisher."
+        },
+        {
+          "args": {
+            "query": "zzqqxxwvnothing"
+          },
+          "expect": "empty",
+          "purpose": "Words in no dataset."
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "after"
+      },
+      "links": [
+        {
+          "from": "datasetId",
+          "to": {
+            "op": "getDataset",
+            "arg": "datasetId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getDataset",
+      "description": "Read one dataset: description, dates, license, coverage and every download link with its format.",
+      "request": {
+        "method": "GET",
+        "url": "https://catalog.data.gov/api/v1/dataset/%7BdatasetId%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "datasetId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://catalog.data.gov/api/v1/dataset/{datasetId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "catalog.data.gov",
+        "path": "/api/v1/dataset/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results[0]",
+        "pick": [
+          "datasetId=slug",
+          "title",
+          "description",
+          "organization=organization.name",
+          "orgSlug=organization.slug",
+          "orgType=organization.organization_type",
+          "publisher",
+          "keywords=keyword",
+          "themes=theme",
+          "modified=dcat.modified",
+          "frequency=dcat.accrualPeriodicity",
+          "period=dcat.temporal",
+          "formats=dcat.distribution[*].format",
+          "hasDownload=has_download",
+          "popularity",
+          "issued=dcat.issued",
+          "license=dcat.license",
+          "spatial=dcat.spatial",
+          "landingPage=dcat.landingPage",
+          "identifier",
+          "accessLevel=access_level",
+          "files=dcat.distribution",
+          "harvested=last_harvested_date"
+        ],
+        "shape": {
+          "results[].slug": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "datasetId",
+          "type": "string",
+          "required": true,
+          "description": "The datasetId of a search result, the last part of its catalog.data.gov/dataset/ address.",
+          "example": "water-budget-calculators",
+          "pattern": "[a-z0-9-]+",
+          "hint": "a slug such as electric-vehicle-population-data"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "datasetId": "electric-vehicle-population-data"
+          },
+          "expect": "result",
+          "purpose": "A popular dataset."
+        },
+        {
+          "args": {
+            "datasetId": "zzqqxxwvnothing"
+          },
+          "expect": "input",
+          "purpose": "No such dataset."
+        }
+      ]
+    },
+    {
+      "name": "listOrganizations",
+      "description": "List the organizations that publish datasets, with their slug, kind and number of datasets.",
+      "request": {
+        "method": "GET",
+        "url": "https://catalog.data.gov/api/v1/organizations",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://catalog.data.gov/api/v1/organizations"
+      },
+      "match": {
+        "method": "GET",
+        "host": "catalog.data.gov",
+        "path": "/api/v1/organizations"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "organizations",
+        "pick": [
+          "org=slug",
+          "name",
+          "type=organization_type",
+          "datasets=dataset_count"
+        ],
+        "key": "org"
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "org",
+          "to": {
+            "op": "searchDatasets",
+            "arg": "org"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listKeywords",
+      "description": "List the most used dataset keywords with their number of datasets.",
+      "request": {
+        "method": "GET",
+        "url": "https://catalog.data.gov/api/v1/keywords?size=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "limit",
+          "at": [
+            "query:size"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://catalog.data.gov/api/v1/keywords?size={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "catalog.data.gov",
+        "path": "/api/v1/keywords"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "keywords",
+        "pick": [
+          "keyword",
+          "datasets=count"
+        ]
+      },
+      "params": [
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many keywords, from 1 to 1000.",
+          "example": 100,
+          "default": 100,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Only the top three."
+        }
+      ],
+      "links": [
+        {
+          "from": "keyword",
+          "to": {
+            "op": "searchDatasets",
+            "arg": "keyword"
+          }
+        }
+      ]
+    }
+  ]
+}
