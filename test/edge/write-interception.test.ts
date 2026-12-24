@@ -319,7 +319,7 @@ describe("write interception", { skip: !browserAvailable() && "no Chromium brows
     let stopped = 0;
     const run = runTrigger({
       url: `${fx.url}/chain-page`,
-      steps: [{ action: "click", selector: "#css" }, HOLD],
+      steps: [HOLD],
       profileDir: profileDir(),
       intercept: (e, acting) => {
         const stop = acting && e.request.method !== "GET";
@@ -336,8 +336,7 @@ describe("write interception", { skip: !browserAvailable() && "no Chromium brows
         .pages()
         .some((p) => p.url().endsWith("/chain-tab"));
     assert.ok(await until(() => !between(), 5000), "the tab between closed itself");
-    // what a page sends before the steps is its load, which this guard lets go
-    assert.ok(await until(() => fx.calls.slice(seen).includes("/acting.css"), 20_000), "the run reached its steps");
+    await sleep(300);
     fx.release();
     assert.ok(await until(() => stopped + votes().length - before > 0, 5000), "the slow tab tried to write mid-run");
     await goOn(page);

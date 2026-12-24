@@ -1405,9 +1405,9 @@ hold never sends one more often.
   or more), it waits up to 15 s for the real document, then waits for its data as before; UI steps
   wait for it the same way before they run, and then up to 5 s for the network to go quiet: a step can
   depend on what the page's first requests bring (seen: a "Show more" clicked before page 1 had set its
-  cursor asked for page 1 again, and learning saw no paging). What the page sends in that wait is still
-  its load, not a step's, so the guards leave it alone (see Writes). It records every URL the main frame had (history API
-  changes included) as the capture's `locations`.
+  cursor asked for page 1 again, and learning saw no paging). The guards hold during that wait as during
+  the steps: a page that marks what it showed as seen does it a moment after it loaded. It
+  records every URL the main frame had (history API changes included) as the capture's `locations`.
 - Native dialogs, in every page a trigger run holds (popups too) and in tier 2's origin page, get
   one answer each: leaving a page (`beforeunload`) is accepted, since leaving sends nothing and
   staying would abort the run's own navigation (a `goto` step, or the `about:blank` that empties a

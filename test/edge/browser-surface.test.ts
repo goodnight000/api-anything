@@ -142,35 +142,25 @@ describe("runTrigger on awkward pages", { skip: noChrome }, () => {
       }
     });
 
-    test("what the page sends while the run waits for it to settle is its load, not a step's", async () => {
+    test("a step's debounced request is captured on a page that was quiet when the steps began", async () => {
       const server = createServer((req, res) => {
         if (req.url === "/")
-          return void res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><script>
-            const post = (path) => fetch(path, { method: "POST" });
-            fetch("/api/config").then(() => post("/api/list")).then(() => {
-              document.body.innerHTML = "<button id=more>Show more</button>";
-              document.getElementById("more").onclick = () => post("/api/more");
-            });
-          </script><body></body>`);
-        const send = () => res.writeHead(200, { "content-type": "application/json" }).end("{}");
-        if (req.url === "/api/config") setTimeout(send, 300);
-        else send();
+          return void res
+            .writeHead(200, { "content-type": "text/html" })
+            .end(`<!doctype html><input id="q"><script>fetch("/api/config");let t;document.getElementById("q").oninput =
+              (e) => { clearTimeout(t); t = setTimeout(() => fetch("/api/search?q=" + e.target.value), 600); };</script>`);
+        res.writeHead(200, { "content-type": "application/json" }).end("{}");
       });
       await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
       try {
         const r = await runTrigger({
           url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
-          steps: [{ action: "click", selector: "#more" }],
+          steps: [{ action: "fill", selector: "#q", value: "kittens" }],
           profileDir: prof,
-          intercept: (e, acting) => acting && e.request.method === "POST",
         });
-        const posts = r.exchanges.filter((e) => e.request.method === "POST");
-        assert.deepEqual(
-          posts.map((e) => [new URL(e.request.url).pathname, !!e.aborted]),
-          [
-            ["/api/list", false],
-            ["/api/more", true],
-          ],
+        assert.ok(
+          r.exchanges.some((e) => e.request.url.endsWith("/api/search?q=kittens")),
+          JSON.stringify(r.exchanges.map((e) => e.request.url)),
         );
       } finally {
         server.closeAllConnections();

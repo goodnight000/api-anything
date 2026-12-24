@@ -2107,15 +2107,17 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     } else {
       await goto(page, o.url);
     }
+    // from here on, the wait below included: a page that marks what it showed as seen does so after it loaded
+    acting = true;
     if (o.steps?.length) {
       // steps typed into a challenge interstitial would time out on selectors the real page has
       await outwait();
-      // A step can depend on what the page's first requests bring (a cursor, a token, the button itself).
+      // A step can depend on what the page's first requests bring (a cursor, a token).
       // Bounded: a page that keeps polling must still reach its steps.
       await idle(5000);
+      // the quiet that ends the run counts from the steps: a debounced request comes a moment after one
+      lastActivity = Date.now();
     }
-    // only now: what the page sent until here is its load, which the guards leave alone
-    acting = true;
     // The step the time ran out in: the caller is told, since what the rest would have sent is not missing.
     let cut: number | undefined;
     for (const [i, s] of (o.steps ?? []).entries()) {
