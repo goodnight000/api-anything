@@ -52,6 +52,7 @@ import {
   REDIRECT,
   refusal,
   unzstd,
+  withDefaults,
 } from "./http.js";
 import {
   type Args,
@@ -2214,15 +2215,6 @@ export function revertHeal(siteName: string, name: string): { site: string; reve
   clearStale(site, name);
   return { site, reverted: last, changes };
 }
-
-const withDefaults = (op: Operation, args: Args): Args => {
-  const out: Args = {};
-  for (const p of op.params) {
-    const v = args[p.name] ?? p.default;
-    if (v !== undefined) out[p.name] = v;
-  }
-  return out;
-};
 
 /** Args the learner can locate: every param present, values distinct and 3+ chars. */
 function learnable(op: Operation, a: Args): boolean {
