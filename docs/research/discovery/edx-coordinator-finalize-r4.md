@@ -11,7 +11,7 @@ Reused genuine exact-document browser captures from the earlier coordinator and 
 | Harvard University | `cmvp9nj6ebd5213`, 1 | `https://www.edx.org/school/harvardx` | 32 course cards matched |
 | edX | `cmvp9qelpd6897c`, 1 | `https://www.edx.org/school/edx` | 32 course cards matched |
 
-These signed-out captures contain real HTTP 200 documents. The exact-GET capture helper aborts other requests and does not establish a fully hydrated GUI. Original captures remain in `edx-coordinator-r2/home/captures/` and byte-identical worker copies remain under `edx-finalize-r3/home/captures/`. Prior learning, recipe and independent-parser evidence is described in [round 3](edx-finalize-r3.md).
+These signed-out captures contain real HTTP 200 documents. The exact-GET capture helper aborts other requests and does not establish a fully hydrated GUI. Original captures remain in `edx-coordinator-r2/home/captures/` and byte-identical worker copies remain under `edx-finalize-r3/home/captures/`. The recipe was learned from these two captures in round 3.
 
 ## Resolving the held-out provider
 
