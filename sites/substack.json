@@ -2,11 +2,11 @@
   "name": "substack",
   "displayName": "Substack",
   "baseUrl": "https://substack.com",
-  "description": "Find public Substack profiles and their primary publications.",
+  "description": "Substack, signed out: find writers and publications, search posts, list a publication's posts and read one.",
   "operations": [
     {
       "name": "searchPublications",
-      "description": "Search public profiles and their primary publications.",
+      "description": "Search Substack writers and their publications by name or topic: publication id for listPosts, name, subdomain, bio and subscriber count as shown. First page.",
       "request": {
         "method": "GET",
         "url": "https://substack.com/api/v1/profile/search?query=%7Bq%7D&page=0",
@@ -55,6 +55,7 @@
         "extract": "results",
         "pick": [
           "name=primaryPublication.name",
+          "publicationId=primaryPublication.id",
           "subdomain=primaryPublication.subdomain",
           "handle",
           "bio",
@@ -94,6 +95,303 @@
           },
           "expect": "empty",
           "purpose": "No matching profiles"
+        }
+      ],
+      "links": [
+        {
+          "from": "publicationId",
+          "to": {
+            "op": "listPosts",
+            "arg": "publicationId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchPosts",
+      "description": "Search posts across Substack: title, publication, date, likes, comments, link and the opening lines. Ranked loosely by Substack, so weak matches appear for rare words.",
+      "request": {
+        "method": "GET",
+        "url": "https://substack.com/api/v1/top/search?query=%7Bquery%7D&cursor=%7Bcursor%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:query"
+          ]
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:cursor"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://substack.com/api/v1/top/search?query={query}&cursor={cursor}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "substack.com",
+        "path": "/api/v1/top/search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "items",
+        "pick": [
+          "postId=post.id",
+          "title=post.title",
+          "subtitle=post.subtitle",
+          "publication=publication.name",
+          "publicationId=post.publication_id",
+          "type=post.type",
+          "audience=post.audience",
+          "posted=post.post_date",
+          "likes=post.reaction_count",
+          "comments=post.comment_count",
+          "restacks=post.restacks",
+          "words=post.wordcount",
+          "url=post.canonical_url",
+          "preview=post.truncated_body_text"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words to search for.",
+          "example": "climate policy"
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "Next page: the nextPage of the answer before.",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "semiconductor export controls"
+          },
+          "expect": "result",
+          "purpose": "Another query"
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "nextCursor"
+      },
+      "links": [
+        {
+          "from": "postId",
+          "to": {
+            "op": "getPost",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "publicationId",
+          "to": {
+            "op": "listPosts",
+            "arg": "publicationId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listPosts",
+      "description": "A publication's newest posts, 12 a page: title, date, likes, comments, restacks, word count, whether it is for paid subscribers, and link.",
+      "request": {
+        "method": "GET",
+        "url": "https://substack.com/api/v1/reader/feed/publication/%7BpublicationId%7D?limit=12&cursor=%7Bcursor%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "publicationId",
+          "at": [
+            "path:5"
+          ]
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:cursor"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://substack.com/api/v1/reader/feed/publication/{publicationId}?limit=12&cursor={cursor}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "substack.com",
+        "path": "/api/v1/reader/feed/publication/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "items",
+        "pick": [
+          "postId=post.id",
+          "title=post.title",
+          "subtitle=post.subtitle",
+          "publication=publication.name",
+          "publicationId=post.publication_id",
+          "type=post.type",
+          "audience=post.audience",
+          "posted=post.post_date",
+          "likes=post.reaction_count",
+          "comments=post.comment_count",
+          "restacks=post.restacks",
+          "words=post.wordcount",
+          "url=post.canonical_url",
+          "preview=post.truncated_body_text"
+        ]
+      },
+      "params": [
+        {
+          "name": "publicationId",
+          "type": "string",
+          "required": true,
+          "description": "Publication id: publicationId from searchPublications, searchPosts or getPost.",
+          "example": "35345",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "Next page: the nextPage of the answer before.",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "publicationId": "3546773"
+          },
+          "expect": "result",
+          "purpose": "Another publication"
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "nextCursor"
+      },
+      "links": [
+        {
+          "from": "postId",
+          "to": {
+            "op": "getPost",
+            "arg": "postId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getPost",
+      "description": "One post in full: title, authors, date, text as HTML, likes, comments, tags, word count, and the publication. A paid post gives only its free preview.",
+      "request": {
+        "method": "GET",
+        "url": "https://substack.com/api/v1/posts/by-id/%7BpostId%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "postId",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://substack.com/api/v1/posts/by-id/{postId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "substack.com",
+        "path": "/api/v1/posts/by-id/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "postId=post.id",
+          "title=post.title",
+          "subtitle=post.subtitle",
+          "authors=post.publishedBylines[*].name",
+          "posted=post.post_date",
+          "type=post.type",
+          "audience=post.audience",
+          "likes=post.reaction_count",
+          "comments=post.comment_count",
+          "restacks=post.restacks",
+          "words=post.wordcount",
+          "tags=post.postTags[*].name",
+          "url=post.canonical_url",
+          "publication=publication.name",
+          "publicationId=publication.id",
+          "publicationUrl=publication.base_url",
+          "bodyHtml=post.body_html"
+        ]
+      },
+      "params": [
+        {
+          "name": "postId",
+          "type": "string",
+          "required": true,
+          "description": "Post id: postId from searchPosts or listPosts.",
+          "example": "225557797",
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "postId": "230231957"
+          },
+          "expect": "result",
+          "purpose": "Another post"
+        }
+      ],
+      "links": [
+        {
+          "from": "publicationId",
+          "to": {
+            "op": "listPosts",
+            "arg": "publicationId"
+          }
         }
       ]
     }

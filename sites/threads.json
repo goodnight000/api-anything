@@ -1,0 +1,538 @@
+{
+  "name": "threads",
+  "displayName": "Threads",
+  "baseUrl": "https://www.threads.com",
+  "description": "Threads, signed out: search public posts by words with their likes and replies, and read a public account, its latest posts, one post and its replies.",
+  "aliases": [
+    "threads.net"
+  ],
+  "operations": [
+    {
+      "name": "searchPosts",
+      "description": "Search public Threads posts by words: text, author, date, likes, replies, reposts, quotes and link. The 20 or so posts Threads ranks top, mostly recent; no next page and no date order. It covers popular posts only, so no results does not mean nobody posted.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.threads.com/search?q=%7Bquery%7D&serp_type=default",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.threads.com/search?q={query}&serp_type=default"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.threads.com",
+        "path": "/search"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "edges",
+        "pick": [
+          "code=node.thread.thread_items[0].post.code",
+          "author=node.thread.thread_items[0].post.user.username",
+          "verified=node.thread.thread_items[0].post.user.is_verified",
+          "text=node.thread.thread_items[0].post.caption.text",
+          "posted=node.thread.thread_items[0].post.taken_at",
+          "likes=node.thread.thread_items[0].post.like_count",
+          "replies=node.thread.thread_items[0].post.text_post_app_info.direct_reply_count",
+          "reposts=node.thread.thread_items[0].post.text_post_app_info.repost_count",
+          "quotes=node.thread.thread_items[0].post.text_post_app_info.quote_count",
+          "shares=node.thread.thread_items[0].post.text_post_app_info.reshare_count",
+          "topic=node.thread.thread_items[0].post.text_post_app_info.tag_header.display_name",
+          "link=node.thread.thread_items[0].post.text_post_app_info.link_preview_attachment.url",
+          "imageText=node.thread.thread_items[0].post.accessibility_caption",
+          "url=node.thread.thread_items[0].post.permalink"
+        ],
+        "embedded": {
+          "regex": "\"searchResults\":(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words, a product name or a topic.",
+          "example": "framer"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "figma"
+          },
+          "expect": "result",
+          "purpose": "Another query"
+        },
+        {
+          "args": {
+            "query": "zzqqxxnomatchzzqq"
+          },
+          "expect": "empty",
+          "purpose": "The page says No results"
+        }
+      ],
+      "links": [
+        {
+          "from": "author",
+          "to": {
+            "op": "getPost",
+            "arg": "username"
+          }
+        },
+        {
+          "from": "code",
+          "to": {
+            "op": "getPost",
+            "arg": "code"
+          }
+        },
+        {
+          "from": "author",
+          "to": {
+            "op": "listReplies",
+            "arg": "username"
+          }
+        },
+        {
+          "from": "code",
+          "to": {
+            "op": "listReplies",
+            "arg": "code"
+          }
+        },
+        {
+          "from": "author",
+          "to": {
+            "op": "listPosts",
+            "arg": "username"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getProfile",
+      "description": "One public Threads account by its handle: name, bio, followers and verified mark.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.threads.com/@%7Busername%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "path:0"
+          ],
+          "template": "@{username}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.threads.com/@{username}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.threads.com",
+        "path": "/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "username",
+          "name=full_name",
+          "bio=biography",
+          "followers=follower_count",
+          "verified=is_verified",
+          "id=pk",
+          "links=bio_links[*].url",
+          "image=profile_pic_url"
+        ],
+        "embedded": {
+          "regex": "\"result\":\\{\"data\":\\{\"user\":(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "Handle of a public brand, creator or organisation, without @.",
+          "example": "nasa",
+          "pattern": "[A-Za-z0-9._]+",
+          "hint": "a handle without @, e.g. nasa"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "username": "natgeo"
+          },
+          "expect": "result",
+          "purpose": "Another account"
+        }
+      ],
+      "links": [
+        {
+          "from": "username",
+          "to": {
+            "op": "listPosts",
+            "arg": "username"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listPosts",
+      "description": "The newest posts of one public Threads account that a signed-out visitor sees, usually 4, with text, date and counts.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.threads.com/@%7Busername%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "path:0"
+          ],
+          "template": "@{username}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.threads.com/@{username}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.threads.com",
+        "path": "/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "edges",
+        "pick": [
+          "code=node.thread_items[0].post.code",
+          "author=node.thread_items[0].post.user.username",
+          "verified=node.thread_items[0].post.user.is_verified",
+          "text=node.thread_items[0].post.caption.text",
+          "posted=node.thread_items[0].post.taken_at",
+          "likes=node.thread_items[0].post.like_count",
+          "replies=node.thread_items[0].post.text_post_app_info.direct_reply_count",
+          "reposts=node.thread_items[0].post.text_post_app_info.repost_count",
+          "quotes=node.thread_items[0].post.text_post_app_info.quote_count",
+          "shares=node.thread_items[0].post.text_post_app_info.reshare_count",
+          "topic=node.thread_items[0].post.text_post_app_info.tag_header.display_name",
+          "link=node.thread_items[0].post.text_post_app_info.link_preview_attachment.url",
+          "imageText=node.thread_items[0].post.accessibility_caption",
+          "url=node.thread_items[0].post.permalink"
+        ],
+        "embedded": {
+          "regex": "\"mediaData\":(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "Handle of a public brand, creator or organisation, without @.",
+          "example": "nasa",
+          "pattern": "[A-Za-z0-9._]+",
+          "hint": "a handle without @, e.g. nasa"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "username": "natgeo"
+          },
+          "expect": "result",
+          "purpose": "Another account"
+        }
+      ],
+      "links": [
+        {
+          "from": "author",
+          "to": {
+            "op": "getPost",
+            "arg": "username"
+          }
+        },
+        {
+          "from": "code",
+          "to": {
+            "op": "getPost",
+            "arg": "code"
+          }
+        },
+        {
+          "from": "author",
+          "to": {
+            "op": "listReplies",
+            "arg": "username"
+          }
+        },
+        {
+          "from": "code",
+          "to": {
+            "op": "listReplies",
+            "arg": "code"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getPost",
+      "description": "One public Threads post: full text, author, date, likes, replies, reposts, quotes, shares and link.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.threads.com/@%7Busername%7D/post/%7Bcode%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "path:0"
+          ],
+          "template": "@{username}"
+        },
+        {
+          "param": "code",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.threads.com/@{username}/post/{code}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.threads.com",
+        "path": "/*/post/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "code=code",
+          "author=user.username",
+          "verified=user.is_verified",
+          "text=caption.text",
+          "posted=taken_at",
+          "likes=like_count",
+          "replies=text_post_app_info.direct_reply_count",
+          "reposts=text_post_app_info.repost_count",
+          "quotes=text_post_app_info.quote_count",
+          "shares=text_post_app_info.reshare_count",
+          "topic=text_post_app_info.tag_header.display_name",
+          "link=text_post_app_info.link_preview_attachment.url",
+          "imageText=accessibility_caption",
+          "url=permalink"
+        ],
+        "embedded": {
+          "regex": "\"result\":\\{\"data\":\\{\"media\":(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "Handle of a public brand, creator or organisation, without @.",
+          "example": "nasa",
+          "pattern": "[A-Za-z0-9._]+",
+          "hint": "a handle without @, e.g. nasa"
+        },
+        {
+          "name": "code",
+          "type": "string",
+          "required": true,
+          "description": "Post code: code in a list, or the end of a threads.com/@.../post/ link.",
+          "example": "DhV9XLaHwIA",
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "the last part of a post link"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "author",
+          "to": {
+            "op": "listReplies",
+            "arg": "username"
+          }
+        },
+        {
+          "from": "code",
+          "to": {
+            "op": "listReplies",
+            "arg": "code"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listReplies",
+      "description": "The replies under one public Threads post that a signed-out visitor sees, up to 16 or so, with text, date and likes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.threads.com/@%7Busername%7D/post/%7Bcode%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "path:0"
+          ],
+          "template": "@{username}"
+        },
+        {
+          "param": "code",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.threads.com/@{username}/post/{code}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.threads.com",
+        "path": "/*/post/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "edges",
+        "pick": [
+          "code=node.posts.edges[0].node.code",
+          "text=node.posts.edges[0].node.caption.text",
+          "posted=node.posts.edges[0].node.taken_at",
+          "likes=node.posts.edges[0].node.like_count",
+          "replies=node.posts.edges[0].node.text_post_app_info.direct_reply_count",
+          "url=node.posts.edges[0].node.permalink"
+        ],
+        "embedded": {
+          "regex": "\"direct_replies\":(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "Handle of a public brand, creator or organisation, without @.",
+          "example": "nasa",
+          "pattern": "[A-Za-z0-9._]+",
+          "hint": "a handle without @, e.g. nasa"
+        },
+        {
+          "name": "code",
+          "type": "string",
+          "required": true,
+          "description": "Post code: code in a list, or the end of a threads.com/@.../post/ link.",
+          "example": "DhV9XLaHwIA",
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "the last part of a post link"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    }
+  ]
+}

@@ -175,6 +175,99 @@
       "readOnly": true,
       "minTier": 1,
       "learnedLoggedIn": false
+    },
+    {
+      "name": "listVideos",
+      "description": "The latest videos of one public TikTok account from its public embed: about 10, with id, caption, rounded play count and cover. Pinned videos may come first.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.tiktok.com/embed/@%7Busername%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "path:1"
+          ],
+          "template": "@{username}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.tiktok.com/embed/@{username}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.tiktok.com",
+        "path": "/embed/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "videoId=id",
+          "caption=desc",
+          "plays=playCount",
+          "username=authorUniqueId",
+          "cover=coverUrl"
+        ],
+        "embedded": {
+          "regex": "\"videoList\":(\\[)"
+        }
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "The account's handle, without @.",
+          "example": "nasa",
+          "pattern": "[A-Za-z0-9._]+",
+          "hint": "a handle without @, e.g. nasa"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "username": "natgeo"
+          },
+          "expect": "result",
+          "purpose": "Another account"
+        }
+      ],
+      "links": [
+        {
+          "from": "videoId",
+          "to": {
+            "op": "getVideo",
+            "arg": "videoId"
+          }
+        },
+        {
+          "from": "username",
+          "to": {
+            "op": "getVideo",
+            "arg": "username"
+          }
+        }
+      ]
     }
   ]
 }
