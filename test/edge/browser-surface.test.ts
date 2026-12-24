@@ -134,9 +134,44 @@ describe("runTrigger on awkward pages", { skip: noChrome }, () => {
           url: `${base}/`,
           steps: [{ action: "click", selector: "#more" }],
           profileDir: prof,
-          timeoutMs: 10_000,
         });
         assert.deepEqual(after, ["", "page2"], JSON.stringify(r));
+      } finally {
+        server.closeAllConnections();
+        server.close();
+      }
+    });
+
+    test("what the page sends while the run waits for it to settle is its load, not a step's", async () => {
+      const server = createServer((req, res) => {
+        if (req.url === "/")
+          return void res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><script>
+            const post = (path) => fetch(path, { method: "POST" });
+            fetch("/api/config").then(() => post("/api/list")).then(() => {
+              document.body.innerHTML = "<button id=more>Show more</button>";
+              document.getElementById("more").onclick = () => post("/api/more");
+            });
+          </script><body></body>`);
+        const send = () => res.writeHead(200, { "content-type": "application/json" }).end("{}");
+        if (req.url === "/api/config") setTimeout(send, 300);
+        else send();
+      });
+      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+      try {
+        const r = await runTrigger({
+          url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+          steps: [{ action: "click", selector: "#more" }],
+          profileDir: prof,
+          intercept: (e, acting) => acting && e.request.method === "POST",
+        });
+        const posts = r.exchanges.filter((e) => e.request.method === "POST");
+        assert.deepEqual(
+          posts.map((e) => [new URL(e.request.url).pathname, !!e.aborted]),
+          [
+            ["/api/list", false],
+            ["/api/more", true],
+          ],
+        );
       } finally {
         server.closeAllConnections();
         server.close();

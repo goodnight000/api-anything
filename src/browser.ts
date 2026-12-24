@@ -2107,15 +2107,15 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     } else {
       await goto(page, o.url);
     }
-    acting = true;
-    // steps typed into a challenge interstitial would time out on selectors the real page has
     if (o.steps?.length) {
+      // steps typed into a challenge interstitial would time out on selectors the real page has
       await outwait();
-      // The page's own first requests can still be in flight after DOMContentLoaded; let them settle so a
-      // step that depends on their result (a cursor, a token) runs against the loaded page, not the empty one.
+      // A step can depend on what the page's first requests bring (a cursor, a token, the button itself).
       // Bounded: a page that keeps polling must still reach its steps.
       await idle(5000);
     }
+    // only now: what the page sent until here is its load, which the guards leave alone
+    acting = true;
     // The step the time ran out in: the caller is told, since what the rest would have sent is not missing.
     let cut: number | undefined;
     for (const [i, s] of (o.steps ?? []).entries()) {
