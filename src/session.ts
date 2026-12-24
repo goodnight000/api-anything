@@ -506,6 +506,15 @@ export function insecureSet(jar: StoredCookie[], c: StoredCookie, setBy: string,
   });
 }
 
+/** The stored session, or undefined when it cannot be opened. */
+export function sessionOrNone(site: string): Session | undefined {
+  try {
+    return loadSession(site);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Parse a raw Cookie header ("a=1; b=\"x\"") into a name -> value map. */
 export function parseCookieHeader(raw: string): Record<string, string> {
   const out: Record<string, string> = {};

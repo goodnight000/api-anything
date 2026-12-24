@@ -76,6 +76,7 @@ import {
   loadHeals,
   loadSite,
   siteNotes,
+  specOf,
   updateSite,
   userSitesDir,
 } from "./store.js";
@@ -1421,13 +1422,8 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
 }
 
 /** Whether the op is an installed write; a site or op that is not there is the call's to answer. */
-function writes(site: string, name: string): boolean {
-  try {
-    return loadSite(site)?.site.operations.find((o) => o.name === name)?.readOnly === false;
-  } catch {
-    return false;
-  }
-}
+const writes = (site: string, name: string): boolean =>
+  specOf(site)?.operations.find((o) => o.name === name)?.readOnly === false;
 
 /** A heal, for the human at the terminal: how, what changed, and how to take it back. */
 function healNote(site: string, op: string, h: NonNullable<CallResult["heal"]>): string {

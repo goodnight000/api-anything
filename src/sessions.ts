@@ -21,7 +21,7 @@ import {
   signInCookies,
 } from "./session.js";
 import type { Site } from "./spec.js";
-import { loadSite } from "./store.js";
+import { specOf } from "./store.js";
 import type { StoredCookie } from "./types.js";
 
 /** a sign-in that ends within this is said to be expiring */
@@ -48,14 +48,6 @@ export interface SessionEntry {
   error?: string;
   next?: string;
 }
-
-const specOf = (site: string): Site | undefined => {
-  try {
-    return loadSite(site)?.site;
-  } catch {
-    return undefined; // the commands that use a corrupt spec report it
-  }
-};
 
 const needsSignIn = (spec: Site | undefined) => !!spec?.operations.some((o) => o.learnedLoggedIn);
 

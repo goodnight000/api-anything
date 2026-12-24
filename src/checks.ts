@@ -13,7 +13,16 @@ import { isEmpty } from "./extract.js";
 import { buildRequest, exampleArgs } from "./http.js";
 import type { Evidence } from "./registry-api.js";
 import { isCredential, REDACTED, redact } from "./secrets.js";
-import { cookieValue, home, loadSession, loggedIn, readJson, type Session, safeName, writePrivate } from "./session.js";
+import {
+  cookieValue,
+  home,
+  loggedIn,
+  readJson,
+  type Session,
+  safeName,
+  sessionOrNone,
+  writePrivate,
+} from "./session.js";
 import { type Check, type Operation, OperationSchema, type Site } from "./spec.js";
 import { loadSite, loadWrites, unconfirmedWrite, updateSite } from "./store.js";
 
@@ -280,14 +289,6 @@ function dated(prev: OpRecord | undefined, results: CaseResult[], at: string): C
 }
 
 const failing = (rec: OpRecord | undefined) => !!rec?.results.some((r) => r.outcome === "fail");
-
-const sessionOrNone = (site: string): Session | undefined => {
-  try {
-    return loadSession(site);
-  } catch {
-    return undefined;
-  }
-};
 
 /**
  * A read learned signed in, with no login on record for the site (no login saved a source, and the

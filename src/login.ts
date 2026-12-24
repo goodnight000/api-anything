@@ -40,7 +40,7 @@ import {
   withLock,
 } from "./session.js";
 import { cookiesPrint } from "./snapshots.js";
-import { alreadyPushed, clearCoolDown, clearRecoveryHold, listSites, loadSite, recordPushed } from "./store.js";
+import { alreadyPushed, clearCoolDown, clearRecoveryHold, listSites, loadSite, recordPushed, specOf } from "./store.js";
 import type { StoredCookie } from "./types.js";
 
 /** The known site whose baseUrl is on this host (www. or not). */
@@ -692,16 +692,11 @@ export const windowRetry = (site: string, how: string) =>
 function logoutTarget(target: string): { site: string; domain?: string; origins?: string[] } {
   if (/^[a-z0-9][a-z0-9._-]*$/i.test(target)) {
     const name = safeName(target);
-    let baseUrl: string | undefined;
+    // a corrupt spec must not prevent logging out a domain-named site
+    const spec = specOf(name);
+    const baseUrl = spec?.baseUrl;
     // where the spec's pages are: a token they store is kept per origin, port included
-    let origins: string[] = [];
-    try {
-      const spec = loadSite(name)?.site;
-      baseUrl = spec?.baseUrl;
-      origins = spec ? [spec.baseUrl, ...spec.operations.flatMap((o) => [o.trigger.url, o.request.url])] : [];
-    } catch {
-      // A corrupt spec must not prevent logging out a domain-named site.
-    }
+    const origins = spec ? [spec.baseUrl, ...spec.operations.flatMap((o) => [o.trigger.url, o.request.url])] : [];
     if (baseUrl || existsSync(sessionFile(name))) {
       let host: string | undefined;
       try {

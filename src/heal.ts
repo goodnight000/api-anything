@@ -93,6 +93,7 @@ import {
   type Session,
   safeName,
   sentCookies,
+  sessionOrNone,
 } from "./session.js";
 import {
   type Match,
@@ -139,12 +140,7 @@ export const profileDir = () => join(home(), "profile");
  * own profile would hold them: none for someone else's spec, and none when the jar cannot be read.
  */
 function attachedJar(site: string, shared = false): StoredCookie[] | undefined {
-  if (!attached() || shared) return undefined;
-  try {
-    return loadSession(site).cookies;
-  } catch {
-    return undefined;
-  }
+  return attached() && !shared ? sessionOrNone(site)?.cookies : undefined;
 }
 
 /** One transport try, judged. `ambiguous`: no response came back, so a write may have run. */

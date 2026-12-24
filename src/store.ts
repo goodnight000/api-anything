@@ -253,6 +253,15 @@ export function listResolved(directory = bundledDir()): ListedSite[] {
   });
 }
 
+/** The site's spec, or undefined when it is missing or does not load; the commands that need one say why it does not. */
+export function specOf(name: string): Site | undefined {
+  try {
+    return loadSite(name)?.site;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Writes the user copy; a healed bundled spec becomes a user spec this way. */
 export function saveSite(site: Site): string {
   const path = join(userSitesDir(), `${safeName(site.name)}.json`);

@@ -87,6 +87,7 @@ import {
   type Session,
   saveSession,
   sessionFile,
+  sessionOrNone,
   siteOf,
   withLock,
 } from "./session.js";
@@ -136,6 +137,7 @@ import {
   rememberTier,
   SendSlotBusy,
   settleWrite,
+  specOf,
   staleMark,
   type WriteGate,
   type WriteStatus,
@@ -649,15 +651,6 @@ export function finish(r: Result, op: Operation | undefined, site: string | unde
 const REGION =
   "the site says this is not available from this network or region (HTTP 451): do not retry; tell the user";
 
-/** The site's spec on disk, or undefined when it is missing or cannot be read. */
-function specOf(site: string): Site | undefined {
-  try {
-    return loadSite(site)?.site;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * The wall `a` met, when it is one: a page the site wants finished first (a public read's consent
  * step among them), a bot challenge, or a refusal of this network. A 451 and a block with its own hint
@@ -819,14 +812,6 @@ const unsavedNext = (site: string) =>
 /** A write's tier-3 run captured a session it could not save: the answer stands, the session may not. */
 const unsavedWarning = (site: string, why: string) =>
   `the session the site set during this call was not saved (${why}): later calls send the stored one, which the site may have replaced; ${unsavedNext(site)}`;
-
-const sessionOrNone = (site: string): Session | undefined => {
-  try {
-    return loadSession(site);
-  } catch {
-    return undefined;
-  }
-};
 
 /**
  * `text` without the live values of any of `sessions`; see `redact`. One pass over their union: a

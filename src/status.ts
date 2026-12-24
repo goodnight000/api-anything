@@ -20,8 +20,8 @@ import {
   type HealRecord,
   loadCalls,
   loadHeals,
-  loadSite,
   loadWrites,
+  specOf,
   staleList,
   tierList,
   userSitesDir,
@@ -269,11 +269,7 @@ function sitesWithState(r: Records): string[] {
   // a site whose upload the registry held for review: the user's own specs only
   for (const name of jsonNames(userSitesDir())) {
     if (names.has(name)) continue;
-    try {
-      if (loadSite(name)?.site.operations.some((o) => o.version?.status === "review")) names.add(name);
-    } catch {
-      // a spec that does not load has nothing to say here
-    }
+    if (specOf(name)?.operations.some((o) => o.version?.status === "review")) names.add(name);
   }
   return [...names].sort();
 }
@@ -285,15 +281,10 @@ function siteStatus(
   named: boolean,
   local: SiteRecords,
 ): { status: SiteStatus; problems: Problem[] } {
-  let ops: Operation[] = [];
-  let shared: Site["shared"];
-  try {
-    const spec = loadSite(name)?.site;
-    ops = spec?.operations ?? [];
-    shared = spec?.shared;
-  } catch {
-    // a spec that does not load still has its local records
-  }
+  // a spec that does not load still has its local records
+  const spec = specOf(name);
+  const ops = spec?.operations ?? [];
+  const shared = spec?.shared;
   const byName = new Map(ops.map((o) => [o.name, o]));
   const problems: Problem[] = [];
   const problem = (p: Omit<Problem, "site">) => problems.push({ site: name, ...p });

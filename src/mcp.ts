@@ -63,7 +63,7 @@ import { safeName } from "./session.js";
 import { KEEP_SNAPSHOT_MS } from "./snapshots.js";
 import { type Operation, type Paging, readbackName } from "./spec.js";
 import { status } from "./status.js";
-import { listResolved, listSites, loadSite, siteNotes } from "./store.js";
+import { listResolved, listSites, loadSite, siteNotes, specOf } from "./store.js";
 import { addressOf, matchUrl, shownMatch, shownQuery } from "./url-match.js";
 import { VERSION } from "./version.js";
 import { badAddress, SHARED_NOTE } from "./vet.js";
@@ -286,13 +286,7 @@ const agentPulled = (site: string) => {
     return true;
   }
 };
-const isWrite = (site: string, op: string) => {
-  try {
-    return !!loadSite(site)?.site.operations.some((o) => o.name === op && !o.readOnly);
-  } catch {
-    return false;
-  }
-};
+const isWrite = (site: string, op: string) => !!specOf(site)?.operations.some((o) => o.name === op && !o.readOnly);
 const pulledWrite = (site: string, op: string) =>
   reply(
     {
@@ -1295,12 +1289,7 @@ export function createToolset({
         // Page text may steer the agent. Node's probe and the window go only to a known site's own
         // baseUrl, which the user chose, or to an https page on a public host, as learn_site's trigger
         // does. Another port or path on a known site's host is the caller's address, not the user's.
-        let own: string | undefined;
-        try {
-          own = loadSite(t.site)?.site.baseUrl;
-        } catch {
-          // a corrupt spec vouches for no address
-        }
+        const own = specOf(t.site)?.baseUrl; // a corrupt spec vouches for no address
         const users = own !== undefined && t.url === own;
         const why = users ? undefined : badAddress(t.url);
         if (why)
