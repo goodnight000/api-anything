@@ -22,7 +22,7 @@ import {
   withoutMultipartFileData,
 } from "./codec.js";
 import { escapeRe, getPath, inferShape, innerJson, isHtmlType, parseBody, step, xssiOf } from "./extract.js";
-import { matches, operationNameOf, tryGet } from "./match.js";
+import { matches, operationNameOf, pathOf, tryGet } from "./match.js";
 import {
   besideHoles,
   besideOrigins,
@@ -1996,7 +1996,6 @@ export function scalarPaths(root: unknown, budget = 50_000): Map<string, string>
 }
 
 const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).hostname.toLowerCase() : "");
-export const pathOf = (url: string) => (URL.canParse(url) ? new URL(url).pathname : url);
 // where a derived value may sit: the URL path, the query, a form or JSON body; never a header, where credentials go
 const DERIVABLE = /^((path|query|form)(\[\d+\])?:|body$)/;
 

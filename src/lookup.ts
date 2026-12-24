@@ -8,6 +8,7 @@ import { type Class, judge, type Observed } from "./classify.js";
 import { asText, setAt, walk } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { AddressRefused, ReadWrites, RedirectRefused, type SendOptions, type Sent, send, withCookies } from "./http.js";
+import { pathOf } from "./match.js";
 import { CleartextRefused } from "./proxy.js";
 import type { Session } from "./session.js";
 import type { Lookup, Operation } from "./spec.js";
@@ -55,14 +56,6 @@ export function lookupOp(op: Operation, from: Lookup, path?: string): Operation 
 export const lookupsOf = (op: Pick<Operation, "slots">): Lookup[] => [
   ...new Map(op.slots.flatMap((s) => (s.from ? [[JSON.stringify(s.from), s.from] as const] : []))).values(),
 ];
-
-const pathOf = (url: string) => {
-  try {
-    return new URL(url).pathname;
-  } catch {
-    return url;
-  }
-};
 
 /**
  * The op with each derived leaf set from its lookup's answer and its derived slots gone, so the rest

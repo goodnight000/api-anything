@@ -14,11 +14,15 @@ export function tryGet(req: Request, at: Step[]): unknown {
   }
 }
 
+/** A URL's path; the text itself when it is no URL. */
+export const pathOf = (url: string) => (URL.canParse(url) ? new URL(url).pathname : url);
+
 const GQL_NAME = /(?:^|\})\s*(?:query|mutation|subscription)\s+([A-Za-z_]\w*)/;
 
 /**
  * GraphQL-ish operation name from the body (a batch's first op too), form, query, or Meta's
  * friendly-name header; else the name in the query text (`query SearchProducts(...)`).
+ * The registry compares versions by it too (`requestSig`).
  */
 export function operationNameOf(req: Request): string | undefined {
   const fields = [

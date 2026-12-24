@@ -30,10 +30,11 @@ import {
 } from "./heal.js";
 import { buildRequest } from "./http.js";
 import { answerShare, loadSettings, localOnly, QUESTION } from "./identity.js";
-import { type Args, capturePages, lookedUp, pageUrls, pathOf, rankCandidates } from "./learn.js";
+import { type Args, capturePages, lookedUp, pageUrls, rankCandidates } from "./learn.js";
 import { answeredBy, fileRequest } from "./learnfile.js";
 import { loginHint, resolveLoginTarget } from "./login.js";
 import { lookupOp } from "./lookup.js";
+import { pathOf } from "./match.js";
 import { outline } from "./outline.js";
 import { pagingHints } from "./paging.js";
 import { spelled } from "./publish.js";
