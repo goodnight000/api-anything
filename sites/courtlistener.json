@@ -2,14 +2,17 @@
   "name": "courtlistener",
   "displayName": "CourtListener",
   "baseUrl": "https://www.courtlistener.com",
-  "description": "Search public US court opinions on CourtListener, a Free Law Project service.",
+  "description": "Search US court opinions and federal dockets by court, date and citations, read opinion text, and follow a case's filings.",
+  "pace": {
+    "minIntervalMs": 2000
+  },
   "operations": [
     {
       "name": "searchOpinions",
-      "description": "Search the first page of public judicial opinions by relevance.",
+      "description": "Search public judicial opinions by words, court, filing date and precedent status, by relevance, date or citation count.",
       "request": {
         "method": "GET",
-        "url": "https://www.courtlistener.com/?q=%7Bq%7D&type=o&order_by=score%20desc",
+        "url": "https://www.courtlistener.com/?q=%7Bq%7D&type=o&order_by=%7Border%7D&court=%7Bcourt%7D&filed_after=%7BfiledAfter%7D&filed_before=%7BfiledBefore%7D&page=%7Bpage%7D",
         "headers": {
           "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
           "accept-language": "en-US,en;q=0.9",
@@ -31,11 +34,41 @@
           "at": [
             "query:q"
           ]
+        },
+        {
+          "param": "order",
+          "at": [
+            "query:order_by"
+          ]
+        },
+        {
+          "param": "court",
+          "at": [
+            "query:court"
+          ]
+        },
+        {
+          "param": "filedAfter",
+          "at": [
+            "query:filed_after"
+          ]
+        },
+        {
+          "param": "filedBefore",
+          "at": [
+            "query:filed_before"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
         }
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://www.courtlistener.com/?q={q}&type=o&order_by=score%20desc"
+        "url": "https://www.courtlistener.com/?q={q}&type=o&order_by={order}&court={court}&filed_after={filedAfter}&filed_before={filedBefore}&page={page}"
       },
       "match": {
         "method": "GET",
@@ -44,33 +77,97 @@
       },
       "response": {
         "format": "html",
-        "contentType": "text/html; charset=utf-8",
+        "contentType": "text/html",
         "pick": [
           "id=url~/opinion/([0-9]+)/",
           "caseName",
-          "url",
+          "url=url~^([^?]+)",
           "dateFiled",
+          "status",
           "citations",
+          "docketNumber",
+          "citedByCount=citedBy~([0-9,]+)",
+          "citesId=citedByUrl~cites(?:%3A|:)(?:%28|\\()([0-9]+)",
           "snippet"
         ],
         "html": {
-          "items": "article",
+          "items": "article, h2.alt:contains(had no results)",
           "fields": {
             "caseName": "a.visitable",
             "url": "a.visitable@href",
             "dateFiled": "time.meta-data-value@datetime",
+            "status": "span.meta-data-header:contains(Status) + span.meta-data-value",
             "citations": "span.meta-data-header:contains(Citations) + span.meta-data-value",
-            "snippet": "p.representation"
+            "docketNumber": "span.meta-data-header:contains(Docket Number) + span.meta-data-value",
+            "citedBy": "a[rel=nofollow][href*=\"cites\"]",
+            "citedByUrl": "a[rel=nofollow][href*=\"cites\"]@href",
+            "snippet": "p.representation, div.col-md-offset-half > p",
+            "none": "strong"
           }
-        }
+        },
+        "key": "id"
       },
       "params": [
         {
           "name": "q",
           "type": "string",
           "required": true,
-          "description": "Search terms or a CourtListener opinion search expression.",
-          "example": "miranda warning"
+          "description": "Search terms or a CourtListener query: phrases in double quotes, AND, OR, fields such as caseName:, judge: or docketNumber:.",
+          "example": "miranda warning",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "description": "Relevance, newest, oldest or most cited first.",
+          "default": "score desc",
+          "enum": [
+            "score desc",
+            "dateFiled desc",
+            "dateFiled asc",
+            "citeCount desc"
+          ]
+        },
+        {
+          "name": "court",
+          "type": "string",
+          "required": false,
+          "description": "CourtListener court id: scotus, ca1 to ca11, cadc, cafc, a district such as nysd or cand, or a state court such as cal. Several go with a space. Empty is every court.",
+          "default": "",
+          "pattern": "[a-z0-9 ]*",
+          "hint": "court ids such as scotus or ca9 nysd"
+        },
+        {
+          "name": "filedAfter",
+          "type": "string",
+          "required": false,
+          "description": "First filing date to include.",
+          "default": "",
+          "pattern": "(?:\\d{4}-\\d{2}-\\d{2})?",
+          "hint": "YYYY-MM-DD, or empty"
+        },
+        {
+          "name": "filedBefore",
+          "type": "string",
+          "required": false,
+          "description": "Last filing date to include.",
+          "default": "",
+          "pattern": "(?:\\d{4}-\\d{2}-\\d{2})?",
+          "hint": "YYYY-MM-DD, or empty"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of 20 results.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
         }
       ],
       "readOnly": true,
@@ -83,6 +180,847 @@
           },
           "expect": "result",
           "purpose": "A second public search returns opinions."
+        },
+        {
+          "args": {
+            "q": "\"fair use\"",
+            "order": "citeCount desc",
+            "court": "scotus",
+            "filedAfter": "2015-01-01",
+            "filedBefore": "2020-12-31"
+          },
+          "expect": "result",
+          "purpose": "Every filter at once: Supreme Court opinions on fair use from 2015 to 2020, most cited first."
+        },
+        {
+          "args": {
+            "q": "zzqqxxwvnothing"
+          },
+          "expect": "empty",
+          "purpose": "Words in no opinion."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getOpinion",
+            "arg": "opinionId"
+          }
+        },
+        {
+          "from": "citesId",
+          "to": {
+            "op": "listCitingOpinions",
+            "arg": "citesId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listCitingOpinions",
+      "description": "List the opinions that cite one opinion, most cited first: follow a case forward in time.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.courtlistener.com/?q=cites:(%7BcitesId%7D)&type=o&order_by=%7Border%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "citesId",
+          "at": [
+            "query:q"
+          ],
+          "template": "cites:({citesId})"
+        },
+        {
+          "param": "order",
+          "at": [
+            "query:order_by"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.courtlistener.com/?q=cites:({citesId})&type=o&order_by={order}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.courtlistener.com",
+        "path": "/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "id=url~/opinion/([0-9]+)/",
+          "caseName",
+          "url=url~^([^?]+)",
+          "dateFiled",
+          "status",
+          "citations",
+          "docketNumber",
+          "citedByCount=citedBy~([0-9,]+)",
+          "citesId=citedByUrl~cites(?:%3A|:)(?:%28|\\()([0-9]+)",
+          "snippet"
+        ],
+        "html": {
+          "items": "article, h2.alt:contains(had no results)",
+          "fields": {
+            "caseName": "a.visitable",
+            "url": "a.visitable@href",
+            "dateFiled": "time.meta-data-value@datetime",
+            "status": "span.meta-data-header:contains(Status) + span.meta-data-value",
+            "citations": "span.meta-data-header:contains(Citations) + span.meta-data-value",
+            "docketNumber": "span.meta-data-header:contains(Docket Number) + span.meta-data-value",
+            "citedBy": "a[rel=nofollow][href*=\"cites\"]",
+            "citedByUrl": "a[rel=nofollow][href*=\"cites\"]@href",
+            "snippet": "p.representation, div.col-md-offset-half > p",
+            "none": "strong"
+          }
+        },
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "citesId",
+          "type": "string",
+          "required": true,
+          "description": "The citesId of a searchOpinions result.",
+          "example": "145305",
+          "pattern": "[0-9]+",
+          "hint": "digits"
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "description": "Relevance, newest, oldest or most cited first.",
+          "default": "citeCount desc",
+          "enum": [
+            "score desc",
+            "dateFiled desc",
+            "dateFiled asc",
+            "citeCount desc"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of 20 results.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "citesId": "4545116",
+            "order": "dateFiled desc"
+          },
+          "expect": "result",
+          "purpose": "Newest citing opinions first."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getOpinion",
+            "arg": "opinionId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getOpinion",
+      "description": "Read an opinion: case, court, citations, judges, docket number and full text.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.courtlistener.com/opinion/%7BopinionId%7D/x/",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "opinionId",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.courtlistener.com/opinion/{opinionId}/x/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.courtlistener.com",
+        "path": "/opinion/*/x/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "caseName",
+          "court",
+          "citations=citations~Citations:\\s*(.+)",
+          "docketNumber=docketNumber~Docket Number:\\s*(.+)",
+          "judges=judges~Judges:\\s*(.+)",
+          "pdfUrl",
+          "opinions",
+          "texts"
+        ],
+        "html": {
+          "items": "html:has(#caption)",
+          "fields": {
+            "caseName": "#caption",
+            "court": "h4.case-court",
+            "citations": ".case-details li:contains(Citations)",
+            "docketNumber": ".case-details li:contains(Docket Number)",
+            "judges": ".case-details li:contains(Judges)",
+            "details": ".case-details",
+            "url": "link[rel=canonical]@href",
+            "pdfUrl": "a[href*=\"storage.courtlistener.com\"]@href",
+            "opinions": "all:#opinion-toc .sub-opinion",
+            "texts": "all:.subopinion-content"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "opinionId",
+          "type": "string",
+          "required": true,
+          "description": "The id of a searchOpinions result, the number in /opinion/<id>/.",
+          "example": "4748670",
+          "pattern": "[0-9]+",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "opinionId": "107252"
+          },
+          "expect": "result",
+          "purpose": "A landmark opinion."
+        }
+      ]
+    },
+    {
+      "name": "searchDockets",
+      "description": "Search federal court dockets (RECAP) by party, words, court and filing date.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.courtlistener.com/?q=%7Bq%7D&type=r&order_by=%7Border%7D&court=%7Bcourt%7D&filed_after=%7BfiledAfter%7D&filed_before=%7BfiledBefore%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "order",
+          "at": [
+            "query:order_by"
+          ]
+        },
+        {
+          "param": "court",
+          "at": [
+            "query:court"
+          ]
+        },
+        {
+          "param": "filedAfter",
+          "at": [
+            "query:filed_after"
+          ]
+        },
+        {
+          "param": "filedBefore",
+          "at": [
+            "query:filed_before"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.courtlistener.com/?q={q}&type=r&order_by={order}&court={court}&filed_after={filedAfter}&filed_before={filedBefore}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.courtlistener.com",
+        "path": "/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "docketId=url~/docket/([0-9]+)/",
+          "caseName",
+          "docketNumber",
+          "dateFiled",
+          "dateTerminated",
+          "natureOfSuit",
+          "cause",
+          "judge",
+          "topDocument",
+          "url=url~^([^?]+)"
+        ],
+        "html": {
+          "items": "article, h2.alt:contains(had no results)",
+          "fields": {
+            "none": "strong",
+            "caseName": "a.visitable",
+            "url": "a.visitable@href",
+            "docketNumber": "span.meta-data-header:contains(Docket Number) + span.meta-data-value",
+            "dateFiled": "time.meta-data-value@datetime",
+            "dateTerminated": "span.meta-data-header:contains(Date Terminated) + time@datetime",
+            "natureOfSuit": "span.meta-data-header:contains(Nature of Suit) + span.meta-data-value",
+            "cause": "span.meta-data-header:contains(Cause) + span.meta-data-value",
+            "judge": "span.meta-data-header:contains(Assigned To) + span.meta-data-value",
+            "topDocument": "h4 > a.visitable"
+          }
+        },
+        "key": "docketId"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Search terms or a CourtListener query: phrases in double quotes, AND, OR, fields such as caseName:, judge: or docketNumber:. caseName:openai finds a party in the case name.",
+          "example": "openai",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "description": "Relevance, newest filed, oldest filed, or newest entry first.",
+          "default": "score desc",
+          "enum": [
+            "score desc",
+            "dateFiled desc",
+            "dateFiled asc",
+            "entry_date_filed desc"
+          ]
+        },
+        {
+          "name": "court",
+          "type": "string",
+          "required": false,
+          "description": "CourtListener court id: scotus, ca1 to ca11, cadc, cafc, a district such as nysd or cand, or a state court such as cal. Several go with a space. Empty is every court.",
+          "default": "",
+          "pattern": "[a-z0-9 ]*",
+          "hint": "court ids such as scotus or ca9 nysd"
+        },
+        {
+          "name": "filedAfter",
+          "type": "string",
+          "required": false,
+          "description": "First filing date to include.",
+          "default": "",
+          "pattern": "(?:\\d{4}-\\d{2}-\\d{2})?",
+          "hint": "YYYY-MM-DD, or empty"
+        },
+        {
+          "name": "filedBefore",
+          "type": "string",
+          "required": false,
+          "description": "Last filing date to include.",
+          "default": "",
+          "pattern": "(?:\\d{4}-\\d{2}-\\d{2})?",
+          "hint": "YYYY-MM-DD, or empty"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of 20 results.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "caseName:openai",
+            "order": "dateFiled desc",
+            "court": "nysd",
+            "filedAfter": "2023-01-01",
+            "filedBefore": "2023-12-31"
+          },
+          "expect": "result",
+          "purpose": "Every filter at once: 2023 filings in the Southern District of New York with OpenAI in the case name."
+        },
+        {
+          "args": {
+            "q": "zzqqxxwvnothing"
+          },
+          "expect": "empty",
+          "purpose": "Words in no docket."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "docketId",
+          "to": {
+            "op": "listDocketEntries",
+            "arg": "docketId"
+          }
+        },
+        {
+          "from": "docketId",
+          "to": {
+            "op": "getDocket",
+            "arg": "docketId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getDocket",
+      "description": "Read a docket's header: case, court, number, judge, nature of suit and dates.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.courtlistener.com/docket/%7BdocketId%7D/x/",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "docketId",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.courtlistener.com/docket/{docketId}/x/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.courtlistener.com",
+        "path": "/docket/*/x/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "caseName",
+          "docketNumber",
+          "court",
+          "judge",
+          "citation",
+          "dateFiled",
+          "dateTerminated",
+          "lastFiling",
+          "cause",
+          "natureOfSuit",
+          "juryDemand",
+          "entryPages=entryPages~of\\s+([0-9]+)"
+        ],
+        "html": {
+          "items": "html:has(h1[data-type=\"search.Docket\"])",
+          "fields": {
+            "caseName": "h1 > span",
+            "docketNumber": "h1 > span + span",
+            "court": "h2:contains(Court)",
+            "judge": "span.meta-data-header:contains(Assigned To) + span.meta-data-value",
+            "citation": "span.meta-data-header:contains(Citation) + span.meta-data-value",
+            "dateFiled": "span.meta-data-header:contains(Date Filed) + span.meta-data-value",
+            "dateTerminated": "span.meta-data-header:contains(Date Terminated) + span.meta-data-value",
+            "lastFiling": "span.meta-data-header:contains(Date of Last Known Filing) + span.meta-data-value",
+            "cause": "span.meta-data-header:contains(Cause) + span.meta-data-value",
+            "natureOfSuit": "span.meta-data-header:contains(Nature of Suit) + span.meta-data-value",
+            "juryDemand": "span.meta-data-header:contains(Jury Demand) + span.meta-data-value",
+            "entryPages": "li.active > a:contains(Docket Entries)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "docketId",
+          "type": "string",
+          "required": true,
+          "description": "The docketId of a searchDockets result, the number in /docket/<id>/.",
+          "example": "67810584",
+          "pattern": "[0-9]+",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false
+    },
+    {
+      "name": "listDocketEntries",
+      "description": "List a docket's filings with number, date, description and document links, oldest or newest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.courtlistener.com/docket/%7BdocketId%7D/x/?order_by=%7Border%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "docketId",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "order",
+          "at": [
+            "query:order_by"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.courtlistener.com/docket/{docketId}/x/?order_by={order}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.courtlistener.com",
+        "path": "/docket/*/x/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "entry",
+          "dateFiled",
+          "description",
+          "shortDescriptions",
+          "documentUrls=documents",
+          "documentPages=pages"
+        ],
+        "html": {
+          "items": "#docket-entry-table > div[id^=\"entry-\"]",
+          "fields": {
+            "entry": "div.text-center > p",
+            "dateFiled": "div.col-sm-2 span@title",
+            "description": "div.col-lg-7 > p",
+            "shortDescriptions": "all:.recap-documents div.col-sm-5 > p",
+            "documents": "all:.recap-documents a[href^=\"https://storage.courtlistener.com\"]@href",
+            "pages": "all:.recap-documents a[href^=\"/docket/\"]@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "docketId",
+          "type": "string",
+          "required": true,
+          "description": "The docketId of a searchDockets result, the number in /docket/<id>/.",
+          "example": "67810584",
+          "pattern": "[0-9]+",
+          "hint": "digits"
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "description": "desc for the newest filing first, asc for the oldest first.",
+          "default": "desc",
+          "enum": [
+            "desc",
+            "asc"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of entries; getDocket gives how many there are.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "docketId": "67810584",
+            "order": "asc",
+            "page": 2
+          },
+          "expect": "result",
+          "purpose": "The oldest filings, second page."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "countResults",
+      "description": "Total number of opinions or dockets that match a search with the same filters.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.courtlistener.com/?q=%7Bq%7D&type=%7Btype%7D&court=%7Bcourt%7D&filed_after=%7BfiledAfter%7D&filed_before=%7BfiledBefore%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "type",
+          "at": [
+            "query:type"
+          ]
+        },
+        {
+          "param": "court",
+          "at": [
+            "query:court"
+          ]
+        },
+        {
+          "param": "filedAfter",
+          "at": [
+            "query:filed_after"
+          ]
+        },
+        {
+          "param": "filedBefore",
+          "at": [
+            "query:filed_before"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.courtlistener.com/?q={q}&type={type}&court={court}&filed_after={filedAfter}&filed_before={filedBefore}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.courtlistener.com",
+        "path": "/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "total=title~([0-9,]+) Results?"
+        ],
+        "html": {
+          "items": "html:has(title)",
+          "fields": {
+            "title": "title"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Search terms or a CourtListener query: phrases in double quotes, AND, OR, fields such as caseName:, judge: or docketNumber:.",
+          "example": "miranda warning",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "description": "o for opinions, r for federal dockets.",
+          "default": "o",
+          "enum": [
+            "o",
+            "r"
+          ]
+        },
+        {
+          "name": "court",
+          "type": "string",
+          "required": false,
+          "description": "CourtListener court id: scotus, ca1 to ca11, cadc, cafc, a district such as nysd or cand, or a state court such as cal. Several go with a space. Empty is every court.",
+          "default": "",
+          "pattern": "[a-z0-9 ]*",
+          "hint": "court ids such as scotus or ca9 nysd"
+        },
+        {
+          "name": "filedAfter",
+          "type": "string",
+          "required": false,
+          "description": "First filing date to include.",
+          "default": "",
+          "pattern": "(?:\\d{4}-\\d{2}-\\d{2})?",
+          "hint": "YYYY-MM-DD, or empty"
+        },
+        {
+          "name": "filedBefore",
+          "type": "string",
+          "required": false,
+          "description": "Last filing date to include.",
+          "default": "",
+          "pattern": "(?:\\d{4}-\\d{2}-\\d{2})?",
+          "hint": "YYYY-MM-DD, or empty"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "\"fair use\"",
+            "type": "o",
+            "court": "scotus",
+            "filedAfter": "2015-01-01",
+            "filedBefore": "2020-12-31"
+          },
+          "expect": "result",
+          "purpose": "Filters lower the count."
+        },
+        {
+          "args": {
+            "q": "openai",
+            "type": "r"
+          },
+          "expect": "result",
+          "purpose": "Dockets are counted apart from opinions."
         }
       ]
     }
