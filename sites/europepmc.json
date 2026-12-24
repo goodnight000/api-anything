@@ -589,9 +589,7 @@
           "authors=authorString",
           "journal=journalAbbreviation",
           "year=pubYear",
-          "citedByCount",
           "type=citationType",
-          "doi",
           "order=citedOrder"
         ]
       },

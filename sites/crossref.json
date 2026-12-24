@@ -567,8 +567,7 @@
           "title",
           "issn=ISSN",
           "publisher",
-          "works=counts.total-dois",
-          "subjects=subjects[*].name"
+          "works=counts.total-dois"
         ]
       },
       "params": [
