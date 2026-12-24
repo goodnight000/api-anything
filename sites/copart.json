@@ -1,0 +1,912 @@
+{
+  "name": "copart",
+  "displayName": "Copart",
+  "baseUrl": "https://www.copart.com",
+  "description": "Used, salvage and repairable cars at Copart's online auctions: search lots by make, model, year, mileage, title, damage and place, count them, and open one lot.",
+  "operations": [
+    {
+      "name": "searchLots",
+      "description": "Cars in Copart's auctions, 20 a page by default, with title type, damage, odometer, estimated retail value, current bid, auction time and yard.",
+      "request": {
+        "method": "POST",
+        "url": "https://www.copart.com/public/lots/search-results",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9",
+          "content-type": "application/json",
+          "x-requested-with": "XMLHttpRequest",
+          "origin": "https://www.copart.com",
+          "referer": "https://www.copart.com/lotSearchResults"
+        },
+        "body": "{\"query\":[\"*\"],\"filter\":{\"MAKE\":[\"lot_make_desc:\\\"{make}\\\"\"],\"MODL\":[\"*:*\"],\"YRMIN\":[\"*:*\"],\"YRMAX\":[\"*:*\"],\"ODMIN\":[\"*:*\"],\"ODMAX\":[\"*:*\"],\"TITL\":[\"*:*\"],\"COND\":[\"*:*\"],\"PRID\":[\"*:*\"],\"LOC\":[\"*:*\"],\"BIN\":[\"*:*\"],\"SOON\":[\"*:*\"]},\"exclusions\":[],\"sort\":[\"{sort}\",\"auction_date_utc asc\"],\"page\":0,\"size\":20,\"start\":0,\"watchListOnly\":false,\"bidEligibleVehiclesOnly\":false,\"bidStatus\":\"ALL\",\"freeFormSearch\":false,\"hideImages\":true,\"defaultSort\":false,\"vanityKeyword\":false,\"specificRowProvided\":false,\"displayName\":\"\",\"searchName\":\"\",\"backUrl\":\"\",\"includeTagByField\":{},\"rawParams\":{}}"
+      },
+      "slots": [
+        {
+          "param": "make",
+          "at": [
+            "body",
+            "json:/filter/MAKE/0"
+          ],
+          "template": "lot_make_desc:\"{make}\""
+        },
+        {
+          "param": "model",
+          "at": [
+            "body",
+            "json:/filter/MODL/0"
+          ],
+          "template": "lot_model_desc:\"{model}\""
+        },
+        {
+          "param": "minYear",
+          "at": [
+            "body",
+            "json:/filter/YRMIN/0"
+          ],
+          "template": "lot_year:[{minYear} TO *]"
+        },
+        {
+          "param": "maxYear",
+          "at": [
+            "body",
+            "json:/filter/YRMAX/0"
+          ],
+          "template": "lot_year:[* TO {maxYear}]"
+        },
+        {
+          "param": "minOdometer",
+          "at": [
+            "body",
+            "json:/filter/ODMIN/0"
+          ],
+          "template": "odometer_reading_received:[{minOdometer} TO *]"
+        },
+        {
+          "param": "maxOdometer",
+          "at": [
+            "body",
+            "json:/filter/ODMAX/0"
+          ],
+          "template": "odometer_reading_received:[* TO {maxOdometer}]"
+        },
+        {
+          "param": "title",
+          "at": [
+            "body",
+            "json:/filter/TITL/0"
+          ],
+          "template": "title_group_code:TITLEGROUP_{title}"
+        },
+        {
+          "param": "condition",
+          "at": [
+            "body",
+            "json:/filter/COND/0"
+          ],
+          "template": "lot_condition_code:CERT-{condition}"
+        },
+        {
+          "param": "damage",
+          "at": [
+            "body",
+            "json:/filter/PRID/0"
+          ],
+          "template": "damage_type_code:DAMAGECODE_{damage}"
+        },
+        {
+          "param": "state",
+          "at": [
+            "body",
+            "json:/filter/LOC/0"
+          ],
+          "template": "location_state:{state}"
+        },
+        {
+          "param": "buyNow",
+          "at": [
+            "body",
+            "json:/filter/BIN/0"
+          ],
+          "template": "buy_it_now_code:{buyNow}"
+        },
+        {
+          "param": "saleWithinDays",
+          "at": [
+            "body",
+            "json:/filter/SOON/0"
+          ],
+          "template": "auction_date_utc:[NOW TO NOW+{saleWithinDays}DAY]"
+        },
+        {
+          "param": "sort",
+          "at": [
+            "body",
+            "json:/sort/0"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "body",
+            "json:/page"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "body",
+            "json:/size"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.copart.com/lotSearchResults?free=true&query={make}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "www.copart.com",
+        "path": "/public/lots/search-results"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "failureWhen": [
+          {
+            "path": "returnCode",
+            "op": "ne",
+            "value": 1
+          }
+        ],
+        "extract": "data.results.content",
+        "pick": [
+          "lot=lotNumberStr",
+          "title=ld",
+          "year=lcy",
+          "make=mkn",
+          "model=lm",
+          "trim=ltd",
+          "vinMasked=fv",
+          "odometer=orr",
+          "odometerStatus=ord",
+          "titleType=tgd",
+          "titleDocument=td",
+          "condition=lcd",
+          "primaryDamage=dd",
+          "secondaryDamage=sdd",
+          "estimatedRetailValue=la",
+          "currency=cuc",
+          "currentBid=dynamicLotDetails.currentBid",
+          "buyNowPrice=bnp",
+          "saleStatus=ess",
+          "auctionTime=ad",
+          "yard=yn",
+          "city=locCity",
+          "state=locState",
+          "country=locCountry",
+          "body=bstl",
+          "engine=egn",
+          "cylinders=cy",
+          "fuel=ft",
+          "transmission=tmtp",
+          "drive=drv",
+          "color=clr",
+          "keys=hk",
+          "slug=ldu"
+        ],
+        "key": "lot"
+      },
+      "params": [
+        {
+          "name": "make",
+          "type": "string",
+          "required": true,
+          "description": "Make in capitals, such as TOYOTA, FORD or MERCEDES-BENZ.",
+          "example": "TOYOTA",
+          "pattern": "[A-Z0-9][A-Z0-9 .&/-]*",
+          "hint": "capitals, as Copart writes it"
+        },
+        {
+          "name": "model",
+          "type": "string",
+          "required": false,
+          "description": "Model in capitals, spelled as listModels gives it, such as COROLLA or F150.",
+          "example": "COROLLA",
+          "pattern": "[A-Z0-9][A-Z0-9 .&/+-]*",
+          "hint": "capitals, from listModels"
+        },
+        {
+          "name": "minYear",
+          "type": "string",
+          "required": false,
+          "description": "Model year from.",
+          "pattern": "(19|20)[0-9]{2}",
+          "hint": "a year, YYYY"
+        },
+        {
+          "name": "maxYear",
+          "type": "string",
+          "required": false,
+          "description": "Model year to.",
+          "pattern": "(19|20)[0-9]{2}",
+          "hint": "a year, YYYY"
+        },
+        {
+          "name": "minOdometer",
+          "type": "string",
+          "required": false,
+          "description": "Lowest odometer reading; 1 leaves out cars with no reading.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxOdometer",
+          "type": "string",
+          "required": false,
+          "description": "Highest odometer reading.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "C clean title, S salvage title, J non-repairable.",
+          "enum": [
+            "C",
+            "S",
+            "J"
+          ]
+        },
+        {
+          "name": "condition",
+          "type": "string",
+          "required": false,
+          "description": "D runs and drives, S engine starts, E enhanced.",
+          "enum": [
+            "D",
+            "S",
+            "E"
+          ]
+        },
+        {
+          "name": "damage",
+          "type": "string",
+          "required": false,
+          "description": "Primary damage: FR front, RR rear, SD side, HL hail, WA water or flood, MN minor dents, MC mechanical, NW normal wear, RO rollover, UN undercarriage, VN vandalism, TP top, AO all over, BN burn.",
+          "enum": [
+            "FR",
+            "RR",
+            "SD",
+            "HL",
+            "WA",
+            "MN",
+            "MC",
+            "NW",
+            "RO",
+            "UN",
+            "VN",
+            "TP",
+            "AO",
+            "BN"
+          ]
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter US state or Canadian province where the car stands, such as TX.",
+          "pattern": "[A-Z]{2}",
+          "hint": "two capitals, such as TX"
+        },
+        {
+          "name": "buyNow",
+          "type": "string",
+          "required": false,
+          "description": "B1 returns only cars with a Buy It Now price.",
+          "enum": [
+            "B1"
+          ]
+        },
+        {
+          "name": "saleWithinDays",
+          "type": "string",
+          "required": false,
+          "description": "Only cars whose auction is within this many days; cars with no date yet are left out.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "auction_date_type desc (lots with a sale date first, soonest first), odometer_reading_received asc, odometer_reading_received desc, lot_year desc or lot_year asc.",
+          "default": "auction_date_type desc",
+          "enum": [
+            "auction_date_type desc",
+            "odometer_reading_received asc",
+            "odometer_reading_received desc",
+            "lot_year desc",
+            "lot_year asc"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 0.",
+          "default": 0,
+          "example": 0,
+          "min": 0
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Lots per page, up to 100.",
+          "default": 20,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "lot",
+          "to": {
+            "op": "getLot",
+            "arg": "lot"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "make": "FORD",
+            "model": "F150",
+            "minYear": "2015",
+            "maxYear": "2020",
+            "minOdometer": "1",
+            "maxOdometer": "120000",
+            "title": "S",
+            "condition": "D",
+            "damage": "FR",
+            "state": "TX",
+            "sort": "lot_year desc",
+            "limit": 10
+          },
+          "expect": "result",
+          "purpose": "Ten filters set: each leaves out lots a plain F150 search returns."
+        },
+        {
+          "args": {
+            "make": "HONDA",
+            "model": "CIVIC",
+            "saleWithinDays": "14",
+            "maxOdometer": "100000",
+            "minOdometer": "1"
+          },
+          "expect": "result",
+          "purpose": "Civics that sell in the next two weeks."
+        },
+        {
+          "args": {
+            "make": "TOYOTA",
+            "buyNow": "B1"
+          },
+          "expect": "result",
+          "purpose": "Only lots with a Buy It Now price."
+        },
+        {
+          "args": {
+            "make": "TOYOTA",
+            "model": "ZZQXW"
+          },
+          "expect": "empty",
+          "purpose": "No lot has this model."
+        }
+      ]
+    },
+    {
+      "name": "countLots",
+      "description": "How many lots match a search. Takes the filters of searchLots.",
+      "request": {
+        "method": "POST",
+        "url": "https://www.copart.com/public/lots/search-results",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9",
+          "content-type": "application/json",
+          "x-requested-with": "XMLHttpRequest",
+          "origin": "https://www.copart.com",
+          "referer": "https://www.copart.com/lotSearchResults"
+        },
+        "body": "{\"query\":[\"*\"],\"filter\":{\"MAKE\":[\"lot_make_desc:\\\"{make}\\\"\"],\"MODL\":[\"*:*\"],\"YRMIN\":[\"*:*\"],\"YRMAX\":[\"*:*\"],\"ODMIN\":[\"*:*\"],\"ODMAX\":[\"*:*\"],\"TITL\":[\"*:*\"],\"COND\":[\"*:*\"],\"PRID\":[\"*:*\"],\"LOC\":[\"*:*\"],\"BIN\":[\"*:*\"],\"SOON\":[\"*:*\"]},\"exclusions\":[],\"sort\":[\"auction_date_type desc\",\"auction_date_utc asc\"],\"page\":0,\"size\":1,\"start\":0,\"watchListOnly\":false,\"bidEligibleVehiclesOnly\":false,\"bidStatus\":\"ALL\",\"freeFormSearch\":false,\"hideImages\":true,\"defaultSort\":false,\"vanityKeyword\":false,\"specificRowProvided\":false,\"displayName\":\"\",\"searchName\":\"\",\"backUrl\":\"\",\"includeTagByField\":{},\"rawParams\":{}}"
+      },
+      "slots": [
+        {
+          "param": "make",
+          "at": [
+            "body",
+            "json:/filter/MAKE/0"
+          ],
+          "template": "lot_make_desc:\"{make}\""
+        },
+        {
+          "param": "model",
+          "at": [
+            "body",
+            "json:/filter/MODL/0"
+          ],
+          "template": "lot_model_desc:\"{model}\""
+        },
+        {
+          "param": "minYear",
+          "at": [
+            "body",
+            "json:/filter/YRMIN/0"
+          ],
+          "template": "lot_year:[{minYear} TO *]"
+        },
+        {
+          "param": "maxYear",
+          "at": [
+            "body",
+            "json:/filter/YRMAX/0"
+          ],
+          "template": "lot_year:[* TO {maxYear}]"
+        },
+        {
+          "param": "minOdometer",
+          "at": [
+            "body",
+            "json:/filter/ODMIN/0"
+          ],
+          "template": "odometer_reading_received:[{minOdometer} TO *]"
+        },
+        {
+          "param": "maxOdometer",
+          "at": [
+            "body",
+            "json:/filter/ODMAX/0"
+          ],
+          "template": "odometer_reading_received:[* TO {maxOdometer}]"
+        },
+        {
+          "param": "title",
+          "at": [
+            "body",
+            "json:/filter/TITL/0"
+          ],
+          "template": "title_group_code:TITLEGROUP_{title}"
+        },
+        {
+          "param": "condition",
+          "at": [
+            "body",
+            "json:/filter/COND/0"
+          ],
+          "template": "lot_condition_code:CERT-{condition}"
+        },
+        {
+          "param": "damage",
+          "at": [
+            "body",
+            "json:/filter/PRID/0"
+          ],
+          "template": "damage_type_code:DAMAGECODE_{damage}"
+        },
+        {
+          "param": "state",
+          "at": [
+            "body",
+            "json:/filter/LOC/0"
+          ],
+          "template": "location_state:{state}"
+        },
+        {
+          "param": "buyNow",
+          "at": [
+            "body",
+            "json:/filter/BIN/0"
+          ],
+          "template": "buy_it_now_code:{buyNow}"
+        },
+        {
+          "param": "saleWithinDays",
+          "at": [
+            "body",
+            "json:/filter/SOON/0"
+          ],
+          "template": "auction_date_utc:[NOW TO NOW+{saleWithinDays}DAY]"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.copart.com/lotSearchResults?free=true&query={make}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "www.copart.com",
+        "path": "/public/lots/search-results"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "failureWhen": [
+          {
+            "path": "returnCode",
+            "op": "ne",
+            "value": 1
+          }
+        ],
+        "extract": "data.results",
+        "pick": [
+          "total=totalElements"
+        ]
+      },
+      "params": [
+        {
+          "name": "make",
+          "type": "string",
+          "required": true,
+          "description": "Make in capitals, such as TOYOTA, FORD or MERCEDES-BENZ.",
+          "example": "TOYOTA",
+          "pattern": "[A-Z0-9][A-Z0-9 .&/-]*",
+          "hint": "capitals, as Copart writes it"
+        },
+        {
+          "name": "model",
+          "type": "string",
+          "required": false,
+          "description": "Model in capitals, spelled as listModels gives it, such as COROLLA or F150.",
+          "example": "COROLLA",
+          "pattern": "[A-Z0-9][A-Z0-9 .&/+-]*",
+          "hint": "capitals, from listModels"
+        },
+        {
+          "name": "minYear",
+          "type": "string",
+          "required": false,
+          "description": "Model year from.",
+          "pattern": "(19|20)[0-9]{2}",
+          "hint": "a year, YYYY"
+        },
+        {
+          "name": "maxYear",
+          "type": "string",
+          "required": false,
+          "description": "Model year to.",
+          "pattern": "(19|20)[0-9]{2}",
+          "hint": "a year, YYYY"
+        },
+        {
+          "name": "minOdometer",
+          "type": "string",
+          "required": false,
+          "description": "Lowest odometer reading; 1 leaves out cars with no reading.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxOdometer",
+          "type": "string",
+          "required": false,
+          "description": "Highest odometer reading.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "description": "C clean title, S salvage title, J non-repairable.",
+          "enum": [
+            "C",
+            "S",
+            "J"
+          ]
+        },
+        {
+          "name": "condition",
+          "type": "string",
+          "required": false,
+          "description": "D runs and drives, S engine starts, E enhanced.",
+          "enum": [
+            "D",
+            "S",
+            "E"
+          ]
+        },
+        {
+          "name": "damage",
+          "type": "string",
+          "required": false,
+          "description": "Primary damage: FR front, RR rear, SD side, HL hail, WA water or flood, MN minor dents, MC mechanical, NW normal wear, RO rollover, UN undercarriage, VN vandalism, TP top, AO all over, BN burn.",
+          "enum": [
+            "FR",
+            "RR",
+            "SD",
+            "HL",
+            "WA",
+            "MN",
+            "MC",
+            "NW",
+            "RO",
+            "UN",
+            "VN",
+            "TP",
+            "AO",
+            "BN"
+          ]
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter US state or Canadian province where the car stands, such as TX.",
+          "pattern": "[A-Z]{2}",
+          "hint": "two capitals, such as TX"
+        },
+        {
+          "name": "buyNow",
+          "type": "string",
+          "required": false,
+          "description": "B1 returns only cars with a Buy It Now price.",
+          "enum": [
+            "B1"
+          ]
+        },
+        {
+          "name": "saleWithinDays",
+          "type": "string",
+          "required": false,
+          "description": "Only cars whose auction is within this many days; cars with no date yet are left out.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "make": "FORD",
+            "model": "F150",
+            "minYear": "2015",
+            "maxYear": "2020",
+            "minOdometer": "1",
+            "maxOdometer": "120000",
+            "title": "S",
+            "condition": "D",
+            "damage": "FR",
+            "state": "TX"
+          },
+          "expect": "result",
+          "purpose": "Ten filters count fewer than every F150."
+        }
+      ]
+    },
+    {
+      "name": "listModels",
+      "description": "The model names of a make that have lots now, spelled as searchLots takes them.",
+      "request": {
+        "method": "POST",
+        "url": "https://www.copart.com/public/lots/search-results",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9",
+          "content-type": "application/json",
+          "x-requested-with": "XMLHttpRequest",
+          "origin": "https://www.copart.com",
+          "referer": "https://www.copart.com/lotSearchResults"
+        },
+        "body": "{\"query\":[\"*\"],\"filter\":{\"MAKE\":[\"lot_make_desc:\\\"{make}\\\"\"],\"MODL\":[\"*:*\"],\"YRMIN\":[\"*:*\"],\"YRMAX\":[\"*:*\"],\"ODMIN\":[\"*:*\"],\"ODMAX\":[\"*:*\"],\"TITL\":[\"*:*\"],\"COND\":[\"*:*\"],\"PRID\":[\"*:*\"],\"LOC\":[\"*:*\"],\"BIN\":[\"*:*\"],\"SOON\":[\"*:*\"]},\"exclusions\":[],\"sort\":[\"auction_date_type desc\",\"auction_date_utc asc\"],\"page\":0,\"size\":1,\"start\":0,\"watchListOnly\":false,\"bidEligibleVehiclesOnly\":false,\"bidStatus\":\"ALL\",\"freeFormSearch\":false,\"hideImages\":true,\"defaultSort\":false,\"vanityKeyword\":false,\"specificRowProvided\":false,\"displayName\":\"\",\"searchName\":\"\",\"backUrl\":\"\",\"includeTagByField\":{},\"rawParams\":{}}"
+      },
+      "slots": [
+        {
+          "param": "make",
+          "at": [
+            "body",
+            "json:/filter/MAKE/0"
+          ],
+          "template": "lot_make_desc:\"{make}\""
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.copart.com/lotSearchResults?free=true&query={make}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "www.copart.com",
+        "path": "/public/lots/search-results"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "failureWhen": [
+          {
+            "path": "returnCode",
+            "op": "ne",
+            "value": 1
+          }
+        ],
+        "extract": "data.results.facetFields[*].facetCounts",
+        "pick": [
+          "model=query~^lot_model_desc:\"(.+)\"$"
+        ]
+      },
+      "params": [
+        {
+          "name": "make",
+          "type": "string",
+          "required": true,
+          "description": "Make in capitals, such as TOYOTA, FORD or MERCEDES-BENZ.",
+          "example": "TOYOTA",
+          "pattern": "[A-Z0-9][A-Z0-9 .&/-]*",
+          "hint": "capitals, as Copart writes it"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "model",
+          "to": {
+            "op": "searchLots",
+            "arg": "model"
+          }
+        },
+        {
+          "from": "model",
+          "to": {
+            "op": "countLots",
+            "arg": "model"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "make": "MAZDA"
+          },
+          "expect": "result",
+          "purpose": "Another make has other models."
+        }
+      ]
+    },
+    {
+      "name": "getLot",
+      "description": "One lot: title type and document, damage, condition, odometer, engine, estimated retail value, current bid, Buy It Now price, auction time and yard.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.copart.com/public/data/lotdetails/solr/%7Blot%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9",
+          "x-requested-with": "XMLHttpRequest",
+          "referer": "https://www.copart.com/lotSearchResults"
+        }
+      },
+      "slots": [
+        {
+          "param": "lot",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.copart.com/lot/{lot}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.copart.com",
+        "path": "/public/data/lotdetails/solr/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "failureWhen": [
+          {
+            "path": "returnCode",
+            "op": "ne",
+            "value": 1
+          },
+          {
+            "path": "data.lotDetails",
+            "op": "eq",
+            "value": null
+          }
+        ],
+        "extract": "data.lotDetails",
+        "pick": [
+          "lot=lotNumberStr",
+          "title=ld",
+          "year=lcy",
+          "make=mkn",
+          "model=lm",
+          "trim=ltd",
+          "vinMasked=fv",
+          "odometer=orr",
+          "odometerStatus=ord",
+          "titleType=tgd",
+          "titleDocument=td",
+          "condition=lcd",
+          "primaryDamage=dd",
+          "secondaryDamage=sdd",
+          "estimatedRetailValue=la",
+          "currency=cuc",
+          "currentBid=dynamicLotDetails.currentBid",
+          "buyNowPrice=bnp",
+          "saleStatus=ess",
+          "auctionTime=ad",
+          "yard=yn",
+          "city=locCity",
+          "state=locState",
+          "country=locCountry",
+          "body=bstl",
+          "engine=egn",
+          "cylinders=cy",
+          "fuel=ft",
+          "transmission=tmtp",
+          "drive=drv",
+          "color=clr",
+          "keys=hk",
+          "slug=ldu",
+          "sold=lotSold",
+          "interiorColor=int_color",
+          "lastUpdated=lu"
+        ]
+      },
+      "params": [
+        {
+          "name": "lot",
+          "type": "string",
+          "required": true,
+          "description": "Lot number from searchLots.",
+          "example": "76668856",
+          "pattern": "[0-9]{6,10}",
+          "hint": "the digits in copart.com/lot/<number>"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "lot": "75462296"
+          },
+          "expect": "result",
+          "purpose": "Another lot, held out from the example."
+        }
+      ]
+    }
+  ]
+}
