@@ -130,6 +130,7 @@ export interface HarOptions {
 
 /**
  * Read a HAR 1.2 document as one capture run (`log.entries[]`, ids 1-based in file order).
+ * A WebSocket's entry is left out, and the others keep their ids.
  * Requests keep their headers, body and answer; the page comes from the document requests, and the
  * cookies the entries sent or set become the run's jar. No browser and no network.
  */
@@ -155,6 +156,8 @@ export function parseHar(value: unknown, options: HarOptions = {}): CaptureFile 
     } catch {
       throw new HarError(`HAR entry ${index + 1}'s request URL is not an absolute URL`);
     }
+    // a page's WebSocket is an entry too, and never a request to learn: a capture holds none
+    if (url.protocol === "ws:" || url.protocol === "wss:") return;
     if (url.protocol !== "http:" && url.protocol !== "https:")
       throw new HarError(`HAR entry ${index + 1}'s request URL is not http or https`);
     const headers = headersOf(request.headers);

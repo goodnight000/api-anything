@@ -177,6 +177,28 @@ test("a HAR without _resourceType infers it, and a form body from postData.param
   assert.equal(capture.exchanges[1]?.response?.body, "{}");
 });
 
+test("a WebSocket's entry is left out, and the requests after it keep their ids", () => {
+  const capture = parseHar(
+    har([
+      page("https://har.example/"),
+      {
+        _resourceType: "websocket",
+        _webSocketMessages: [{ type: "receive", time: 1767323045, opcode: 1, data: "hi" }],
+        request: { method: "GET", url: "wss://live.har.example/socket", headers: [] },
+        response: { status: 101, headers: [], content: { size: 0, mimeType: "x-unknown" } },
+      },
+      { ...page("https://har.example/api/users?q=alice", "application/json", "[]"), _resourceType: "fetch" },
+    ]),
+  );
+  assert.deepEqual(
+    capture.exchanges.map((e) => [e.id, e.request.url]),
+    [
+      [1, "https://har.example/"],
+      [3, "https://har.example/api/users?q=alice"],
+    ],
+  );
+});
+
 test("a HAR that is not one says what is wrong", () => {
   assert.throws(() => parseHar({}), HarError);
   assert.throws(() => parseHar({ log: { entries: [] } }), /no requests/);
