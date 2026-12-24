@@ -37,7 +37,8 @@ Verified 2026-12-24, logged out, over plain HTTP (tier 1), from a fresh home. Al
 | `marketTrends`, `nearbyRegions` | `region/{type}/{id}/99/trends`, `.../more-resources` |
 
 - Compared with the Austin page for 300,000 to 500,000 dollars and 3 or more beds: the page said 1,327
-  homes, `countHomes` 1,323 a few minutes later, the number the page's own data carried.
+  homes, `countHomes` 1,323 a few minutes later, the number the page's own data carried. All 41 homes drawn on
+  that page agreed with `searchHomes` on price, address, size and beds.
 - Each filter was sent alone on 100 homes and its range checked: listing size 2,000 to 2,200, year 2000 to
   2010, price 400,000 to 450,000 and 3 or more baths all held for homes for sale. `min_sqft` and
   `max_sqft` alone are ignored; `min_listing_approx_size` and `max_listing_approx_size` work. Without
