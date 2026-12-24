@@ -1,0 +1,1221 @@
+{
+  "name": "myanimelist",
+  "displayName": "MyAnimeList",
+  "baseUrl": "https://myanimelist.net",
+  "pace": {
+    "minIntervalMs": 1500
+  },
+  "description": "Anime and manga on MyAnimeList: search with filters, rankings, seasonal charts with where to stream, details, episodes with ratings, recommendations and reviews.",
+  "operations": [
+    {
+      "name": "searchAnime",
+      "description": "Search anime by title, with type, status and minimum score filters, 50 a page: id, title, type, episodes, score, start and end dates, members and a synopsis excerpt.",
+      "request": {
+        "method": "GET",
+        "url": "https://myanimelist.net/anime.php?cat=anime&q=%7Bq%7D&type=0&score=0&status=0&o=0&w=1&c%5B%5D=a&c%5B%5D=b&c%5B%5D=c&c%5B%5D=d&c%5B%5D=e&c%5B%5D=f&show=0",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "type",
+          "at": [
+            "query:type"
+          ]
+        },
+        {
+          "param": "minScore",
+          "at": [
+            "query:score"
+          ]
+        },
+        {
+          "param": "status",
+          "at": [
+            "query:status"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:o"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:show"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://myanimelist.net/anime.php?cat=anime&q={q}&type={type}&score={minScore}&status={status}&o={sort}&w=1&c%5B%5D=a&c%5B%5D=b&c%5B%5D=c&c%5B%5D=d&c%5B%5D=e&c%5B%5D=f&show={offset}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "myanimelist.net",
+        "path": "/anime.php"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "id=url~/anime/(\\d+)",
+          "title",
+          "type",
+          "episodes",
+          "score",
+          "startDate",
+          "endDate",
+          "members",
+          "synopsis",
+          "url"
+        ],
+        "html": {
+          "items": ".js-block-list tr:has(a.hoverinfo_trigger strong), .normal_header + div:contains(\"No titles that matched\"), h1.h1:contains(\"404 Not Found\")",
+          "fields": {
+            "notFound": "",
+            "title": "a.hoverinfo_trigger strong",
+            "url": "a.hoverinfo_trigger@href",
+            "synopsis": ".pt4",
+            "type": "td:nth-child(3)",
+            "episodes": "td:nth-child(4)",
+            "score": "td:nth-child(5)",
+            "startDate": "td:nth-child(6)",
+            "endDate": "td:nth-child(7)",
+            "members": "td:nth-child(8)"
+          }
+        },
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Title words, at least 3 characters",
+          "example": "naruto",
+          "pattern": ".{3,100}",
+          "hint": "at least 3 characters"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "description": "0 any, 1 TV, 2 OVA, 3 movie, 4 special, 5 ONA, 6 music",
+          "default": "0",
+          "enum": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6"
+          ]
+        },
+        {
+          "name": "minScore",
+          "type": "number",
+          "required": false,
+          "description": "Lowest score to keep, 0 for any",
+          "default": 0,
+          "min": 0,
+          "max": 10
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "0 any, 1 airing now, 2 finished, 3 not yet aired",
+          "default": "0",
+          "enum": [
+            "0",
+            "1",
+            "2",
+            "3"
+          ]
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Sort column: 0 relevance, 3 score, 2 start date, 7 members (most first for score, date and members)",
+          "default": "0",
+          "enum": [
+            "0",
+            "2",
+            "3",
+            "7"
+          ]
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Rows to skip: 50 rows a page, so 0, 50, 100...",
+          "default": 0,
+          "min": 0,
+          "max": 100000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "naruto",
+            "type": "3",
+            "sort": "3"
+          },
+          "expect": "result",
+          "purpose": "Only movies, best score first: leaves out the TV series that lead the example."
+        },
+        {
+          "args": {
+            "q": "naruto",
+            "status": "3"
+          },
+          "expect": "result",
+          "purpose": "Only titles not yet aired: leaves out the finished series."
+        },
+        {
+          "args": {
+            "q": "naruto",
+            "minScore": 9
+          },
+          "expect": "empty",
+          "purpose": "No Naruto title scores 9: a floor the server ignored would return rows."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getAnime",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "getEpisodes",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "getRecommendations",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchManga",
+      "description": "Search manga, light novels and manhwa by title, with type and status filters, 50 a page: id, title, type, volumes, score and a synopsis excerpt.",
+      "request": {
+        "method": "GET",
+        "url": "https://myanimelist.net/manga.php?cat=manga&q=%7Bq%7D&type=0&status=0&show=0",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "type",
+          "at": [
+            "query:type"
+          ]
+        },
+        {
+          "param": "status",
+          "at": [
+            "query:status"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:show"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://myanimelist.net/manga.php?cat=manga&q={q}&type={type}&status={status}&show={offset}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "myanimelist.net",
+        "path": "/manga.php"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "id=url~/manga/(\\d+)",
+          "title",
+          "type",
+          "volumes",
+          "score",
+          "synopsis",
+          "url"
+        ],
+        "html": {
+          "items": ".js-block-list tr:has(a.hoverinfo_trigger strong), .normal_header + div:contains(\"No titles that matched\"), h1.h1:contains(\"404 Not Found\")",
+          "fields": {
+            "notFound": "",
+            "title": "a.hoverinfo_trigger strong",
+            "url": "a.hoverinfo_trigger@href",
+            "synopsis": ".pt4",
+            "type": "td:nth-child(3)",
+            "volumes": "td:nth-child(4)",
+            "score": "td:nth-child(5)"
+          }
+        },
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Title words, at least 3 characters",
+          "example": "berserk",
+          "pattern": ".{3,100}",
+          "hint": "at least 3 characters"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "description": "0 any, 1 manga, 2 light novel, 3 one-shot, 4 doujinshi, 5 manhwa, 6 manhua, 8 novel",
+          "default": "0",
+          "enum": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "8"
+          ]
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "0 any, 1 publishing, 2 finished, 3 not yet published, 4 on hiatus, 5 discontinued",
+          "default": "0",
+          "enum": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+          ]
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Rows to skip: 50 rows a page, so 0, 50, 100...",
+          "default": 0,
+          "min": 0,
+          "max": 100000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "overlord",
+            "type": "2"
+          },
+          "expect": "result",
+          "purpose": "Only light novels: leaves out the manga of the same name."
+        },
+        {
+          "args": {
+            "q": "zzqqxjv"
+          },
+          "expect": "input",
+          "purpose": "MyAnimeList answers 404 for a search with no results."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getManga",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getAnime",
+      "description": "One anime: titles, score with its vote count, rank, popularity, episodes, status, air dates, season, studios, source, genres, duration, age rating, synopsis, sequels and adaptations, and where to stream it.",
+      "request": {
+        "method": "GET",
+        "url": "https://myanimelist.net/anime/%7Bid%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://myanimelist.net/anime/{id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "myanimelist.net",
+        "path": "/anime/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "[0]",
+        "pick": [
+          "title",
+          "english=english~: (.+)",
+          "japanese=japanese~: (.+)",
+          "score",
+          "scoredBy=scoredBy~by ([\\d,]+)",
+          "rank=rank~#(\\d+)2 ",
+          "popularity=popularity~#(\\d+)",
+          "members=members~: (.+)",
+          "type=type~: (.+)",
+          "episodes=episodes~: (.+)",
+          "status=status~: (.+)",
+          "aired=aired~: (.+)",
+          "premiered=premiered~: (.+)",
+          "broadcast=broadcast~: (.+)",
+          "studios",
+          "source=source~: (.+)",
+          "genres",
+          "duration=duration~: (.+)",
+          "ageRating=ageRating~: (.+)",
+          "synopsis",
+          "related",
+          "relatedUrls",
+          "streaming"
+        ],
+        "html": {
+          "items": "#contentWrapper",
+          "fields": {
+            "notFound": "h1.h1",
+            "title": "h1.title-name strong",
+            "english": ".leftside .spaceit_pad:has(> .dark_text:contains(\"English:\"))",
+            "japanese": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Japanese:\"))",
+            "score": "[itemprop=ratingValue]",
+            "scoredBy": ".js-statistics-info[data-id=info1]",
+            "rank": ".js-statistics-info[data-id=info2]",
+            "popularity": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Popularity:\"))",
+            "members": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Members:\"))",
+            "type": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Type:\"))",
+            "episodes": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Episodes:\"))",
+            "status": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Status:\"))",
+            "aired": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Aired:\"))",
+            "premiered": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Premiered:\"))",
+            "broadcast": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Broadcast:\"))",
+            "studios": "all:.leftside .spaceit_pad:has(> .dark_text:contains(\"Studios:\")) a",
+            "source": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Source:\"))",
+            "genres": "all:.leftside a[href*=\"/genre/\"]",
+            "duration": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Duration:\"))",
+            "ageRating": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Rating:\"))",
+            "synopsis": "[itemprop=description]",
+            "related": "all:.related-entries .entry .content",
+            "relatedUrls": "all:.related-entries .entry .title a@href",
+            "streaming": "all:.broadcasts a.broadcast-item@title"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "MyAnimeList anime id, the number in /anime/<id>/... (from a search or a ranking)",
+          "example": "20",
+          "pattern": "\\d{1,7}",
+          "hint": "a numeric MyAnimeList id such as 20"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "5114"
+          },
+          "expect": "result",
+          "purpose": "Another series: Fullmetal Alchemist: Brotherhood."
+        },
+        {
+          "args": {
+            "id": "9999999"
+          },
+          "expect": "input",
+          "purpose": "An id MyAnimeList does not have."
+        }
+      ]
+    },
+    {
+      "name": "getManga",
+      "description": "One manga or novel: titles, score with its vote count, rank, popularity, volumes, chapters, status, dates, genres, authors, magazine, synopsis and related entries.",
+      "request": {
+        "method": "GET",
+        "url": "https://myanimelist.net/manga/%7Bid%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://myanimelist.net/manga/{id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "myanimelist.net",
+        "path": "/manga/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "[0]",
+        "pick": [
+          "title",
+          "english=english~: (.+)",
+          "japanese=japanese~: (.+)",
+          "score",
+          "scoredBy=scoredBy~by ([\\d,]+)",
+          "rank=rank~#(\\d+)2 ",
+          "popularity=popularity~#(\\d+)",
+          "members=members~: (.+)",
+          "type=type~: (.+)",
+          "volumes=volumes~: (.+)",
+          "chapters=chapters~: (.+)",
+          "status=status~: (.+)",
+          "published=published~: (.+)",
+          "genres",
+          "authors",
+          "serialization=serialization~: (.+)",
+          "synopsis",
+          "related",
+          "relatedUrls"
+        ],
+        "html": {
+          "items": "#contentWrapper",
+          "fields": {
+            "notFound": "h1.h1",
+            "title": "h1 [itemprop=name]",
+            "english": ".leftside .spaceit_pad:has(> .dark_text:contains(\"English:\"))",
+            "japanese": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Japanese:\"))",
+            "score": "[itemprop=ratingValue]",
+            "scoredBy": ".js-statistics-info[data-id=info1]",
+            "rank": ".js-statistics-info[data-id=info2]",
+            "popularity": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Popularity:\"))",
+            "members": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Members:\"))",
+            "type": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Type:\"))",
+            "volumes": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Volumes:\"))",
+            "chapters": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Chapters:\"))",
+            "status": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Status:\"))",
+            "published": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Published:\"))",
+            "genres": "all:.leftside a[href*=\"/genre/\"]",
+            "authors": "all:.leftside .spaceit_pad:has(> .dark_text:contains(\"Authors:\")) a",
+            "serialization": ".leftside .spaceit_pad:has(> .dark_text:contains(\"Serialization:\"))",
+            "synopsis": "[itemprop=description]",
+            "related": "all:.related-entries .entry .content",
+            "relatedUrls": "all:.related-entries .entry .title a@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "MyAnimeList manga id, the number in /manga/<id>/... (from a search or a ranking)",
+          "example": "2",
+          "pattern": "\\d{1,7}",
+          "hint": "a numeric MyAnimeList id such as 20"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "13"
+          },
+          "expect": "result",
+          "purpose": "Another manga: One Piece."
+        }
+      ]
+    },
+    {
+      "name": "topAnime",
+      "description": "MyAnimeList's top anime ranking, 50 a page: rank, id, title, type, episodes, dates, members and score.",
+      "request": {
+        "method": "GET",
+        "url": "https://myanimelist.net/topanime.php?type=all&limit=0",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "list",
+          "at": [
+            "query:type"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://myanimelist.net/topanime.php?type={list}&limit={offset}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "myanimelist.net",
+        "path": "/topanime.php"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "rank",
+          "id=url~/anime/(\\d+)",
+          "title",
+          "score",
+          "type=info~^([A-Za-z -]+?) \\(",
+          "episodes=info~\\((\\S+) eps\\)",
+          "dates=info~\\) (.*?) [\\d,]+ members",
+          "members=info~([\\d,]+) members",
+          "url"
+        ],
+        "html": {
+          "items": "tr.ranking-list, h1.h1:contains(\"404 Not Found\")",
+          "fields": {
+            "notFound": "",
+            "rank": ".top-anime-rank-text",
+            "title": "h3 a",
+            "url": "h3 a@href",
+            "info": ".information",
+            "score": "td.score .score-label"
+          }
+        },
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "list",
+          "type": "string",
+          "required": false,
+          "description": "Which ranking",
+          "default": "all",
+          "enum": [
+            "all",
+            "airing",
+            "upcoming",
+            "tv",
+            "movie",
+            "ova",
+            "ona",
+            "special",
+            "bypopularity",
+            "favorite"
+          ]
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Rows to skip: 50 rows a page, so 0, 50, 100...",
+          "default": 0,
+          "min": 0,
+          "max": 100000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "list": "upcoming",
+            "offset": 50
+          },
+          "expect": "result",
+          "purpose": "Another ranking's second page: its first row is rank 51."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getAnime",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "topManga",
+      "description": "MyAnimeList's top manga ranking, 50 a page: rank, id, title, type, volumes, dates, members and score.",
+      "request": {
+        "method": "GET",
+        "url": "https://myanimelist.net/topmanga.php?type=all&limit=0",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "list",
+          "at": [
+            "query:type"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://myanimelist.net/topmanga.php?type={list}&limit={offset}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "myanimelist.net",
+        "path": "/topmanga.php"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "rank",
+          "id=url~/manga/(\\d+)",
+          "title",
+          "score",
+          "type=info~^([A-Za-z -]+?) \\(",
+          "volumes=info~\\((\\S+) vols\\)",
+          "dates=info~\\) (.*?) [\\d,]+ members",
+          "members=info~([\\d,]+) members",
+          "url"
+        ],
+        "html": {
+          "items": "tr.ranking-list, h1.h1:contains(\"404 Not Found\")",
+          "fields": {
+            "notFound": "",
+            "rank": ".top-anime-rank-text",
+            "title": "h3 a",
+            "url": "h3 a@href",
+            "info": ".information",
+            "score": "td.score .score-label"
+          }
+        },
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "list",
+          "type": "string",
+          "required": false,
+          "description": "Which ranking",
+          "default": "all",
+          "enum": [
+            "all",
+            "manga",
+            "lightnovels",
+            "novels",
+            "oneshots",
+            "doujin",
+            "manhwa",
+            "manhua",
+            "bypopularity",
+            "favorite"
+          ]
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Rows to skip: 50 rows a page, so 0, 50, 100...",
+          "default": 0,
+          "min": 0,
+          "max": 100000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "list": "lightnovels",
+            "offset": 50
+          },
+          "expect": "result",
+          "purpose": "Another ranking's second page: its first row is rank 51."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getManga",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "seasonAnime",
+      "description": "A season's anime chart (new, continuing, movies, OVA and ONA): id, title, score, members, start date (YYYYMMDD), episodes, genres, studio, source and streaming services. A season holds about 200 rows.",
+      "request": {
+        "method": "GET",
+        "url": "https://myanimelist.net/anime/season/%7Byear%7D/%7Bseason%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "year",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "season",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://myanimelist.net/anime/season/{year}/{season}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "myanimelist.net",
+        "path": "/anime/season/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "id=url~/anime/(\\d+)",
+          "title",
+          "english",
+          "score",
+          "members",
+          "startDate=info~^(\\w+ \\d*,? ?\\d{4})",
+          "episodes=info~(\\S+) eps?",
+          "duration=info~(\\d+) min",
+          "genres",
+          "studio",
+          "source",
+          "streaming",
+          "url"
+        ],
+        "html": {
+          "items": ".js-anime-category-producer",
+          "fields": {
+            "title": "h2 a",
+            "url": "h2 a@href",
+            "english": "h3.h3_anime_subtitle",
+            "info": ".prodsrc .info",
+            "genres": "all:.genre a",
+            "studio": ".properties .property:first-child .item",
+            "source": ".properties .property:nth-child(2) .item",
+            "score": ".information .score, .scormem .score",
+            "members": ".scormem .member",
+            "synopsis": ".synopsis p",
+            "streaming": "all:.broadcast a.broadcast-item@title"
+          }
+        },
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "year",
+          "type": "string",
+          "required": true,
+          "description": "Year of the season",
+          "example": "2026",
+          "pattern": "(?:19|20)\\d{2}",
+          "hint": "YYYY"
+        },
+        {
+          "name": "season",
+          "type": "string",
+          "required": true,
+          "description": "winter starts in January, spring in April, summer in July, fall in October",
+          "example": "fall",
+          "enum": [
+            "winter",
+            "spring",
+            "summer",
+            "fall"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "year": "2024",
+            "season": "spring"
+          },
+          "expect": "result",
+          "purpose": "Another season, with other titles."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getAnime",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getEpisodes",
+      "description": "A series' episode list, 100 a page: number, title, Japanese title, air date, average poll rating out of 5, and filler or recap marks.",
+      "request": {
+        "method": "GET",
+        "url": "https://myanimelist.net/anime/%7Bid%7D/_/episode?offset=0",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://myanimelist.net/anime/{id}/_/episode?offset={offset}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "myanimelist.net",
+        "path": "/anime/*/_/episode"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "number",
+          "title",
+          "japanese",
+          "aired",
+          "rating",
+          "mark"
+        ],
+        "html": {
+          "items": "tr.episode-list-data, h1.h1:contains(\"404 Not Found\")",
+          "fields": {
+            "notFound": "",
+            "number": ".episode-number",
+            "title": ".episode-title a",
+            "japanese": ".episode-title > span:last-child",
+            "aired": ".episode-aired",
+            "rating": ".episode-poll .value",
+            "mark": ".icon-episode-type-bg"
+          }
+        },
+        "key": "number"
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "MyAnimeList anime id, the number in /anime/<id>/... (from a search or a ranking)",
+          "example": "20",
+          "pattern": "\\d{1,7}",
+          "hint": "a numeric MyAnimeList id such as 20"
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Rows to skip: 100 rows a page, so 0, 100, 200...",
+          "default": 0,
+          "min": 0,
+          "max": 100000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "20",
+            "offset": 200
+          },
+          "expect": "result",
+          "purpose": "The third page starts at episode 201."
+        },
+        {
+          "args": {
+            "id": "9999999"
+          },
+          "expect": "input",
+          "purpose": "An id MyAnimeList does not have."
+        }
+      ]
+    },
+    {
+      "name": "getRecommendations",
+      "description": "Titles users recommend to people who liked this anime, most recommended first: id, title, how many more users agree, and the first user's reason.",
+      "request": {
+        "method": "GET",
+        "url": "https://myanimelist.net/anime/%7Bid%7D/_/userrecs",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://myanimelist.net/anime/{id}/_/userrecs"
+      },
+      "match": {
+        "method": "GET",
+        "host": "myanimelist.net",
+        "path": "/anime/*/_/userrecs"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "id=url~/anime/(\\d+)",
+          "title",
+          "moreUsers",
+          "reason",
+          "url"
+        ],
+        "html": {
+          "items": ".js-scrollfix-bottom-rel > .borderClass, h1.h1:contains(\"404 Not Found\")",
+          "fields": {
+            "notFound": "",
+            "title": "td > div > a > strong",
+            "url": ".picSurround a@href",
+            "moreUsers": ".js-similar-recommendations-button strong",
+            "reason": ".detail-user-recs-text"
+          }
+        },
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "MyAnimeList anime id, the number in /anime/<id>/... (from a search or a ranking)",
+          "example": "20",
+          "pattern": "\\d{1,7}",
+          "hint": "a numeric MyAnimeList id such as 20"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "5114"
+          },
+          "expect": "result",
+          "purpose": "Another series has other recommendations."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getAnime",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getReviews",
+      "description": "User reviews of an anime, 20 a page: date, verdict (Recommended, Mixed Feelings, Not Recommended) and the opening of the text.",
+      "request": {
+        "method": "GET",
+        "url": "https://myanimelist.net/anime/%7Bid%7D/_/reviews?p=1",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:p"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://myanimelist.net/anime/{id}/_/reviews?p={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "myanimelist.net",
+        "path": "/anime/*/_/reviews"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "date",
+          "verdict",
+          "text",
+          "url"
+        ],
+        "html": {
+          "items": ".review-element, h1.h1:contains(\"404 Not Found\")",
+          "fields": {
+            "notFound": "",
+            "date": ".update_at",
+            "verdict": ".tags .tag",
+            "text": ".text",
+            "url": ".open a@href"
+          }
+        },
+        "key": "url"
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "MyAnimeList anime id, the number in /anime/<id>/... (from a search or a ranking)",
+          "example": "20",
+          "pattern": "\\d{1,7}",
+          "hint": "a numeric MyAnimeList id such as 20"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, 20 reviews a page",
+          "default": 1,
+          "min": 1,
+          "max": 1000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "5114",
+            "page": 2
+          },
+          "expect": "result",
+          "purpose": "Another series' second page."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    }
+  ]
+}
