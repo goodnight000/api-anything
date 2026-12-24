@@ -1,0 +1,666 @@
+{
+  "name": "printables",
+  "displayName": "Printables",
+  "baseUrl": "https://www.printables.com",
+  "pace": {
+    "minIntervalMs": 1500
+  },
+  "description": "3D models to print on Printables: search and rank by downloads, likes, makes and rating, with a model's files, ready G-code, print time, material, license and price.",
+  "operations": [
+    {
+      "name": "searchModels",
+      "description": "Search 3D models by words, by category, age and whether someone printed it: the total and each model's id, slug, rating with its count, likes, downloads, makes, print time, weight, designer, license and price.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.printables.com/graphql/",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"SearchModels\",\"query\":\"query SearchModels($q: String!, $sort: SearchChoicesEnum, $categoryId: ID, $days: Int, $hasMake: Boolean, $featured: Boolean, $offset: Int, $limit: Int) { searchPrints2(query: $q, ordering: $sort, categoryId: $categoryId, publishedDateLimitDays: $days, hasMake: $hasMake, featured: $featured, offset: $offset, limit: $limit) { totalCount items { id name slug rating: ratingAvg ratingCount likes: likesCount downloads: downloadCount makes: makesCount published: datePublished nsfw premium price printDurationHours: printDuration weightGrams: weight category { id name } designer: user { publicUsername handle } license { abbreviation } materials { name } } } }\",\"variables\":{\"q\":\"{q}\",\"sort\":\"best_match\",\"categoryId\":null,\"days\":null,\"hasMake\":null,\"featured\":null,\"offset\":0,\"limit\":20}}"
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "body",
+            "json:/variables/q"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "body",
+            "json:/variables/sort"
+          ]
+        },
+        {
+          "param": "categoryId",
+          "at": [
+            "body",
+            "json:/variables/categoryId"
+          ]
+        },
+        {
+          "param": "days",
+          "at": [
+            "body",
+            "json:/variables/days"
+          ]
+        },
+        {
+          "param": "hasMake",
+          "at": [
+            "body",
+            "json:/variables/hasMake"
+          ]
+        },
+        {
+          "param": "featured",
+          "at": [
+            "body",
+            "json:/variables/featured"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "body",
+            "json:/variables/offset"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "body",
+            "json:/variables/limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.printables.com/search/models?q={q}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.printables.com",
+        "path": "/graphql/",
+        "operationName": "SearchModels"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.searchPrints2",
+        "pick": [
+          "total=totalCount",
+          "models=items"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Words to search for",
+          "example": "benchy"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order of the results",
+          "default": "best_match",
+          "enum": [
+            "best_match",
+            "latest",
+            "popular",
+            "rating",
+            "makes_count"
+          ]
+        },
+        {
+          "name": "categoryId",
+          "type": "string",
+          "required": false,
+          "description": "Category id, from listCategories",
+          "pattern": "\\d+",
+          "hint": "a numeric category id"
+        },
+        {
+          "name": "days",
+          "type": "number",
+          "required": false,
+          "description": "Only models published in the last this many days",
+          "min": 1,
+          "max": 3650
+        },
+        {
+          "name": "hasMake",
+          "type": "boolean",
+          "required": false,
+          "description": "true: only models somebody posted a print of"
+        },
+        {
+          "name": "featured",
+          "type": "boolean",
+          "required": false,
+          "description": "true: only models Printables' staff featured"
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Models to skip, for the next page",
+          "default": 0,
+          "min": 0,
+          "max": 10000
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return",
+          "default": 20,
+          "min": 1,
+          "max": 50
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "headphone stand",
+            "sort": "makes_count",
+            "hasMake": true,
+            "days": 365,
+            "categoryId": "25",
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "Every filter set, for other words."
+        },
+        {
+          "args": {
+            "q": "vase",
+            "offset": 20,
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "A later page."
+        }
+      ]
+    },
+    {
+      "name": "topModels",
+      "description": "Rank models without words, by likes, downloads, makes, rating, views or date, in one category or all and by age (what is worth printing this week or of all time). Pass nextPage as cursor for the next page.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.printables.com/graphql/",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"TopModels\",\"query\":\"query TopModels($sort: String, $categoryId: ID, $days: Int, $hasMake: Boolean, $featured: Boolean, $cursor: String, $limit: Int) { morePrints(ordering: $sort, categoryId: $categoryId, publishedDateLimitDays: $days, hasMake: $hasMake, featured: $featured, cursor: $cursor, limit: $limit) { cursor items { id name slug ratingAvg ratingCount likesCount downloadCount makesCount datePublished nsfw premium price printDurationHours: printDuration weightGrams: weight category { id name } user { publicUsername handle } license { abbreviation } materials { name } } } }\",\"variables\":{\"sort\":\"-likes_count_7_days\",\"categoryId\":null,\"days\":null,\"hasMake\":null,\"featured\":null,\"cursor\":null,\"limit\":20}}"
+      },
+      "slots": [
+        {
+          "param": "sort",
+          "at": [
+            "body",
+            "json:/variables/sort"
+          ]
+        },
+        {
+          "param": "categoryId",
+          "at": [
+            "body",
+            "json:/variables/categoryId"
+          ]
+        },
+        {
+          "param": "days",
+          "at": [
+            "body",
+            "json:/variables/days"
+          ]
+        },
+        {
+          "param": "hasMake",
+          "at": [
+            "body",
+            "json:/variables/hasMake"
+          ]
+        },
+        {
+          "param": "featured",
+          "at": [
+            "body",
+            "json:/variables/featured"
+          ]
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "body",
+            "json:/variables/cursor"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "body",
+            "json:/variables/limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.printables.com/model"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.printables.com",
+        "path": "/graphql/",
+        "operationName": "TopModels"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.morePrints.items",
+        "pick": [
+          "id",
+          "name",
+          "slug",
+          "rating=ratingAvg",
+          "ratingCount",
+          "likes=likesCount",
+          "downloads=downloadCount",
+          "makes=makesCount",
+          "published=datePublished",
+          "priceUsd=price",
+          "premium",
+          "printDurationHours",
+          "weightGrams",
+          "category=category.name",
+          "categoryId=category.id",
+          "designer=user.publicUsername",
+          "designerHandle=user.handle",
+          "license=license.abbreviation",
+          "materials=materials[*].name",
+          "nsfw"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "What to rank by, highest or newest first",
+          "default": "-likes_count_7_days",
+          "enum": [
+            "-likes_count_7_days",
+            "-likes_count_30_days",
+            "-likes_count",
+            "-download_count_7_days",
+            "-download_count",
+            "-makes_count",
+            "-rating_avg",
+            "-display_count",
+            "-first_publish"
+          ]
+        },
+        {
+          "name": "categoryId",
+          "type": "string",
+          "required": false,
+          "description": "Category id, from listCategories",
+          "example": "4",
+          "pattern": "\\d+",
+          "hint": "a numeric category id"
+        },
+        {
+          "name": "days",
+          "type": "number",
+          "required": false,
+          "description": "Only models published in the last this many days",
+          "min": 1,
+          "max": 3650
+        },
+        {
+          "name": "hasMake",
+          "type": "boolean",
+          "required": false,
+          "description": "true: only models somebody posted a print of"
+        },
+        {
+          "name": "featured",
+          "type": "boolean",
+          "required": false,
+          "description": "true: only models Printables' staff featured"
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "Next page's cursor: the last call's nextPage"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return",
+          "default": 20,
+          "min": 1,
+          "max": 50
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "sort": "-download_count",
+            "hasMake": true,
+            "days": 365,
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "Another ranking, over the last year."
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "data.morePrints.cursor"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getModel",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "relatedModels",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getModel",
+      "description": "One model: summary, description (HTML), rating with its count, likes, downloads, makes, license, price, tags, category, print settings, its STL and other files, and the ready G-code with printer, material, layer height, time and weight.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.printables.com/graphql/",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"GetModel\",\"query\":\"query GetModel($id: ID!) { print(id: $id) { id name slug summary description ratingAvg ratingCount makesCount likesCount downloadCount displayCount collectionsCount commentCount datePublished firstPublish modified nsfw aiGenerated category { id name path { id name } } user { publicUsername handle } license { name abbreviation } price premium tags { name } materials { name } printDuration weight numPieces layerHeights nozzleDiameters printer { name } stls { name fileSize } slas { name } otherFiles { name } gcodes { name fileSize hours: printDuration grams: weight layerHeight nozzleDiameter material { name } printer { name } } remixParents { parentPrintName url } } }\",\"variables\":{\"id\":\"{id}\"}}"
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "body",
+            "json:/variables/id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.printables.com/model/{id}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.printables.com",
+        "path": "/graphql/",
+        "operationName": "GetModel"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.print",
+        "pick": [
+          "id",
+          "name",
+          "slug",
+          "summary",
+          "rating=ratingAvg",
+          "ratingCount",
+          "likes=likesCount",
+          "downloads=downloadCount",
+          "makes=makesCount",
+          "views=displayCount",
+          "collections=collectionsCount",
+          "comments=commentCount",
+          "published=datePublished",
+          "firstPublished=firstPublish",
+          "modified",
+          "category=category.path[*].name",
+          "designer=user.publicUsername",
+          "designerHandle=user.handle",
+          "license=license.name",
+          "priceUsd=price",
+          "premium",
+          "aiGenerated",
+          "nsfw",
+          "tags=tags[*].name",
+          "materials=materials[*].name",
+          "printDurationHours=printDuration",
+          "weightGrams=weight",
+          "pieces=numPieces",
+          "layerHeights",
+          "nozzleDiameters",
+          "printer=printer.name",
+          "stls",
+          "slaFiles=slas[*].name",
+          "otherFiles=otherFiles[*].name",
+          "gcodes",
+          "remixOf=remixParents",
+          "description"
+        ]
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "Model id: a result's id, or the number in printables.com/model/<id>-<slug>",
+          "example": "3161",
+          "pattern": "\\d+",
+          "hint": "a numeric model id such as 3161"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "152592"
+          },
+          "expect": "result",
+          "purpose": "Another model."
+        },
+        {
+          "args": {
+            "id": "999999999"
+          },
+          "expect": "empty",
+          "purpose": "A model Printables does not have."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "relatedModels",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "relatedModels",
+      "description": "Models Printables shows as related to one: id, name, rating with its count, likes, downloads, makes and designer.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.printables.com/graphql/",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"RelatedModels\",\"query\":\"query RelatedModels($id: ID!) { relatedPrints(id: $id) { id name slug ratingAvg ratingCount likesCount downloadCount makesCount datePublished nsfw premium price printDurationHours: printDuration weightGrams: weight category { id name } user { publicUsername handle } license { abbreviation } materials { name } } }\",\"variables\":{\"id\":\"{id}\"}}"
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "body",
+            "json:/variables/id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.printables.com/model/{id}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.printables.com",
+        "path": "/graphql/",
+        "operationName": "RelatedModels"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.relatedPrints",
+        "pick": [
+          "id",
+          "name",
+          "slug",
+          "rating=ratingAvg",
+          "ratingCount",
+          "likes=likesCount",
+          "downloads=downloadCount",
+          "makes=makesCount",
+          "published=datePublished",
+          "priceUsd=price",
+          "premium",
+          "printDurationHours",
+          "weightGrams",
+          "category=category.name",
+          "categoryId=category.id",
+          "designer=user.publicUsername",
+          "designerHandle=user.handle",
+          "license=license.abbreviation",
+          "materials=materials[*].name",
+          "nsfw"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "Model id, from a search or its URL",
+          "example": "3161",
+          "pattern": "\\d+",
+          "hint": "a numeric model id such as 3161"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "152592"
+          },
+          "expect": "result",
+          "purpose": "Another model has other related ones."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getModel",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "relatedModels",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listCategories",
+      "description": "Every category with its id and its path from the top (3D Printers > Test Models). The ids are what categoryId takes; a parent id covers its children.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.printables.com/graphql/",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"ListCategories\",\"query\":\"query ListCategories { categories { id name path { name } } }\",\"variables\":{}}"
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.printables.com/model"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.printables.com",
+        "path": "/graphql/",
+        "operationName": "ListCategories"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.categories",
+        "pick": [
+          "id",
+          "name",
+          "path=path[*].name"
+        ],
+        "key": "id"
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "topModels",
+            "arg": "categoryId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "searchModels",
+            "arg": "categoryId"
+          }
+        }
+      ]
+    }
+  ]
+}
