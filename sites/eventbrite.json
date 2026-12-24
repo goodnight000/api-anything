@@ -163,6 +163,157 @@
           "purpose": "Los Angeles shelf exactly matched the independent frontend capture."
         }
       ]
+    },
+    {
+      "name": "searchEvents",
+      "description": "Events in a city by keyword and date range, 20 a page: local start and end, venue, address, category and the slug getEvent takes for prices.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.eventbrite.com/d/%7Bcity%7D/%7Bkeyword%7D/?start_date=%7BstartDate%7D&end_date=%7BendDate%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "city",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "keyword",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "startDate",
+          "at": [
+            "query:start_date"
+          ]
+        },
+        {
+          "param": "endDate",
+          "at": [
+            "query:end_date"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.eventbrite.com/d/{city}/{keyword}/?start_date={startDate}&end_date={endDate}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.eventbrite.com",
+        "path": "/d/*/*/"
+      },
+      "response": {
+        "format": "embedded",
+        "embedded": {
+          "regex": "\"events\":\\{\"pagination\":\\{[^}]*\\}[\\s\\S]{0,20000}?\"results\":(\\[)"
+        },
+        "pick": [
+          "id",
+          "name",
+          "slug=url~/e/([^/?]+)",
+          "startDate=start_date",
+          "startTime=start_time",
+          "endDate=end_date",
+          "endTime=end_time",
+          "timezone",
+          "summary",
+          "venue=primary_venue.name",
+          "address=primary_venue.address.localized_address_display",
+          "latitude=primary_venue.address.latitude",
+          "longitude=primary_venue.address.longitude",
+          "online=is_online_event",
+          "tags=tags[*].display_name",
+          "url"
+        ]
+      },
+      "params": [
+        {
+          "name": "city",
+          "type": "string",
+          "required": true,
+          "description": "City slug as in an Eventbrite address: ca--san-francisco, united-kingdom--london, france--paris, or online for online events.",
+          "example": "ca--san-francisco",
+          "pattern": "^[a-z0-9-]+$",
+          "hint": "state or country, two hyphens, city: ny--new-york"
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "default": "events",
+          "description": "What to look for: jazz, pottery class. Default: all events. free--events lists free ones.",
+          "example": "jazz"
+        },
+        {
+          "name": "startDate",
+          "type": "string",
+          "required": false,
+          "default": "",
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD",
+          "description": "First day, YYYY-MM-DD; default today.",
+          "example": ""
+        },
+        {
+          "name": "endDate",
+          "type": "string",
+          "required": false,
+          "default": "",
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD",
+          "description": "Last day, YYYY-MM-DD; give startDate too.",
+          "example": ""
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "min": 1,
+          "max": 50,
+          "description": "Page of 20, from 1; default 1.",
+          "example": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "city": "ny--new-york",
+            "keyword": "pottery",
+            "startDate": "2027-02-01",
+            "endDate": "2027-02-28"
+          },
+          "expect": "result",
+          "purpose": "another city, only February events"
+        },
+        {
+          "args": {
+            "city": "ca--san-francisco",
+            "keyword": "jazz",
+            "page": 2
+          },
+          "expect": "result",
+          "purpose": "the second 20 events"
+        }
+      ]
     }
   ]
 }
