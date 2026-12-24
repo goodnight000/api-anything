@@ -662,16 +662,7 @@ async function cookiesFor(ctx: BrowserContext, page: Page, urls: string[]): Prom
   const cdp = await ctx.newCDPSession(page);
   try {
     const { cookies } = await cdp.send("Network.getCookies", { urls });
-    return cookies.map((c) => ({
-      name: c.name,
-      value: c.value,
-      domain: c.domain,
-      path: c.path,
-      expires: c.session ? -1 : c.expires,
-      httpOnly: c.httpOnly,
-      secure: c.secure,
-      sameSite: c.sameSite,
-    }));
+    return cookies.map((c) => toStored({ ...c, expires: c.session ? -1 : c.expires }));
   } finally {
     void cdp.detach().catch(() => {});
   }
@@ -853,7 +844,8 @@ export async function closeIdleBrowser(): Promise<void> {
   }
 }
 
-const toStored = (c: Cookie): StoredCookie => ({
+/** A browser's cookie with the fields a jar keeps, and no other. */
+const toStored = (c: StoredCookie): StoredCookie => ({
   name: c.name,
   value: c.value,
   domain: c.domain,
@@ -907,14 +899,9 @@ export async function profileCookies({
 
 // Playwright wants a domain that starts with a dot or an exact host; a leading-dot domain plus path is safe.
 const toPlaywright = (c: StoredCookie) => ({
-  name: c.name,
-  value: c.value,
-  domain: c.domain,
+  ...toStored(c),
   path: c.path || "/",
   expires: c.expires > 0 ? c.expires : undefined,
-  httpOnly: c.httpOnly,
-  secure: c.secure,
-  sameSite: c.sameSite,
 });
 
 /** Put imported cookies into api-anything's own Chrome profile, so tier 2/3 and heals are logged in too. */
