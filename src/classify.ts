@@ -849,6 +849,20 @@ function reads(op: Operation, r: Observed, base?: string): Reads {
   };
 }
 
+/** A failed answer says it is a limit. A page (its scripts and cookie notice name rate limiting too) says it in what it shows. */
+function saysLimit(r: Observed, isHtml: boolean, pages: Pages): boolean {
+  const body = r.body ?? "";
+  if (!RATE.test(body)) return false;
+  if (!isHtml || !/^\s*</.test(body)) return true;
+  if (r.status === 404 || r.status === 410) return false;
+  try {
+    return RATE.test(pages.shown().text);
+  } catch (e) {
+    if (e instanceof PageTooLarge) return true;
+    throw e;
+  }
+}
+
 /** A read's missing data on a page it was redirected to is the site's consent step when that page is one. */
 function classifyResponse(op: Operation, r: Observed, read: Reads): Classified {
   const c = classifyBody(op, r, read);
@@ -919,7 +933,7 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
   // Retry-After: 0 names none (Reddit sends it on its network block page), so the status decides.
   if (r.status >= 400 && waitMs) return rate(`HTTP ${r.status}${wait}: ${snippet(body)}`);
   if (r.status >= 400 && REQUIRE_LOGIN.test(body)) return is("auth", `HTTP ${r.status}: ${snippet(body)}`);
-  if (r.status >= 400 && RATE.test(body)) return rate(`HTTP ${r.status}${wait}: ${snippet(body)}`);
+  if (r.status >= 400 && saysLimit(r, isHtml, read.pages)) return rate(`HTTP ${r.status}${wait}: ${snippet(body)}`);
   // Laravel answers a stale CSRF token with 419, Rails with 422 InvalidAuthenticityToken. A bot
   // wall answers 419 too (Hacker News: "Sorry" to a non-browser claiming Chrome), so the reason
   // names CSRF only when the body does.
