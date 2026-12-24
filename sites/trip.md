@@ -7,10 +7,16 @@ The list contains the page's JSON-LD hotel entries, nine in each checked destina
 It is not every hotel in the city. Guest ratings use a ten-point scale; stars are
 hotel classifications. Ratings and review counts can change. This operation does
 not select travel dates, search availability, quote prices, apply filters or page
-through results. Hotel URLs identify public detail pages; no detail operation is
-included.
+through results.
 
 ## Maintainer notes
+
+### 2026-12-24, signed out: nothing added
+
+- Hotel detail pages (`/hotels/detail/?hotelId=<id>` and `/hotels/<city>-hotel-detail-<id>/<name>/`) send a signed-out browser to `/account/signin`. The raw document still carries Hotel and FAQ JSON-LD, but reading it would pass a sign-in the site asks visitors for, so no operation was made.
+- Dated search (`/hotels/list?city=2&checkin=2027-03-10&checkout=2027-03-13`) is open signed out and its document holds each hotel's total with taxes. It is there only as escaped JSON inside a `self.__next_f.push` string, which no recipe can enter, and as five cards in a hidden streaming container, which the HTML recipe ignores. The later `fetchDynamicRefreshList` calls answered without hotels.
+
+### Earlier
 
 Verified 2026-10-26 UTC, approximately 09:30 through 09:33, in a new signed-out
 browser profile. No everyday browser cookies or private sessions were imported.
