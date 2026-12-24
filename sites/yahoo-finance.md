@@ -1,8 +1,14 @@
-Use a Yahoo Finance ticker such as AAPL. The checked examples are U.S. stocks; other instruments have not been validated. No account is needed.
+Use a Yahoo ticker from `searchSymbols`: `KO`, `BRK-B` (a dash for the share class), `INFY.NS`, `^GSPC`, `EURUSD=X`, `BTC-USD`. No account is needed. Prices may be delayed.
 
-Prices may be delayed, and the primary quote can represent a closed market; consult the market notice. Values are formatted strings, including abbreviations and punctuation. Currency and exchange are not returned; the checked U.S. stocks are quoted in USD. Some statistics may be missing for other instruments.
-
-Historical prices are daily rows from the history page's default date window, currently about one year. The operation does not accept a range or interval. Dividend and split event rows are excluded. Large results may be truncated by the output cap.
+- To compare companies, call `getKeyStatistics` once for each: numbers are plain, with no thousands or abbreviations. Margins, growth, yields and returns are fractions (0.543 is 54.3%); `changeFraction` too. `debtToEquityPercent` is a percent.
+- `currency` is for the price, market cap, targets and dividend; `statementCurrency` for revenue, profit, cash and debt. They differ for some listings (INFY.NS: INR and USD), so never divide one by the other.
+- `revenueGrowth` and `earningsGrowth` are the latest quarter against the same quarter a year before; other statement figures are for the last twelve months up to `mostRecentQuarterSeconds`.
+- `getFinancials`: the first row gives currency and unit, the second the period end of `p1` to `p5` (`TTM` is the last twelve months). Costs are negative. Yearly only: the site loads quarters after the page. Yahoo writes the last day of the month even when the fiscal year ends a few days before.
+- `getAnalystEstimates`: a row with only `table` starts the next table, and the row after it names `c1` to `c4`.
+- `getChart`: lists line up by position with `atSeconds`; a null is a bar with no trade.
+- Fields ending in `Seconds` are seconds since 1970, UTC. A field Yahoo has no value for is missing, common for banks and funds.
+- `getQuote` and `getHistory` return the page's formatted text, without the currency.
+- Options need a session Yahoo gives only to browsers; use the site nasdaq.
 
 ## Maintainer notes
 
@@ -25,3 +31,11 @@ Captured the AAPL and MSFT history documents as differing examples. A held-out N
 | getHistory | GET `https://finance.yahoo.com/quote/{symbol}/history/`, using the server-rendered daily price table. |
 
 Search-box captures returned autocomplete results for Microsoft, Apple, and Nvidia, but the first direct replay returned HTTP 429. Search was not bundled. A later capture did observe a chart request, but configurable chart history, news, and key statistics were not qualified. Page loads included normal analytics and advertising traffic; non-GET requests during history captures and step-triggered non-GET requests during search captures were aborted.
+
+### 2026-12-24, logged out, tier 1
+
+Added searchSymbols, getKeyStatistics, getFinancials, getAnalystEstimates, getChart, getNews and listStocks. Statistics come from the `quoteSummary` answer embedded in the quote page, statements and estimates from server-rendered tables, the rest from query1.finance.yahoo.com without a crumb.
+
+Compared with values not used for learning: PepsiCo's four years of revenue, cost of revenue and gross profit equal Nasdaq's statements line by line; its price, P/E and trailing revenue agree with TradingView; the Infosys (NSE) price equals NSE's.
+
+What failed: `/v10/finance/quoteSummary` and `/v7/finance/options` answer 401 "Invalid Crumb", and the options page came without contracts. The statement time series now uses opaque field codes, so its tables are read instead. curl with a browser user agent gets 429; the tool's own request does not.

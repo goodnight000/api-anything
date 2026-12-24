@@ -1,0 +1,598 @@
+{
+  "name": "polymarket",
+  "displayName": "Polymarket",
+  "baseUrl": "https://polymarket.com",
+  "description": "Prediction market odds: find events, see the price of each outcome with volume and liquidity, read the resolution rules, and chart how odds moved.",
+  "operations": [
+    {
+      "name": "searchEvents",
+      "description": "Find events by words in the title, by topic, or the busiest of all, with volume, liquidity and end date.",
+      "request": {
+        "method": "GET",
+        "url": "https://gamma-api.polymarket.com/events?closed=%7Bclosed%7D&order=%7Border%7D&ascending=%7Bascending%7D&limit=%7Blimit%7D&offset=%7Boffset%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:title_search"
+          ]
+        },
+        {
+          "param": "topic",
+          "at": [
+            "query:tag_slug"
+          ]
+        },
+        {
+          "param": "closed",
+          "at": [
+            "query:closed"
+          ]
+        },
+        {
+          "param": "order",
+          "at": [
+            "query:order"
+          ]
+        },
+        {
+          "param": "ascending",
+          "at": [
+            "query:ascending"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://polymarket.com/markets"
+      },
+      "match": {
+        "method": "GET",
+        "host": "gamma-api.polymarket.com",
+        "path": "/events"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "slug",
+          "title",
+          "endDate",
+          "volumeUsd=volume",
+          "volume24hUsd=volume24hr",
+          "volume1wUsd=volume1wk",
+          "liquidityUsd=liquidity",
+          "openInterestUsd=openInterest",
+          "closed",
+          "topics=tags[*].slug",
+          "asOf=updatedAt"
+        ],
+        "key": "slug"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": false,
+          "description": "Words in the title.",
+          "example": "inflation"
+        },
+        {
+          "name": "topic",
+          "type": "string",
+          "required": false,
+          "description": "Topic slug as in the topics field: politics, crypto, sports, economy, fed, earnings.",
+          "pattern": "[a-z0-9-]+",
+          "hint": "a topic slug in lower case, such as economy"
+        },
+        {
+          "name": "closed",
+          "type": "string",
+          "required": false,
+          "description": "false for events still trading, true for settled ones.",
+          "default": "false",
+          "enum": [
+            "false",
+            "true"
+          ]
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "description": "Field the events are sorted by.",
+          "default": "volume24hr",
+          "enum": [
+            "volume24hr",
+            "volume",
+            "liquidity",
+            "startDate",
+            "endDate"
+          ]
+        },
+        {
+          "name": "ascending",
+          "type": "string",
+          "required": false,
+          "description": "true for the smallest or earliest first.",
+          "default": "false",
+          "enum": [
+            "false",
+            "true"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Events per page, up to 100.",
+          "default": 20,
+          "min": 1,
+          "max": 100,
+          "example": 3
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "How many events to skip: add limit for each page.",
+          "default": 0,
+          "min": 0,
+          "example": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "topic": "economy",
+            "closed": "true",
+            "order": "endDate",
+            "ascending": "true",
+            "limit": 2,
+            "offset": 2
+          },
+          "expect": "result",
+          "purpose": "a topic, settled events, another order and page"
+        },
+        {
+          "args": {
+            "q": "zzqqxxnomatch"
+          },
+          "expect": "empty",
+          "purpose": "no title has this"
+        }
+      ],
+      "links": [
+        {
+          "from": "slug",
+          "to": {
+            "op": "getEvent",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "slug",
+          "to": {
+            "op": "listOutcomes",
+            "arg": "slug"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getEvent",
+      "description": "One event: title, rules, resolution source, dates, volume, liquidity and open interest.",
+      "request": {
+        "method": "GET",
+        "url": "https://gamma-api.polymarket.com/events/slug/%7Bslug%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "slug",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://polymarket.com/event/{slug}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "gamma-api.polymarket.com",
+        "path": "/events/slug/*"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "slug",
+          "title",
+          "rules=description",
+          "resolutionSource",
+          "startDate",
+          "endDate",
+          "closed",
+          "volumeUsd=volume",
+          "volume24hUsd=volume24hr",
+          "liquidityUsd=liquidity",
+          "openInterestUsd=openInterest",
+          "topics=tags[*].slug",
+          "marketSlugs=markets[*].slug",
+          "asOf=updatedAt"
+        ],
+        "shape": {
+          "slug": "string",
+          "title": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "slug",
+          "type": "string",
+          "required": true,
+          "description": "Event slug as searchEvents returns it, or the end of its page address.",
+          "example": "fed-decision-in-march-2027",
+          "pattern": "[A-Za-z0-9._-]+",
+          "hint": "the event's slug"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "slug": "how-many-fed-rate-cuts-in-2026"
+          },
+          "expect": "result",
+          "purpose": "another event"
+        },
+        {
+          "args": {
+            "slug": "zzz-no-such-event"
+          },
+          "expect": "input",
+          "purpose": "no such event"
+        }
+      ],
+      "links": [
+        {
+          "from": "slug",
+          "to": {
+            "op": "listOutcomes",
+            "arg": "slug"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listOutcomes",
+      "description": "Every outcome of an event with its price (0.35 is a 35% chance), bid, ask, change, volume and liquidity.",
+      "request": {
+        "method": "GET",
+        "url": "https://gamma-api.polymarket.com/events/slug/%7Bslug%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "slug",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://polymarket.com/event/{slug}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "gamma-api.polymarket.com",
+        "path": "/events/slug/*"
+      },
+      "response": {
+        "format": "json",
+        "extract": "markets",
+        "pick": [
+          "question",
+          "outcome=groupItemTitle",
+          "slug",
+          "outcomes",
+          "prices=outcomePrices",
+          "yesPrice=outcomePrices[0]",
+          "bestBid",
+          "bestAsk",
+          "lastTradePrice",
+          "spread",
+          "change1d=oneDayPriceChange",
+          "change1w=oneWeekPriceChange",
+          "volumeUsd=volumeNum",
+          "volume24hUsd=volume24hr",
+          "liquidityUsd=liquidityNum",
+          "startDate",
+          "endDate",
+          "closed",
+          "firstOutcomeId=clobTokenIds[0]",
+          "secondOutcomeId=clobTokenIds[1]",
+          "asOf=updatedAt"
+        ],
+        "shape": {
+          "markets[].question": "string",
+          "markets[].slug": "string"
+        },
+        "key": "slug"
+      },
+      "params": [
+        {
+          "name": "slug",
+          "type": "string",
+          "required": true,
+          "description": "Event slug as searchEvents returns it.",
+          "example": "fed-decision-in-march-2027",
+          "pattern": "[A-Za-z0-9._-]+",
+          "hint": "the event's slug"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "slug": "how-many-fed-rate-cuts-in-2026"
+          },
+          "expect": "result",
+          "purpose": "another event"
+        },
+        {
+          "args": {
+            "slug": "zzz-no-such-event"
+          },
+          "expect": "input",
+          "purpose": "no such event"
+        }
+      ],
+      "links": [
+        {
+          "from": "slug",
+          "to": {
+            "op": "getMarket",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "firstOutcomeId",
+          "to": {
+            "op": "getPriceHistory",
+            "arg": "outcomeId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getMarket",
+      "description": "One market of an event: its question, full rules, prices, bid, ask, volume and dates.",
+      "request": {
+        "method": "GET",
+        "url": "https://gamma-api.polymarket.com/markets/slug/%7Bslug%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "slug",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://polymarket.com/market/{slug}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "gamma-api.polymarket.com",
+        "path": "/markets/slug/*"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "question",
+          "outcome=groupItemTitle",
+          "slug",
+          "outcomes",
+          "prices=outcomePrices",
+          "yesPrice=outcomePrices[0]",
+          "bestBid",
+          "bestAsk",
+          "lastTradePrice",
+          "spread",
+          "change1d=oneDayPriceChange",
+          "change1w=oneWeekPriceChange",
+          "volumeUsd=volumeNum",
+          "volume24hUsd=volume24hr",
+          "liquidityUsd=liquidityNum",
+          "startDate",
+          "endDate",
+          "closed",
+          "rules=description",
+          "firstOutcomeId=clobTokenIds[0]",
+          "secondOutcomeId=clobTokenIds[1]",
+          "asOf=updatedAt"
+        ],
+        "shape": {
+          "question": "string",
+          "outcomePrices": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "slug",
+          "type": "string",
+          "required": true,
+          "description": "Market slug as listOutcomes returns it.",
+          "example": "will-the-fed-decrease-interest-rates-by-50-bps-after-the-march-2027-meeting",
+          "pattern": "[A-Za-z0-9._-]+",
+          "hint": "the market's slug"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "slug": "zzz-no-such-market"
+          },
+          "expect": "input",
+          "purpose": "no such market"
+        }
+      ],
+      "links": [
+        {
+          "from": "firstOutcomeId",
+          "to": {
+            "op": "getPriceHistory",
+            "arg": "outcomeId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getPriceHistory",
+      "description": "How the price of one outcome moved over the last hour up to its whole life, oldest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://data-api.polymarket.com/v2/prices-history?token_id=%7BoutcomeId%7D&interval=%7Binterval%7D&bucket_seconds=%7BstepSeconds%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "outcomeId",
+          "at": [
+            "query:token_id"
+          ]
+        },
+        {
+          "param": "interval",
+          "at": [
+            "query:interval"
+          ]
+        },
+        {
+          "param": "stepSeconds",
+          "at": [
+            "query:bucket_seconds"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://polymarket.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "data-api.polymarket.com",
+        "path": "/v2/prices-history"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "atSeconds=timestamp",
+          "price"
+        ],
+        "shape": {
+          "data[].timestamp": "number",
+          "data[].price": "number"
+        },
+        "key": "atSeconds"
+      },
+      "params": [
+        {
+          "name": "outcomeId",
+          "type": "string",
+          "required": true,
+          "description": "firstOutcomeId (Yes) or secondOutcomeId (No) of a market.",
+          "example": "72612704312923885299068186217617859425932305660495725868557341241641879185967",
+          "pattern": "\\d{50,80}",
+          "hint": "the long number in firstOutcomeId"
+        },
+        {
+          "name": "interval",
+          "type": "string",
+          "required": false,
+          "description": "How far back.",
+          "default": "1w",
+          "enum": [
+            "1h",
+            "6h",
+            "1d",
+            "1w",
+            "1m",
+            "max"
+          ]
+        },
+        {
+          "name": "stepSeconds",
+          "type": "string",
+          "required": false,
+          "description": "Seconds between points. Use 43200 with max, and 60 or 300 only for a day or less.",
+          "default": "10800",
+          "enum": [
+            "60",
+            "300",
+            "1800",
+            "10800",
+            "43200"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "outcomeId": "72612704312923885299068186217617859425932305660495725868557341241641879185967",
+            "interval": "max",
+            "stepSeconds": "43200"
+          },
+          "expect": "result",
+          "purpose": "the whole life, one point every 12 hours"
+        }
+      ]
+    }
+  ]
+}

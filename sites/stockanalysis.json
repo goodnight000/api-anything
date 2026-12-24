@@ -1,0 +1,1158 @@
+{
+  "name": "stockanalysis",
+  "displayName": "Stock Analysis",
+  "baseUrl": "https://stockanalysis.com",
+  "description": "Company financial statements, ratios, valuation statistics, analyst ratings, dividends and price history for U.S. and foreign stocks, and a stock screener with about 300 fields.",
+  "operations": [
+    {
+      "name": "searchSymbols",
+      "description": "Find a stock, ETF or fund by company name or ticker, in the U.S. and on foreign exchanges.",
+      "request": {
+        "method": "GET",
+        "url": "https://stockanalysis.com/api/search?q=%7Bq%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stockanalysis.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "stockanalysis.com",
+        "path": "/api/search"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "symbol=s",
+          "name=n",
+          "type=t",
+          "subtype=st"
+        ],
+        "shape": {
+          "data[].s": "string",
+          "data[].n": "string"
+        },
+        "key": "symbol"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Company name or ticker.",
+          "example": "coca-cola"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "infosys"
+          },
+          "expect": "result",
+          "purpose": "a company listed in India and in the U.S."
+        },
+        {
+          "args": {
+            "q": "zzqqxxnomatch"
+          },
+          "expect": "empty",
+          "purpose": "nothing has this name"
+        }
+      ],
+      "links": [
+        {
+          "from": "symbol",
+          "to": {
+            "op": "getQuote",
+            "arg": "symbol"
+          }
+        },
+        {
+          "from": "symbol",
+          "to": {
+            "op": "getFinancials",
+            "arg": "symbol"
+          }
+        }
+      ]
+    },
+    {
+      "name": "screenStocks",
+      "description": "Screen all U.S.-listed stocks by any mix of conditions (valuation, growth, margins, sector, country and about 300 more fields), sorted, with the total number of matches.",
+      "request": {
+        "method": "GET",
+        "url": "https://stockanalysis.com/_api/endpoints/screener/table?type=s&i=stocks&m=%7BsortBy%7D&s=%7Border%7D&c=no,s,n,%7Bcolumns%7D&cn=%7Bcount%7D&p=%7Bpage%7D&f=%7Bfilters%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "sortBy",
+          "at": [
+            "query:m"
+          ]
+        },
+        {
+          "param": "order",
+          "at": [
+            "query:s"
+          ]
+        },
+        {
+          "param": "columns",
+          "at": [
+            "query:c"
+          ],
+          "template": "no,s,n,{columns}"
+        },
+        {
+          "param": "count",
+          "at": [
+            "query:cn"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:p"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "query:f"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stockanalysis.com/stocks/screener/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "stockanalysis.com",
+        "path": "/_api/endpoints/screener/table"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "total=resultsCount",
+          "rows=data"
+        ],
+        "shape": {
+          "data.data": "array",
+          "data.resultsCount": "number"
+        }
+      },
+      "params": [
+        {
+          "name": "filters",
+          "type": "string",
+          "required": false,
+          "description": "Comma-separated conditions, all of which must hold: field-over-N, field-under-N, field-between-A-B, field-is-Value, or field-is-A!B for either. K, M, B, T suffixes work; a negative number is written X5 for -5.",
+          "default": "marketCap-over-0",
+          "example": "peForward-under-15,revenueGrowth-over-20,marketCap-over-10B"
+        },
+        {
+          "name": "columns",
+          "type": "string",
+          "required": false,
+          "description": "Comma-separated fields to return for each stock, besides its rank (no), symbol (s) and name (n).",
+          "default": "marketCap,price,priceDate,sector,industry,peForward,evEbitda,revenue,revenueGrowth,grossMargin,operatingMargin,profitMargin",
+          "pattern": "[A-Za-z0-9_,]+",
+          "hint": "field names separated by commas, such as marketCap,peForward"
+        },
+        {
+          "name": "sortBy",
+          "type": "string",
+          "required": false,
+          "description": "Field the results are ordered by.",
+          "default": "marketCap",
+          "example": "marketCap",
+          "pattern": "[A-Za-z0-9_]+",
+          "hint": "one field name, such as revenueGrowth"
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "description": "desc puts the largest first.",
+          "default": "desc",
+          "enum": [
+            "desc",
+            "asc"
+          ]
+        },
+        {
+          "name": "count",
+          "type": "number",
+          "required": false,
+          "description": "Stocks per page, up to 500.",
+          "default": 25,
+          "min": 1,
+          "max": 500,
+          "example": 10
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 1.",
+          "default": 1,
+          "min": 1,
+          "example": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "filters": "sector-is-Technology!Energy,profitMargin-between-20-30",
+            "columns": "sector,profitMargin",
+            "sortBy": "profitMargin",
+            "order": "asc",
+            "count": 5,
+            "page": 2
+          },
+          "expect": "result",
+          "purpose": "two sectors, a range, another sort field and direction, a smaller page and the second page"
+        },
+        {
+          "args": {
+            "filters": "country-is-India,revenueGrowth-under-X5"
+          },
+          "expect": "result",
+          "purpose": "a country, and a negative number written with X"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "getQuote",
+      "description": "Latest price of a U.S.-listed stock with its currency and time, market cap, trailing revenue, income and EPS, valuation, dividend, ranges and next earnings date.",
+      "request": {
+        "method": "GET",
+        "url": "https://stockanalysis.com/stocks/%7Bsymbol%7D/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stockanalysis.com/stocks/{symbol}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "stockanalysis.com",
+        "path": "/stocks/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "main",
+          "fields": {
+            "company": "h1",
+            "listing": "h1 ~ div",
+            "price": "div[translate=\"no\"]",
+            "change": "div[translate=\"no\"] + div",
+            "asOf": "div[translate=\"no\"] + div + div",
+            "extendedPrice": "div.border-l > div[translate=\"no\"]",
+            "extendedAsOf": "div.border-l > div:last-child",
+            "marketCap": "td:contains(\"Market Cap\") + td",
+            "revenueTtm": "td:contains(\"Revenue\") + td",
+            "netIncomeTtm": "td:contains(\"Net Income\") + td",
+            "epsTtm": "td:contains(\"EPS\") + td",
+            "sharesOut": "td:contains(\"Shares Out\") + td",
+            "peRatio": "td:contains(\"PE Ratio\") + td",
+            "forwardPE": "td:contains(\"Forward PE\") + td",
+            "dividend": "td:contains(\"Dividend\") + td",
+            "exDividendDate": "td:contains(\"Ex-Dividend\") + td",
+            "volume": "td:contains(\"Volume\") + td",
+            "open": "td:contains(\"Open\") + td",
+            "previousClose": "td:contains(\"Previous Close\") + td",
+            "daysRange": "td:contains(\"Day's Range\") + td",
+            "week52Range": "td:contains(\"52-Week Range\") + td",
+            "beta": "td:contains(\"Beta\") + td",
+            "analysts": "td:contains(\"Analysts\") + td",
+            "priceTarget": "td:contains(\"Price Target\") + td",
+            "earningsDate": "td:contains(\"Earnings Date\") + td"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "U.S. ticker as searchSymbols returns it, in any case; a share class keeps its dot (BRK.B).",
+          "example": "KO",
+          "pattern": "[A-Za-z][A-Za-z0-9.-]{0,9}",
+          "hint": "a U.S. ticker such as KO or BRK.B"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "BRK.B"
+          },
+          "expect": "result",
+          "purpose": "a share class with a dot"
+        },
+        {
+          "args": {
+            "symbol": "ZZZZQ"
+          },
+          "expect": "input",
+          "purpose": "no such ticker"
+        }
+      ]
+    },
+    {
+      "name": "getForeignQuote",
+      "description": "The same quote for a stock listed outside the U.S., with the currency it trades in.",
+      "request": {
+        "method": "GET",
+        "url": "https://stockanalysis.com/quote/%7Bexchange%7D/%7Bsymbol%7D/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "exchange",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "symbol",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stockanalysis.com/quote/{exchange}/{symbol}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "stockanalysis.com",
+        "path": "/quote/*/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "main",
+          "fields": {
+            "company": "h1",
+            "listing": "h1 ~ div",
+            "price": "div[translate=\"no\"]",
+            "change": "div[translate=\"no\"] + div",
+            "asOf": "div[translate=\"no\"] + div + div",
+            "extendedPrice": "div.border-l > div[translate=\"no\"]",
+            "extendedAsOf": "div.border-l > div:last-child",
+            "marketCap": "td:contains(\"Market Cap\") + td",
+            "revenueTtm": "td:contains(\"Revenue\") + td",
+            "netIncomeTtm": "td:contains(\"Net Income\") + td",
+            "epsTtm": "td:contains(\"EPS\") + td",
+            "sharesOut": "td:contains(\"Shares Out\") + td",
+            "peRatio": "td:contains(\"PE Ratio\") + td",
+            "forwardPE": "td:contains(\"Forward PE\") + td",
+            "dividend": "td:contains(\"Dividend\") + td",
+            "exDividendDate": "td:contains(\"Ex-Dividend\") + td",
+            "volume": "td:contains(\"Volume\") + td",
+            "open": "td:contains(\"Open\") + td",
+            "previousClose": "td:contains(\"Previous Close\") + td",
+            "daysRange": "td:contains(\"Day's Range\") + td",
+            "week52Range": "td:contains(\"52-Week Range\") + td",
+            "beta": "td:contains(\"Beta\") + td",
+            "analysts": "td:contains(\"Analysts\") + td",
+            "priceTarget": "td:contains(\"Price Target\") + td",
+            "earningsDate": "td:contains(\"Earnings Date\") + td"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "exchange",
+          "type": "string",
+          "required": true,
+          "description": "Exchange code, the part before the slash in a searchSymbols symbol: nse, bom, lon, etr, epa, tyo, hkg, tsx, asx, krx, she, sha.",
+          "example": "nse",
+          "pattern": "[A-Za-z]{2,8}",
+          "hint": "the exchange code before the slash, such as nse"
+        },
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "The part after the slash in a searchSymbols symbol, such as INFY in nse/INFY.",
+          "example": "INFY",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9.&_-]{0,14}",
+          "hint": "the ticker on that exchange, such as INFY"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "exchange": "lon",
+            "symbol": "SHEL"
+          },
+          "expect": "result",
+          "purpose": "a London listing, quoted in pence"
+        }
+      ]
+    },
+    {
+      "name": "getFinancials",
+      "description": "A U.S.-listed company's income statement, balance sheet, cash flow or ratios, one row per line item with a value for each fiscal period.",
+      "request": {
+        "method": "GET",
+        "url": "https://stockanalysis.com/stocks/%7Bsymbol%7D/financials/%7Bstatement%7D/?p=%7Bperiod%7D",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "statement",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "period",
+          "at": [
+            "query:p"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stockanalysis.com/stocks/{symbol}/financials/{statement}/?p={period}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "stockanalysis.com",
+        "path": "/stocks/*/financials/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "h1 ~ div.items-end, div:has(> h1) + div, table.financials-table tr",
+          "fields": {
+            "label": "th:first-child, td:first-child, div:first-child",
+            "values": "all:th:not(:first-child):not(:has(span)), th > span + span, td:not(:first-child)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "U.S. ticker as searchSymbols returns it, in any case; a share class keeps its dot (BRK.B).",
+          "example": "KO",
+          "pattern": "[A-Za-z][A-Za-z0-9.-]{0,9}",
+          "hint": "a U.S. ticker such as KO or BRK.B"
+        },
+        {
+          "name": "statement",
+          "type": "string",
+          "required": false,
+          "description": "Which statement: income-statement, balance-sheet, cash-flow-statement, or ratios (valuation, margins, returns and leverage per period).",
+          "default": "income-statement",
+          "enum": [
+            "income-statement",
+            "balance-sheet",
+            "cash-flow-statement",
+            "ratios"
+          ]
+        },
+        {
+          "name": "period",
+          "type": "string",
+          "required": false,
+          "description": "Columns: annual (fiscal years, plus the trailing twelve months), quarterly, or trailing (twelve months up to each quarter).",
+          "default": "annual",
+          "enum": [
+            "annual",
+            "quarterly",
+            "trailing"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "NVDA",
+            "statement": "balance-sheet",
+            "period": "quarterly"
+          },
+          "expect": "result",
+          "purpose": "another statement and quarterly columns"
+        },
+        {
+          "args": {
+            "symbol": "JPM",
+            "statement": "ratios"
+          },
+          "expect": "result",
+          "purpose": "ratios of a bank"
+        },
+        {
+          "args": {
+            "symbol": "ZZZZQ"
+          },
+          "expect": "input",
+          "purpose": "no such ticker"
+        }
+      ]
+    },
+    {
+      "name": "getForeignFinancials",
+      "description": "The same statements for a company listed outside the U.S.",
+      "request": {
+        "method": "GET",
+        "url": "https://stockanalysis.com/quote/%7Bexchange%7D/%7Bsymbol%7D/financials/%7Bstatement%7D/?p=%7Bperiod%7D",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "exchange",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "symbol",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "statement",
+          "at": [
+            "path:4"
+          ]
+        },
+        {
+          "param": "period",
+          "at": [
+            "query:p"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stockanalysis.com/quote/{exchange}/{symbol}/financials/{statement}/?p={period}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "stockanalysis.com",
+        "path": "/quote/*/*/financials/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "h1 ~ div.items-end, div:has(> h1) + div, table.financials-table tr",
+          "fields": {
+            "label": "th:first-child, td:first-child, div:first-child",
+            "values": "all:th:not(:first-child):not(:has(span)), th > span + span, td:not(:first-child)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "exchange",
+          "type": "string",
+          "required": true,
+          "description": "Exchange code, the part before the slash in a searchSymbols symbol: nse, bom, lon, etr, epa, tyo, hkg, tsx, asx, krx, she, sha.",
+          "example": "nse",
+          "pattern": "[A-Za-z]{2,8}",
+          "hint": "the exchange code before the slash, such as nse"
+        },
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "The part after the slash in a searchSymbols symbol, such as INFY in nse/INFY.",
+          "example": "INFY",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9.&_-]{0,14}",
+          "hint": "the ticker on that exchange, such as INFY"
+        },
+        {
+          "name": "statement",
+          "type": "string",
+          "required": false,
+          "description": "Which statement: income-statement, balance-sheet, cash-flow-statement, or ratios (valuation, margins, returns and leverage per period).",
+          "default": "income-statement",
+          "enum": [
+            "income-statement",
+            "balance-sheet",
+            "cash-flow-statement",
+            "ratios"
+          ]
+        },
+        {
+          "name": "period",
+          "type": "string",
+          "required": false,
+          "description": "Columns: annual (fiscal years, plus the trailing twelve months), quarterly, or trailing (twelve months up to each quarter).",
+          "default": "annual",
+          "enum": [
+            "annual",
+            "quarterly",
+            "trailing"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "exchange": "tyo",
+            "symbol": "7203",
+            "statement": "cash-flow-statement",
+            "period": "quarterly"
+          },
+          "expect": "result",
+          "purpose": "Toyota on the Tokyo exchange"
+        }
+      ]
+    },
+    {
+      "name": "getStatistics",
+      "description": "Current valuation multiples, margins, returns, growth, share counts, short interest, dividend and balance-sheet statistics of a U.S.-listed company.",
+      "request": {
+        "method": "GET",
+        "url": "https://stockanalysis.com/stocks/%7Bsymbol%7D/statistics/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stockanalysis.com/stocks/{symbol}/statistics/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "stockanalysis.com",
+        "path": "/stocks/*/statistics/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "h1 ~ div, main table.w-full tr",
+          "fields": {
+            "label": "td:first-child",
+            "value": "td:last-child",
+            "exact": "td:last-child@title"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "U.S. ticker as searchSymbols returns it, in any case; a share class keeps its dot (BRK.B).",
+          "example": "KO",
+          "pattern": "[A-Za-z][A-Za-z0-9.-]{0,9}",
+          "hint": "a U.S. ticker such as KO or BRK.B"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "NVDA"
+          },
+          "expect": "result",
+          "purpose": "another company"
+        }
+      ]
+    },
+    {
+      "name": "getEstimates",
+      "description": "Past annual revenue and EPS beside analysts' forecast for the current fiscal year.",
+      "request": {
+        "method": "GET",
+        "url": "https://stockanalysis.com/stocks/%7Bsymbol%7D/forecast/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stockanalysis.com/stocks/{symbol}/forecast/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "stockanalysis.com",
+        "path": "/stocks/*/forecast/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "div.sticky-column-table tr",
+          "fields": {
+            "label": "th:first-child, td:first-child",
+            "values": "all:th:not(:first-child), td:not(:first-child)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "U.S. ticker as searchSymbols returns it, in any case; a share class keeps its dot (BRK.B).",
+          "example": "KO",
+          "pattern": "[A-Za-z][A-Za-z0-9.-]{0,9}",
+          "hint": "a U.S. ticker such as KO or BRK.B"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "NVDA"
+          },
+          "expect": "result",
+          "purpose": "a company with a January year end"
+        }
+      ]
+    },
+    {
+      "name": "getAnalystRatings",
+      "description": "Recent analyst ratings of a U.S.-listed stock: firm, rating, action, price target in U.S. dollars and date.",
+      "request": {
+        "method": "GET",
+        "url": "https://stockanalysis.com/stocks/%7Bsymbol%7D/ratings/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stockanalysis.com/stocks/{symbol}/ratings/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "stockanalysis.com",
+        "path": "/stocks/*/ratings/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "table.rating-table tbody tr",
+          "fields": {
+            "analyst": "td:first-child a",
+            "firm": "td:nth-child(2)",
+            "rating": "td:nth-child(4)",
+            "action": "td:nth-child(5)",
+            "priceTarget": "td:nth-child(6)",
+            "upside": "td:nth-child(7)",
+            "date": "td:last-child"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "U.S. ticker as searchSymbols returns it, in any case; a share class keeps its dot (BRK.B).",
+          "example": "KO",
+          "pattern": "[A-Za-z][A-Za-z0-9.-]{0,9}",
+          "hint": "a U.S. ticker such as KO or BRK.B"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "NVDA"
+          },
+          "expect": "result",
+          "purpose": "another company"
+        }
+      ]
+    },
+    {
+      "name": "getDividends",
+      "description": "Dividend payments of a U.S.-listed stock: ex-dividend, record and pay dates and the amount in U.S. dollars.",
+      "request": {
+        "method": "GET",
+        "url": "https://stockanalysis.com/stocks/%7Bsymbol%7D/dividend/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stockanalysis.com/stocks/{symbol}/dividend/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "stockanalysis.com",
+        "path": "/stocks/*/dividend/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "table tbody tr",
+          "fields": {
+            "exDividendDate": "td:nth-child(1)",
+            "amount": "td:nth-child(2)",
+            "recordDate": "td:nth-child(3)",
+            "payDate": "td:nth-child(4)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "U.S. ticker as searchSymbols returns it, in any case; a share class keeps its dot (BRK.B).",
+          "example": "KO",
+          "pattern": "[A-Za-z][A-Za-z0-9.-]{0,9}",
+          "hint": "a U.S. ticker such as KO or BRK.B"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "MSFT"
+          },
+          "expect": "result",
+          "purpose": "another payer"
+        }
+      ]
+    },
+    {
+      "name": "getPriceHistory",
+      "description": "Open, high, low, close, dividend-adjusted close and volume of a U.S.-listed stock, newest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://stockanalysis.com/api/symbol/s/%7Bsymbol%7D/history?range=%7Brange%7D&period=%7Binterval%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "range",
+          "at": [
+            "query:range"
+          ]
+        },
+        {
+          "param": "interval",
+          "at": [
+            "query:period"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stockanalysis.com/stocks/{symbol}/history/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "stockanalysis.com",
+        "path": "/api/symbol/s/*/history"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "date=t",
+          "open=o",
+          "high=h",
+          "low=l",
+          "close=c",
+          "adjustedClose=a",
+          "volume=v",
+          "changePercent=ch"
+        ],
+        "shape": {
+          "data[].t": "string",
+          "data[].c": "number"
+        },
+        "key": "date"
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "U.S. ticker as searchSymbols returns it, in any case; a share class keeps its dot (BRK.B).",
+          "example": "KO",
+          "pattern": "[A-Za-z][A-Za-z0-9.-]{0,9}",
+          "hint": "a U.S. ticker such as KO or BRK.B"
+        },
+        {
+          "name": "range",
+          "type": "string",
+          "required": false,
+          "description": "How far back.",
+          "default": "1Y",
+          "enum": [
+            "6M",
+            "YTD",
+            "1Y",
+            "5Y",
+            "10Y"
+          ]
+        },
+        {
+          "name": "interval",
+          "type": "string",
+          "required": false,
+          "description": "One row per day, week, month, quarter or year.",
+          "default": "Daily",
+          "enum": [
+            "Daily",
+            "Weekly",
+            "Monthly",
+            "Quarterly",
+            "Annual"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "NVDA",
+            "range": "5Y",
+            "interval": "Quarterly"
+          },
+          "expect": "result",
+          "purpose": "a longer range in quarters"
+        }
+      ]
+    },
+    {
+      "name": "getForeignPriceHistory",
+      "description": "The same price history for a stock listed outside the U.S., in its trading currency.",
+      "request": {
+        "method": "GET",
+        "url": "https://stockanalysis.com/api/symbol/a/%7Blisting%7D/history?range=%7Brange%7D&period=%7Binterval%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "listing",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "range",
+          "at": [
+            "query:range"
+          ]
+        },
+        {
+          "param": "interval",
+          "at": [
+            "query:period"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stockanalysis.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "stockanalysis.com",
+        "path": "/api/symbol/a/*/history"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "date=t",
+          "open=o",
+          "high=h",
+          "low=l",
+          "close=c",
+          "adjustedClose=a",
+          "volume=v",
+          "changePercent=ch"
+        ],
+        "shape": {
+          "data[].t": "string",
+          "data[].c": "number"
+        },
+        "key": "date"
+      },
+      "params": [
+        {
+          "name": "listing",
+          "type": "string",
+          "required": true,
+          "description": "Exchange and ticker in capitals joined by a dash: the searchSymbols symbol nse/INFY is NSE-INFY.",
+          "example": "NSE-INFY",
+          "pattern": "[A-Z]{2,8}-[A-Z0-9][A-Z0-9.&_-]{0,14}",
+          "hint": "EXCHANGE-TICKER in capitals, such as NSE-INFY"
+        },
+        {
+          "name": "range",
+          "type": "string",
+          "required": false,
+          "description": "How far back.",
+          "default": "1Y",
+          "enum": [
+            "6M",
+            "YTD",
+            "1Y",
+            "5Y",
+            "10Y"
+          ]
+        },
+        {
+          "name": "interval",
+          "type": "string",
+          "required": false,
+          "description": "One row per day, week, month, quarter or year.",
+          "default": "Daily",
+          "enum": [
+            "Daily",
+            "Weekly",
+            "Monthly",
+            "Quarterly",
+            "Annual"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "listing": "LON-SHEL",
+            "range": "5Y",
+            "interval": "Monthly"
+          },
+          "expect": "result",
+          "purpose": "a London listing by month"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,695 @@
+{
+  "name": "kalshi",
+  "displayName": "Kalshi",
+  "baseUrl": "https://kalshi.com",
+  "description": "Prices on Kalshi, a U.S. regulated prediction market: find events, compare the odds of each outcome, read the rules, and chart prices.",
+  "operations": [
+    {
+      "name": "searchEvents",
+      "description": "Find open events by words, with the leading outcomes, volume and number of markets.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.elections.kalshi.com/v1/search/series?query=%7Bq%7D&page_size=%7Blimit%7D&order_by=%7Border%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:query"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:page_size"
+          ]
+        },
+        {
+          "param": "order",
+          "at": [
+            "query:order_by"
+          ]
+        },
+        {
+          "param": "category",
+          "at": [
+            "query:category"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://kalshi.com/markets"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.elections.kalshi.com",
+        "path": "/v1/search/series"
+      },
+      "response": {
+        "format": "json",
+        "extract": "current_page",
+        "pick": [
+          "event=event_ticker",
+          "series=series_ticker",
+          "title=event_title",
+          "subtitle=event_subtitle",
+          "category",
+          "volume=total_volume",
+          "openMarkets=active_market_count",
+          "outcomes=markets[*].yes_subtitle",
+          "yesBids=markets[*].yes_bid_dollars",
+          "yesAsks=markets[*].yes_ask_dollars"
+        ],
+        "shape": {
+          "current_page[].event_ticker": "string",
+          "current_page[].event_title": "string"
+        },
+        "key": "event"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Words to look for.",
+          "example": "fed"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many events, up to 100.",
+          "default": 10,
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "description": "Best match, or most traded lately.",
+          "default": "querymatch",
+          "enum": [
+            "querymatch",
+            "trending"
+          ]
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "description": "Only this category.",
+          "enum": [
+            "Economics",
+            "Politics",
+            "Elections",
+            "Financials",
+            "Companies",
+            "Crypto",
+            "Climate and Weather",
+            "Sports",
+            "Entertainment",
+            "Science and Technology",
+            "World",
+            "Commodities"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "inflation",
+            "limit": 3,
+            "order": "trending",
+            "category": "Economics"
+          },
+          "expect": "result",
+          "purpose": "a category, fewer events, most traded first"
+        },
+        {
+          "args": {
+            "q": "zzqqxxnomatch"
+          },
+          "expect": "empty",
+          "purpose": "nothing matches"
+        }
+      ],
+      "links": [
+        {
+          "from": "event",
+          "to": {
+            "op": "listOutcomes",
+            "arg": "event"
+          }
+        },
+        {
+          "from": "event",
+          "to": {
+            "op": "getEvent",
+            "arg": "event"
+          }
+        },
+        {
+          "from": "series",
+          "to": {
+            "op": "listSeriesEvents",
+            "arg": "series"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listSeriesEvents",
+      "description": "The events of one recurring series, such as every Fed meeting or monthly inflation report.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.elections.kalshi.com/trade-api/v2/events?series_ticker=%7Bseries%7D&status=%7Bstatus%7D&limit=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "series",
+          "at": [
+            "query:series_ticker"
+          ]
+        },
+        {
+          "param": "status",
+          "at": [
+            "query:status"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:cursor"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://kalshi.com/markets/{series}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.elections.kalshi.com",
+        "path": "/trade-api/v2/events"
+      },
+      "response": {
+        "format": "json",
+        "extract": "events",
+        "pick": [
+          "event=event_ticker",
+          "title",
+          "subtitle=sub_title",
+          "category",
+          "date=strike_date"
+        ],
+        "shape": {
+          "events[].event_ticker": "string"
+        },
+        "key": "event"
+      },
+      "params": [
+        {
+          "name": "series",
+          "type": "string",
+          "required": true,
+          "description": "Series ticker as searchEvents returns it.",
+          "example": "KXFED",
+          "pattern": "[A-Z0-9][A-Z0-9._-]{1,80}",
+          "hint": "a ticker in capitals, such as KXFEDDECISION-27JAN"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "open for events trading now, settled for finished ones.",
+          "default": "open",
+          "enum": [
+            "open",
+            "closed",
+            "settled"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Events per page, up to 200.",
+          "default": 20,
+          "min": 1,
+          "max": 200,
+          "example": 2
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "nextPage of the last answer."
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "series": "KXCPIYOY",
+            "status": "settled",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "another series, finished events"
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "cursor"
+      },
+      "links": [
+        {
+          "from": "event",
+          "to": {
+            "op": "listOutcomes",
+            "arg": "event"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getEvent",
+      "description": "One event: title, date, category and the sources it is settled from.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.elections.kalshi.com/trade-api/v2/events/%7Bevent%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "event",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://kalshi.com/events/{event}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.elections.kalshi.com",
+        "path": "/trade-api/v2/events/*"
+      },
+      "response": {
+        "format": "json",
+        "extract": "event",
+        "pick": [
+          "event=event_ticker",
+          "series=series_ticker",
+          "title",
+          "subtitle=sub_title",
+          "category",
+          "date=strike_date",
+          "onlyOneCanWin=mutually_exclusive",
+          "sources=settlement_sources"
+        ],
+        "shape": {
+          "event.event_ticker": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "event",
+          "type": "string",
+          "required": true,
+          "description": "Event ticker as searchEvents returns it.",
+          "example": "KXFEDDECISION-27JAN",
+          "pattern": "[A-Z0-9][A-Z0-9._-]{1,80}",
+          "hint": "a ticker in capitals, such as KXFEDDECISION-27JAN"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "event": "ZZZ-NOSUCH"
+          },
+          "expect": "input",
+          "purpose": "no such event"
+        }
+      ],
+      "links": [
+        {
+          "from": "event",
+          "to": {
+            "op": "listOutcomes",
+            "arg": "event"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listOutcomes",
+      "description": "Every market of an event: outcome, bid and ask for yes and no in U.S. dollars, last price, volume, open interest and closing time.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.elections.kalshi.com/trade-api/v2/markets?event_ticker=%7Bevent%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "event",
+          "at": [
+            "query:event_ticker"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://kalshi.com/events/{event}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.elections.kalshi.com",
+        "path": "/trade-api/v2/markets"
+      },
+      "response": {
+        "format": "json",
+        "extract": "markets",
+        "pick": [
+          "ticker",
+          "title",
+          "outcome=yes_sub_title",
+          "status",
+          "yesBid=yes_bid_dollars",
+          "yesAsk=yes_ask_dollars",
+          "noBid=no_bid_dollars",
+          "noAsk=no_ask_dollars",
+          "lastPrice=last_price_dollars",
+          "previousPrice=previous_price_dollars",
+          "volume=volume_fp",
+          "volume24h=volume_24h_fp",
+          "openInterest=open_interest_fp",
+          "openTime=open_time",
+          "closeTime=close_time",
+          "result"
+        ],
+        "shape": {
+          "markets[].ticker": "string",
+          "markets[].yes_bid_dollars": "string"
+        },
+        "key": "ticker"
+      },
+      "params": [
+        {
+          "name": "event",
+          "type": "string",
+          "required": true,
+          "description": "Event ticker as searchEvents returns it.",
+          "example": "KXFEDDECISION-27JAN",
+          "pattern": "[A-Z0-9][A-Z0-9._-]{1,80}",
+          "hint": "a ticker in capitals, such as KXFEDDECISION-27JAN"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "event": "KXFEDDECISION-27MAR"
+          },
+          "expect": "result",
+          "purpose": "another event"
+        },
+        {
+          "args": {
+            "event": "ZZZ-NOSUCH"
+          },
+          "expect": "empty",
+          "purpose": "no such event"
+        }
+      ],
+      "links": [
+        {
+          "from": "ticker",
+          "to": {
+            "op": "getMarket",
+            "arg": "market"
+          }
+        },
+        {
+          "from": "ticker",
+          "to": {
+            "op": "getPriceHistory",
+            "arg": "market"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getMarket",
+      "description": "One market with its full settlement rules, prices, volume and dates.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.elections.kalshi.com/trade-api/v2/markets/%7Bmarket%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "market",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://kalshi.com/markets/{market}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.elections.kalshi.com",
+        "path": "/trade-api/v2/markets/*"
+      },
+      "response": {
+        "format": "json",
+        "extract": "market",
+        "pick": [
+          "ticker",
+          "title",
+          "outcome=yes_sub_title",
+          "status",
+          "yesBid=yes_bid_dollars",
+          "yesAsk=yes_ask_dollars",
+          "noBid=no_bid_dollars",
+          "noAsk=no_ask_dollars",
+          "lastPrice=last_price_dollars",
+          "previousPrice=previous_price_dollars",
+          "volume=volume_fp",
+          "volume24h=volume_24h_fp",
+          "openInterest=open_interest_fp",
+          "openTime=open_time",
+          "closeTime=close_time",
+          "result",
+          "event=event_ticker",
+          "rules=rules_primary",
+          "moreRules=rules_secondary",
+          "expectedSettlement=expected_expiration_time"
+        ],
+        "shape": {
+          "market.ticker": "string",
+          "market.rules_primary": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "market",
+          "type": "string",
+          "required": true,
+          "description": "Market ticker as listOutcomes returns it.",
+          "example": "KXFEDDECISION-27JAN-H25",
+          "pattern": "[A-Z0-9][A-Z0-9._-]{1,80}",
+          "hint": "a ticker in capitals, such as KXFEDDECISION-27JAN"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "market": "KXFEDDECISION-27JAN-H0"
+          },
+          "expect": "result",
+          "purpose": "another outcome"
+        },
+        {
+          "args": {
+            "market": "ZZZ-NOSUCH"
+          },
+          "expect": "input",
+          "purpose": "no such market"
+        }
+      ]
+    },
+    {
+      "name": "getPriceHistory",
+      "description": "A market's price, bid, ask, volume and open interest by minute, hour or day between two times.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.elections.kalshi.com/trade-api/v2/series/%7Bseries%7D/markets/%7Bmarket%7D/candlesticks?start_ts=%7Bstart%7D&end_ts=%7Bend%7D&period_interval=%7Bminutes%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "series",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "market",
+          "at": [
+            "path:5"
+          ]
+        },
+        {
+          "param": "start",
+          "at": [
+            "query:start_ts"
+          ]
+        },
+        {
+          "param": "end",
+          "at": [
+            "query:end_ts"
+          ]
+        },
+        {
+          "param": "minutes",
+          "at": [
+            "query:period_interval"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://kalshi.com/markets/{market}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.elections.kalshi.com",
+        "path": "/trade-api/v2/series/*/markets/*/candlesticks"
+      },
+      "response": {
+        "format": "json",
+        "extract": "candlesticks",
+        "pick": [
+          "endSeconds=end_period_ts",
+          "open=price.open_dollars",
+          "high=price.high_dollars",
+          "low=price.low_dollars",
+          "close=price.close_dollars",
+          "yesBid=yes_bid.close_dollars",
+          "yesAsk=yes_ask.close_dollars",
+          "volume=volume_fp",
+          "openInterest=open_interest_fp"
+        ],
+        "shape": {
+          "candlesticks[].end_period_ts": "number"
+        },
+        "key": "endSeconds"
+      },
+      "params": [
+        {
+          "name": "series",
+          "type": "string",
+          "required": true,
+          "description": "Series ticker: the market ticker's first part.",
+          "example": "KXFEDDECISION",
+          "pattern": "[A-Z0-9][A-Z0-9._-]{1,80}",
+          "hint": "a ticker in capitals, such as KXFEDDECISION-27JAN"
+        },
+        {
+          "name": "market",
+          "type": "string",
+          "required": true,
+          "description": "Market ticker as listOutcomes returns it.",
+          "example": "KXFEDDECISION-27JAN-H25",
+          "pattern": "[A-Z0-9][A-Z0-9._-]{1,80}",
+          "hint": "a ticker in capitals, such as KXFEDDECISION-27JAN"
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": true,
+          "description": "Start, in seconds since 1970 (UTC).",
+          "example": 1796083200
+        },
+        {
+          "name": "end",
+          "type": "number",
+          "required": true,
+          "description": "End, in seconds since 1970 (UTC). At most 5000 periods after start.",
+          "example": 1798070400
+        },
+        {
+          "name": "minutes",
+          "type": "string",
+          "required": false,
+          "description": "Length of a period: 1, 60 or 1440 minutes.",
+          "default": "1440",
+          "enum": [
+            "1",
+            "60",
+            "1440"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "series": "KXFEDDECISION",
+            "market": "KXFEDDECISION-27JAN-H0",
+            "start": 1797984000,
+            "end": 1798070400,
+            "minutes": "60"
+          },
+          "expect": "result",
+          "purpose": "another outcome, one day by the hour"
+        }
+      ]
+    }
+  ]
+}
