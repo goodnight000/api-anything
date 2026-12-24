@@ -2,8 +2,297 @@
   "name": "vinted",
   "displayName": "Vinted",
   "baseUrl": "https://www.vinted.com",
-  "description": "Document metadata for known public US resale items.",
+  "description": "Vinted US second-hand marketplace, signed out: search items with price, condition and category filters, and read one item.",
   "operations": [
+    {
+      "name": "search",
+      "description": "Search items for sale, 96 a page, with price, condition, category and sort filters.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.vinted.com/catalog?search_text=%7Bquery%7D&price_from=&price_to=&currency=USD&status_ids%5B%5D=&catalog%5B%5D=&order=%7Bsort%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:search_text"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:price_from"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:price_to"
+          ]
+        },
+        {
+          "param": "condition",
+          "at": [
+            "query:status_ids[]"
+          ]
+        },
+        {
+          "param": "categoryId",
+          "at": [
+            "query:catalog[]"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:order"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.vinted.com/catalog?search_text={query}&price_from={minPrice}&price_to={maxPrice}&currency=USD&status_ids%5B%5D={condition}&catalog%5B%5D={categoryId}&order={sort}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.vinted.com",
+        "path": "/catalog"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "[data-testid=\"grid-item\"]",
+          "fields": {
+            "label": "[data-testid$=\"--overlay-link\"] [title]@title",
+            "price": "[data-testid$=\"--price-text\"]",
+            "totalPrice": "[data-testid=\"total-combined-price\"]",
+            "favourites": "[data-testid=\"favourite-count-text\"]",
+            "url": "[data-testid$=\"--overlay-link\"]@href"
+          },
+          "empty": "[data-testid=\"search-empty-state\"]"
+        },
+        "pick": [
+          "slug=url~/items/([^/?]+)",
+          "title=label~^(.*?)(?:, brand: |, condition: )",
+          "brand=label~, brand: (.*?), condition: ",
+          "condition=label~, condition: ([^,]+)",
+          "size=label~, size: (.*?), [\\d.,]+ \\$",
+          "price",
+          "totalPrice",
+          "favourites",
+          "url=url~^([^?]+)"
+        ],
+        "key": "slug"
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words, brand included, e.g. nike air force 1",
+          "example": "lego star wars"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "page number, 96 items a page",
+          "example": "2",
+          "default": "1",
+          "pattern": "[0-9]+",
+          "min": 1
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "lowest price in US dollars, before Vinted's fee",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "highest price in US dollars, before Vinted's fee",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "condition",
+          "type": "string",
+          "required": false,
+          "description": "6 new with tags, 1 new without tags, 2 very good, 3 good, 4 satisfactory",
+          "enum": [
+            "6",
+            "1",
+            "2",
+            "3",
+            "4"
+          ]
+        },
+        {
+          "name": "categoryId",
+          "type": "string",
+          "required": false,
+          "description": "1904 women, 5 men, 1193 kids, 1918 home, 2994 electronics, or any number from a /catalog/ address on the site",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "relevance (the default), newest_first, price_low_to_high or price_high_to_low",
+          "default": "relevance",
+          "enum": [
+            "relevance",
+            "newest_first",
+            "price_low_to_high",
+            "price_high_to_low"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "nike",
+            "minPrice": "20",
+            "maxPrice": "40",
+            "condition": "2",
+            "categoryId": "5",
+            "sort": "price_high_to_low"
+          },
+          "expect": "result",
+          "purpose": "every filter at once: men, very good, a price range, dearest first"
+        },
+        {
+          "args": {
+            "query": "zara dress",
+            "condition": "6",
+            "categoryId": "1904",
+            "sort": "newest_first"
+          },
+          "expect": "result",
+          "purpose": "women's, new with tags, newest first"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "slug",
+          "to": {
+            "op": "getItem",
+            "arg": "slug"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getItem",
+      "description": "One item: title, description, asking price, brand, category, and colour. For items still for sale: a sold one has no data here.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.vinted.com/items/%7Bslug%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "slug",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.vinted.com/items/{slug}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.vinted.com",
+        "path": "/items/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "embedded": {
+          "regex": "application/ld\\+json[^>]*>\\s*(\\{)(?=[^<]*?\"@type\"\\s*:\\s*\"Product\")"
+        },
+        "pick": [
+          "title=name",
+          "price=offers.price",
+          "currency=offers.priceCurrency",
+          "availability=offers.availability",
+          "condition=offers.itemCondition",
+          "brand=brand.name",
+          "category",
+          "color",
+          "description",
+          "image",
+          "url=offers.url"
+        ]
+      },
+      "params": [
+        {
+          "name": "slug",
+          "type": "string",
+          "required": true,
+          "description": "slug from a search result: the part of the address after /items/, number included",
+          "example": "11311377694-darth-vader-helmet",
+          "pattern": "[a-z0-9-]{1,200}",
+          "hint": "The single item URL path segment after /items/"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "slug": "99999999999999-no-such-item"
+          },
+          "expect": "input",
+          "purpose": "an item that does not exist"
+        }
+      ]
+    },
     {
       "name": "getItemMetadata",
       "description": "Read a known public US item document’s title, summary description and canonical URL.",
@@ -72,5 +361,8 @@
         }
       ]
     }
-  ]
+  ],
+  "pace": {
+    "minIntervalMs": 3000
+  }
 }
