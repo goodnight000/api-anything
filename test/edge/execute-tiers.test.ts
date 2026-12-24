@@ -967,6 +967,41 @@ describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser in
     }
   });
 
+  test("a tier-2 call whose origin page never runs again still ends by its deadline, with nothing sent", async () => {
+    let asked = 0;
+    const stuck = createHttpServer((req, res) => {
+      if (req.url === "/api") asked++;
+      // /never is not answered: the page waits for it, and runs nothing, for as long as it is open
+      if (req.url !== "/") return;
+      const wait = `const x = new XMLHttpRequest(); x.open("GET", "/never", false); x.send();`;
+      res
+        .writeHead(200, { "content-type": "text/html" })
+        .end(`<!doctype html><script>setTimeout(() => {${wait}})</script>`);
+    });
+    await new Promise<void>((r) => stuck.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(stuck.address() as AddressInfo).port}`;
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      site("t2up", rd("up", "/plain", { minTier: 2 }));
+      assert.equal((await call("t2up", "up", {}, { maxTier: 2, minIntervalMs: 0 })).ok, true, "Chrome is up");
+      const request = { method: "GET", url: `${base}/api`, headers: {} };
+      saveSite(parseSite({ name: "t2stuck", baseUrl: base, operations: [rd("n", "/api", { minTier: 2, request })] }));
+      const r = await Promise.race([
+        call("t2stuck", "n", {}, { maxTier: 2, minIntervalMs: 0, timeoutMs: 3000 }),
+        new Promise<never>((_, no) => {
+          timer = setTimeout(() => no(new Error("the call outlived its deadline")), 30_000);
+        }),
+      ]);
+      assert.equal(r.ok, false, JSON.stringify(r));
+      assert.match(r.reason ?? "", /the page (never sent|did not send) the request/);
+      assert.equal(asked, 0);
+    } finally {
+      clearTimeout(timer);
+      stuck.closeAllConnections();
+      stuck.close();
+    }
+  });
+
   test("a cached page that never sends the fetch is replaced, the write goes once, and what the page sends when it wakes never leaves", async () => {
     site("t2stall", rd("up", "/plain", { minTier: 2 }), {
       ...rd("save", "/api/stalled", { minTier: 2 }),

@@ -2384,17 +2384,18 @@ async function originPage(ctx: BrowserContext, origin: string, left: () => numbe
   // a round trip through the page on the same session: the fetch's answer comes on another, and can overtake
   const reported = () => cdp.send("Runtime.evaluate", { expression: "0" });
   const entry: OriginPage = { key, origin, pages, page, watches: new Set(), reported };
-  /** what each request under way asked for, by network id */
+  /** what each request under way that a call may be waiting for asked for, by network id */
   const asked = new Map<string, Pick<Redirect, "method" | "body">>();
   cdp.on("Fetch.requestPaused", ({ requestId, networkId, request }) => {
-    const sent = request.postDataEntries?.map((e) => Buffer.from(e.bytes ?? "", "base64"));
-    if (networkId) asked.set(networkId, { method: request.method, body: sent && Buffer.concat(sent).toString() });
+    const mine = [...entry.watches].filter((w) => w.mine(request.method, request.url));
+    if (networkId && mine.length) {
+      const sent = request.postDataEntries?.map((e) => Buffer.from(e.bytes ?? "", "base64"));
+      asked.set(networkId, { method: request.method, body: sent && Buffer.concat(sent).toString() });
+    }
     let drop = false;
-    for (const w of entry.watches)
-      if (w.mine(request.method, request.url)) {
-        if (w.sealed) drop = true;
-        else w.started = true;
-      }
+    for (const w of mine)
+      if (w.sealed) drop = true;
+      else w.started = true;
     void (
       drop
         ? cdp.send("Fetch.failRequest", { requestId, errorReason: "Aborted" })
@@ -2410,7 +2411,10 @@ async function originPage(ctx: BrowserContext, origin: string, left: () => numbe
   });
   for (const over of ["Network.loadingFinished", "Network.loadingFailed"] as const)
     cdp.on(over, ({ requestId }) => void asked.delete(requestId));
-  await cdp.send("Network.enable");
+  // The page itself answers this one, and a stuck page never does: the fetch then finds that out, and says so.
+  // No body is read here, so none is kept for it.
+  const enabled = cdp.send("Network.enable", { maxTotalBufferSize: 0, maxResourceBufferSize: 0 });
+  await within(enabled, undefined, Math.min(START_MS, left()));
   await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
   // a call that began before this page was up opened one too: only one is kept, and found again to be closed
   const other = pages.get(key);
