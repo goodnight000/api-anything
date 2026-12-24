@@ -938,8 +938,8 @@ api-anything result <resultId> --out stories.tsv
 `api-anything mcp` serves [these tools](QUICKSTART.md#the-tools-an-agent-gets) over stdio. `call_operation`
 also takes `maxTier` 1..3 and `trace`, as the CLI's `--max-tier` and `--trace`; `call_batch` takes
 `concurrency` 1..4; `call_write_operation` takes `again` and `idempotencyKey`; `list_operations` with
-`prepare` builds a linked call without executing it. Every tool but `call_write_operation`, `login` and
-`learn_site` is advertised read-only.
+`prepare` builds a linked call without executing it. Of these tools, all but `call_write_operation`, `login` and
+`learn_site` are advertised read-only.
 
 - `--sites goodreads,hacker-news` also serves each operation of those sites as a tool of its own,
   `<site>__<op>` (at most 40 characters, any other character as `_`), that takes the op's args
