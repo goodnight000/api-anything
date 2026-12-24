@@ -2885,7 +2885,8 @@ or whose literal (outside `{param}`s) is random-looking; add's save and `export`
   1003, 16). The password is the "<Browser> Safe Storage" Keychain item on macOS, `"peanuts"` (1
   iteration) for Linux v10. When the DB's `meta.version >= 24` the plaintext is prefixed by a 32-byte
   SHA-256 of `host_key`, which is stripped. `expires_utc` is microseconds since 1601.
-- **Firefox**: `cookies.sqlite` `moz_cookies` is plaintext on every OS.
+- **Firefox**: `cookies.sqlite` `moz_cookies` is plaintext on every OS. `expiry` is in seconds, and in
+  milliseconds from schema 16 (`user_version`, Firefox 142) on.
 - **Windows chromium** uses app-bound encryption and is not supported: `login` falls back to the window.
 - **Guest cookies**: a framework hands every visitor a session cookie named like a login
   (`laravel_session`, a Rails `_app_session`, `ci_session`, `_gh_sess`), so a name proves nothing by

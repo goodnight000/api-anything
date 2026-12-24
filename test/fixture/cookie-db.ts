@@ -61,10 +61,14 @@ export function makeChromiumDb(
   db.close();
 }
 
-/** Write <profileDir>/cookies.sqlite as Firefox does (moz_cookies is plaintext). */
-export function makeFirefoxDb(profileDir: string, rows: CookieRow[]): void {
+/**
+ * Write <profileDir>/cookies.sqlite as Firefox does (moz_cookies is plaintext). `schema`: its user_version;
+ * from 16 on, expiry is in milliseconds.
+ */
+export function makeFirefoxDb(profileDir: string, rows: CookieRow[], schema = 15): void {
   mkdirSync(profileDir, { recursive: true });
   const db = new DatabaseSync(join(profileDir, "cookies.sqlite"));
+  db.exec(`PRAGMA user_version = ${schema}`);
   db.exec(
     "CREATE TABLE moz_cookies(host TEXT, name TEXT, value TEXT, path TEXT, expiry INTEGER, isSecure INTEGER, isHttpOnly INTEGER, sameSite INTEGER)",
   );
