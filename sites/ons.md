@@ -8,7 +8,8 @@ No account is needed. Office for National Statistics data are under the Open Gov
   quarterly values. Values are text, in `unit`.
 - `getBulletin` takes the `path` of a result of type `bulletin`; its first section is the main points.
   Datasets and articles are links only: open `https://www.ons.gov.uk` plus `path`.
-- `listReleases` shows upcoming releases unless `state` says otherwise.
+- `listReleases` shows upcoming releases unless `state` says otherwise. Its answer is null when no release
+  matches.
 
 ## Maintainer notes
 
