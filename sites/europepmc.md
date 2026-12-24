@@ -16,6 +16,7 @@ agricultural abstracts and NIH books.
 service at `www.ebi.ac.uk/europepmc/webservices/rest`.
 
 - Compared: 33567185 with 41 references, first Garvey 2016 in Endocr Pract, and 4,223 citations; the most
-  cited semaglutide trial is 27633186 (SUSTAIN-6). "glioblastoma" finds 248,790 records, as the website.
+  cited semaglutide trial is 27633186 (SUSTAIN-6). "glioblastoma" finds 248,790 records, as does the
+  API the website calls. The page itself showed no results that day, only a notice of problems.
 - Left out: `/<pmcid>/fullTextXML`. The same article took 4 s and then 40 s, past the 30 s limit, and a
   missing id is a bare HTTP 500. `pubmed.getFullText` reads the same articles in under a second.

@@ -22,8 +22,9 @@ E-utilities (`eutils.ncbi.nlm.nih.gov`), which allow three requests a second wit
 pacing of one a second stays under that.
 
 - Compared: 33567185 (STEP 1, N Engl J Med 2021;384:989-1002) with its title, 14 authors, four abstract
-  sections and DOI; 9500320, which shows "Retracted Publication" and its notices; 32015507 with 16
-  references. "glioblastoma" finds 70,818 articles, the same number the site showed that day.
+  sections and DOI, the volume, pages, DOI and NCT number also on its rendered page; 9500320, which shows
+  "Retracted Publication" and its notices; 32015507 with 16 references. "glioblastoma" finds 70,818
+  articles. The site's own count was not compared: its search page showed reCAPTCHA.
 - The website answers plain HTTP with a cookie check (`?format=pubmed`) and PMC with reCAPTCHA, so
   neither is used. `pubmed_pubmed_refs` links no longer answer, so references come from the record.
 - XML is read with HTML recipes, which match lower-case tag names.
