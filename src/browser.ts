@@ -41,6 +41,7 @@ import {
   userSessions,
 } from "./attach.js";
 import { botWall } from "./classify.js";
+import { escapeRe } from "./extract.js";
 import { bodyOver, decodeBody, MAX_BODY_BYTES } from "./http.js";
 import { claim, lockPath } from "./lock.js";
 import { browserProxy, proxied } from "./proxy.js";
@@ -702,7 +703,7 @@ interface Carry {
 const carrying = new WeakMap<BrowserContext, Map<string, Carry>>();
 
 /** A registrable domain and every host under it, as a cookie's domain names one. */
-const under = (site: string) => new RegExp(`(^|\\.)${site.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+const under = (site: string) => new RegExp(`(^|\\.)${escapeRe(site)}$`);
 
 /**
  * Put into api-anything's context of an attached browser what a run may carry, and nothing else of
@@ -865,11 +866,8 @@ const toStored = (c: Cookie): StoredCookie => ({
 
 /** Of `cookies`, those of url's site: its registrable domain and every host under it. */
 function ofSite<C extends { domain: string }>(cookies: C[], url: string): C[] {
-  const site = siteOf(new URL(url).hostname);
-  return cookies.filter((c) => {
-    const d = c.domain.replace(/^\./, "");
-    return d === site || d.endsWith(`.${site}`);
-  });
+  const inSite = under(siteOf(new URL(url).hostname));
+  return cookies.filter((c) => inSite.test(c.domain));
 }
 
 const siteCookies = (cookies: Cookie[], url: string): StoredCookie[] => ofSite(cookies, url).map(toStored);
@@ -945,23 +943,22 @@ export async function clearProfileSite(site: string, profileDir: string, origins
   const release = hold();
   try {
     const ctx = await openBrowser({ profileDir });
-    const esc = site.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const under = new RegExp(`(^|\\.)${esc}$`);
+    const inSite = under(site);
     const hosts = new Set(
       isIP(site.replace(/^\[|\]$/g, "")) || site.startsWith("www.") ? [site] : [site, `www.${site}`],
     );
     for (const c of await ctx.cookies()) {
       const host = c.domain.replace(/^\./, "").toLowerCase();
-      if (under.test(host)) hosts.add(host);
+      if (inSite.test(host)) hosts.add(host);
     }
-    await ctx.clearCookies({ domain: under });
+    await ctx.clearCookies({ domain: inSite });
     // a page loaded while signed in may still show and use what it was given
-    for (const p of originsIn(ctx).values()) if (under.test(new URL(p.origin).hostname)) retire(p);
+    for (const p of originsIn(ctx).values()) if (inSite.test(new URL(p.origin).hostname)) retire(p);
     const all = new Set([...hosts].flatMap((h) => [`https://${h}`, `http://${h}`]));
     for (const o of origins) {
       try {
         const u = new URL(o);
-        if (/^https?:$/.test(u.protocol) && under.test(u.hostname)) all.add(u.origin);
+        if (/^https?:$/.test(u.protocol) && inSite.test(u.hostname)) all.add(u.origin);
       } catch {
         /* no address */
       }

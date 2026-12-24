@@ -40,7 +40,7 @@ import {
 } from "./codec.js";
 import { acceptedConfirms, recordedConfirms } from "./confirm.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
-import { capOutput, extract, tagsOf } from "./extract.js";
+import { capOutput, escapeRe, extract, tagsOf } from "./extract.js";
 import { bytesOf, isFileBody, isFileRead, mayBeFile } from "./files.js";
 import {
   BodyTooLarge,
@@ -1193,8 +1193,6 @@ export function templatizeUrl(url: string, args: Args): string {
   }
   return `${lit(origin)}${segs.join("/")}${pairs ? `?${pairs.join("&")}` : ""}${lit(hash)}`;
 }
-
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** How a capture was made, as a trigger: `{name}` where the example values sit in its URL and steps. */
 export function captureTrigger(c: CaptureFile, args: Args): Trigger {

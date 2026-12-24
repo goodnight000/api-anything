@@ -21,7 +21,7 @@ import {
   walk,
   withoutMultipartFileData,
 } from "./codec.js";
-import { getPath, inferShape, innerJson, isHtmlType, parseBody, xssiOf } from "./extract.js";
+import { escapeRe, getPath, inferShape, innerJson, isHtmlType, parseBody, step, xssiOf } from "./extract.js";
 import { matches, operationNameOf, tryGet } from "./match.js";
 import {
   besideHoles,
@@ -554,7 +554,6 @@ const URL_SHAPED = /^([a-z][a-z0-9+.-]*:\/\/|\/)\S*$/i;
 const VOLATILE_KEY = /^(doc_?id|query_?id|document_?id|sha256_?hash|query_?hash|persisted_?query_?hash|hash)$/i;
 
 const key = (at: Step[]) => JSON.stringify(at);
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * Example values are distinct and can be located. A short one can only with `other`, the other
@@ -1982,16 +1981,14 @@ function twoRunDiff(
 export function scalarPaths(root: unknown, budget = 50_000): Map<string, string> {
   const out = new Map<string, string>();
   let left = budget;
-  const step = (k: string) => (/^[A-Za-z_$][\w$-]*$/.test(k) ? `.${k}` : `[${JSON.stringify(k)}]`);
   const visit = (v: unknown, path: string) => {
     if (--left < 0) return;
     if (v !== null && typeof v === "object") {
       if (Array.isArray(v)) for (const [i, x] of v.entries()) visit(x, `${path}[${i}]`);
-      else for (const [k, x] of Object.entries(v)) visit(x, path + step(k));
+      else for (const [k, x] of Object.entries(v)) visit(x, step(path, k));
     } else if (typeof v === "string" || typeof v === "number") {
-      const p = path.replace(/^\./, "");
       const was = out.get(String(v));
-      if (p && v !== "" && (was === undefined || p.length < was.length)) out.set(String(v), p);
+      if (path && v !== "" && (was === undefined || path.length < was.length)) out.set(String(v), path);
     }
   };
   visit(root, "");
