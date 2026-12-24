@@ -1,0 +1,759 @@
+{
+  "name": "stackoverflow",
+  "displayName": "Stack Overflow",
+  "baseUrl": "https://stackoverflow.com",
+  "description": "Stack Overflow questions and answers: search with tags and filters, full question and answer text with scores, related questions, and tags.",
+  "operations": [
+    {
+      "name": "searchQuestions",
+      "description": "Search questions by words, tags and filters.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.stackexchange.com/2.3/search/advanced?site=stackoverflow&q=%7Bq%7D&tagged=&accepted=&answers=%7BminAnswers%7D&sort=%7Bsort%7D&order=desc&page=%7Bpage%7D&pagesize=%7BpageSize%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "tags",
+          "at": [
+            "query:tagged"
+          ]
+        },
+        {
+          "param": "accepted",
+          "at": [
+            "query:accepted"
+          ]
+        },
+        {
+          "param": "minAnswers",
+          "at": [
+            "query:answers"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "pageSize",
+          "at": [
+            "query:pagesize"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stackoverflow.com/search?q={q}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.stackexchange.com",
+        "path": "/2.3/search/advanced"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "items",
+        "pick": [
+          "questionId=question_id",
+          "title",
+          "score",
+          "answers=answer_count",
+          "isAnswered=is_answered",
+          "acceptedAnswerId=accepted_answer_id",
+          "views=view_count",
+          "tags",
+          "created=creation_date",
+          "lastActivity=last_activity_date",
+          "closedReason=closed_reason",
+          "url=link"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Words to find in the title or body.",
+          "example": "async await"
+        },
+        {
+          "name": "tags",
+          "type": "string",
+          "required": false,
+          "description": "Tags that must all be present, separated by semicolons.",
+          "example": "c#"
+        },
+        {
+          "name": "accepted",
+          "type": "string",
+          "required": false,
+          "description": "Only questions with (true) or without (false) an accepted answer.",
+          "enum": [
+            "true",
+            "false"
+          ]
+        },
+        {
+          "name": "minAnswers",
+          "type": "number",
+          "required": false,
+          "description": "At least this many answers.",
+          "example": 0,
+          "default": 0,
+          "min": 0
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order, highest or newest first.",
+          "example": "relevance",
+          "default": "relevance",
+          "enum": [
+            "relevance",
+            "votes",
+            "activity",
+            "creation"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 1.",
+          "example": 1,
+          "default": 1,
+          "min": 1,
+          "max": 25
+        },
+        {
+          "name": "pageSize",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 100.",
+          "example": 15,
+          "default": 15,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "sort dictionary",
+            "tags": "python;dictionary",
+            "accepted": "true",
+            "minAnswers": 5,
+            "sort": "votes",
+            "page": 1,
+            "pageSize": 3
+          },
+          "expect": "result",
+          "purpose": "Every filter at once."
+        },
+        {
+          "args": {
+            "q": "zzqqxnomatch987"
+          },
+          "expect": "empty",
+          "purpose": "Words nothing matches."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "questionId",
+          "to": {
+            "op": "getQuestion",
+            "arg": "questionId"
+          }
+        },
+        {
+          "from": "questionId",
+          "to": {
+            "op": "listAnswers",
+            "arg": "questionId"
+          }
+        },
+        {
+          "from": "questionId",
+          "to": {
+            "op": "listRelated",
+            "arg": "questionId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getQuestion",
+      "description": "One question with its full text (HTML), score, views, tags and accepted answer id.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.stackexchange.com/2.3/questions/%7BquestionId%7D?site=stackoverflow&filter=withbody",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "questionId",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stackoverflow.com/questions/{questionId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.stackexchange.com",
+        "path": "/2.3/questions/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "items[0]",
+        "pick": [
+          "questionId=question_id",
+          "title",
+          "score",
+          "answers=answer_count",
+          "isAnswered=is_answered",
+          "acceptedAnswerId=accepted_answer_id",
+          "views=view_count",
+          "tags",
+          "created=creation_date",
+          "lastActivity=last_activity_date",
+          "closedReason=closed_reason",
+          "url=link",
+          "author=owner.display_name",
+          "edited=last_edit_date",
+          "license=content_license",
+          "body"
+        ]
+      },
+      "params": [
+        {
+          "name": "questionId",
+          "type": "number",
+          "required": true,
+          "description": "Question id, the number in its address.",
+          "example": 11227809,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "questionId": 231767
+          },
+          "expect": "result",
+          "purpose": "Another question."
+        }
+      ],
+      "links": [
+        {
+          "from": "questionId",
+          "to": {
+            "op": "listAnswers",
+            "arg": "questionId"
+          }
+        },
+        {
+          "from": "questionId",
+          "to": {
+            "op": "listRelated",
+            "arg": "questionId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listAnswers",
+      "description": "Answers to a question with their full text (HTML), best first.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.stackexchange.com/2.3/questions/%7BquestionId%7D/answers?site=stackoverflow&filter=withbody&order=desc&sort=%7Bsort%7D&page=%7Bpage%7D&pagesize=%7BpageSize%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "questionId",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "pageSize",
+          "at": [
+            "query:pagesize"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stackoverflow.com/questions/{questionId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.stackexchange.com",
+        "path": "/2.3/questions/*/answers"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "items",
+        "pick": [
+          "answerId=answer_id",
+          "isAccepted=is_accepted",
+          "score",
+          "author=owner.display_name",
+          "created=creation_date",
+          "edited=last_edit_date",
+          "license=content_license",
+          "body"
+        ]
+      },
+      "params": [
+        {
+          "name": "questionId",
+          "type": "number",
+          "required": true,
+          "description": "Question id, the number in its address.",
+          "example": 11227809,
+          "min": 1
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order: votes, or newest activity or creation first.",
+          "example": "votes",
+          "default": "votes",
+          "enum": [
+            "votes",
+            "activity",
+            "creation"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 1.",
+          "example": 1,
+          "default": 1,
+          "min": 1,
+          "max": 25
+        },
+        {
+          "name": "pageSize",
+          "type": "number",
+          "required": false,
+          "description": "Answers per page, 1 to 100.",
+          "example": 3,
+          "default": 3,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "questionId": 231767,
+            "sort": "creation",
+            "pageSize": 1
+          },
+          "expect": "result",
+          "purpose": "Newest answer of another question."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "listRelated",
+      "description": "Questions Stack Overflow relates to a question.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.stackexchange.com/2.3/questions/%7BquestionId%7D/related?site=stackoverflow&order=desc&sort=rank&pagesize=%7BpageSize%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "questionId",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "pageSize",
+          "at": [
+            "query:pagesize"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stackoverflow.com/questions/{questionId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.stackexchange.com",
+        "path": "/2.3/questions/*/related"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "items",
+        "pick": [
+          "questionId=question_id",
+          "title",
+          "score",
+          "answers=answer_count",
+          "isAnswered=is_answered",
+          "acceptedAnswerId=accepted_answer_id",
+          "views=view_count",
+          "tags",
+          "created=creation_date",
+          "lastActivity=last_activity_date",
+          "closedReason=closed_reason",
+          "url=link"
+        ]
+      },
+      "params": [
+        {
+          "name": "questionId",
+          "type": "number",
+          "required": true,
+          "description": "Question id, the number in its address.",
+          "example": 11227809,
+          "min": 1
+        },
+        {
+          "name": "pageSize",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 100.",
+          "example": 15,
+          "default": 15,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "questionId": 231767,
+            "pageSize": 3
+          },
+          "expect": "result",
+          "purpose": "Another question."
+        }
+      ],
+      "links": [
+        {
+          "from": "questionId",
+          "to": {
+            "op": "getQuestion",
+            "arg": "questionId"
+          }
+        },
+        {
+          "from": "questionId",
+          "to": {
+            "op": "listAnswers",
+            "arg": "questionId"
+          }
+        },
+        {
+          "from": "questionId",
+          "to": {
+            "op": "listRelated",
+            "arg": "questionId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listTagQuestions",
+      "description": "The most linked-to questions of a tag that have a good answer: its frequently asked questions.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.stackexchange.com/2.3/tags/%7Btag%7D/faq?site=stackoverflow&page=%7Bpage%7D&pagesize=%7BpageSize%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "tag",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "pageSize",
+          "at": [
+            "query:pagesize"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stackoverflow.com/questions/tagged/{tag}?tab=Frequent"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.stackexchange.com",
+        "path": "/2.3/tags/*/faq"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "items",
+        "pick": [
+          "questionId=question_id",
+          "title",
+          "score",
+          "answers=answer_count",
+          "isAnswered=is_answered",
+          "acceptedAnswerId=accepted_answer_id",
+          "views=view_count",
+          "tags",
+          "created=creation_date",
+          "lastActivity=last_activity_date",
+          "closedReason=closed_reason",
+          "url=link"
+        ]
+      },
+      "params": [
+        {
+          "name": "tag",
+          "type": "string",
+          "required": true,
+          "description": "One tag.",
+          "example": "rust"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 1.",
+          "example": 1,
+          "default": 1,
+          "min": 1,
+          "max": 25
+        },
+        {
+          "name": "pageSize",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 100.",
+          "example": 15,
+          "default": 15,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "tag": "python",
+            "pageSize": 3
+          },
+          "expect": "result",
+          "purpose": "Another tag."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "questionId",
+          "to": {
+            "op": "getQuestion",
+            "arg": "questionId"
+          }
+        },
+        {
+          "from": "questionId",
+          "to": {
+            "op": "listAnswers",
+            "arg": "questionId"
+          }
+        },
+        {
+          "from": "questionId",
+          "to": {
+            "op": "listRelated",
+            "arg": "questionId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchTags",
+      "description": "Find tags by part of their name, most used first, with question counts.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.stackexchange.com/2.3/tags?site=stackoverflow&inname=%7Bq%7D&order=desc&sort=popular&page=%7Bpage%7D&pagesize=%7BpageSize%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:inname"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "pageSize",
+          "at": [
+            "query:pagesize"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://stackoverflow.com/tags"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.stackexchange.com",
+        "path": "/2.3/tags"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "items",
+        "pick": [
+          "tag=name",
+          "questions=count"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Part of a tag name.",
+          "example": "react"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 1.",
+          "example": 1,
+          "default": 1,
+          "min": 1,
+          "max": 25
+        },
+        {
+          "name": "pageSize",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 100.",
+          "example": 15,
+          "default": 15,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "zzqqxnomatch"
+          },
+          "expect": "empty",
+          "purpose": "No such tag."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "tag",
+          "to": {
+            "op": "listTagQuestions",
+            "arg": "tag"
+          }
+        }
+      ]
+    }
+  ]
+}
