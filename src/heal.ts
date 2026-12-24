@@ -93,6 +93,7 @@ import {
 } from "./session.js";
 import {
   type Match,
+  mayOmit,
   type Operation,
   OperationSchema,
   type Paging,
@@ -1703,6 +1704,7 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
   const checks = old?.checks?.filter((c) => Object.keys(c.args).every((k) => params.some((p) => p.name === k)));
   let operation: Operation = {
     ...learned.operation,
+    slots: keepOmit(learned.operation.slots, old?.slots),
     trigger: { ...asTriggered, ...(confirms.length ? { confirms } : {}), ...(companions ? { companions } : {}) },
     ...(description ? { description } : {}),
     ...(prior && !run2 && prior.minTier > learned.operation.minTier ? { minTier: prior.minTier } : {}),
@@ -2056,6 +2058,14 @@ function template(op: Operation, args: Args): string {
   }
   return JSON.stringify([req, op.slots, op.volatile]);
 }
+
+/** Learned slots with the op's `omit` marks: a capture shows a key that was sent, never that the site needs it left out. */
+const keepOmit = (slots: Slot[], old: Slot[] = []): Slot[] =>
+  slots.map((s) => {
+    const was = old.filter((o) => o.param !== undefined && o.param === s.param);
+    const same = was.find((o) => JSON.stringify(o.at) === JSON.stringify(s.at));
+    return mayOmit(s) && (same ?? was.find((o) => o.omit))?.omit ? { ...s, omit: true } : s;
+  });
 
 /** The op's request with each slot's `{param}` or ref template in its place: a change shows those, not values. */
 function placeholders(op: Operation): Operation["request"] {
@@ -2475,6 +2485,7 @@ export async function healOperation(
   const pinned = pickedShape(op.response);
   const candidate: Operation = {
     ...fresh,
+    slots: keepOmit(fresh.slots, op.slots),
     description: op.description,
     params: op.params,
     trigger: op.trigger,

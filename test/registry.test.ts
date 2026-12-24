@@ -15,14 +15,14 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { loadRecord, opHash, verifySite } from "../src/checks.js";
 import { call, heal } from "../src/execute.js";
 import { healOperation } from "../src/heal.js";
-import { resolver } from "../src/http.js";
+import { buildRequest, resolver } from "../src/http.js";
 import { createServer as createMcpServer, mcpNext } from "../src/mcp.js";
 import { type OpPlan, plan } from "../src/publish.js";
 import { pull, registryQuery, search, sharedName, summarize } from "../src/registry.js";
 import type { SearchMatch } from "../src/registry-api.js";
 import { home, loadSession, mergeCapture, saveSession, siteOf, writePrivate } from "../src/session.js";
 import { type Operation, OperationSchema, parseSite, type Site } from "../src/spec.js";
-import { clearCoolDown, coolDown, loadSite, registryDir, saveSite, userSitesDir } from "../src/store.js";
+import { clearCoolDown, coolDown, exportSite, loadSite, registryDir, saveSite, userSitesDir } from "../src/store.js";
 import {
   graphqlDocuments,
   LIMITS,
@@ -70,6 +70,28 @@ test("every bundled spec passes the shared rules: CI runs this on every pull req
     // registry/seed.ts seeds every op here on its own, and a seed is held to an upload's rule
     for (const op of site.operations) assert.deepEqual(uploadProblems(op), [], `${f} ${op.name}`);
   }
+});
+
+test("a shared op may leave a key out when its param is not given, and an exported copy still does", () => {
+  const s = spec(
+    {},
+    {
+      request: { method: "GET", url: "https://news.example.com/api/search?q=kittens&since=2026-01-01", headers: {} },
+      slots: [
+        { param: "q", at: ["query:q"] },
+        { param: "since", at: ["query:since"], omit: true },
+      ],
+      params: [{ name: "q" }, { name: "since", required: false }],
+    },
+  );
+  assert.deepEqual(errors(s), []);
+  assert.deepEqual(uploadProblems(s.operations[0]!), []);
+  saveSite({ ...s, name: "omits" });
+  const shared = exportSite("omits").spec.operations[0]!;
+  assert.match(shared.request.url, /since=%7Bsince%7D$/);
+  const url = (args: Record<string, unknown>) => buildRequest(shared, args, { cookies: [], values: {} }).url;
+  assert.equal(url({ q: "cats" }), "https://news.example.com/api/search?q=cats");
+  assert.equal(url({ q: "cats", since: "2026-02-01" }), "https://news.example.com/api/search?q=cats&since=2026-02-01");
 });
 
 test("a write whose idempotency key is a gen slot passes the shared rules: it is no credential", () => {

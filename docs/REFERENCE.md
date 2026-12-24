@@ -311,6 +311,10 @@ with that paging: the result has `paging` (`auto: true`), `data` (page 1), `next
 `hasMore`. The cursor is the op's own param, never in `--args`. For numbered pages, put the page in
 `--args`, `--args2` and `--args3` and pass `--paging page`.
 
+An optional param nobody gives still goes out as `key=`, and some sites answer an empty value wrongly.
+`"omit": true` on the param's slot, written by hand in the spec, leaves the whole query or form key out
+instead: `{"param": "set_aside", "at": ["query:set_aside"], "omit": true}`.
+
 A write can prove it landed. Name a read of the same site that shows it, filled from the write's
 args:
 

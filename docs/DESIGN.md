@@ -75,6 +75,25 @@ follows it), and its value reaches the request only as the id it looked up. `exp
 example value as it strips a param's (a JSON number becomes `0`, a path segment `0`) and the lookup's
 own example values with it.
 
+A param's slot on one whole query or form key may say `"omit": true`: the key is an optional part of the
+request, and a call that does not give the param sends the request without it.
+
+```jsonc
+{ "param": "set_aside", "at": ["query:set_aside"], "omit": true }  // not given: no set_aside= at all
+```
+
+Without the mark the key goes as before (`set_aside=`, or as the stored text spells it), which specs
+rely on and some sites misread: sam.gov finds nothing for an empty `set_aside`, clinicaltrials.gov answers
+400 to an empty `pageToken`. "Not given" is no arg and no default; an arg of `""` is a value and goes.
+A paging cursor's key is left out for the first page in the same way, a lookup's slots take the mark
+too, and a multipart field goes with its whole part. Keys are taken out once every slot is filled, each
+with one `&`, so every other byte stays as captured and a repeated key's `query[1]:` still names the
+occurrence it named in the template. Tiers 1 and 2, a host's plan and the registry's replay build the request in one
+place (`buildRequest`), so it holds in all of them; at tier 3 the page makes its own request. The mark
+is refused on a JSON leaf, a header, a path segment, a ref, or a template that names another param or a
+ref: more than the param's own value would go. It is written by hand in the spec: a capture shows a key that was sent, never
+that the site needs it left out. A heal, and learning the op again, keep it for the same param.
+
 Step kinds: `path:<i>` (URL path segment), `query:<key>`, `header:<name>`, `form:<key>`,
 `json:<RFC6901 pointer>` (the current string is parsed as JSON), `b64` (the current string is
 base64 of JSON), `body` (the whole body). A repeated key's later occurrences are `query[1]:<key>`,
