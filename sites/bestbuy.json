@@ -422,7 +422,7 @@
     },
     {
       "name": "getRatings",
-      "description": "How many reviewers gave a product each star rating, and the pros and cons they name most, with counts. compareProducts has the average.",
+      "description": "A product's rating summary: average, review count, share who recommend it, how many gave each star, and the pros and cons named most, with counts.",
       "request": {
         "method": "GET",
         "url": "https://www.bestbuy.com/ugc/v2/reviews?page=1&pageSize=1&sku=%7BskuId%7D&sort=MOST_RECENT",
@@ -462,6 +462,9 @@
         "extract": "stats",
         "pick": [
           "skuId=sku",
+          "average=overallStats.averageOverallRating",
+          "reviewCount=overallStats.totalReviewCount",
+          "recommendedPercent=overallStats.recommendedPercent",
           "verifiedPurchaseCount",
           "stars=distribution[*].value",
           "counts=distribution[*].count",
