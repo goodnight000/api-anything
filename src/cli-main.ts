@@ -296,8 +296,8 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
   const {
     cookieNames,
     ImportRefused,
+    importAnswer,
     importSession,
-    importWarning,
     knownGuests,
     ownBrowserLogin,
     resolveLoginTarget,
@@ -384,22 +384,9 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
       );
     return runWindow("No signed-in session found in your browsers.");
   }
-  out({
-    ok: true,
-    site,
-    source: imported.source,
-    ...(imported.source !== "file" ? { profile: `${imported.browser}/${imported.profile}` } : {}),
-    ...(imported.name ? { profileName: imported.name } : {}),
-    ...(imported.email ? { account: imported.email } : {}),
-    cookies: cookieNames(imported.cookies),
-    loggedIn: imported.signedIn,
-    renewed: imported.renewed,
-    ...withWarning(importWarning(url, imported)),
-  });
+  out({ ...importAnswer(site, url, imported), ...(imported.email ? { account: imported.email } : {}) });
   return 0;
 }
-
-const withWarning = (warning: string | undefined) => (warning ? { warning } : {});
 
 async function cmdLogout({ pos }: Parsed): Promise<number> {
   const target = pos[0];

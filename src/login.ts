@@ -583,6 +583,22 @@ export function windowAnswer(site: string, w: Extract<WindowLogin, { ok: true }>
   };
 }
 
+/** What a login by import answers, over MCP and on the CLI alike. The CLI adds the browser's signed-in account. */
+export function importAnswer(site: string, url: string, r: Imported) {
+  const warning = importWarning(url, r);
+  return {
+    ok: true as const,
+    site,
+    source: r.source,
+    ...(r.source !== "file" ? { profile: `${r.browser}/${r.profile}` } : {}),
+    ...(r.name ? { profileName: r.name } : {}),
+    cookies: cookieNames(r.cookies),
+    loggedIn: r.signedIn,
+    renewed: r.renewed,
+    ...(warning ? { warning } : {}),
+  };
+}
+
 /**
  * What `login --window` answers with API_ANYTHING_CDP_SESSIONS=user, over MCP and on the CLI alike:
  * nothing was opened. The user's own specs run in the attached browser's own context, so they sign

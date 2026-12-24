@@ -30,8 +30,8 @@ import { LockBusy } from "./lock.js";
 import {
   browserSource,
   cookieNames,
+  importAnswer,
   importSession,
-  importWarning,
   knownGuests,
   ownBrowserLogin,
   resolveLoginTarget,
@@ -1480,18 +1480,7 @@ async function importLogin(t: ReturnType<typeof resolveLoginTarget>, publicOnly:
       },
       true,
     );
-  const warning = importWarning(t.url, imported);
-  return reply({
-    ok: true,
-    site: t.site,
-    source: imported.source,
-    profile: `${imported.browser}/${imported.profile}`,
-    ...(imported.name ? { profileName: imported.name } : {}),
-    cookies: cookieNames(imported.cookies),
-    loggedIn: imported.signedIn,
-    renewed: imported.renewed,
-    ...(warning ? { warning } : {}),
-  });
+  return reply(importAnswer(t.site, t.url, imported));
 }
 
 /**
