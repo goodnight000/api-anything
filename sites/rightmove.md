@@ -13,6 +13,9 @@ No account is needed. Prices are in GBP.
   `lastChange` is `new` or `price_reduced`, with its date in `lastChangeDate`. `priceQualifier` holds
   words such as "Guide Price" or "Offers in Region of". Prefix `path` with
   `https://www.rightmove.co.uk`.
+- `getProperty` with an id that no longer exists answers `rate` although Rightmove is not limiting anything,
+  and pauses every Rightmove call for three minutes. Take ids from a fresh search, and treat a listing that
+  answers `rate` on its own as gone.
 - For comparable sales use `soldPrices` with a postcode (`cb3-0sj`), an outcode (`cb3`) or a place
   (`cambridge`), newest sale first. Recorded sales run about two
   months behind (the newest on 2026-12-24 was 30 October). It shows each home's latest two sales;
