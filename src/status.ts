@@ -3,7 +3,6 @@
  * marks, cool-downs and remembered tiers, the heal log, verify's record, the write ledger and the
  * call log. Each problem carries the step to take, phrased as a call's `next` is.
  */
-import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { askWindow, userSessions } from "./attach.js";
 import { loadRecord, type Outcome, opHash } from "./checks.js";
@@ -11,7 +10,7 @@ import { settingsFix, settingsProblem } from "./identity.js";
 import { strayLogin } from "./login.js";
 import { meansOf, nextStep, type ReviewCategory } from "./review.js";
 import { plaintextFiles, plaintextSessions, SealError, type Sealing, sealing } from "./seal.js";
-import { home } from "./session.js";
+import { home, jsonNames } from "./session.js";
 import { type SessionProblem, sessionProblems } from "./sessions.js";
 import type { Operation, Site } from "./spec.js";
 import { median } from "./stats.js";
@@ -266,24 +265,15 @@ function sitesWithState(r: Records): string[] {
   const names = new Set<string>();
   for (const x of [...r.stale, ...r.tiers, ...r.cools, ...r.heals, ...r.calls]) names.add(x.site);
   for (const w of r.writes) names.add(w.site);
-  try {
-    for (const f of readdirSync(join(home(), "checks"))) if (f.endsWith(".json")) names.add(f.slice(0, -5));
-  } catch {
-    // no verify has run
-  }
+  for (const name of jsonNames(join(home(), "checks"))) names.add(name);
   // a site whose upload the registry held for review: the user's own specs only
-  try {
-    for (const f of readdirSync(userSitesDir())) {
-      if (!f.endsWith(".json") || names.has(f.slice(0, -5))) continue;
-      try {
-        if (loadSite(f.slice(0, -5))?.site.operations.some((o) => o.version?.status === "review"))
-          names.add(f.slice(0, -5));
-      } catch {
-        // a spec that does not load has nothing to say here
-      }
+  for (const name of jsonNames(userSitesDir())) {
+    if (names.has(name)) continue;
+    try {
+      if (loadSite(name)?.site.operations.some((o) => o.version?.status === "review")) names.add(name);
+    } catch {
+      // a spec that does not load has nothing to say here
     }
-  } catch {
-    // no spec of the user's own
   }
   return [...names].sort();
 }

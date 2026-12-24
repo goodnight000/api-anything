@@ -11,7 +11,7 @@ import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, s
 import { tmpdir, userInfo } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { hold, lockPath } from "./lock.js";
-import { corruptFile, ensureDir, home, pruneCaptures, readJson, tryLock, writePrivate } from "./session.js";
+import { corruptFile, ensureDir, home, jsonNames, pruneCaptures, readJson, tryLock, writePrivate } from "./session.js";
 
 /** The version marker inside a sealed file's envelope; a later format gets another number. */
 export const SEALED = "api-anything/1";
@@ -294,7 +294,7 @@ function markSealed(k: DataKey): void {
 }
 
 /** The first bytes of a file: enough to tell a sealed one. */
-function head(file: string, n = 512): string {
+export function head(file: string, n = 512): string {
   const fd = openSync(file, "r");
   try {
     const b = Buffer.alloc(n);
@@ -304,25 +304,27 @@ function head(file: string, n = 512): string {
   }
 }
 
+/** Whether a file is plaintext: one from a home that had no key when it was written; false when it cannot be read. */
+export function isPlain(file: string): boolean {
+  try {
+    return !isSealedText(head(file, MAGIC.length));
+  } catch {
+    return false;
+  }
+}
+
 /** The `key` of each sealed session, capture or snapshot file here (its envelope's source), one per file. */
 function sealedKeys(): string[] {
   const keys: string[] = [];
-  for (const [dir] of DIRS) {
-    let files: string[];
-    try {
-      files = readdirSync(join(home(), dir)).filter((f) => f.endsWith(".json"));
-    } catch {
-      continue;
-    }
-    for (const f of files) {
+  for (const [dir] of DIRS)
+    for (const name of jsonNames(join(home(), dir))) {
       try {
-        const text = head(join(home(), dir, f));
+        const text = head(join(home(), dir, `${name}.json`));
         if (isSealedText(text)) keys.push(/"key":"([^"]*)"/.exec(text)?.[1] ?? "unknown");
       } catch {
         // vanished meanwhile
       }
     }
-  }
   return keys;
 }
 
@@ -591,20 +593,7 @@ export const plaintextWarning = (why: string) =>
 /** The names of the plaintext files in sessions/ or captures/: what `status` reports. */
 export function plaintextFiles(dir: "sessions" | "captures"): string[] {
   const d = join(home(), dir);
-  try {
-    return readdirSync(d)
-      .filter((f) => {
-        if (!f.endsWith(".json")) return false;
-        try {
-          return !isSealedText(head(join(d, f), MAGIC.length));
-        } catch {
-          return false;
-        }
-      })
-      .map((f) => f.slice(0, -5));
-  } catch {
-    return [];
-  }
+  return jsonNames(d).filter((name) => isPlain(join(d, `${name}.json`)));
 }
 
 /** The plaintext session files under this home. */

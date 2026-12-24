@@ -2,7 +2,7 @@
  * Learning against the live site. One routine, run trigger -> match -> learn, serves three jobs:
  * add (create), recapture (heal), and the tier-3 read. Rescan is the browserless heal.
  */
-import { readdirSync, rmSync, statSync } from "node:fs";
+import { rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { AttachError, askWindow, attached, userSessions, windowWhere } from "./attach.js";
 import {
@@ -85,6 +85,7 @@ import {
   CAPTURE_TTL_MS,
   cookieHeaderFor,
   home,
+  jsonNames,
   loadSession,
   mergeCapture,
   pruneCaptures,
@@ -1045,13 +1046,7 @@ export function loadCapture(id: string, now = Date.now()): CaptureFile {
  */
 export function dropCaptures(): void {
   const dir = join(home(), "captures");
-  let names: string[];
-  try {
-    names = readdirSync(dir).filter((f) => f.endsWith(".json"));
-  } catch {
-    return; // no captures yet
-  }
-  for (const name of names) rmSync(join(dir, name), { force: true });
+  for (const name of jsonNames(dir)) rmSync(join(dir, `${name}.json`), { force: true });
 }
 
 /* ----------------------------------------------------------------- add */

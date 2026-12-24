@@ -75,6 +75,24 @@ export function safeName(name: string): string {
   return name.toLowerCase();
 }
 
+/** Whether a file of ours can have this name: `safeName` takes it, and as it is. */
+export const isSafe = (name: string) => {
+  try {
+    return safeName(name) === name;
+  } catch {
+    return false;
+  }
+};
+
+/** The names of the .json files in `dir`, without the ending; none when it is missing or cannot be read. */
+export function jsonNames(dir: string): string[] {
+  try {
+    return readdirSync(dir).flatMap((f) => (f.endsWith(".json") ? [f.slice(0, -5)] : []));
+  } catch {
+    return [];
+  }
+}
+
 export function ensureDir(dir: string): void {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(dir, 0o700);

@@ -1,9 +1,9 @@
 /** Short-lived private answers shared by CLI processes and MCP; never part of a spec or report. */
 import { randomUUID } from "node:crypto";
-import { closeSync, existsSync, openSync, readdirSync, readSync, rmSync, statSync, utimesSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { capOutput, pick, pickEntry, splitRegex, type Truncation } from "./extract.js";
-import { isSealedText, MAGIC, RESULT_FILE, readSealed, sealing, writeSealed } from "./seal.js";
+import { isPlain, RESULT_FILE, readSealed, sealing, writeSealed } from "./seal.js";
 import { home, withLock, writePrivate } from "./session.js";
 
 export type { Truncation };
@@ -159,21 +159,6 @@ function keep(id: string, json: string, sealed: boolean, now: number): void {
   });
 }
 
-/** Whether a file is plaintext: one from a home that had no key when it was written. */
-function plain(path: string): boolean {
-  let fd: number;
-  try {
-    fd = openSync(path, "r");
-  } catch {
-    return false;
-  }
-  try {
-    const b = Buffer.alloc(MAGIC.length);
-    return !isSealedText(b.toString("utf8", 0, readSync(fd, b, 0, b.length, 0)));
-  } finally {
-    closeSync(fd);
-  }
-}
 export function viewProblem(view: ResultView | undefined): string | undefined {
   if (view === undefined) return undefined;
   if (!view || typeof view !== "object" || Array.isArray(view)) return "view must be an object";
@@ -276,7 +261,7 @@ function tidy(now: number): void {
     const over = all.reduce((sum, f) => sum + f.bytes, 0) > RESULT_BYTES;
     if (over || existsSync(oldStore()) || all.some((f) => expired(f, now))) withLock(dir(), () => alive(now));
     const oldest = all.findLast((f) => !expired(f, now));
-    if (oldest && plain(oldest.path) && seals()) withLock(dir(), () => alive(now));
+    if (oldest && isPlain(oldest.path) && seals()) withLock(dir(), () => alive(now));
   } catch {
     // the next call tries again
   }
