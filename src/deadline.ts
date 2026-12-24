@@ -4,6 +4,7 @@
  * one thread, so no timer fires while it runs; Node's vm timeout ends it from outside. Node only.
  */
 import { createContext, Script } from "node:vm";
+import { hold, loadHtml } from "./html.cjs";
 
 /**
  * The limits, in ms; a test shortens them.
@@ -31,6 +32,23 @@ const script = new Script("work()");
  * done belongs here; the work may itself call `within`.
  */
 export function within<T>(work: () => T, ms: number): T {
+  // inside another limit, that one's caller loads the parser
+  if (hold.on) return limited(work, ms);
+  Object.assign(hold, { on: true, wanted: false });
+  try {
+    const done = limited(work, ms);
+    if (!hold.wanted) return done;
+  } catch (e) {
+    if (!hold.wanted) throw e;
+  } finally {
+    hold.on = false;
+  }
+  // the work met a page first (it may have caught that): load the parser with no limit on it, and begin again
+  loadHtml();
+  return limited(work, ms);
+}
+
+function limited<T>(work: () => T, ms: number): T {
   const outer = sandbox.work;
   sandbox.work = work;
   try {

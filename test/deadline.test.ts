@@ -86,6 +86,31 @@ const site = (ops: Record<string, unknown>[]) =>
   });
 const slowRead = { name: "slow", response: { format: "html", html: { items: SLOW_ITEMS, fields: { cell: "td" } } } };
 
+// first in this file: it needs a process that has not parsed a page yet
+test("a limit that ends while the first page is met leaves the parser whole for the next one", () => {
+  const first = () => parsePage('<p id="a">x</p>').querySelector("p")?.id;
+  // a caller's own catch must not turn the parser's absence into an answer
+  const quiet = () => {
+    try {
+      return first();
+    } catch {
+      return "none";
+    }
+  };
+  // far less than the parser takes to load; the parse itself may or may not fit
+  let got: string | undefined = "a";
+  const [e] = stopped(() => {
+    got = within(quiet, 2);
+  });
+  assert.ok(e === undefined || e instanceof DeadlineExceeded, String(e));
+  assert.equal(got, "a");
+  assert.equal(first(), "a");
+  assert.equal(
+    within(() => within(first, 1000), 1000),
+    "a",
+  );
+});
+
 test("a backtracking regex, a slow selector and a loop are stopped at the limit, and a timer set before then fires", async () => {
   const slow = site([slowRead]).operations[0]!;
   const work: [string, () => unknown][] = [

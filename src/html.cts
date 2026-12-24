@@ -5,6 +5,20 @@
  */
 type Parser = typeof import("node-html-parser");
 
-const parseHtml = (...page: Parameters<Parser["parse"]>) => (require("node-html-parser") as Parser).parse(...page);
+let parser: Parser | undefined;
+const loadHtml = () => {
+  parser ??= require("node-html-parser") as Parser;
+};
+/** Set by a time limit (deadline.ts): a load it stopped halfway would stay half loaded for the life of the process. */
+const hold = { on: false, wanted: false };
 
-export = { parseHtml };
+const parseHtml = (...page: Parameters<Parser["parse"]>) => {
+  if (!parser && hold.on) {
+    hold.wanted = true;
+    throw new Error("the HTML parser is not loaded yet");
+  }
+  loadHtml();
+  return parser!.parse(...page);
+};
+
+export = { parseHtml, loadHtml, hold };
