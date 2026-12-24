@@ -30,6 +30,7 @@ import {
 import { loadSession as loadSessionFile, saveSession } from "../src/session.js";
 import { type Operation, parseSite } from "../src/spec.js";
 import { loadSite, saveSite } from "../src/store.js";
+import { cpuMs, STOPPED_CPU_MS } from "./fixture/cpu.js";
 
 /** A fresh home and a client connected to a server made with `opts`; `done` undoes both. */
 async function connect(opts: ServerOptions = {}, files = false) {
@@ -741,17 +742,17 @@ test("MCP prepares a link under the args limit: a transform's regex slow on the 
   try {
     saveMixed(site.base);
     const spec = loadSite("mw")!.site;
-    // exponential in the run of a's: seconds without a limit
+    // exponential in the run of a's: minutes without a limit
     spec.operations[0]!.links = [{ from: "title", to: { op: "find", arg: "kind" }, transform: "~((a+))+b" }];
     saveSite(spec);
     await s.start({ allowWrites: true });
     DEADLINE.args = 100;
-    const t0 = performance.now();
+    const before = cpuMs();
     const slow = await s.tool("list_operations", {
       site: "mw",
-      prepare: { op: "find", link: 0, item: { title: `${"a".repeat(29)}!` } },
+      prepare: { op: "find", link: 0, item: { title: `${"a".repeat(36)}!` } },
     });
-    assert.ok(performance.now() - t0 < 1500, `${Math.round(performance.now() - t0)} ms`);
+    assert.ok(cpuMs() - before < STOPPED_CPU_MS, `${Math.round(cpuMs() - before)} ms of CPU`);
     assert.deepEqual([slow.isError, slow.class], [true, "error"], JSON.stringify(slow));
     assert.match(slow.reason, /the link was not prepared: it took over 100 ms/);
     assert.equal(site.hits(), 0);

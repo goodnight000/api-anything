@@ -546,9 +546,10 @@ function regexes(op: Operation): [string, string][] {
       p.includes("~") ? [["pick", p.slice(p.indexOf("~") + 1)]] : [],
     ),
     ...(op.response.embedded ? ([["embedded", op.response.embedded.regex]] as [string, string][]) : []),
-    ...(op.paging?.next?.includes("~")
-      ? ([["paging next", op.paging.next.slice(op.paging.next.indexOf("~") + 1)]] as [string, string][])
-      : []),
+    ...(["next", "total"] as const).flatMap((k): [string, string][] => {
+      const at = op.paging?.[k];
+      return at?.includes("~") ? [[`paging ${k}`, at.slice(at.indexOf("~") + 1)]] : [];
+    }),
     ...op.params.flatMap((p): [string, string][] => (p.pattern ? [[`param ${p.name} pattern`, p.pattern]] : [])),
     ...(op.links ?? []).flatMap((l): [string, string][] =>
       l.transform?.includes("~") ? [["link transform", l.transform.slice(l.transform.indexOf("~") + 1)]] : [],
@@ -760,7 +761,7 @@ export function notARead(op: Pick<Operation, "request" | "slots" | "params">): s
 // A response path to one value (getPath's steps, `[*]` aside): a.b, [0], ["x.y"]
 const ONE_VALUE_PATH = /^(?:[^.[\]"]+|\[\d+\]|\["(?:[^"\\]|\\.)*"\])(?:\.[^.[\]"]+|\[\d+\]|\["(?:[^"\\]|\\.)*"\])*$/;
 
-/** What is wrong with a read's paging: the param it sets must reach the request, and `next` name one value. */
+/** What is wrong with a read's paging: the param it sets must reach the request, and `next` and `total` each name one value. */
 export function pagingProblems(op: Operation): string[] {
   const p = op.paging;
   if (!p) return [];
@@ -772,19 +773,23 @@ export function pagingProblems(op: Operation): string[] {
     out.push(`paging param ${p.param} goes in no slot of its request, so the next page is never asked for`);
   else if (p.next && param.required && param.default === undefined)
     out.push(`paging param ${p.param} is required, so the first page cannot be asked for: a cursor is left out for it`);
-  if (p.next !== undefined) {
+  for (const [field, at] of [
+    ["next", p.next],
+    ["total", p.total],
+  ] as const) {
+    if (at === undefined) continue;
     if (op.response.format === "html")
-      out.push("paging next reads JSON (the answer, or JSON the page embeds), not HTML");
+      out.push(`paging ${field} reads JSON (the answer, or JSON the page embeds), not HTML`);
     // `path~regex`: the path is checked here, the regex with every other regex of the op (`regexes`)
-    const path = p.next.split("~")[0]!;
-    if (path.length > LIMITS.regex) out.push(`paging next is ${path.length} characters; at most ${LIMITS.regex}`);
-    else if (path.includes("[*]")) out.push(`paging next ${JSON.stringify(path)} names many values, not one value`);
-    else if (!ONE_VALUE_PATH.test(path)) out.push(`paging next ${JSON.stringify(path)} is not a path`);
-    if (path !== p.next)
+    const path = at.split("~")[0]!;
+    if (path.length > LIMITS.regex) out.push(`paging ${field} is ${path.length} characters; at most ${LIMITS.regex}`);
+    else if (path.includes("[*]")) out.push(`paging ${field} ${JSON.stringify(path)} names many values, not one value`);
+    else if (!ONE_VALUE_PATH.test(path)) out.push(`paging ${field} ${JSON.stringify(path)} is not a path`);
+    if (path !== at)
       try {
-        new RegExp(p.next.slice(path.length + 1));
+        new RegExp(at.slice(path.length + 1));
       } catch {
-        out.push(`paging next's regex after ~ is not a valid regex`);
+        out.push(`paging ${field}'s regex after ~ is not a valid regex`);
       }
   }
   return out;

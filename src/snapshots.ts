@@ -25,6 +25,7 @@ export interface Snapshot {
   data: unknown;
   nextPage?: string | number;
   hasMore?: boolean;
+  total?: number;
   /** the answer was the part of an event stream read before a bound: why it stopped there */
   truncated?: string;
 }
