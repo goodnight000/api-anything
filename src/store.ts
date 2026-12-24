@@ -338,7 +338,7 @@ const stateFile = () => join(home(), "state.json");
 const key = (site: string, op: string) => `${site}/${op}`;
 
 /** A file's JSON, or `fallback` when it is missing, unreadable or corrupt: a hint's file, never an answer's. */
-function readHint<T>(file: string, fallback: T): T {
+export function readHint<T>(file: string, fallback: T): T {
   try {
     return readJson<T>(file, fallback);
   } catch {
