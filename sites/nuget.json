@@ -1,0 +1,561 @@
+{
+  "name": "nuget",
+  "displayName": "NuGet",
+  "baseUrl": "https://www.nuget.org",
+  "description": ".NET packages: search, one version's licence, vulnerabilities and deprecation, the version history with per-version warnings, and dependencies per target framework.",
+  "operations": [
+    {
+      "name": "searchPackages",
+      "description": "Search packages by words, id or tag, with the latest version, downloads and known problems.",
+      "request": {
+        "method": "GET",
+        "url": "https://azuresearch-usnc.nuget.org/query?q=%7Bq%7D&skip=%7Bskip%7D&take=%7Btake%7D&prerelease=%7Bprerelease%7D&semVerLevel=2.0.0",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "skip",
+          "at": [
+            "query:skip"
+          ]
+        },
+        {
+          "param": "take",
+          "at": [
+            "query:take"
+          ]
+        },
+        {
+          "param": "prerelease",
+          "at": [
+            "query:prerelease"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nuget.org/packages?q={q}&prerel={prerelease}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "azuresearch-usnc.nuget.org",
+        "path": "/query"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data",
+        "pick": [
+          "id",
+          "version",
+          "description",
+          "totalDownloads",
+          "verified",
+          "tags",
+          "projectUrl",
+          "licenseUrl",
+          "deprecation",
+          "vulnerabilities"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Words, or packageid:<id>, tag:<tag>, owner:<owner>.",
+          "example": "json"
+        },
+        {
+          "name": "skip",
+          "type": "number",
+          "required": false,
+          "description": "Results to skip: add take for the next page.",
+          "example": 0,
+          "default": 0,
+          "min": 0,
+          "max": 3000
+        },
+        {
+          "name": "take",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 100.",
+          "example": 15,
+          "default": 15,
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "prerelease",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether a prerelease can be the latest version.",
+          "example": false,
+          "default": false
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "packageid:Newtonsoft.Json",
+            "prerelease": true,
+            "take": 5
+          },
+          "expect": "result",
+          "purpose": "One package by id, with prereleases."
+        },
+        {
+          "args": {
+            "q": "zzqqxnomatch987"
+          },
+          "expect": "empty",
+          "purpose": "Words nothing matches."
+        }
+      ],
+      "paging": {
+        "param": "skip"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getPackage",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "listVersions",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getPackage",
+      "description": "The latest stable version of a package: licence, deprecation, vulnerabilities, last update and downloads, from its nuget.org page.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nuget.org/packages/%7Bid%7D",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nuget.org/packages/{id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nuget.org",
+        "path": "/packages/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "section[role=\"main\"]",
+          "fields": {
+            "id": "h1 .title",
+            "version": "h1 .version-title",
+            "updated": ".package-details-info span[data-datetime]@data-datetime",
+            "license": ".package-details-info a[href*=\"licenses.nuget.org\"], .package-details-info a[href$=\"/license\"], .package-details-info a[data-track=\"outbound-license-url\"]",
+            "deprecation": "#deprecation-container-label",
+            "alternative": "#deprecation-content-container p a",
+            "deprecationDetails": "#deprecation-content-container",
+            "vulnerability": "#vulnerabilities-container-label",
+            "advisories": "all:.vulnerabilities-list a@href",
+            "severities": "all:.vulnerabilities-list span",
+            "totalDownloads": ".download-info-row:nth-child(1) .download-info-content",
+            "versionDownloads": ".download-info-row:nth-child(2) .download-info-content",
+            "projectUrl": "a[data-track=\"outbound-project-url\"]@href",
+            "repository": "a[data-track=\"outbound-repository-url\"]@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "Package id, in any letter case.",
+          "example": "Newtonsoft.Json",
+          "pattern": "[A-Za-z0-9_][A-Za-z0-9_.-]*",
+          "hint": "a package id such as Newtonsoft.Json"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "WindowsAzure.Storage"
+          },
+          "expect": "result",
+          "purpose": "A deprecated package names its replacement."
+        },
+        {
+          "args": {
+            "id": "Zzqq.Nope.Nomatch"
+          },
+          "expect": "input",
+          "purpose": "A package that does not exist."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "listVersions",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getVersion",
+      "description": "One version of a package: licence, deprecation, known vulnerabilities with severity, date and downloads. A version that does not exist answers the latest one: check the returned version.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nuget.org/packages/%7Bid%7D/%7Bversion%7D",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "version",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nuget.org/packages/{id}/{version}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nuget.org",
+        "path": "/packages/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "section[role=\"main\"]",
+          "fields": {
+            "id": "h1 .title",
+            "version": "h1 .version-title",
+            "updated": ".package-details-info span[data-datetime]@data-datetime",
+            "license": ".package-details-info a[href*=\"licenses.nuget.org\"], .package-details-info a[href$=\"/license\"], .package-details-info a[data-track=\"outbound-license-url\"]",
+            "deprecation": "#deprecation-container-label",
+            "alternative": "#deprecation-content-container p a",
+            "deprecationDetails": "#deprecation-content-container",
+            "vulnerability": "#vulnerabilities-container-label",
+            "advisories": "all:.vulnerabilities-list a@href",
+            "severities": "all:.vulnerabilities-list span",
+            "totalDownloads": ".download-info-row:nth-child(1) .download-info-content",
+            "versionDownloads": ".download-info-row:nth-child(2) .download-info-content",
+            "projectUrl": "a[data-track=\"outbound-project-url\"]@href",
+            "repository": "a[data-track=\"outbound-repository-url\"]@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "Package id, in any letter case.",
+          "example": "Newtonsoft.Json",
+          "pattern": "[A-Za-z0-9_][A-Za-z0-9_.-]*",
+          "hint": "a package id such as Newtonsoft.Json"
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "required": true,
+          "description": "Exact published version.",
+          "example": "12.0.3",
+          "pattern": "[0-9][0-9A-Za-z.+-]*",
+          "hint": "a version such as 12.0.3"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "Serilog",
+            "version": "4.0.0"
+          },
+          "expect": "result",
+          "purpose": "A version with no known vulnerability."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "listDependencies",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listVersions",
+      "description": "The newest versions of a package (about 20): date, downloads, and whether each is a prerelease, vulnerable or deprecated.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nuget.org/packages/%7Bid%7D",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nuget.org/packages/{id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nuget.org",
+        "path": "/packages/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "#version-history tr.version-row",
+          "fields": {
+            "version": "td a",
+            "released": "span[data-datetime]@data-datetime",
+            "downloads": "td:nth-child(2)",
+            "prerelease": "@data-prerelease",
+            "vulnerable": "@data-vulnerable",
+            "deprecated": "@data-deprecated"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "Package id, in any letter case.",
+          "example": "Newtonsoft.Json",
+          "pattern": "[A-Za-z0-9_][A-Za-z0-9_.-]*",
+          "hint": "a package id such as Newtonsoft.Json"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "Serilog"
+          },
+          "expect": "result",
+          "purpose": "Another package."
+        }
+      ],
+      "links": [
+        {
+          "from": "version",
+          "to": {
+            "op": "getVersion",
+            "arg": "version"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listAllVersions",
+      "description": "Every listed version of a package with its downloads, oldest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://azuresearch-usnc.nuget.org/query?q=packageid:%7Bid%7D&prerelease=true&semVerLevel=2.0.0&take=1",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "query:q"
+          ],
+          "template": "packageid:{id}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nuget.org/packages/{id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "azuresearch-usnc.nuget.org",
+        "path": "/query"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data[0].versions",
+        "pick": [
+          "version",
+          "downloads"
+        ]
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "Package id, in any letter case.",
+          "example": "Newtonsoft.Json",
+          "pattern": "[A-Za-z0-9_][A-Za-z0-9_.-]*",
+          "hint": "a package id such as Newtonsoft.Json"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "Serilog"
+          },
+          "expect": "result",
+          "purpose": "Another package."
+        }
+      ],
+      "links": [
+        {
+          "from": "version",
+          "to": {
+            "op": "getVersion",
+            "arg": "version"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listDependencies",
+      "description": "A version's dependencies, one row per target framework.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.nuget.org/packages/%7Bid%7D/%7Bversion%7D",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "version",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nuget.org/packages/{id}/{version}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.nuget.org",
+        "path": "/packages/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "#dependency-groups > li",
+          "fields": {
+            "framework": "h4",
+            "packages": "all:.dependency-group a",
+            "ranges": "all:.dependency-group a + span"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "Package id, in any letter case.",
+          "example": "Serilog.Sinks.File",
+          "pattern": "[A-Za-z0-9_][A-Za-z0-9_.-]*",
+          "hint": "a package id such as Serilog.Sinks.File"
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "required": true,
+          "description": "Exact published version.",
+          "example": "6.0.0",
+          "pattern": "[0-9][0-9A-Za-z.+-]*",
+          "hint": "a version such as 6.0.0"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "Newtonsoft.Json",
+            "version": "12.0.3"
+          },
+          "expect": "result",
+          "purpose": "A version with no dependencies."
+        }
+      ]
+    }
+  ]
+}
