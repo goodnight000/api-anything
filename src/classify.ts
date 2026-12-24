@@ -152,12 +152,11 @@ export function loginPath(url: string): boolean {
     return false;
   }
 }
-/** The sign-in path a redirect's Location names, unless the op asks for a sign-in path itself. */
-function loginLocation(op: Operation, r: Observed): string | undefined {
-  const at = r.headers.location;
-  if (!at) return undefined;
+/** The sign-in path an address names, unless the op asks for a sign-in path itself. */
+function loginAt(op: Operation, address: string | undefined, base?: string): string | undefined {
+  if (!address) return undefined;
   try {
-    const u = new URL(at, r.url ?? op.request.url);
+    const u = new URL(address, base);
     return LOGIN_URL.test(u.pathname) && !LOGIN_URL.test(new URL(op.request.url).pathname) ? u.pathname : undefined;
   } catch {
     return undefined;
@@ -690,21 +689,14 @@ export function underTarget(extract: string | undefined, k: string): string | un
   return undefined;
 }
 
-/** Learned shape and value, scoped to the extract path when it resolves: other subtrees may come and go. */
-function shapeScope(
-  op: Operation,
-  data: unknown,
-  target: unknown,
-): { expected: Record<string, string>; value: unknown } {
-  const shape = op.response.shape ?? {};
-  const ex = op.response.extract;
-  if (!ex) return { expected: shape, value: data };
-  const expected: Record<string, string> = {};
-  for (const [k, t] of Object.entries(shape)) {
-    const at = underTarget(ex, k);
-    if (at !== undefined) expected[at] = t;
+/** The learned shape keyed relative to the extract path's target (`""` is the target itself): other subtrees may come and go. */
+export function targetShape(r: Pick<ResponseSpec, "shape" | "extract">): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, t] of Object.entries(r.shape ?? {})) {
+    const at = underTarget(r.extract, k);
+    if (at !== undefined) out[at] = t;
   }
-  return { expected, value: target };
+  return out;
 }
 
 /** The learned shape's entries for the picked fields: their names are in the pick already. */
@@ -933,19 +925,11 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
       : { ...is("blocked", `HTTP 403 with no login or challenge markers: ${snippet(body)}`), missing: true };
   }
   // an answer known not to be redirected was asked for at that address (an arg can spell /login in a path)
-  if (r.url && r.redirected !== false) {
-    try {
-      const u = new URL(r.url);
-      if (LOGIN_URL.test(u.pathname) && !LOGIN_URL.test(new URL(op.request.url).pathname)) {
-        return is("auth", `redirected to ${u.pathname}`);
-      }
-    } catch {
-      /* not a URL; ignore */
-    }
-  }
+  const landed = r.redirected !== false ? loginAt(op, r.url) : undefined;
+  if (landed) return is("auth", `redirected to ${landed}`);
   // A redirect not followed (at tier 3 the page's own request is the hop, and Chrome went on) to a
   // sign-in page: the session lapsed, which a login fixes and the op's own tier does not.
-  const to = r.status >= 300 && r.status < 400 ? loginLocation(op, r) : undefined;
+  const to = r.status >= 300 && r.status < 400 ? loginAt(op, r.headers.location, r.url ?? op.request.url) : undefined;
   if (to) return is("auth", `HTTP ${r.status} to ${to}`);
   if (r.status === 404 || r.status === 410) {
     // With the param in the path, 404 usually means that entity doesn't exist. With a rotating id
@@ -1126,12 +1110,12 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
   const target = readTarget(data);
   if (Array.isArray(target) && !target.length) return ok("no results");
   let gone: string | undefined;
-  const scope = op.response.shape ? shapeScope(op, data, target) : undefined;
+  const expected = op.response.shape ? targetShape(op.response) : undefined;
   // A site that renamed the picked fields: a shared spec has no learned shape to tell, and "no results" would lie.
   const emptied = pickEmptied(op, target, readPicked);
   if (op.response.extract && target === undefined) gone = `extract path "${op.response.extract}" missing`;
   else if (emptied) gone = emptied;
-  else if (scope && Object.keys(scope.expected).length >= 4 && shapeKept(scope.expected, scope.value) < 0.5) {
+  else if (expected && Object.keys(expected).length >= 4 && shapeKept(expected, target) < 0.5) {
     gone = "response shape changed (under half of the learned key paths remain)";
   }
   // Only where the target is absent: without an extract path the whole body is the answer, and a null
@@ -1141,7 +1125,7 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
     if (e) return e;
   }
   if (!gone) {
-    const lost = scope ? picksLost(op, scope.expected, target) : [];
+    const lost = expected ? picksLost(op, expected, target) : [];
     if (!lost.length) return ok();
     return { ...missing(lost.map((l) => l.why).join("; ")), lost: lost.map((l) => l.name) };
   }
