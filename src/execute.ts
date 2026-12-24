@@ -4,7 +4,7 @@
  * reactive only.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { AttachError, attached, sessionsRefusal, userSessions } from "./attach.js";
+import { AttachError, attached, browseEnv, browseMode, browseName, sessionsRefusal, userSessions } from "./attach.js";
 import {
   browserAvailable,
   PAGE_FETCH_TIMEOUT_MS,
@@ -330,6 +330,8 @@ export interface CallResult {
   server?: true;
   /** the site cools down after a rate limit or block: nothing was sent, so no version of the op answered */
   cooling?: true;
+  /** answered through the OpenCode Browse bridge (API_ANYTHING_BROWSE) */
+  bridge?: true;
   /** the site's request budget (its spec's pace, or API_ANYTHING_PACE) is spent: nothing was sent */
   budget?: true;
   /** answered from the last ok answer kept for these args (maxAgeMs): nothing was sent */
@@ -815,6 +817,7 @@ function success(a: Attempt, extra: Partial<Result> = {}): Result {
     ...(a.hasMore !== undefined ? { hasMore: a.hasMore } : {}),
     ...(a.total !== undefined ? { total: a.total } : {}),
     ...(a.truncated ? { truncated: a.truncated } : {}),
+    ...(a.bridge ? { bridge: true as const } : {}),
     ...extra,
   };
 }
@@ -954,6 +957,8 @@ export const checkingArgs = <T>(op: Pick<Operation, "params">, work: () => T): T
   op.params.some((p) => p.pattern !== undefined) ? withinArgs(work) : work();
 
 async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Session } = {}): Promise<Attempt> {
+  /** this tier-2 answer came back through the OpenCode Browse bridge */
+  let bridgeAnswer = false;
   try {
     if (tier === 3) {
       // An arg that would make the page another address: the caller's to fix, before any pacing, budget or browser.
@@ -1066,6 +1071,26 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
       r = sent;
     } else {
       const viaPage = async (o: Operation) => {
+        const bridgeOwn = browseMode() && !ctx.shared && !o.publicOnly && o.readOnly;
+        if (browseMode() && !bridgeOwn && !attached()) {
+          const name = browseName();
+          const setting = browseEnv();
+          if (ctx.shared)
+            throw new AttachError(
+              `${name} (${setting}) does not run specs someone else wrote: they send none of the stored session there, and the bridge has no guards`,
+              `unset ${setting} to use api-anything's own browser for this spec, or learn the page yourself for it`,
+            );
+          if (o.publicOnly)
+            throw new AttachError(
+              `${name} (${setting}) does not run ${o.name}: it was learned by an agent over MCP, so it sends none of the user's cookies and is refused there`,
+              `unset ${setting} to use api-anything's own browser for it, or learn the page yourself with api-anything add <name> ${o.name} ...`,
+            );
+          if (!o.readOnly)
+            throw new AttachError(
+              `${name} (${setting}) does not send writes (${o.name}): it cannot guard or undo a request in the user's own Chrome`,
+              `do the action yourself in Chrome, or unset ${setting} to use api-anything's own browser, where write rules and guards apply`,
+            );
+        }
         const req = buildRequest(o, ctx.args, session, ctx.gen, ctx.opts.files);
         // the page's fetch goes only to public addresses, as tier 1 does (tier 3 is not covered)
         if (guarded) await refusePrivate(o, req.url);
@@ -1073,6 +1098,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
         refuseCleartext(req.url, carries);
         const { cookie: _jar, ...headers } = req.headers; // the page sends the profile's own cookies
         const upload = req.bodyBytes !== undefined;
+        bridgeAnswer ||= bridgeOwn;
         return pageFetch({
           origin: new URL(req.url).origin,
           url: req.url,
@@ -1081,6 +1107,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
           body: req.body,
           ...(req.bodyBytes ? { bodyBase64: Buffer.from(req.bodyBytes).toString("base64") } : {}),
           profileDir: profileDir(),
+          ...(bridgeOwn ? { bridge: true } : {}),
           timeoutMs: ctx.opts.timeoutMs,
           retryOnNavigation: o.readOnly,
           ...(isFileRead(o)
@@ -1119,6 +1146,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
       status: r.status,
       contentType: r.headers["content-type"],
       ...(r.redirected ? { redirected: true } : {}),
+      ...(bridgeAnswer ? { bridge: true as const } : {}),
       ...j,
     });
   } catch (thrown) {
@@ -2234,8 +2262,13 @@ async function run(
   const capped = unconfirmed(site, op);
   // API_ANYTHING_CDP_SESSIONS=user: the user's own spec is signed in where the attached browser is, and
   // nowhere else is there a sign-in to renew
-  const theirBrowser: { text: string; step: NextCall } | undefined =
-    userSessions() && !site.shared && !op.publicOnly
+  const bridgeOwn = browseMode() && !site.shared && !op.publicOnly && op.readOnly;
+  const theirBrowser: { text: string; step: NextCall } | undefined = bridgeOwn
+    ? {
+        text: `sign in to the site in the Chrome the user is signed into (${browseEnv()} runs there)`,
+        step: { action: "sign_in_browser" },
+      }
+    : userSessions() && !site.shared && !op.publicOnly
       ? {
           text: "sign in to the site in the browser api-anything is attached to, in a tab of their own (API_ANYTHING_CDP_SESSIONS=user: calls of their own specs use that browser's sign-ins)",
           step: { action: "sign_in_browser" },
@@ -2454,6 +2487,7 @@ async function run(
       ...(x.class === "auth" && signIn ? { nextCall: signIn.step } : {}),
       ...stepOf(x, op, siteName, ctx.args),
       ...(x.server ? { server: true as const } : {}),
+      ...(x.bridge ? { bridge: true as const } : {}),
     });
   // A send the budget refuses, at any tier or retry, ends the call: nothing more went.
   const ladder = async (): Promise<CallResult> => {

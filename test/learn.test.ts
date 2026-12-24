@@ -49,7 +49,7 @@ const fetched = (url: string, answer: unknown, request: Partial<Exchange["reques
 test("learning refuses a capture with unread request content and never includes its credential in the error", () => {
   const secret = ["ghp", "A7b9C2D5Ef".repeat(4)].join("_");
   const url = "https://example.test/search";
-  const deep = "[".repeat(220) + "0" + "]".repeat(220);
+  const deep = `${"[".repeat(220)}0${"]".repeat(220)}`;
   assert.throws(
     () =>
       learnOperation({

@@ -106,7 +106,7 @@ test("a local request whose credential scan stops is refused at load", () => {
   Object.assign(deep.operations[0]!.request, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: "[".repeat(201) + "0" + "]".repeat(201),
+    body: `${"[".repeat(201)}0${"]".repeat(201)}`,
   });
   mkdirSync(join(home, "sites"), { recursive: true });
   writeFileSync(join(home, "sites", "deep.json"), JSON.stringify(deep));

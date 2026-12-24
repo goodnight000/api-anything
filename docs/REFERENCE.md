@@ -578,6 +578,40 @@ site already let through. It needs `API_ANYTHING_CDP`; any other value is refuse
   put on.
 - One api-anything process at a time, as above.
 
+### Through OpenCode Browse (`API_ANYTHING_BROWSE`)
+
+For a machine where you are signed into a site in Chrome through
+[OpenCode Browse](https://opencode.ai), and cannot or do not want to use a DevTools endpoint
+(`API_ANYTHING_CDP`), api-anything can send tier-2 reads through Browse's own extension bridge:
+
+```sh
+export API_ANYTHING_BROWSE=1
+# optional: the browse CLI to run (default: `browse` on PATH)
+export API_ANYTHING_BROWSE_BIN=/path/to/browse
+```
+
+Nothing connects, pairs, discovers a browser or profile, or reads one for you: you install and pair
+OpenCode Browse and its Chrome extension yourself (`browse pair`, then confirm with
+`browse status --json`). If the CLI is missing or its extension is not connected, the call refuses
+before sending anything and says which check or setup step is missing. Unset
+`API_ANYTHING_BROWSE` (or set it to `0`, `false`, `no` or `off`) to disable the bridge; it is off by
+default.
+
+Only tier-2 page fetches of **your own** read-only operations use it: the site must be your own
+spec (not `shared`/`publicOnly`), the op `readOnly` and not forced through a capture, trigger,
+heal, dialog, page step, profile cookie read or `login --window`. Writes, catalog specs, ops an
+agent learned over MCP, `add`, `capture`, `learn_site`, trigger runs and healing are refused before
+anything is sent; no credential is shared with a spec someone else wrote. With
+`API_ANYTHING_CDP` also set, these bridge-eligible own reads still use Browse, while its other
+operations use the attached browser. Each bridge answer and `api-anything status` carry
+`bridge: true`, so you can see when the bridge answered.
+
+A bridge fetch keeps tier 2's rules: each redirect hop is checked against the caller's policy
+before it is followed, a cleartext address that would carry a session is refused, pacing, timeout
+and response-size limits apply, and temporary request/response relay files are removed when the
+call ends, including on failure. Not tested against a real site or extension: the tests use a
+stubbed CLI and the fixture.
+
 ### Health: `api-anything status [site]`
 
 An op can keep working and still be in trouble: an escalation to tier 3 is remembered for good, so

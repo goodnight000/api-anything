@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { McpServer, type RegisteredTool, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import * as z from "zod";
-import { AttachError, attached, userSessions } from "./attach.js";
+import { AttachError, attached, browseMode, userSessions } from "./attach.js";
 import { idleWork } from "./background.js";
 import { BATCH_CONCURRENCY, BatchItemSchema, type BatchResult, callReads, SITE_WIDTH } from "./batch.js";
 import { closeBrowser, keepBrowserWarm, ProfileInUse } from "./browser.js";
@@ -1490,7 +1490,8 @@ export function createToolset({
             true,
           );
         // the user's own specs run in the attached browser's own context: there is no window to open
-        if (mode === "window" && userSessions()) return reply(ownBrowserLogin(t.site));
+        if (mode === "window" && (userSessions() || (browseMode() && !attached())))
+          return reply(ownBrowserLogin(t.site));
         // keyed by the site alone: while its window is open, a login of either mode joins it
         if (mode === "window")
           return asJob(
