@@ -1,0 +1,507 @@
+{
+  "name": "telegram",
+  "displayName": "Telegram",
+  "baseUrl": "https://t.me",
+  "description": "Public Telegram channels through the t.me web preview, signed out: a channel's details, its posts with paging, search inside a channel, and one post.",
+  "aliases": [
+    "telegram.org",
+    "telegram.me"
+  ],
+  "operations": [
+    {
+      "name": "getChannel",
+      "description": "One public channel by its handle: title, verified mark, description, and its subscriber, photo, video, file and link counts as t.me shows them.",
+      "request": {
+        "method": "GET",
+        "url": "https://t.me/s/%7Bchannel%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "channel",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://t.me/s/{channel}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "t.me",
+        "path": "/s/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": ".tgme_channel_info",
+          "fields": {
+            "title": ".tgme_channel_info_header_title",
+            "handle": ".tgme_channel_info_header_username",
+            "url": ".tgme_channel_info_header_username a@href",
+            "verified": ".verified-icon",
+            "description": ".tgme_channel_info_description",
+            "counterValues": "all:.tgme_channel_info_counter .counter_value",
+            "counterNames": "all:.tgme_channel_info_counter .counter_type"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "channel",
+          "type": "string",
+          "required": true,
+          "description": "Channel handle, without @ or t.me/.",
+          "example": "telegram",
+          "pattern": "[A-Za-z][A-Za-z0-9_]{3,31}",
+          "hint": "a public channel handle without @ or t.me/, e.g. telegram"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "channel": "bbcrussian"
+          },
+          "expect": "result",
+          "purpose": "Another channel"
+        },
+        {
+          "args": {
+            "channel": "thischanneldoesnotexist99887"
+          },
+          "expect": "input",
+          "purpose": "No such channel"
+        }
+      ]
+    },
+    {
+      "name": "listPosts",
+      "description": "A public channel's posts, 20 a page, oldest first within the page, starting from the newest page: text, date, views, reactions, links, attachments.",
+      "request": {
+        "method": "GET",
+        "url": "https://t.me/s/%7Bchannel%7D?before=%7Bbefore%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "channel",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "before",
+          "at": [
+            "query:before"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://t.me/s/{channel}?before={before}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "t.me",
+        "path": "/s/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "id=post~/([0-9]+)$",
+          "channel=post~^([^/]+)",
+          "url",
+          "date",
+          "edited=meta~^(edited)",
+          "text",
+          "views",
+          "links",
+          "linkPreviewUrl",
+          "linkPreviewTitle",
+          "photos=media",
+          "videoDuration",
+          "document",
+          "poll",
+          "pollOptions",
+          "forwardedFrom",
+          "replyTo",
+          "reactions"
+        ],
+        "html": {
+          "items": ".tgme_widget_message[data-post]",
+          "fields": {
+            "post": "@data-post",
+            "url": "a.tgme_widget_message_date@href",
+            "date": "a.tgme_widget_message_date time@datetime",
+            "text": ".js-message_text",
+            "views": ".tgme_widget_message_views",
+            "meta": ".tgme_widget_message_meta",
+            "links": "all:.js-message_text a@href",
+            "linkPreviewUrl": "a.tgme_widget_message_link_preview@href",
+            "linkPreviewTitle": ".link_preview_title",
+            "media": "all:a.tgme_widget_message_photo_wrap@href",
+            "videoDuration": ".js-message_video_duration",
+            "document": ".tgme_widget_message_document_title",
+            "poll": ".tgme_widget_message_poll_question",
+            "pollOptions": "all:.tgme_widget_message_poll_option_text",
+            "forwardedFrom": ".tgme_widget_message_forwarded_from_name",
+            "replyTo": "a.tgme_widget_message_reply@href",
+            "reactions": "all:.tgme_reaction"
+          },
+          "empty": ".tme_no_messages_found"
+        }
+      },
+      "params": [
+        {
+          "name": "channel",
+          "type": "string",
+          "required": true,
+          "description": "Channel handle, without @ or t.me/.",
+          "example": "telegram",
+          "pattern": "[A-Za-z][A-Za-z0-9_]{3,31}",
+          "hint": "a public channel handle without @ or t.me/, e.g. telegram"
+        },
+        {
+          "name": "before",
+          "type": "string",
+          "required": false,
+          "description": "Page back: only posts with an id below this one. Pass the lowest id of the page you have.",
+          "example": "440",
+          "pattern": "[0-9]+",
+          "hint": "a post id, e.g. 440"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "channel": "telegram",
+            "before": "300"
+          },
+          "expect": "result",
+          "purpose": "before moves the page back"
+        },
+        {
+          "args": {
+            "channel": "bbcrussian"
+          },
+          "expect": "result",
+          "purpose": "Another channel, newest page"
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getPost",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "channel",
+          "to": {
+            "op": "getPost",
+            "arg": "channel"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchPosts",
+      "description": "Search inside one public channel: the posts matching the words, 20 a page, newest page first and oldest first within it, with the same fields as listPosts.",
+      "request": {
+        "method": "GET",
+        "url": "https://t.me/s/%7Bchannel%7D?q=%7Bquery%7D&before=%7Bbefore%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "channel",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "before",
+          "at": [
+            "query:before"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://t.me/s/{channel}?q={query}&before={before}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "t.me",
+        "path": "/s/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "id=post~/([0-9]+)$",
+          "channel=post~^([^/]+)",
+          "url",
+          "date",
+          "edited=meta~^(edited)",
+          "text",
+          "views",
+          "links",
+          "linkPreviewUrl",
+          "linkPreviewTitle",
+          "photos=media",
+          "videoDuration",
+          "document",
+          "poll",
+          "pollOptions",
+          "forwardedFrom",
+          "replyTo",
+          "reactions"
+        ],
+        "html": {
+          "items": ".tgme_widget_message[data-post]",
+          "fields": {
+            "post": "@data-post",
+            "url": "a.tgme_widget_message_date@href",
+            "date": "a.tgme_widget_message_date time@datetime",
+            "text": ".js-message_text",
+            "views": ".tgme_widget_message_views",
+            "meta": ".tgme_widget_message_meta",
+            "links": "all:.js-message_text a@href",
+            "linkPreviewUrl": "a.tgme_widget_message_link_preview@href",
+            "linkPreviewTitle": ".link_preview_title",
+            "media": "all:a.tgme_widget_message_photo_wrap@href",
+            "videoDuration": ".js-message_video_duration",
+            "document": ".tgme_widget_message_document_title",
+            "poll": ".tgme_widget_message_poll_question",
+            "pollOptions": "all:.tgme_widget_message_poll_option_text",
+            "forwardedFrom": ".tgme_widget_message_forwarded_from_name",
+            "replyTo": "a.tgme_widget_message_reply@href",
+            "reactions": "all:.tgme_reaction"
+          },
+          "empty": ".tme_no_messages_found"
+        }
+      },
+      "params": [
+        {
+          "name": "channel",
+          "type": "string",
+          "required": true,
+          "description": "Channel handle, without @ or t.me/.",
+          "example": "telegram",
+          "pattern": "[A-Za-z][A-Za-z0-9_]{3,31}",
+          "hint": "a public channel handle without @ or t.me/, e.g. telegram"
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words to find in the channel's posts, or a #hashtag.",
+          "example": "stories"
+        },
+        {
+          "name": "before",
+          "type": "string",
+          "required": false,
+          "description": "Page back: only posts with an id below this one. Pass the lowest id of the page you have.",
+          "example": "386",
+          "pattern": "[0-9]+",
+          "hint": "a post id, e.g. 386"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "channel": "telegram",
+            "query": "zzqqxxnomatch"
+          },
+          "expect": "empty",
+          "purpose": "No post holds the word"
+        },
+        {
+          "args": {
+            "channel": "telegram",
+            "query": "stickers"
+          },
+          "expect": "result",
+          "purpose": "Another query"
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getPost",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "channel",
+          "to": {
+            "op": "getPost",
+            "arg": "channel"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getPost",
+      "description": "One public channel post by channel and post id, with the same fields as listPosts.",
+      "request": {
+        "method": "GET",
+        "url": "https://t.me/%7Bchannel%7D/%7BpostId%7D?embed=1&mode=tme",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "channel",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "postId",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://t.me/{channel}/{postId}?embed=1&mode=tme"
+      },
+      "match": {
+        "method": "GET",
+        "host": "t.me",
+        "path": "/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "id=post~/([0-9]+)$",
+          "channel=post~^([^/]+)",
+          "url",
+          "date",
+          "edited=meta~^(edited)",
+          "text",
+          "views",
+          "links",
+          "linkPreviewUrl",
+          "linkPreviewTitle",
+          "photos=media",
+          "videoDuration",
+          "document",
+          "poll",
+          "pollOptions",
+          "forwardedFrom",
+          "replyTo",
+          "reactions"
+        ],
+        "html": {
+          "items": ".tgme_widget_message[data-post]",
+          "fields": {
+            "post": "@data-post",
+            "url": "a.tgme_widget_message_date@href",
+            "date": "a.tgme_widget_message_date time@datetime",
+            "text": ".js-message_text",
+            "views": ".tgme_widget_message_views",
+            "meta": ".tgme_widget_message_meta",
+            "links": "all:.js-message_text a@href",
+            "linkPreviewUrl": "a.tgme_widget_message_link_preview@href",
+            "linkPreviewTitle": ".link_preview_title",
+            "media": "all:a.tgme_widget_message_photo_wrap@href",
+            "videoDuration": ".js-message_video_duration",
+            "document": ".tgme_widget_message_document_title",
+            "poll": ".tgme_widget_message_poll_question",
+            "pollOptions": "all:.tgme_widget_message_poll_option_text",
+            "forwardedFrom": ".tgme_widget_message_forwarded_from_name",
+            "replyTo": "a.tgme_widget_message_reply@href",
+            "reactions": "all:.tgme_reaction"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "channel",
+          "type": "string",
+          "required": true,
+          "description": "Channel handle, without @ or t.me/.",
+          "example": "telegram",
+          "pattern": "[A-Za-z][A-Za-z0-9_]{3,31}",
+          "hint": "a public channel handle without @ or t.me/, e.g. telegram"
+        },
+        {
+          "name": "postId",
+          "type": "string",
+          "required": true,
+          "description": "Post id: the number at the end of the post's t.me link.",
+          "example": "441",
+          "pattern": "[0-9]+",
+          "hint": "the number at the end of the post link"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "channel": "durov",
+            "postId": "284"
+          },
+          "expect": "result",
+          "purpose": "Another channel's post"
+        },
+        {
+          "args": {
+            "channel": "telegram",
+            "postId": "99999999"
+          },
+          "expect": "input",
+          "purpose": "No such post"
+        }
+      ]
+    }
+  ]
+}

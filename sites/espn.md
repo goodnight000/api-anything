@@ -2,6 +2,13 @@ No account is needed.
 
 - `date` is `YYYYMMDD`. ESPN groups games by US Eastern day, so a late game can start after
   midnight UTC (`date` in the result is UTC).
+- `search` gives a player's `id` and `league`. For a team: `teamResults` for form, `teamSchedule`
+  for what is next, `injuries` for who is out.
+- `teamResults` and `teamSchedule` cover the NBA and NFL, this season only.
+- `boxScore`: match each player's `stats` to the group's `lbls` by index. It needs a game that has
+  started; an NFL one can pass the output cap.
+- `playerGameLog`: `stats` line up with `columns`; `res` has the result, `opp` the opponent.
+- `injuries` lists a whole league (the NFL has hundreds): use `fields` such as player,team,status.
 - Soccer and other sports with a league segment in the URL are not covered.
 - In `scoreboard`, `team1Home` says whether team1 is the home team (it usually is). MLB games have
   an empty `team1Score`/`team2Score`; get the score with `getGame`.
@@ -62,3 +69,17 @@ make separately flattened arrays lose alignment, so no schedule operation was ad
 soccer were not investigated. The pages sent advertising and analytics requests during capture.
 Anonymous page storage caused the browser user agent to be learned as a session reference;
 the spec uses a generic user agent instead and was verified without login.
+
+### 2026-12-24, logged out
+
+Added `search`, `boxScore`, `teamResults`, `teamSchedule`, `injuries`, `getPlayer`, `playerStats` and
+`playerGameLog`, all at tier 1. The pages embed `window['__espnfitt__']`; `search` and `injuries` use the
+JSON hosts the site's own pages call (site.web.api.espn.com, site.api.espn.com).
+
+- Compared in Chrome: Luka Doncic (36.0 points, 7.8 assists, 45.7 FG%, GTD with a quad contusion, 76ers
+  next on 12/25) and the box score of game 401909277 (Moussa Diabate 31 minutes, 10 points, 5-11). Held-out
+  calls: an NHL, a WNBA and a college football box score; Ohtani and McDavid for the player ops.
+- The schedule ops read whole event objects and pick from each, so a missing field no longer shifts
+  the others, the concern noted on 2026-11-01. They were empty or shaped otherwise for MLB, NHL
+  and WNBA teams, so `league` is limited to nba and nfl.
+- The injuries page keeps the team outside each player's row; the JSON names it in the row.

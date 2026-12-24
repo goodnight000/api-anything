@@ -1,0 +1,731 @@
+{
+  "name": "nexusmods",
+  "displayName": "Nexus Mods",
+  "baseUrl": "https://www.nexusmods.com",
+  "description": "Game mods on Nexus Mods: find games and mods, rank them by downloads or endorsements, and read a mod's details, requirements, files and changelogs, and mod collections.",
+  "operations": [
+    {
+      "name": "searchGames",
+      "description": "Find a game Nexus Mods hosts, most downloaded first: id, the URL name other operations take, mods, collections and downloads.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.nexusmods.com/v2/graphql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"SearchGames\",\"query\":\"query SearchGames($filter: GamesSearchFilter, $offset: Int, $count: Int) { games(filter: $filter, sort: [{ downloads: { direction: DESC } }], offset: $offset, count: $count) { totalCount nodes { id name game: domainName genre modCount collectionCount downloadCount } } }\",\"variables\":{\"filter\":{\"name\":[{\"value\":\"{q}\",\"op\":\"WILDCARD\"}]},\"offset\":0,\"count\":20}}"
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "body",
+            "json:/variables/filter/name/0/value"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "body",
+            "json:/variables/offset"
+          ]
+        },
+        {
+          "param": "count",
+          "at": [
+            "body",
+            "json:/variables/count"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nexusmods.com/games?keyword={q}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.nexusmods.com",
+        "path": "/v2/graphql",
+        "operationName": "SearchGames"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.games",
+        "pick": [
+          "total=totalCount",
+          "games=nodes"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Part of the game's name, 2 characters or more",
+          "example": "witcher",
+          "pattern": ".{2,80}",
+          "hint": "2 characters or more"
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Rows to skip, for the next page",
+          "default": 0,
+          "min": 0,
+          "max": 10000
+        },
+        {
+          "name": "count",
+          "type": "number",
+          "required": false,
+          "description": "How many to return",
+          "default": 20,
+          "min": 1,
+          "max": 50
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "stardew"
+          },
+          "expect": "result",
+          "purpose": "Another game."
+        }
+      ]
+    },
+    {
+      "name": "searchMods",
+      "description": "Search mods by name, in one game or all, by category, most downloaded first: the total and each mod's id, name, summary, author, version, downloads, endorsements, dates and size. Adult mods are left out.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.nexusmods.com/v2/graphql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"SearchMods\",\"query\":\"query SearchMods($filter: ModsFilter, $facets: ModsFacet, $offset: Int, $count: Int) { mods(filter: $filter, facets: $facets, sort: [{ downloads: { direction: DESC } }], offset: $offset, count: $count) { totalCount nodes { modId name summary version author downloads endorsements createdAt updatedAt fileSizeKb: fileSize category game { id domainName name } } } }\",\"variables\":{\"filter\":{\"name\":[{\"value\":\"{q}\",\"op\":\"WILDCARD\"}],\"adultContent\":[{\"value\":false,\"op\":\"EQUALS\"}]},\"facets\":{\"gameDomainName\":null,\"categoryName\":null},\"offset\":0,\"count\":20}}"
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "body",
+            "json:/variables/filter/name/0/value"
+          ]
+        },
+        {
+          "param": "game",
+          "at": [
+            "body",
+            "json:/variables/facets/gameDomainName"
+          ]
+        },
+        {
+          "param": "category",
+          "at": [
+            "body",
+            "json:/variables/facets/categoryName"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "body",
+            "json:/variables/offset"
+          ]
+        },
+        {
+          "param": "count",
+          "at": [
+            "body",
+            "json:/variables/count"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nexusmods.com/games/{game}/mods?keyword={q}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.nexusmods.com",
+        "path": "/v2/graphql",
+        "operationName": "SearchMods"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.mods",
+        "pick": [
+          "total=totalCount",
+          "mods=nodes"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Text in the mod's name, 2 characters or more; every word must be in it, also inside a longer word (map finds SMAPI)",
+          "example": "unofficial patch",
+          "pattern": ".{2,100}",
+          "hint": "2 characters or more"
+        },
+        {
+          "name": "game",
+          "type": "string",
+          "required": false,
+          "description": "Keep one game: its name in Nexus Mods URLs, from searchGames, such as skyrimspecialedition",
+          "example": "skyrimspecialedition"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "description": "Category exactly as the game's page names it, such as User Interface or Gameplay"
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Rows to skip, for the next page",
+          "default": 0,
+          "min": 0,
+          "max": 10000
+        },
+        {
+          "name": "count",
+          "type": "number",
+          "required": false,
+          "description": "How many to return",
+          "default": 20,
+          "min": 1,
+          "max": 50
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "map",
+            "game": "stardewvalley",
+            "count": 5
+          },
+          "expect": "result",
+          "purpose": "Another game's mods only."
+        },
+        {
+          "args": {
+            "q": "ui",
+            "game": "skyrimspecialedition",
+            "category": "User Interface"
+          },
+          "expect": "result",
+          "purpose": "One category only."
+        }
+      ]
+    },
+    {
+      "name": "topMods",
+      "description": "A game's most endorsed mods, of all time or only those published since a time (what is new and well liked). Same fields as searchMods. Adult mods are left out.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.nexusmods.com/v2/graphql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"TopMods\",\"query\":\"query TopMods($filter: ModsFilter, $facets: ModsFacet, $offset: Int, $count: Int) { mods(filter: $filter, facets: $facets, sort: [{ endorsements: { direction: DESC } }], offset: $offset, count: $count) { totalCount nodes { modId name summary version author downloads endorsements createdAt updatedAt fileSizeKb: fileSize category game { id domainName name } } } }\",\"variables\":{\"filter\":{\"createdAt\":[{\"value\":\"0\",\"op\":\"GTE\"}],\"adultContent\":[{\"value\":false,\"op\":\"EQUALS\"}]},\"facets\":{\"gameDomainName\":\"{game}\",\"categoryName\":null},\"offset\":0,\"count\":20}}"
+      },
+      "slots": [
+        {
+          "param": "since",
+          "at": [
+            "body",
+            "json:/variables/filter/createdAt/0/value"
+          ]
+        },
+        {
+          "param": "game",
+          "at": [
+            "body",
+            "json:/variables/facets/gameDomainName"
+          ]
+        },
+        {
+          "param": "category",
+          "at": [
+            "body",
+            "json:/variables/facets/categoryName"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "body",
+            "json:/variables/offset"
+          ]
+        },
+        {
+          "param": "count",
+          "at": [
+            "body",
+            "json:/variables/count"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nexusmods.com/games/{game}/mods?sort=endorsements"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.nexusmods.com",
+        "path": "/v2/graphql",
+        "operationName": "TopMods"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.mods",
+        "pick": [
+          "total=totalCount",
+          "mods=nodes"
+        ]
+      },
+      "params": [
+        {
+          "name": "game",
+          "type": "string",
+          "required": true,
+          "description": "Game's name in Nexus Mods URLs, from searchGames, such as skyrimspecialedition, stardewvalley or cyberpunk2077",
+          "example": "stardewvalley"
+        },
+        {
+          "name": "since",
+          "type": "string",
+          "required": false,
+          "description": "Only mods published after this time, as a Unix timestamp in seconds; 0 for all time",
+          "default": "0",
+          "pattern": "\\d{1,10}",
+          "hint": "a Unix timestamp in seconds"
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "description": "Category exactly as the game's page names it, such as User Interface or Gameplay"
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Rows to skip, for the next page",
+          "default": 0,
+          "min": 0,
+          "max": 10000
+        },
+        {
+          "name": "count",
+          "type": "number",
+          "required": false,
+          "description": "How many to return",
+          "default": 20,
+          "min": 1,
+          "max": 50
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "game": "stardewvalley",
+            "since": "1767225600",
+            "category": "Maps",
+            "count": 5
+          },
+          "expect": "result",
+          "purpose": "Only maps published in 2026: leaves out the all-time leaders."
+        }
+      ]
+    },
+    {
+      "name": "getMod",
+      "description": "One mod's page: name, summary, description (the site's BBCode), author, version, downloads, endorsements, dates, tags, and the other mods and DLC it needs.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.nexusmods.com/v2/graphql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"GetMod\",\"query\":\"query GetMod($ids: [CompositeDomainWithIdInput!]!) { legacyModsByDomain(ids: $ids) { nodes { modId name summary version author downloads endorsements createdAt updatedAt fileSizeKb: fileSize category game { id domainName name } status adultContent description tags { name } modRequirements { dlcRequirements { gameExpansion { name } notes } nexusRequirements { nodes { modId modName gameId url notes } } } } } }\",\"variables\":{\"ids\":[{\"gameDomain\":\"{game}\",\"modId\":12604}]}}"
+      },
+      "slots": [
+        {
+          "param": "game",
+          "at": [
+            "body",
+            "json:/variables/ids/0/gameDomain"
+          ]
+        },
+        {
+          "param": "modId",
+          "at": [
+            "body",
+            "json:/variables/ids/0/modId"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nexusmods.com/{game}/mods/{modId}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.nexusmods.com",
+        "path": "/v2/graphql",
+        "operationName": "GetMod"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.legacyModsByDomain.nodes[0]",
+        "pick": [
+          "modId",
+          "name",
+          "summary",
+          "author",
+          "version",
+          "downloads",
+          "endorsements",
+          "category",
+          "createdAt",
+          "updatedAt",
+          "fileSizeKb",
+          "game=game.domainName",
+          "gameId=game.id",
+          "gameName=game.name",
+          "status",
+          "adult=adultContent",
+          "tags=tags[*].name",
+          "requiresDlc=modRequirements.dlcRequirements",
+          "requiresMods=modRequirements.nexusRequirements.nodes",
+          "description"
+        ]
+      },
+      "params": [
+        {
+          "name": "game",
+          "type": "string",
+          "required": true,
+          "description": "Game's name in Nexus Mods URLs (a result's game)",
+          "example": "skyrimspecialedition",
+          "pattern": "[a-z0-9]+",
+          "hint": "lower-case letters and digits, such as skyrimspecialedition"
+        },
+        {
+          "name": "modId",
+          "type": "number",
+          "required": true,
+          "description": "Mod id, the number in /<game>/mods/<id>",
+          "example": 12604,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "game": "stardewvalley",
+            "modId": 2400
+          },
+          "expect": "result",
+          "purpose": "Another game: SMAPI."
+        },
+        {
+          "args": {
+            "game": "stardewvalley",
+            "modId": 99999999
+          },
+          "expect": "input",
+          "purpose": "A mod Nexus Mods does not have."
+        }
+      ]
+    },
+    {
+      "name": "getModFiles",
+      "description": "A mod's files, main, optional and old: name, version, category (MAIN is current, OLD_VERSION is not), size, upload time (Unix seconds), downloads and changelog. Oldest first. Downloading a file needs a Nexus Mods account.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.nexusmods.com/v2/graphql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"GetModFiles\",\"query\":\"query GetModFiles($modId: ID!, $gameId: ID!) { modFiles(modId: $modId, gameId: $gameId) { fileId name version category date sizeInBytes totalDownloads uniqueDownloads description changelogText } }\",\"variables\":{\"modId\":\"{modId}\",\"gameId\":\"{gameId}\"}}"
+      },
+      "slots": [
+        {
+          "param": "modId",
+          "at": [
+            "body",
+            "json:/variables/modId"
+          ]
+        },
+        {
+          "param": "gameId",
+          "at": [
+            "body",
+            "json:/variables/gameId"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nexusmods.com/games/{gameId}/mods/{modId}?tab=files"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.nexusmods.com",
+        "path": "/v2/graphql",
+        "operationName": "GetModFiles"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.modFiles",
+        "pick": [
+          "fileId",
+          "name",
+          "version",
+          "category",
+          "uploadedAt=date",
+          "sizeInBytes",
+          "totalDownloads",
+          "uniqueDownloads",
+          "description",
+          "changelog=changelogText"
+        ],
+        "key": "fileId"
+      },
+      "params": [
+        {
+          "name": "gameId",
+          "type": "string",
+          "required": true,
+          "description": "Game id, a mod result's gameId (1704 is Skyrim Special Edition)",
+          "example": "1704",
+          "pattern": "\\d+"
+        },
+        {
+          "name": "modId",
+          "type": "string",
+          "required": true,
+          "description": "Mod id",
+          "example": "12604",
+          "pattern": "\\d+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "gameId": "1303",
+            "modId": "2400"
+          },
+          "expect": "result",
+          "purpose": "Another game: SMAPI for Stardew Valley."
+        }
+      ]
+    },
+    {
+      "name": "topCollections",
+      "description": "A game's mod collections (ready-made mod lists), most endorsed first: the total and each one's slug, name, summary, rating with its count, endorsements, downloads, mod count and dates. Adult collections are left out.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.nexusmods.com/v2/graphql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"TopCollections\",\"query\":\"query TopCollections($filter: CollectionsSearchFilter, $offset: Int, $count: Int) { collectionsV2(filter: $filter, sort: [{ endorsements: { direction: DESC } }], offset: $offset, count: $count) { totalCount nodes { slug name summary endorsements downloads: totalDownloads rating: overallRating ratingCount: overallRatingCount updatedAt category { name } latestPublishedRevision { revisionNumber modCount sizeBytes: totalSize } } } }\",\"variables\":{\"filter\":{\"gameDomain\":[{\"value\":\"{game}\",\"op\":\"EQUALS\"}],\"adultContent\":[{\"value\":false,\"op\":\"EQUALS\"}]},\"offset\":0,\"count\":20}}"
+      },
+      "slots": [
+        {
+          "param": "game",
+          "at": [
+            "body",
+            "json:/variables/filter/gameDomain/0/value"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "body",
+            "json:/variables/offset"
+          ]
+        },
+        {
+          "param": "count",
+          "at": [
+            "body",
+            "json:/variables/count"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nexusmods.com/games/{game}/collections"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.nexusmods.com",
+        "path": "/v2/graphql",
+        "operationName": "TopCollections"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.collectionsV2",
+        "pick": [
+          "total=totalCount",
+          "collections=nodes"
+        ]
+      },
+      "params": [
+        {
+          "name": "game",
+          "type": "string",
+          "required": true,
+          "description": "Game's name in Nexus Mods URLs, from searchGames, such as skyrimspecialedition, stardewvalley or cyberpunk2077",
+          "example": "stardewvalley"
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Rows to skip, for the next page",
+          "default": 0,
+          "min": 0,
+          "max": 10000
+        },
+        {
+          "name": "count",
+          "type": "number",
+          "required": false,
+          "description": "How many to return",
+          "default": 20,
+          "min": 1,
+          "max": 50
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "game": "skyrimspecialedition",
+            "offset": 20,
+            "count": 5
+          },
+          "expect": "result",
+          "purpose": "Another game's second page."
+        }
+      ]
+    },
+    {
+      "name": "getCollection",
+      "description": "One mod collection by slug: name, summary, rating, endorsements, game versions, size, and the mods in its latest revision with version and whether each is optional.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.nexusmods.com/v2/graphql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"GetCollection\",\"query\":\"query GetCollection($slug: String) { collection(slug: $slug) { slug name summary endorsements totalDownloads overallRating overallRatingCount updatedAt game { id domainName name } latestPublishedRevision { revisionNumber modCount totalSize gameVersions { reference } modFiles { optional file { name version mod { modId name } } } } } }\",\"variables\":{\"slug\":\"{slug}\"}}"
+      },
+      "slots": [
+        {
+          "param": "slug",
+          "at": [
+            "body",
+            "json:/variables/slug"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nexusmods.com/collections/{slug}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.nexusmods.com",
+        "path": "/v2/graphql",
+        "operationName": "GetCollection"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.collection",
+        "pick": [
+          "slug",
+          "name",
+          "summary",
+          "rating=overallRating",
+          "ratingCount=overallRatingCount",
+          "endorsements",
+          "downloads=totalDownloads",
+          "updatedAt",
+          "game=game.domainName",
+          "gameId=game.id",
+          "revision=latestPublishedRevision.revisionNumber",
+          "modCount=latestPublishedRevision.modCount",
+          "sizeBytes=latestPublishedRevision.totalSize",
+          "gameVersions=latestPublishedRevision.gameVersions[*].reference",
+          "mods=latestPublishedRevision.modFiles"
+        ]
+      },
+      "params": [
+        {
+          "name": "slug",
+          "type": "string",
+          "required": true,
+          "description": "Collection slug, from topCollections or its URL",
+          "example": "tckf0m",
+          "pattern": "[a-z0-9]+",
+          "hint": "a short code such as tckf0m"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "slug": "kiqazv"
+          },
+          "expect": "result",
+          "purpose": "Another collection, for Skyrim Special Edition."
+        }
+      ]
+    }
+  ]
+}

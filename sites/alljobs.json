@@ -1,0 +1,343 @@
+{
+  "name": "alljobs",
+  "displayName": "AllJobs",
+  "baseUrl": "https://www.alljobs.co.il",
+  "description": "Israel's AllJobs board: search open jobs by words, city and kind of job, count them, and read one job in full with its posting date and places. Results are in Hebrew.",
+  "pace": {
+    "minIntervalMs": 2000
+  },
+  "operations": [
+    {
+      "name": "searchJobs",
+      "description": "Search open jobs in Israel by words, city and kind of job: title, employer, place, kind, age and link, 30 a page.",
+      "links": [
+        {
+          "from": "url",
+          "to": {
+            "op": "getJob",
+            "arg": "jobId"
+          },
+          "transform": "~JobID=([0-9]+)"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://www.alljobs.co.il/SearchResultsGuest.aspx?freetxt=%7Btext%7D&city=%7Bcity%7D&type=%7Btype%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "he-IL,he;q=0.9,en;q=0.8",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "text",
+          "at": [
+            "query:freetxt"
+          ]
+        },
+        {
+          "param": "city",
+          "at": [
+            "query:city"
+          ]
+        },
+        {
+          "param": "type",
+          "at": [
+            "query:type"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.alljobs.co.il/SearchResultsGuest.aspx?freetxt={text}&city={city}&type={type}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.alljobs.co.il",
+        "path": "/SearchResultsGuest.aspx"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": ".job-content-top",
+          "fields": {
+            "title": "h2",
+            "employer": "[class^=\"job-content-top-title\"] a[href*=\"/Employer/\"]",
+            "place": "[class^=\"job-content-top-location\"] > a",
+            "cities": "all:.job-regions-content a",
+            "cityLinks": "all:.job-regions-content a@href",
+            "kind": "[class*=\"job-content-top-type\"]",
+            "postedAgo": ".job-content-top-date",
+            "url": "a[href*=\"JobID=\"]@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "description": "Words to look for, in Hebrew or English: a job title or a skill.",
+          "example": "python"
+        },
+        {
+          "name": "city",
+          "type": "string",
+          "required": false,
+          "description": "City number: 779 Tel Aviv, 1056 Jerusalem, 786 Petah Tikva, 712 Herzliya, 789 Ramat Gan, 717 Netanya, 1961 Beer Sheva. A result's cityLinks hold others.",
+          "default": "",
+          "pattern": "[0-9]{0,6}",
+          "hint": "a number"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "description": "Kind of job: 4 full time, 5 part time, 37 hybrid.",
+          "default": "",
+          "pattern": "[0-9]{0,6}",
+          "hint": "a number"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "One-based page number.",
+          "default": "1",
+          "example": "1",
+          "pattern": "[1-9][0-9]*"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "text": "אחות",
+            "city": "779",
+            "type": "4",
+            "page": "1"
+          },
+          "expect": "result",
+          "purpose": "Hebrew words with a city and a kind of job."
+        },
+        {
+          "args": {
+            "text": "python",
+            "type": "5"
+          },
+          "expect": "result",
+          "purpose": "Part-time only."
+        },
+        {
+          "args": {
+            "text": "zzqqnosuch"
+          },
+          "expect": "input",
+          "purpose": "Words no job holds: the page then has no list, which answers input."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "countJobs",
+      "description": "How many open jobs AllJobs has for the same words, city and kind of job as searchJobs.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.alljobs.co.il/SearchResultsGuest.aspx?page=1&freetxt=%7Btext%7D&city=%7Bcity%7D&type=%7Btype%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "he-IL,he;q=0.9,en;q=0.8",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "text",
+          "at": [
+            "query:freetxt"
+          ]
+        },
+        {
+          "param": "city",
+          "at": [
+            "query:city"
+          ]
+        },
+        {
+          "param": "type",
+          "at": [
+            "query:type"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.alljobs.co.il/SearchResultsGuest.aspx?page=1&freetxt={text}&city={city}&type={type}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.alljobs.co.il",
+        "path": "/SearchResultsGuest.aspx"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "#search_bar_title",
+          "fields": {
+            "total": "h1 span",
+            "summary": "h1"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "description": "Words to look for, in Hebrew or English: a job title or a skill.",
+          "example": "python"
+        },
+        {
+          "name": "city",
+          "type": "string",
+          "required": false,
+          "description": "City number: 779 Tel Aviv, 1056 Jerusalem, 786 Petah Tikva, 712 Herzliya, 789 Ramat Gan, 717 Netanya, 1961 Beer Sheva. A result's cityLinks hold others.",
+          "default": "",
+          "pattern": "[0-9]{0,6}",
+          "hint": "a number"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "description": "Kind of job: 4 full time, 5 part time, 37 hybrid.",
+          "default": "",
+          "pattern": "[0-9]{0,6}",
+          "hint": "a number"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "text": "אחות",
+            "city": "779"
+          },
+          "expect": "result",
+          "purpose": "Another search, in one city."
+        }
+      ]
+    },
+    {
+      "name": "getJob",
+      "description": "One AllJobs job in full: title, employer, posting and closing date, places, kind, industry and description.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.alljobs.co.il/Search/UploadSingle.aspx?JobID=%7BjobId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "he-IL,he;q=0.9,en;q=0.8",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "jobId",
+          "at": [
+            "query:JobID"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.alljobs.co.il/Search/UploadSingle.aspx?JobID={jobId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.alljobs.co.il",
+        "path": "/Search/UploadSingle.aspx"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "jobId=identifier.value",
+          "title",
+          "employer=hiringOrganization.name",
+          "datePosted",
+          "validThrough",
+          "employmentType",
+          "places=jobLocation.address[*].addressLocality",
+          "industry",
+          "description",
+          "employerUrl=hiringOrganization.sameAs"
+        ],
+        "embedded": {
+          "regex": "<script type=\"application/ld\\+json\">([{])"
+        }
+      },
+      "params": [
+        {
+          "name": "jobId",
+          "type": "string",
+          "required": true,
+          "description": "The job number: JobID= in a job link from searchJobs.",
+          "example": "8956965",
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "jobId": "8926053"
+          },
+          "expect": "result",
+          "purpose": "A second job."
+        }
+      ]
+    }
+  ]
+}

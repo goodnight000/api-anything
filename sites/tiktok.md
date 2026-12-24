@@ -2,8 +2,9 @@ No account is needed.
 
 - Counts (`followers`, `likes`, `plays`, ...) are exact numbers as strings (`"2151317"`).
   `createTime` is seconds since the epoch (a string in `getVideo`, a number in `getProfile`).
-- There is no op for a profile's video list: TikTok loads it through signed requests. Get a
-  video id from a video link (`tiktok.com/@<username>/video/<videoId>`).
+- `listVideos` gives about 10 of an account's latest videos, with no next page. Pinned videos can come first, and `plays` is
+  rounded. Pass `videoId` to `getVideo` for the date, likes, comments and shares.
+- There is no search by word or hashtag: TikTok loads those through signed requests.
 - `getVideo` is keyed by `videoId`; TikTok ignores the `username` in the URL. `author` is the real
   handle, so check it when the video should be someone's.
 - A username that doesn't exist comes back `auth` ("login page instead of content"), because
@@ -33,3 +34,8 @@ For an unknown username the page has `webapp.user-detail` with `statusCode: 1022
 example replay that would give `input`. No check records this, since `auth` would make `verify`
 inconclusive. Not tried: a private account, an age-restricted or removed video, a non-US IP
 (the CDN hosts in results were `tiktokcdn-us.com`).
+
+### 2026-12-24, logged out: an account's videos
+
+Added `listVideos`, tier 1, from the public creator embed (`/embed/@<username>`). It returned 11 videos for `nasa`; the second one's
+289,000 plays and caption match `getVideo`. Held out: `natgeo`. The hashtag page's document holds no videos.

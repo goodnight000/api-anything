@@ -1,0 +1,786 @@
+{
+  "name": "trustpilot",
+  "displayName": "Trustpilot",
+  "baseUrl": "https://www.trustpilot.com",
+  "description": "Company ratings and customer reviews on Trustpilot: find a company, its score, review counts and how it replies, its reviews by stars, date, language and words, and the companies of a category.",
+  "pace": {
+    "minIntervalMs": 2000
+  },
+  "operations": [
+    {
+      "name": "searchCompanies",
+      "description": "Find companies on Trustpilot by name, web address or kind of business, with score, review count and place, 10 a page.",
+      "links": [
+        {
+          "from": "company",
+          "to": {
+            "op": "getCompany",
+            "arg": "company"
+          }
+        },
+        {
+          "from": "company",
+          "to": {
+            "op": "listReviews",
+            "arg": "company"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://www.trustpilot.com/search?query=%7Bquery%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:query"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.trustpilot.com/search?query={query}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.trustpilot.com",
+        "path": "/search"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "props.pageProps.businessUnits",
+        "pick": [
+          "company=identifyingName",
+          "name=displayName",
+          "trustScore",
+          "stars",
+          "numberOfReviews",
+          "website=contact.website",
+          "city=location.city",
+          "country=location.country",
+          "categories=categories[*].displayName"
+        ],
+        "embedded": {
+          "regex": "<script id=\"__NEXT_DATA__\" type=\"application/json\"[^>]*>([{])"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "A company name, a web address or a kind of business.",
+          "example": "mattress"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "Page number from 2 up; leave out for the first page.",
+          "default": "",
+          "example": "2",
+          "pattern": "(?:[2-9]|[1-9][0-9]+)?",
+          "hint": "2 or more; leave it out for the first page"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "airline"
+          },
+          "expect": "result",
+          "purpose": "Another search."
+        },
+        {
+          "args": {
+            "query": "zzqqnosuchcompanyxx"
+          },
+          "expect": "empty",
+          "purpose": "Words no company has."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "getCompany",
+      "description": "One company's Trustpilot score, stars, review count in all and in the last 12 months, categories with its rank in each, whether it claimed the page, and how often and how fast it replies to bad reviews.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.trustpilot.com/review/%7Bcompany%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.trustpilot.com/review/{company}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.trustpilot.com",
+        "path": "/review/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "props.pageProps.businessUnit",
+        "pick": [
+          "company=identifyingName",
+          "name=displayName",
+          "trustScore",
+          "stars",
+          "numberOfReviews",
+          "numberOfReviewsLast12Months",
+          "website=websiteUrl",
+          "country=countryCode",
+          "categories",
+          "isClaimed",
+          "isClosed",
+          "isCollectingReviews",
+          "replyBehavior=activity.replyBehavior",
+          "usesPaidFeatures=activity.isUsingPaidFeatures",
+          "consumerAlerts"
+        ],
+        "embedded": {
+          "regex": "<script id=\"__NEXT_DATA__\" type=\"application/json\"[^>]*>([{])"
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The company's address on Trustpilot, as in trustpilot.com/review/<company>: usually its web domain, with or without www (www.apple.com). searchCompanies returns it.",
+          "example": "www.apple.com",
+          "pattern": "[A-Za-z0-9.-]+",
+          "hint": "a web domain such as www.apple.com"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "www.mattressfirm.com"
+          },
+          "expect": "result",
+          "purpose": "A second company, one that replies."
+        },
+        {
+          "args": {
+            "company": "zzqq-no-such-company.example"
+          },
+          "expect": "input",
+          "purpose": "A company Trustpilot does not have."
+        }
+      ]
+    },
+    {
+      "name": "countReviews",
+      "description": "How a company's Trustpilot reviews split over one to five stars, and how many match the same filters as listReviews.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.trustpilot.com/review/%7Bcompany%7D?stars=%7Bstars%7D&date=%7Bdate%7D&languages=%7Blanguages%7D&search=%7Bsearch%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "stars",
+          "at": [
+            "query:stars"
+          ]
+        },
+        {
+          "param": "date",
+          "at": [
+            "query:date"
+          ]
+        },
+        {
+          "param": "languages",
+          "at": [
+            "query:languages"
+          ]
+        },
+        {
+          "param": "search",
+          "at": [
+            "query:search"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.trustpilot.com/review/{company}?stars={stars}&date={date}&languages={languages}&search={search}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.trustpilot.com",
+        "path": "/review/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "props.pageProps.filters",
+        "pick": [
+          "total=totalNumberOfReviews",
+          "matching=pagination.totalCount",
+          "pages=pagination.totalPages",
+          "byStars=reviewStatistics.ratings",
+          "languages=reviewStatistics.reviewLanguages"
+        ],
+        "embedded": {
+          "regex": "<script id=\"__NEXT_DATA__\" type=\"application/json\"[^>]*>([{])"
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The company's address on Trustpilot, as in trustpilot.com/review/<company>: usually its web domain, with or without www (www.apple.com). searchCompanies returns it.",
+          "example": "www.apple.com",
+          "pattern": "[A-Za-z0-9.-]+",
+          "hint": "a web domain such as www.apple.com"
+        },
+        {
+          "name": "stars",
+          "type": "string",
+          "required": false,
+          "description": "Only reviews with this many stars. One of 1, 2, 3, 4, 5.",
+          "default": "",
+          "pattern": "(?:1|2|3|4|5)?",
+          "hint": "one of 1, 2, 3, 4, 5"
+        },
+        {
+          "name": "date",
+          "type": "string",
+          "required": false,
+          "description": "Only reviews from this recent time. One of last30days, last3months, last6months, last12months.",
+          "default": "",
+          "pattern": "(?:last30days|last3months|last6months|last12months)?",
+          "hint": "one of last30days, last3months, last6months, last12months"
+        },
+        {
+          "name": "languages",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter language of the reviews, or all.",
+          "default": "all",
+          "example": "all",
+          "pattern": "[a-z]{2}|all"
+        },
+        {
+          "name": "search",
+          "type": "string",
+          "required": false,
+          "description": "Only reviews with these words.",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "www.apple.com",
+            "stars": "5",
+            "date": "last12months"
+          },
+          "expect": "result",
+          "purpose": "Fewer than all of the example's reviews."
+        }
+      ]
+    },
+    {
+      "name": "listReviews",
+      "description": "A company's reviews on Trustpilot, 20 a page, by stars, age, language or words: rating, title, text, dates, whether it is verified, and the company's reply.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.trustpilot.com/review/%7Bcompany%7D?stars=%7Bstars%7D&date=%7Bdate%7D&languages=%7Blanguages%7D&search=%7Bsearch%7D&sort=%7Bsort%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "stars",
+          "at": [
+            "query:stars"
+          ]
+        },
+        {
+          "param": "date",
+          "at": [
+            "query:date"
+          ]
+        },
+        {
+          "param": "languages",
+          "at": [
+            "query:languages"
+          ]
+        },
+        {
+          "param": "search",
+          "at": [
+            "query:search"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.trustpilot.com/review/{company}?stars={stars}&date={date}&languages={languages}&search={search}&sort={sort}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.trustpilot.com",
+        "path": "/review/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "props.pageProps.reviews",
+        "pick": [
+          "reviewId=id",
+          "rating",
+          "title",
+          "text",
+          "publishedAt=dates.publishedDate",
+          "experiencedAt=dates.experiencedDate",
+          "country=consumer.countryCode",
+          "verified=labels.verification.isVerified",
+          "source",
+          "likes",
+          "language",
+          "reply=reply.message",
+          "repliedAt=reply.publishedDate"
+        ],
+        "embedded": {
+          "regex": "<script id=\"__NEXT_DATA__\" type=\"application/json\"[^>]*>([{])"
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The company's address on Trustpilot, as in trustpilot.com/review/<company>: usually its web domain, with or without www (www.apple.com). searchCompanies returns it.",
+          "example": "www.apple.com",
+          "pattern": "[A-Za-z0-9.-]+",
+          "hint": "a web domain such as www.apple.com"
+        },
+        {
+          "name": "stars",
+          "type": "string",
+          "required": false,
+          "description": "Only reviews with this many stars. One of 1, 2, 3, 4, 5.",
+          "default": "",
+          "pattern": "(?:1|2|3|4|5)?",
+          "hint": "one of 1, 2, 3, 4, 5"
+        },
+        {
+          "name": "date",
+          "type": "string",
+          "required": false,
+          "description": "Only reviews from this recent time. One of last30days, last3months, last6months, last12months.",
+          "default": "",
+          "pattern": "(?:last30days|last3months|last6months|last12months)?",
+          "hint": "one of last30days, last3months, last6months, last12months"
+        },
+        {
+          "name": "languages",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter language of the reviews, or all.",
+          "default": "all",
+          "example": "all",
+          "pattern": "[a-z]{2}|all"
+        },
+        {
+          "name": "search",
+          "type": "string",
+          "required": false,
+          "description": "Only reviews with these words.",
+          "default": ""
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "relevance, or recency for newest first.",
+          "default": "recency",
+          "example": "recency",
+          "pattern": "relevance|recency"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "Page number from 2 up; leave out for the first page.",
+          "default": "",
+          "example": "2",
+          "pattern": "(?:[2-9]|[1-9][0-9]+)?",
+          "hint": "2 or more; leave it out for the first page"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "www.mattressfirm.com",
+            "stars": "1",
+            "date": "last12months",
+            "languages": "en",
+            "search": "delivery",
+            "sort": "relevance"
+          },
+          "expect": "result",
+          "purpose": "Every filter set on another company."
+        },
+        {
+          "args": {
+            "company": "zzqq-no-such-company.example"
+          },
+          "expect": "input",
+          "purpose": "A company Trustpilot does not have."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "listCategory",
+      "description": "Companies of one Trustpilot category in one country, with score, review count and place, 20 a page.",
+      "links": [
+        {
+          "from": "company",
+          "to": {
+            "op": "getCompany",
+            "arg": "company"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://www.trustpilot.com/categories/%7Bcategory%7D?country=%7Bcountry%7D&sort=%7Bsort%7D&trustscore=%7BminScore%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "category",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "country",
+          "at": [
+            "query:country"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "minScore",
+          "at": [
+            "query:trustscore"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.trustpilot.com/categories/{category}?country={country}&sort={sort}&trustscore={minScore}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.trustpilot.com",
+        "path": "/categories/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "props.pageProps.businessUnits.businesses",
+        "pick": [
+          "company=identifyingName",
+          "name=displayName",
+          "trustScore",
+          "stars",
+          "numberOfReviews",
+          "website=contact.website",
+          "city=location.city",
+          "country=location.country",
+          "categories=categories[*].displayName"
+        ],
+        "embedded": {
+          "regex": "<script id=\"__NEXT_DATA__\" type=\"application/json\"[^>]*>([{])"
+        }
+      },
+      "params": [
+        {
+          "name": "category",
+          "type": "string",
+          "required": true,
+          "description": "The category in trustpilot.com/categories/<category>, such as electronics_technology, bank or mattress_store. listCategories gives them.",
+          "example": "electronics_store",
+          "pattern": "[a-z0-9_-]+"
+        },
+        {
+          "name": "country",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter country code in capitals.",
+          "default": "US",
+          "example": "US",
+          "pattern": "[A-Z]{2}"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "most_relevant, reviews_count or latest_review.",
+          "default": "most_relevant",
+          "example": "most_relevant",
+          "pattern": "most_relevant|reviews_count|latest_review"
+        },
+        {
+          "name": "minScore",
+          "type": "string",
+          "required": false,
+          "description": "Only companies with at least this score.",
+          "default": "",
+          "pattern": "(?:3.0|4.0|4.5)?",
+          "hint": "3.0, 4.0 or 4.5"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "Page number from 2 up; leave out for the first page.",
+          "default": "",
+          "example": "2",
+          "pattern": "(?:[2-9]|[1-9][0-9]+)?",
+          "hint": "2 or more; leave it out for the first page"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "category": "bank",
+            "country": "GB",
+            "sort": "reviews_count",
+            "minScore": "4.0"
+          },
+          "expect": "result",
+          "purpose": "Every filter set on another category."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "listCategories",
+      "description": "The categories under one Trustpilot category, with how many companies each has.",
+      "links": [
+        {
+          "from": "category",
+          "to": {
+            "op": "listCategory",
+            "arg": "category"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://www.trustpilot.com/categories/%7Bcategory%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "category",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.trustpilot.com/categories/{category}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.trustpilot.com",
+        "path": "/categories/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "props.pageProps.categories.subCategories",
+        "pick": [
+          "category=categoryId",
+          "name=displayName",
+          "companies=numberOfBusinesses",
+          "children=childrenCategories"
+        ],
+        "embedded": {
+          "regex": "<script id=\"__NEXT_DATA__\" type=\"application/json\"[^>]*>([{])"
+        }
+      },
+      "params": [
+        {
+          "name": "category",
+          "type": "string",
+          "required": true,
+          "description": "A top or middle category, such as electronics_technology, money_insurance, home_garden, travel_vacation, health_medical or shopping_fashion.",
+          "example": "electronics_technology",
+          "pattern": "[a-z0-9_-]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "category": "money_insurance"
+          },
+          "expect": "result",
+          "purpose": "Another category."
+        }
+      ]
+    }
+  ]
+}

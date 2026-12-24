@@ -2,7 +2,7 @@
   "name": "target",
   "displayName": "Target US",
   "baseUrl": "https://www.target.com",
-  "description": "Public Target US product details by TCIN.",
+  "description": "Target US, signed out: product details, specifications, variants, rating breakdown and customer reviews. Search and prices are not covered.",
   "operations": [
     {
       "name": "getProduct",
@@ -76,6 +76,298 @@
           },
           "expect": "input",
           "purpose": "Target returns HTTP 404 for this unassigned TCIN."
+        }
+      ]
+    },
+    {
+      "name": "getDetails",
+      "description": "One product's specifications, brand, category, rating average, counts by star, share who recommend it, and how many bought it lately. No price: Target does not put it in the page.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.target.com/p/-/A-%7Btcin%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "tcin",
+          "at": [
+            "path:2"
+          ],
+          "template": "A-{tcin}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.target.com/p/-/A-{tcin}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.target.com",
+        "path": "/p/-/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "tcin",
+          "title=item.product_description.title",
+          "brand=item.primary_brand.name",
+          "category=category.name",
+          "upc=item.primary_barcode",
+          "specs=item.product_description.bullet_descriptions",
+          "highlights=item.product_description.soft_bullets.bullets",
+          "rating=ratings_and_reviews.statistics.rating.average",
+          "ratingCount=ratings_and_reviews.statistics.rating.count",
+          "reviewCount=ratings_and_reviews.statistics.review_count",
+          "ratingBreakdown=ratings_and_reviews.statistics.rating.distribution",
+          "recommendedPercent=ratings_and_reviews.statistics.recommended_percentage",
+          "popularity=desirability_cues[*].display",
+          "returns=item.return_policies_guest_message"
+        ],
+        "embedded": {
+          "regex": "\"product\":(\\{\"__typename\":\"Product\")"
+        }
+      },
+      "params": [
+        {
+          "name": "tcin",
+          "type": "string",
+          "required": true,
+          "description": "Target item number: the digits after A- in a product link",
+          "example": "94981746",
+          "pattern": "\\d{8,10}",
+          "hint": "8 to 10 digits, e.g. 94981746"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "tcin",
+          "to": {
+            "op": "getReviews",
+            "arg": "tcin"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "tcin": "13051854"
+          },
+          "expect": "result",
+          "purpose": "a product with no variants"
+        }
+      ]
+    },
+    {
+      "name": "getVariants",
+      "description": "The colours and sizes of a product: each one's tcin, title and UPC. For a product sold in several versions only.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.target.com/p/-/A-%7Btcin%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "tcin",
+          "at": [
+            "path:2"
+          ],
+          "template": "A-{tcin}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.target.com/p/-/A-{tcin}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.target.com",
+        "path": "/p/-/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "children",
+        "pick": [
+          "tcin",
+          "title=item.product_description.title",
+          "upc=item.primary_barcode",
+          "url=item.enrichment.buy_url"
+        ],
+        "embedded": {
+          "regex": "\"product\":(\\{\"__typename\":\"Product\")"
+        }
+      },
+      "params": [
+        {
+          "name": "tcin",
+          "type": "string",
+          "required": true,
+          "description": "Target item number: the digits after A- in a product link",
+          "example": "94981746",
+          "pattern": "\\d{8,10}",
+          "hint": "8 to 10 digits, e.g. 94981746"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "tcin",
+          "to": {
+            "op": "getDetails",
+            "arg": "tcin"
+          }
+        },
+        {
+          "from": "tcin",
+          "to": {
+            "op": "getReviews",
+            "arg": "tcin"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getReviews",
+      "description": "Customer reviews of a product, 10 a page: rating, title, text, date, verified purchase and helpful votes.",
+      "request": {
+        "method": "GET",
+        "url": "https://r2d2.target.com/ggc/v2/summary?reviewType=PRODUCT&reviewedId=%7Btcin%7D&page=%7Bpage%7D&size=10&sortBy=%7Bsort%7D&hasOnlyPhotos=false&includes=reviews&key=c6b68aaef0eac4df4931aae70500b7056531cb37",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.target.com/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-site",
+          "origin": "https://www.target.com"
+        }
+      },
+      "slots": [
+        {
+          "param": "tcin",
+          "at": [
+            "query:reviewedId"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sortBy"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.target.com/p/-/A-{tcin}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "r2d2.target.com",
+        "path": "/ggc/v2/summary"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "reviews.results",
+        "pick": [
+          "rating=Rating",
+          "title",
+          "text",
+          "date=submitted_at",
+          "verified=is_verified",
+          "recommended=is_recommended",
+          "helpfulVotes=feedback.helpful",
+          "itemTcin=Tcin"
+        ]
+      },
+      "params": [
+        {
+          "name": "tcin",
+          "type": "string",
+          "required": true,
+          "description": "Target item number: the digits after A- in a product link",
+          "example": "94981746",
+          "pattern": "\\d{8,10}",
+          "hint": "8 to 10 digits, e.g. 94981746"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "most_recent, highest_rating or lowest_rating",
+          "default": "most_recent",
+          "enum": [
+            "most_recent",
+            "highest_rating",
+            "lowest_rating"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "page number; the first page is 0",
+          "default": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "public": [
+        "key"
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "checks": [
+        {
+          "args": {
+            "tcin": "13051854",
+            "sort": "lowest_rating"
+          },
+          "expect": "result",
+          "purpose": "another product, worst first"
         }
       ]
     }

@@ -1,0 +1,855 @@
+{
+  "name": "openrouter",
+  "displayName": "OpenRouter",
+  "baseUrl": "https://openrouter.ai",
+  "description": "Compare AI models and the providers that serve them: search by price, context, modality and feature, price and speed per provider, and rankings by real usage.",
+  "operations": [
+    {
+      "name": "searchModels",
+      "description": "Search and sort AI models by words, price, context size, modality and provider. Prices are USD per token.",
+      "request": {
+        "method": "GET",
+        "url": "https://openrouter.ai/api/v1/models?q=&sort=%7Bsort%7D&output_modalities=%7Boutput%7D&input_modalities=&max_price=%7BmaxPrice%7D&context=%7BminContext%7D&providers=&limit=%7Blimit%7D&offset=%7Boffset%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "output",
+          "at": [
+            "query:output_modalities"
+          ]
+        },
+        {
+          "param": "input",
+          "at": [
+            "query:input_modalities"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:max_price"
+          ]
+        },
+        {
+          "param": "minContext",
+          "at": [
+            "query:context"
+          ]
+        },
+        {
+          "param": "provider",
+          "at": [
+            "query:providers"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://openrouter.ai/models?q={q}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "openrouter.ai",
+        "path": "/api/v1/models"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data",
+        "pick": [
+          "id",
+          "author=id~^([^/]+)/",
+          "model=id~/(.+)$",
+          "name",
+          "promptPrice=pricing.prompt",
+          "completionPrice=pricing.completion",
+          "cachedPromptPrice=pricing.input_cache_read",
+          "contextLength=context_length",
+          "maxOutput=top_provider.max_completion_tokens",
+          "modality=architecture.modality",
+          "openWeights=is_open_weight",
+          "knowledgeCutoff=knowledge_cutoff",
+          "created"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": false,
+          "description": "Words in the model name or id. All models when left out.",
+          "example": "claude"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order.",
+          "example": "newest",
+          "default": "newest",
+          "enum": [
+            "newest",
+            "top-weekly",
+            "most-popular",
+            "pricing-low-to-high",
+            "pricing-high-to-low",
+            "context-high-to-low",
+            "throughput-high-to-low",
+            "latency-low-to-high"
+          ]
+        },
+        {
+          "name": "output",
+          "type": "string",
+          "required": false,
+          "description": "What the model produces.",
+          "example": "text",
+          "default": "text",
+          "enum": [
+            "all",
+            "text",
+            "image",
+            "audio",
+            "video",
+            "embeddings",
+            "speech",
+            "transcription",
+            "rerank"
+          ]
+        },
+        {
+          "name": "input",
+          "type": "string",
+          "required": false,
+          "description": "Input the model must accept.",
+          "example": "image",
+          "enum": [
+            "text",
+            "image",
+            "audio",
+            "video",
+            "file"
+          ]
+        },
+        {
+          "name": "maxPrice",
+          "type": "number",
+          "required": false,
+          "description": "Highest prompt price, USD per million tokens. The default leaves out models with a variable price, such as openrouter/auto.",
+          "example": 5,
+          "default": 1000000,
+          "min": 0
+        },
+        {
+          "name": "minContext",
+          "type": "number",
+          "required": false,
+          "description": "Smallest context window, in tokens.",
+          "example": 200000,
+          "default": 1,
+          "min": 1
+        },
+        {
+          "name": "provider",
+          "type": "string",
+          "required": false,
+          "description": "Served by this provider, by its name from listProviders.",
+          "example": "Anthropic"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 200.",
+          "example": 5,
+          "default": 30,
+          "min": 1,
+          "max": 200
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Results to skip: add limit for the next page.",
+          "example": 0,
+          "default": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "gemini",
+            "sort": "pricing-low-to-high",
+            "output": "text",
+            "input": "audio",
+            "maxPrice": 1,
+            "minContext": 500000,
+            "provider": "Google",
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "Every filter at once."
+        },
+        {
+          "args": {
+            "q": "zzqqxnomatch"
+          },
+          "expect": "empty",
+          "purpose": "Words nothing matches."
+        }
+      ],
+      "paging": {
+        "param": "offset"
+      },
+      "links": [
+        {
+          "from": "model",
+          "to": {
+            "op": "getModel",
+            "arg": "model"
+          }
+        },
+        {
+          "from": "model",
+          "to": {
+            "op": "listModelProviders",
+            "arg": "model"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listModelsForTask",
+      "description": "The models OpenRouter lists for one kind of work, in its own order, 20 at most.",
+      "request": {
+        "method": "GET",
+        "url": "https://openrouter.ai/api/v1/models?category=%7Btask%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "task",
+          "at": [
+            "query:category"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://openrouter.ai/rankings/{task}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "openrouter.ai",
+        "path": "/api/v1/models"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data",
+        "pick": [
+          "id",
+          "author=id~^([^/]+)/",
+          "model=id~/(.+)$",
+          "name",
+          "promptPrice=pricing.prompt",
+          "completionPrice=pricing.completion",
+          "cachedPromptPrice=pricing.input_cache_read",
+          "contextLength=context_length",
+          "maxOutput=top_provider.max_completion_tokens",
+          "modality=architecture.modality",
+          "openWeights=is_open_weight",
+          "knowledgeCutoff=knowledge_cutoff",
+          "created"
+        ]
+      },
+      "params": [
+        {
+          "name": "task",
+          "type": "string",
+          "required": true,
+          "description": "Kind of work.",
+          "example": "programming",
+          "enum": [
+            "programming",
+            "roleplay",
+            "marketing",
+            "marketing/seo",
+            "technology",
+            "science",
+            "translation",
+            "legal",
+            "finance",
+            "health",
+            "trivia",
+            "academia"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "task": "translation"
+          },
+          "expect": "result",
+          "purpose": "Another kind of work."
+        }
+      ],
+      "links": [
+        {
+          "from": "model",
+          "to": {
+            "op": "getModel",
+            "arg": "model"
+          }
+        },
+        {
+          "from": "model",
+          "to": {
+            "op": "listModelProviders",
+            "arg": "model"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listModelsWithFeatures",
+      "description": "Models that support every listed request feature, such as tool calls or structured output.",
+      "request": {
+        "method": "GET",
+        "url": "https://openrouter.ai/api/v1/models?supported_parameters=%7Bfeatures%7D&q=&sort=%7Bsort%7D&limit=%7Blimit%7D&offset=%7Boffset%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "features",
+          "at": [
+            "query:supported_parameters"
+          ]
+        },
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://openrouter.ai/models?supported_parameters={features}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "openrouter.ai",
+        "path": "/api/v1/models"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data",
+        "pick": [
+          "id",
+          "author=id~^([^/]+)/",
+          "model=id~/(.+)$",
+          "name",
+          "promptPrice=pricing.prompt",
+          "completionPrice=pricing.completion",
+          "cachedPromptPrice=pricing.input_cache_read",
+          "contextLength=context_length",
+          "maxOutput=top_provider.max_completion_tokens",
+          "modality=architecture.modality",
+          "openWeights=is_open_weight",
+          "knowledgeCutoff=knowledge_cutoff",
+          "created",
+          "features=supported_parameters"
+        ]
+      },
+      "params": [
+        {
+          "name": "features",
+          "type": "string",
+          "required": true,
+          "description": "Features separated by commas: tools, structured_outputs, reasoning, response_format, seed, logprobs, web_search_options and others.",
+          "example": "tools,structured_outputs",
+          "pattern": "[a-z_][a-z_,]*",
+          "hint": "names such as tools,structured_outputs"
+        },
+        {
+          "name": "q",
+          "type": "string",
+          "required": false,
+          "description": "Words in the model name or id.",
+          "example": "gpt"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order.",
+          "example": "newest",
+          "default": "newest",
+          "enum": [
+            "newest",
+            "top-weekly",
+            "most-popular",
+            "pricing-low-to-high",
+            "pricing-high-to-low",
+            "context-high-to-low",
+            "throughput-high-to-low",
+            "latency-low-to-high"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 200.",
+          "example": 30,
+          "default": 30,
+          "min": 1,
+          "max": 200
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Results to skip: add limit for the next page.",
+          "example": 0,
+          "default": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "features": "logprobs",
+            "q": "gpt",
+            "sort": "pricing-low-to-high",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "A rarer feature and another order."
+        }
+      ],
+      "paging": {
+        "param": "offset"
+      },
+      "links": [
+        {
+          "from": "model",
+          "to": {
+            "op": "getModel",
+            "arg": "model"
+          }
+        },
+        {
+          "from": "model",
+          "to": {
+            "op": "listModelProviders",
+            "arg": "model"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getModel",
+      "description": "One model: description, modalities, tokenizer and release time.",
+      "request": {
+        "method": "GET",
+        "url": "https://openrouter.ai/api/v1/models/%7Bauthor%7D/%7Bmodel%7D/endpoints",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "author",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "model",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://openrouter.ai/{author}/{model}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "openrouter.ai",
+        "path": "/api/v1/models/*/*/endpoints"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data",
+        "pick": [
+          "id",
+          "name",
+          "description",
+          "created",
+          "input=architecture.input_modalities",
+          "output=architecture.output_modalities",
+          "tokenizer=architecture.tokenizer",
+          "providers=endpoints[*].provider_name"
+        ]
+      },
+      "params": [
+        {
+          "name": "author",
+          "type": "string",
+          "required": true,
+          "description": "Part of the model id before the slash.",
+          "example": "openai",
+          "pattern": "~?[a-z0-9][a-z0-9._-]*",
+          "hint": "the part of the id before the slash, such as openai"
+        },
+        {
+          "name": "model",
+          "type": "string",
+          "required": true,
+          "description": "Part of the model id after the slash, with any :free or :batch suffix.",
+          "example": "gpt-4o",
+          "pattern": "[a-z0-9][a-z0-9._:-]*",
+          "hint": "the part of the id after the slash, such as gpt-4o"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "author": "anthropic",
+            "model": "claude-haiku-4.5"
+          },
+          "expect": "result",
+          "purpose": "Another author."
+        },
+        {
+          "args": {
+            "author": "openai",
+            "model": "nomodel-xyz"
+          },
+          "expect": "input",
+          "purpose": "A model that does not exist."
+        }
+      ]
+    },
+    {
+      "name": "listModelProviders",
+      "description": "Every provider that serves a model, with its price per token, context, quantization, uptime, latency and throughput.",
+      "request": {
+        "method": "GET",
+        "url": "https://openrouter.ai/api/v1/models/%7Bauthor%7D/%7Bmodel%7D/endpoints",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "author",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "model",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://openrouter.ai/{author}/{model}/providers"
+      },
+      "match": {
+        "method": "GET",
+        "host": "openrouter.ai",
+        "path": "/api/v1/models/*/*/endpoints"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.endpoints",
+        "pick": [
+          "provider=provider_name",
+          "tag",
+          "promptPrice=pricing.prompt",
+          "completionPrice=pricing.completion",
+          "cachedPromptPrice=pricing.input_cache_read",
+          "discount=pricing.discount",
+          "contextLength=context_length",
+          "maxOutput=max_completion_tokens",
+          "quantization",
+          "uptimeLastDay=uptime_last_1d",
+          "latencyLast30m=latency_last_30m",
+          "throughputLast30m=throughput_last_30m",
+          "features=supported_parameters"
+        ]
+      },
+      "params": [
+        {
+          "name": "author",
+          "type": "string",
+          "required": true,
+          "description": "Part of the model id before the slash.",
+          "example": "meta-llama",
+          "pattern": "~?[a-z0-9][a-z0-9._-]*",
+          "hint": "the part of the id before the slash"
+        },
+        {
+          "name": "model",
+          "type": "string",
+          "required": true,
+          "description": "Part of the model id after the slash.",
+          "example": "llama-3.3-70b-instruct",
+          "pattern": "[a-z0-9][a-z0-9._:-]*",
+          "hint": "the part of the id after the slash"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "author": "deepseek",
+            "model": "deepseek-v3.2"
+          },
+          "expect": "result",
+          "purpose": "Another model."
+        }
+      ]
+    },
+    {
+      "name": "listProviders",
+      "description": "The companies that serve models: headquarters, data centres, privacy policy, terms and status page.",
+      "request": {
+        "method": "GET",
+        "url": "https://openrouter.ai/api/v1/providers",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://openrouter.ai/providers"
+      },
+      "match": {
+        "method": "GET",
+        "host": "openrouter.ai",
+        "path": "/api/v1/providers"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data",
+        "pick": [
+          "name",
+          "slug",
+          "headquarters",
+          "datacenters",
+          "privacyPolicy=privacy_policy_url",
+          "terms=terms_of_service_url",
+          "statusPage=status_page_url"
+        ]
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "name",
+          "to": {
+            "op": "searchModels",
+            "arg": "provider"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getTopModels",
+      "description": "The ten models that processed most tokens on OpenRouter this week, with the change from last week.",
+      "request": {
+        "method": "GET",
+        "url": "https://openrouter.ai/rankings",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://openrouter.ai/rankings"
+      },
+      "match": {
+        "method": "GET",
+        "host": "openrouter.ai",
+        "path": "/rankings"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "table:has(caption:contains(\"Model rankings by tokens processed\")) tbody tr",
+          "fields": {
+            "rank": "td:nth-child(1)",
+            "name": "th",
+            "author": "td:nth-child(3)",
+            "tokens": "td:nth-child(4)",
+            "change": "td:nth-child(5)"
+          }
+        }
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    },
+    {
+      "name": "getTrendingModels",
+      "description": "The ten models whose use grew most this week.",
+      "request": {
+        "method": "GET",
+        "url": "https://openrouter.ai/rankings",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://openrouter.ai/rankings"
+      },
+      "match": {
+        "method": "GET",
+        "host": "openrouter.ai",
+        "path": "/rankings"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "table:has(caption:contains(\"largest week-over-week change\")) tbody tr",
+          "fields": {
+            "rank": "td:nth-child(1)",
+            "name": "th",
+            "author": "td:nth-child(3)",
+            "tokens": "td:nth-child(4)",
+            "change": "td:nth-child(5)"
+          }
+        }
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    },
+    {
+      "name": "getTopApps",
+      "description": "The 20 apps that sent most tokens through OpenRouter in the last seven days.",
+      "request": {
+        "method": "GET",
+        "url": "https://openrouter.ai/api/frontend/v1/public/stats/rankings/apps?view=week",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://openrouter.ai/rankings"
+      },
+      "match": {
+        "method": "GET",
+        "host": "openrouter.ai",
+        "path": "/api/frontend/v1/public/stats/rankings/apps"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.week",
+        "pick": [
+          "name=app.title",
+          "tokens=total_tokens",
+          "requests=total_requests",
+          "url=app.origin_url",
+          "description=app.description",
+          "categories=app.categories"
+        ]
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    }
+  ]
+}

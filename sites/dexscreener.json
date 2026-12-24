@@ -1,0 +1,528 @@
+{
+  "name": "dexscreener",
+  "displayName": "DexScreener",
+  "baseUrl": "https://api.dexscreener.com",
+  "description": "Live prices, volume, liquidity, trades and market cap of tokens on decentralized exchanges across chains, found by name, token address or pair.",
+  "operations": [
+    {
+      "name": "searchPairs",
+      "description": "Find trading pairs by token name, symbol, or address across every chain. Up to 30 pairs, best match first.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.dexscreener.com/latest/dex/search?q=%7Bq%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://dexscreener.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.dexscreener.com",
+        "path": "/latest/dex/search"
+      },
+      "response": {
+        "format": "json",
+        "extract": "pairs",
+        "pick": [
+          "chain=chainId",
+          "dex=dexId",
+          "labels",
+          "pairAddress",
+          "baseSymbol=baseToken.symbol",
+          "baseName=baseToken.name",
+          "baseAddress=baseToken.address",
+          "quoteSymbol=quoteToken.symbol",
+          "quoteAddress=quoteToken.address",
+          "priceUsd",
+          "priceInQuote=priceNative",
+          "changePercent=priceChange",
+          "volumeUsd=volume",
+          "trades=txns",
+          "liquidityUsd=liquidity.usd",
+          "fdvUsd=fdv",
+          "marketCapUsd=marketCap",
+          "createdAtMs=pairCreatedAt",
+          "websites=info.websites",
+          "socials=info.socials",
+          "url"
+        ],
+        "shape": {
+          "pairs[].chainId": "string",
+          "pairs[].pairAddress": "string",
+          "pairs[].priceUsd": "string"
+        },
+        "key": "pairAddress"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Token name, symbol, address, or two symbols such as SOL/USDC.",
+          "example": "PEPE"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "WIF/SOL"
+          },
+          "expect": "result",
+          "purpose": "two symbols"
+        },
+        {
+          "args": {
+            "q": "zzqqxxnomatchzz"
+          },
+          "expect": "empty",
+          "purpose": "nothing has this name"
+        }
+      ],
+      "links": [
+        {
+          "from": "baseAddress",
+          "to": {
+            "op": "getTokenPairs",
+            "arg": "address"
+          }
+        },
+        {
+          "from": "pairAddress",
+          "to": {
+            "op": "getPair",
+            "arg": "pair"
+          }
+        },
+        {
+          "from": "chain",
+          "to": {
+            "op": "getPair",
+            "arg": "chain"
+          }
+        },
+        {
+          "from": "chain",
+          "to": {
+            "op": "getTokenPairs",
+            "arg": "chain"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getPair",
+      "description": "One trading pair: price in U.S. dollars, change, volume and trades over 5 minutes to 24 hours, liquidity and market cap.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.dexscreener.com/latest/dex/pairs/%7Bchain%7D/%7Bpair%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "chain",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "pair",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://dexscreener.com/{chain}/{pair}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.dexscreener.com",
+        "path": "/latest/dex/pairs/*/*"
+      },
+      "response": {
+        "format": "json",
+        "extract": "pairs",
+        "pick": [
+          "chain=chainId",
+          "dex=dexId",
+          "labels",
+          "pairAddress",
+          "baseSymbol=baseToken.symbol",
+          "baseName=baseToken.name",
+          "baseAddress=baseToken.address",
+          "quoteSymbol=quoteToken.symbol",
+          "quoteAddress=quoteToken.address",
+          "priceUsd",
+          "priceInQuote=priceNative",
+          "changePercent=priceChange",
+          "volumeUsd=volume",
+          "trades=txns",
+          "liquidityUsd=liquidity.usd",
+          "fdvUsd=fdv",
+          "marketCapUsd=marketCap",
+          "createdAtMs=pairCreatedAt",
+          "websites=info.websites",
+          "socials=info.socials",
+          "url"
+        ],
+        "shape": {
+          "pairs[].chainId": "string",
+          "pairs[].pairAddress": "string",
+          "pairs[].priceUsd": "string"
+        },
+        "key": "pairAddress"
+      },
+      "params": [
+        {
+          "name": "chain",
+          "type": "string",
+          "required": true,
+          "description": "Chain as DexScreener spells it: solana, ethereum, base, bsc, arbitrum, polygon, avalanche, sui, ton.",
+          "example": "solana",
+          "pattern": "[a-z0-9]+",
+          "hint": "a chain in lower case, such as solana"
+        },
+        {
+          "name": "pair",
+          "type": "string",
+          "required": true,
+          "description": "Pair address as searchPairs returns it.",
+          "example": "8sLbNZoA1cfnvMJLPfp98ZLAnFSYCFApfJKMbiXNLwxj",
+          "pattern": "[A-Za-z0-9:_.-]{10,120}",
+          "hint": "the address exactly as shown, capitals included"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "chain": "ethereum",
+            "pair": "0xa43fe16908251ee70ef74718545e4fe6c5ccec9f"
+          },
+          "expect": "result",
+          "purpose": "a pair on another chain"
+        }
+      ]
+    },
+    {
+      "name": "getTokenPairs",
+      "description": "Every pool that trades a token on one chain, to see where its liquidity is.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.dexscreener.com/token-pairs/v1/%7Bchain%7D/%7Baddress%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "chain",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "address",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://dexscreener.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.dexscreener.com",
+        "path": "/token-pairs/v1/*/*"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "chain=chainId",
+          "dex=dexId",
+          "labels",
+          "pairAddress",
+          "baseSymbol=baseToken.symbol",
+          "baseName=baseToken.name",
+          "baseAddress=baseToken.address",
+          "quoteSymbol=quoteToken.symbol",
+          "quoteAddress=quoteToken.address",
+          "priceUsd",
+          "priceInQuote=priceNative",
+          "changePercent=priceChange",
+          "volumeUsd=volume",
+          "trades=txns",
+          "liquidityUsd=liquidity.usd",
+          "fdvUsd=fdv",
+          "marketCapUsd=marketCap",
+          "createdAtMs=pairCreatedAt",
+          "websites=info.websites",
+          "socials=info.socials",
+          "url"
+        ],
+        "key": "pairAddress"
+      },
+      "params": [
+        {
+          "name": "chain",
+          "type": "string",
+          "required": true,
+          "description": "Chain as DexScreener spells it: solana, ethereum, base, bsc, arbitrum, polygon, avalanche, sui, ton.",
+          "example": "solana",
+          "pattern": "[a-z0-9]+",
+          "hint": "a chain in lower case, such as solana"
+        },
+        {
+          "name": "address",
+          "type": "string",
+          "required": true,
+          "description": "Token contract or mint address.",
+          "example": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "pattern": "[A-Za-z0-9:_.-]{10,120}",
+          "hint": "the address exactly as shown, capitals included"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "chain": "ethereum",
+            "address": "0x6982508145454Ce325dDbE47a25d4ec3d2311933"
+          },
+          "expect": "result",
+          "purpose": "a token on Ethereum"
+        },
+        {
+          "args": {
+            "chain": "solana",
+            "address": "0x6982508145454Ce325dDbE47a25d4ec3d2311933"
+          },
+          "expect": "empty",
+          "purpose": "an Ethereum token is not on Solana"
+        }
+      ]
+    },
+    {
+      "name": "getTokens",
+      "description": "Prices of up to 30 tokens of one chain in one call, each with its largest pool.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.dexscreener.com/tokens/v1/%7Bchain%7D/%7Baddresses%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "chain",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "addresses",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://dexscreener.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.dexscreener.com",
+        "path": "/tokens/v1/*/*"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "chain=chainId",
+          "dex=dexId",
+          "labels",
+          "pairAddress",
+          "baseSymbol=baseToken.symbol",
+          "baseName=baseToken.name",
+          "baseAddress=baseToken.address",
+          "quoteSymbol=quoteToken.symbol",
+          "quoteAddress=quoteToken.address",
+          "priceUsd",
+          "priceInQuote=priceNative",
+          "changePercent=priceChange",
+          "volumeUsd=volume",
+          "trades=txns",
+          "liquidityUsd=liquidity.usd",
+          "fdvUsd=fdv",
+          "marketCapUsd=marketCap",
+          "createdAtMs=pairCreatedAt",
+          "websites=info.websites",
+          "socials=info.socials",
+          "url"
+        ],
+        "key": "pairAddress"
+      },
+      "params": [
+        {
+          "name": "chain",
+          "type": "string",
+          "required": true,
+          "description": "Chain as DexScreener spells it: solana, ethereum, base, bsc, arbitrum, polygon, avalanche, sui, ton.",
+          "example": "solana",
+          "pattern": "[a-z0-9]+",
+          "hint": "a chain in lower case, such as solana"
+        },
+        {
+          "name": "addresses",
+          "type": "string",
+          "required": true,
+          "description": "Token addresses separated by commas, up to 30.",
+          "example": "So111111111111111111111111111111111111111112,EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "pattern": "[A-Za-z0-9:_.,-]{10,2000}",
+          "hint": "addresses separated by commas"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "chain": "ethereum",
+            "addresses": "0x6982508145454Ce325dDbE47a25d4ec3d2311933"
+          },
+          "expect": "result",
+          "purpose": "one token on another chain"
+        }
+      ]
+    },
+    {
+      "name": "listBoostedTokens",
+      "description": "The tokens with the most active paid boosts now. Boosts are advertising, not a rating.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.dexscreener.com/token-boosts/top/v1",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://dexscreener.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.dexscreener.com",
+        "path": "/token-boosts/top/v1"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "chain=chainId",
+          "tokenAddress",
+          "boosts=totalAmount",
+          "links",
+          "url"
+        ]
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "tokenAddress",
+          "to": {
+            "op": "getTokenPairs",
+            "arg": "address"
+          }
+        },
+        {
+          "from": "chain",
+          "to": {
+            "op": "getTokenPairs",
+            "arg": "chain"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listNewProfiles",
+      "description": "The tokens whose owners most recently added a profile (icon and links), newest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.dexscreener.com/token-profiles/latest/v1",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://dexscreener.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.dexscreener.com",
+        "path": "/token-profiles/latest/v1"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "chain=chainId",
+          "tokenAddress",
+          "links",
+          "url"
+        ]
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "tokenAddress",
+          "to": {
+            "op": "getTokenPairs",
+            "arg": "address"
+          }
+        },
+        {
+          "from": "chain",
+          "to": {
+            "op": "getTokenPairs",
+            "arg": "chain"
+          }
+        }
+      ]
+    }
+  ]
+}

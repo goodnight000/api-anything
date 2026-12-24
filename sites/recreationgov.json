@@ -1,0 +1,730 @@
+{
+  "name": "recreationgov",
+  "displayName": "Recreation.gov",
+  "baseUrl": "https://www.recreation.gov",
+  "description": "US federal campgrounds, permits and tours: which campgrounds have free sites on given dates near a place, each site's nights, prices, visitor scores, alerts and when bookings open.",
+  "operations": [
+    {
+      "name": "searchCampgrounds",
+      "description": "Campgrounds near a place with at least one site free for every night of a stay, 20 at a time: how many sites are free, nightly price range, visitor score, distance in km and coordinates.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.recreation.gov/api/search/geo?q=%7Bplace%7D&radius=%7Bradius%7D&size=20&fq=entity_type%3Acampground&sort=%7Bsort%7D&start=%7Bstart%7D&start_date=%7Bcheckin%7DT00%3A00%3A00Z&end_date=%7Bcheckout%7DT00%3A00%3A00Z&include_notreservable=false&include_unavailable=false&include_partially_available=false",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.recreation.gov/"
+        }
+      },
+      "slots": [
+        {
+          "param": "place",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "radius",
+          "at": [
+            "query:radius"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "start",
+          "at": [
+            "query:start"
+          ]
+        },
+        {
+          "param": "checkin",
+          "at": [
+            "query:start_date"
+          ],
+          "template": "{checkin}T00:00:00Z"
+        },
+        {
+          "param": "checkout",
+          "at": [
+            "query:end_date"
+          ],
+          "template": "{checkout}T00:00:00Z"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.recreation.gov/search?q={place}&entity_type=campground&inventory_type=camping&checkin={checkin}&checkout={checkout}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.recreation.gov",
+        "path": "/api/search/geo"
+      },
+      "response": {
+        "format": "json",
+        "extract": "results",
+        "pick": [
+          "campgroundId=entity_id",
+          "name",
+          "park=parent_name",
+          "city",
+          "state=state_code",
+          "distanceKm=distance",
+          "freeSites=availability_counts.available",
+          "partlyFreeSites=availability_counts.partially_available",
+          "sites=campsites_count",
+          "priceMin=price_range.amount_min",
+          "priceMax=price_range.amount_max",
+          "score=average_rating",
+          "scores=number_of_ratings",
+          "kind=type",
+          "latitude",
+          "longitude",
+          "agency=org_name"
+        ]
+      },
+      "params": [
+        {
+          "name": "place",
+          "type": "string",
+          "required": true,
+          "description": "Park, town or area: Yosemite, Moab, Lake Tahoe.",
+          "example": "yosemite"
+        },
+        {
+          "name": "checkin",
+          "type": "string",
+          "required": true,
+          "description": "First night.",
+          "example": "2027-04-10",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "checkout",
+          "type": "string",
+          "required": true,
+          "description": "Day of leaving.",
+          "example": "2027-04-12",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "required": false,
+          "default": 50,
+          "min": 1,
+          "max": 500,
+          "description": "Kilometres from the place; default 50.",
+          "example": 50
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "default": "distance",
+          "enum": [
+            "distance",
+            "score"
+          ],
+          "description": "distance (default) or score (Recreation.gov's relevance).",
+          "example": "distance"
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "description": "Results to skip; default 0.",
+          "example": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "place": "moab",
+            "checkin": "2027-04-10",
+            "checkout": "2027-04-12",
+            "radius": 20
+          },
+          "expect": "result",
+          "purpose": "another place, within 20 km"
+        }
+      ]
+    },
+    {
+      "name": "searchAll",
+      "description": "Everything Recreation.gov lists for a word, by kind: campgrounds, permits and lotteries, timed-entry tickets, tours or whole recreation areas, with ids and descriptions. No dates.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.recreation.gov/api/search?q=%7Bquery%7D&size=10&fq=entity_type%3A%7Bkind%7D&start=%7Bstart%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.recreation.gov/"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "kind",
+          "at": [
+            "query:fq"
+          ],
+          "template": "entity_type:{kind}"
+        },
+        {
+          "param": "start",
+          "at": [
+            "query:start"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.recreation.gov/search?q={query}&entity_type={kind}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.recreation.gov",
+        "path": "/api/search"
+      },
+      "response": {
+        "format": "json",
+        "extract": "results",
+        "pick": [
+          "id=entity_id",
+          "kind=entity_type",
+          "name",
+          "park=parent_name",
+          "state=state_code",
+          "lottery=has_lottery",
+          "reservable",
+          "score=average_rating",
+          "scores=number_of_ratings",
+          "latitude",
+          "longitude",
+          "agency=org_name",
+          "site=official_site_url",
+          "description"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Park, trail or activity: half dome, arches.",
+          "example": "yosemite"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "required": false,
+          "default": "permit",
+          "enum": [
+            "campground",
+            "permit",
+            "timedentry_tour",
+            "tour",
+            "recarea",
+            "ticketfacility"
+          ],
+          "description": "What to list; default permit.",
+          "example": "permit"
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "description": "Results to skip; default 0.",
+          "example": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "arches",
+            "kind": "timedentry_tour"
+          },
+          "expect": "result",
+          "purpose": "timed-entry tickets of another park"
+        }
+      ]
+    },
+    {
+      "name": "getCampground",
+      "description": "One campground: description, facilities, directions, phone, stay limit, cancellation rules, activities and notices.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.recreation.gov/api/camps/campgrounds/%7BcampgroundId%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.recreation.gov/"
+        }
+      },
+      "slots": [
+        {
+          "param": "campgroundId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.recreation.gov/camping/campgrounds/{campgroundId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.recreation.gov",
+        "path": "/api/camps/campgrounds/*"
+      },
+      "response": {
+        "format": "json",
+        "extract": "campground",
+        "pick": [
+          "name=facility_name",
+          "overview=facility_description_map.Overview",
+          "facilities=facility_description_map.Facilities",
+          "nature=facility_description_map[\"Natural Features\"]",
+          "nearby=facility_description_map[\"Nearby Attractions\"]",
+          "directions=facility_directions",
+          "phone=facility_phone",
+          "stayLimit=stay_limit",
+          "timeZone=facility_time_zone",
+          "cancellation=cancellation_description",
+          "activities=activities[*].activity_name",
+          "amenities",
+          "notices=notices[*].notice_text",
+          "latitude=facility_latitude",
+          "longitude=facility_longitude"
+        ]
+      },
+      "params": [
+        {
+          "name": "campgroundId",
+          "type": "string",
+          "required": true,
+          "description": "Campground id from searchCampgrounds.",
+          "example": "232447",
+          "pattern": "^\\d+$",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "campgroundId": "232451"
+          },
+          "expect": "result",
+          "purpose": "another campground"
+        }
+      ]
+    },
+    {
+      "name": "listCampsites",
+      "description": "The sites of one campground, 20 at a time: loop, type, nightly price, people allowed, equipment, visitor score and site details. No dates.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.recreation.gov/api/search/campsites?start=%7Bstart%7D&size=20&fq=asset_id%3A%7BcampgroundId%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.recreation.gov/"
+        }
+      },
+      "slots": [
+        {
+          "param": "start",
+          "at": [
+            "query:start"
+          ]
+        },
+        {
+          "param": "campgroundId",
+          "at": [
+            "query:fq"
+          ],
+          "template": "asset_id:{campgroundId}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.recreation.gov/camping/campgrounds/{campgroundId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.recreation.gov",
+        "path": "/api/search/campsites"
+      },
+      "response": {
+        "format": "json",
+        "extract": "campsites",
+        "pick": [
+          "campsiteId=campsite_id",
+          "site=name",
+          "loop",
+          "type",
+          "use=type_of_use",
+          "priceMin=price_range.amount_min",
+          "priceMax=price_range.amount_max",
+          "score=average_rating",
+          "scores=number_of_ratings",
+          "accessible",
+          "details=attributes[*].attribute_name",
+          "values=attributes[*].attribute_value",
+          "latitude",
+          "longitude"
+        ]
+      },
+      "params": [
+        {
+          "name": "campgroundId",
+          "type": "string",
+          "required": true,
+          "description": "Campground id from searchCampgrounds.",
+          "example": "232447",
+          "pattern": "^\\d+$",
+          "hint": "digits"
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "description": "Results to skip; default 0.",
+          "example": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "campgroundId": "232447",
+            "start": 20
+          },
+          "expect": "result",
+          "purpose": "the second 20 sites"
+        }
+      ]
+    },
+    {
+      "name": "getCampsiteNights",
+      "description": "Each night of one campsite in a date range: Open, Reserved, NYR (not yet released) or Not Reservable.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.recreation.gov/api/camps/availability/campsite/%7BcampsiteId%7D?start_date=%7Bfrom%7DT00%3A00%3A00.000Z&end_date=%7Bto%7DT00%3A00%3A00.000Z",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.recreation.gov/"
+        }
+      },
+      "slots": [
+        {
+          "param": "campsiteId",
+          "at": [
+            "path:4"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:start_date"
+          ],
+          "template": "{from}T00:00:00.000Z"
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:end_date"
+          ],
+          "template": "{to}T00:00:00.000Z"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.recreation.gov/camping/campsites/{campsiteId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.recreation.gov",
+        "path": "/api/camps/availability/campsite/*"
+      },
+      "response": {
+        "format": "json",
+        "extract": "availability",
+        "pick": [
+          "campsiteId=campsite_id",
+          "site",
+          "loop",
+          "type=campsite_type",
+          "maxPeople=max_num_people",
+          "nights=availabilities"
+        ]
+      },
+      "params": [
+        {
+          "name": "campsiteId",
+          "type": "string",
+          "required": true,
+          "description": "Site id from listCampsites.",
+          "example": "105",
+          "pattern": "^\\d+$",
+          "hint": "digits"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": true,
+          "description": "First night.",
+          "example": "2027-05-20",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": true,
+          "description": "Day after the last night.",
+          "example": "2027-05-30",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "campsiteId": "109",
+            "from": "2027-04-10",
+            "to": "2027-04-14"
+          },
+          "expect": "result",
+          "purpose": "another site and other nights"
+        }
+      ]
+    },
+    {
+      "name": "getBookingWindow",
+      "description": "When a campground's next nights go on sale and up to which date nights are on sale now.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.recreation.gov/api/camps/campgrounds/%7BcampgroundId%7D/releases",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.recreation.gov/"
+        }
+      },
+      "slots": [
+        {
+          "param": "campgroundId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.recreation.gov/camping/campgrounds/{campgroundId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.recreation.gov",
+        "path": "/api/camps/campgrounds/*/releases"
+      },
+      "response": {
+        "format": "json",
+        "pick": [
+          "onSaleUntil=current_release.end",
+          "nextReleaseAt=next_release.release_time",
+          "nextReleaseUntil=next_release.end",
+          "groupOnSaleUntil=current_release.group_end"
+        ]
+      },
+      "params": [
+        {
+          "name": "campgroundId",
+          "type": "string",
+          "required": true,
+          "description": "Campground id from searchCampgrounds.",
+          "example": "232447",
+          "pattern": "^\\d+$",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "campgroundId": "232451"
+          },
+          "expect": "result",
+          "purpose": "another campground"
+        }
+      ]
+    },
+    {
+      "name": "getScores",
+      "description": "Visitor scores of a campground: average, how many of each star, and phone coverage by carrier (0 none to 4 excellent).",
+      "request": {
+        "method": "GET",
+        "url": "https://www.recreation.gov/api/ratingreview/aggregate?location_id=%7BcampgroundId%7D&location_type=Campground",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.recreation.gov/"
+        }
+      },
+      "slots": [
+        {
+          "param": "campgroundId",
+          "at": [
+            "query:location_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.recreation.gov/camping/campgrounds/{campgroundId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.recreation.gov",
+        "path": "/api/ratingreview/aggregate"
+      },
+      "response": {
+        "format": "json",
+        "pick": [
+          "average=average_rating",
+          "count=number_of_ratings",
+          "stars=star_counts",
+          "carriers=aggregate_cell_coverage_ratings[*].carrier",
+          "coverage=aggregate_cell_coverage_ratings[*].average_rating",
+          "lastReview=last_review_created_at"
+        ]
+      },
+      "params": [
+        {
+          "name": "campgroundId",
+          "type": "string",
+          "required": true,
+          "description": "Campground id from searchCampgrounds.",
+          "example": "232447",
+          "pattern": "^\\d+$",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "campgroundId": "232451"
+          },
+          "expect": "result",
+          "purpose": "another campground"
+        }
+      ]
+    },
+    {
+      "name": "listAlerts",
+      "description": "Current notices for a campground: closures, fire rules, works, with their dates.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.recreation.gov/api/communication/external/alert?location_id=%7BcampgroundId%7D&location_type=Campground",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.recreation.gov/"
+        }
+      },
+      "slots": [
+        {
+          "param": "campgroundId",
+          "at": [
+            "query:location_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.recreation.gov/camping/campgrounds/{campgroundId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.recreation.gov",
+        "path": "/api/communication/external/alert"
+      },
+      "response": {
+        "format": "json",
+        "extract": "alerts",
+        "pick": [
+          "level=alert_level",
+          "title",
+          "body",
+          "from=begin_at",
+          "until=end_at",
+          "place=location_name"
+        ]
+      },
+      "params": [
+        {
+          "name": "campgroundId",
+          "type": "string",
+          "required": true,
+          "description": "Campground id from searchCampgrounds.",
+          "example": "232447",
+          "pattern": "^\\d+$",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": []
+    }
+  ]
+}

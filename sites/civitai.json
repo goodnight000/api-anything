@@ -1,0 +1,953 @@
+{
+  "name": "civitai",
+  "displayName": "Civitai",
+  "baseUrl": "https://civitai.com",
+  "description": "Civitai's public model library, signed out: search and browse AI image models with their licence settings, versions, files and example images. Most mature models are filtered out.",
+  "operations": [
+    {
+      "name": "searchModels",
+      "description": "Search AI image models by name with what the author allows: credit, commercial use, derivatives. Kind, base model, downloads and likes included. Most mature models are left out; mature marks the rest.",
+      "request": {
+        "method": "GET",
+        "url": "https://civitai.com/api/v1/models?query=%7Bquery%7D&types=%7Btype%7D&baseModels=%7BbaseModel%7D&sort=%7Bsort%7D&nsfw=false&limit=%7Blimit%7D&cursor=%7Bcursor%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:query"
+          ]
+        },
+        {
+          "param": "type",
+          "at": [
+            "query:types"
+          ]
+        },
+        {
+          "param": "baseModel",
+          "at": [
+            "query:baseModels"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:cursor"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://civitai.com/api/v1/models?query={query}&types={type}&baseModels={baseModel}&sort={sort}&nsfw=false&limit={limit}&cursor={cursor}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "civitai.com",
+        "path": "/api/v1/models"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "items",
+        "pick": [
+          "modelId=id",
+          "name",
+          "type",
+          "baseModels",
+          "creator=creator.username",
+          "creditNotRequired=allowNoCredit",
+          "commercialUse=allowCommercialUse",
+          "derivativesAllowed=allowDerivatives",
+          "otherLicenceAllowed=allowDifferentLicense",
+          "downloads=stats.downloadCount",
+          "thumbsUp=stats.thumbsUpCount",
+          "comments=stats.commentCount",
+          "tags",
+          "latestVersionId=modelVersions[0].id",
+          "latestVersion=modelVersions[0].name",
+          "published=modelVersions[0].publishedAt",
+          "mature=nsfw"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words to search for.",
+          "example": "watercolor"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "description": "Kind of model: LORA (default), Checkpoint, TextualInversion, Controlnet, Upscaler, VAE, Workflows and so on.",
+          "default": "LORA",
+          "example": "LORA",
+          "enum": [
+            "Checkpoint",
+            "LORA",
+            "LoCon",
+            "DoRA",
+            "TextualInversion",
+            "Hypernetwork",
+            "Controlnet",
+            "Upscaler",
+            "VAE",
+            "MotionModule",
+            "Workflows",
+            "Poses",
+            "Wildcards",
+            "Detection",
+            "Other"
+          ]
+        },
+        {
+          "name": "baseModel",
+          "type": "string",
+          "required": false,
+          "description": "Only models made for this base model, spelled as in baseModels: SD 1.5, SDXL 1.0, Pony, Illustrious, Flux.1 D. Default any.",
+          "default": "",
+          "example": "Flux.1 D"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order of the results.",
+          "default": "Highest Rated",
+          "example": "Most Downloaded",
+          "enum": [
+            "Highest Rated",
+            "Most Downloaded",
+            "Most Liked",
+            "Most Discussed",
+            "Newest",
+            "Oldest"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 1 to 100. Default 10.",
+          "default": "10",
+          "example": "5",
+          "min": 1,
+          "max": 100,
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "Next page: the nextPage of the answer before.",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "watercolor",
+            "type": "Checkpoint"
+          },
+          "expect": "result",
+          "purpose": "Another kind"
+        },
+        {
+          "args": {
+            "query": "watercolor",
+            "sort": "Newest"
+          },
+          "expect": "result",
+          "purpose": "Another order"
+        },
+        {
+          "args": {
+            "query": "zzqqxxnomatch"
+          },
+          "expect": "empty",
+          "purpose": "No such model"
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "metadata.nextCursor"
+      },
+      "links": [
+        {
+          "from": "modelId",
+          "to": {
+            "op": "getModel",
+            "arg": "modelId"
+          }
+        },
+        {
+          "from": "latestVersionId",
+          "to": {
+            "op": "getVersion",
+            "arg": "versionId"
+          }
+        },
+        {
+          "from": "creator",
+          "to": {
+            "op": "listCreatorModels",
+            "arg": "username"
+          }
+        },
+        {
+          "from": "latestVersionId",
+          "to": {
+            "op": "listImages",
+            "arg": "versionId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "browseModels",
+      "description": "The top models of one kind over a period, optionally with one tag or base model, with the same fields as searchModels.",
+      "request": {
+        "method": "GET",
+        "url": "https://civitai.com/api/v1/models?types=%7Btype%7D&tag=%7Btag%7D&baseModels=%7BbaseModel%7D&sort=%7Bsort%7D&period=%7Bperiod%7D&nsfw=false&limit=%7Blimit%7D&cursor=%7Bcursor%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "type",
+          "at": [
+            "query:types"
+          ]
+        },
+        {
+          "param": "tag",
+          "at": [
+            "query:tag"
+          ]
+        },
+        {
+          "param": "baseModel",
+          "at": [
+            "query:baseModels"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "period",
+          "at": [
+            "query:period"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:cursor"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://civitai.com/api/v1/models?types={type}&tag={tag}&baseModels={baseModel}&sort={sort}&period={period}&nsfw=false&limit={limit}&cursor={cursor}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "civitai.com",
+        "path": "/api/v1/models"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "items",
+        "pick": [
+          "modelId=id",
+          "name",
+          "type",
+          "baseModels",
+          "creator=creator.username",
+          "creditNotRequired=allowNoCredit",
+          "commercialUse=allowCommercialUse",
+          "derivativesAllowed=allowDerivatives",
+          "otherLicenceAllowed=allowDifferentLicense",
+          "downloads=stats.downloadCount",
+          "thumbsUp=stats.thumbsUpCount",
+          "comments=stats.commentCount",
+          "tags",
+          "latestVersionId=modelVersions[0].id",
+          "latestVersion=modelVersions[0].name",
+          "published=modelVersions[0].publishedAt",
+          "mature=nsfw"
+        ]
+      },
+      "params": [
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "description": "Kind of model: LORA (default), Checkpoint, TextualInversion, Controlnet, Upscaler, VAE, Workflows and so on.",
+          "default": "LORA",
+          "example": "LORA",
+          "enum": [
+            "Checkpoint",
+            "LORA",
+            "LoCon",
+            "DoRA",
+            "TextualInversion",
+            "Hypernetwork",
+            "Controlnet",
+            "Upscaler",
+            "VAE",
+            "MotionModule",
+            "Workflows",
+            "Poses",
+            "Wildcards",
+            "Detection",
+            "Other"
+          ]
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "required": false,
+          "description": "Only models with this tag, such as style, anime or landscapes. Default any.",
+          "default": "",
+          "example": "style"
+        },
+        {
+          "name": "baseModel",
+          "type": "string",
+          "required": false,
+          "description": "Only models made for this base model, spelled as in baseModels: SD 1.5, SDXL 1.0, Pony, Illustrious, Flux.1 D. Default any.",
+          "default": ""
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order of the results.",
+          "default": "Most Downloaded",
+          "example": "Most Downloaded",
+          "enum": [
+            "Highest Rated",
+            "Most Downloaded",
+            "Most Liked",
+            "Most Discussed",
+            "Newest",
+            "Oldest"
+          ]
+        },
+        {
+          "name": "period",
+          "type": "string",
+          "required": false,
+          "description": "Count downloads and ratings over the last Day, Week, Month, Year or AllTime (default).",
+          "default": "AllTime",
+          "example": "Month",
+          "enum": [
+            "Day",
+            "Week",
+            "Month",
+            "Year",
+            "AllTime"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 1 to 100. Default 10.",
+          "default": "10",
+          "example": "5",
+          "min": 1,
+          "max": 100,
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "Next page: the nextPage of the answer before.",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "type": "Checkpoint",
+            "baseModel": "SDXL 1.0"
+          },
+          "expect": "result",
+          "purpose": "Another kind and base model"
+        },
+        {
+          "args": {
+            "type": "LORA",
+            "tag": "style",
+            "sort": "Newest",
+            "period": "Week"
+          },
+          "expect": "result",
+          "purpose": "Another order and period"
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "metadata.nextCursor"
+      },
+      "links": [
+        {
+          "from": "modelId",
+          "to": {
+            "op": "getModel",
+            "arg": "modelId"
+          }
+        },
+        {
+          "from": "latestVersionId",
+          "to": {
+            "op": "getVersion",
+            "arg": "versionId"
+          }
+        },
+        {
+          "from": "creator",
+          "to": {
+            "op": "listCreatorModels",
+            "arg": "username"
+          }
+        },
+        {
+          "from": "latestVersionId",
+          "to": {
+            "op": "listImages",
+            "arg": "versionId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getModel",
+      "description": "One model: description, what its licence settings allow, creator, counts, tags, and every version with its base model, trigger words, files and download links.",
+      "request": {
+        "method": "GET",
+        "url": "https://civitai.com/api/v1/models/%7BmodelId%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "modelId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://civitai.com/api/v1/models/{modelId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "civitai.com",
+        "path": "/api/v1/models/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "modelId=id",
+          "name",
+          "type",
+          "creator=creator.username",
+          "creditNotRequired=allowNoCredit",
+          "commercialUse=allowCommercialUse",
+          "derivativesAllowed=allowDerivatives",
+          "otherLicenceAllowed=allowDifferentLicense",
+          "downloads=stats.downloadCount",
+          "thumbsUp=stats.thumbsUpCount",
+          "comments=stats.commentCount",
+          "tags",
+          "versionIds=modelVersions[*].id",
+          "versionNames=modelVersions[*].name",
+          "versionBaseModels=modelVersions[*].baseModel",
+          "latestTriggerWords=modelVersions[0].trainedWords",
+          "latestFiles=modelVersions[0].files",
+          "mature=nsfw",
+          "description"
+        ]
+      },
+      "params": [
+        {
+          "name": "modelId",
+          "type": "string",
+          "required": true,
+          "description": "Model id: modelId from a search, or the number after /models/ in a link.",
+          "example": "16014",
+          "pattern": "[0-9]+",
+          "hint": "the number after /models/ in a link"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "modelId": "105784"
+          },
+          "expect": "result",
+          "purpose": "Another model"
+        },
+        {
+          "args": {
+            "modelId": "999999999"
+          },
+          "expect": "input",
+          "purpose": "No such model"
+        }
+      ],
+      "links": [
+        {
+          "from": "creator",
+          "to": {
+            "op": "listCreatorModels",
+            "arg": "username"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getVersion",
+      "description": "One version of a model: base model, trigger words, files with size, hashes, scan results and download link, and its counts.",
+      "request": {
+        "method": "GET",
+        "url": "https://civitai.com/api/v1/model-versions/%7BversionId%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "versionId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://civitai.com/api/v1/model-versions/{versionId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "civitai.com",
+        "path": "/api/v1/model-versions/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "versionId=id",
+          "modelId",
+          "model=model.name",
+          "name",
+          "type=model.type",
+          "baseModel",
+          "triggerWords=trainedWords",
+          "published=publishedAt",
+          "downloads=stats.downloadCount",
+          "thumbsUp=stats.thumbsUpCount",
+          "air",
+          "usageControl",
+          "files",
+          "notes=description"
+        ]
+      },
+      "params": [
+        {
+          "name": "versionId",
+          "type": "string",
+          "required": true,
+          "description": "Version id: latestVersionId in a search, or versionIds in getModel.",
+          "example": "28907",
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "versionId": "113556"
+          },
+          "expect": "result",
+          "purpose": "Another version"
+        }
+      ],
+      "links": [
+        {
+          "from": "modelId",
+          "to": {
+            "op": "getModel",
+            "arg": "modelId"
+          }
+        },
+        {
+          "from": "versionId",
+          "to": {
+            "op": "listImages",
+            "arg": "versionId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listCreatorModels",
+      "description": "The models one creator has published on Civitai, with the same fields as searchModels.",
+      "request": {
+        "method": "GET",
+        "url": "https://civitai.com/api/v1/models?username=%7Busername%7D&sort=%7Bsort%7D&nsfw=false&limit=%7Blimit%7D&cursor=%7Bcursor%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "query:username"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:cursor"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://civitai.com/api/v1/models?username={username}&sort={sort}&nsfw=false&limit={limit}&cursor={cursor}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "civitai.com",
+        "path": "/api/v1/models"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "items",
+        "pick": [
+          "modelId=id",
+          "name",
+          "type",
+          "baseModels",
+          "creator=creator.username",
+          "creditNotRequired=allowNoCredit",
+          "commercialUse=allowCommercialUse",
+          "derivativesAllowed=allowDerivatives",
+          "otherLicenceAllowed=allowDifferentLicense",
+          "downloads=stats.downloadCount",
+          "thumbsUp=stats.thumbsUpCount",
+          "comments=stats.commentCount",
+          "tags",
+          "latestVersionId=modelVersions[0].id",
+          "latestVersion=modelVersions[0].name",
+          "published=modelVersions[0].publishedAt",
+          "mature=nsfw"
+        ]
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "Creator's username: creator in a search.",
+          "example": "CyberAIchemist"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order of the results.",
+          "default": "Most Downloaded",
+          "example": "Newest",
+          "enum": [
+            "Highest Rated",
+            "Most Downloaded",
+            "Most Liked",
+            "Most Discussed",
+            "Newest",
+            "Oldest"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 1 to 100. Default 10.",
+          "default": "10",
+          "example": "5",
+          "min": 1,
+          "max": 100,
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "Next page: the nextPage of the answer before.",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "username": "CyberAIchemist",
+            "sort": "Most Downloaded",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Another order"
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "metadata.nextCursor"
+      },
+      "links": [
+        {
+          "from": "modelId",
+          "to": {
+            "op": "getModel",
+            "arg": "modelId"
+          }
+        },
+        {
+          "from": "latestVersionId",
+          "to": {
+            "op": "getVersion",
+            "arg": "versionId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listImages",
+      "description": "Images people made with one version of a model, safe-rated only: image link, size, base model, reactions and date.",
+      "request": {
+        "method": "GET",
+        "url": "https://civitai.com/api/v1/images?modelVersionId=%7BversionId%7D&nsfw=None&sort=%7Bsort%7D&period=%7Bperiod%7D&limit=%7Blimit%7D&cursor=%7Bcursor%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "versionId",
+          "at": [
+            "query:modelVersionId"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "period",
+          "at": [
+            "query:period"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:cursor"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://civitai.com/api/v1/images?modelVersionId={versionId}&nsfw=None&sort={sort}&period={period}&limit={limit}&cursor={cursor}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "civitai.com",
+        "path": "/api/v1/images"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "items",
+        "pick": [
+          "imageId=id",
+          "url",
+          "width",
+          "height",
+          "baseModel",
+          "likes=stats.likeCount",
+          "hearts=stats.heartCount",
+          "comments=stats.commentCount",
+          "posted=createdAt",
+          "postId",
+          "type"
+        ]
+      },
+      "params": [
+        {
+          "name": "versionId",
+          "type": "string",
+          "required": true,
+          "description": "Version id: latestVersionId in a search, or versionIds in getModel.",
+          "example": "28907",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order of the results.",
+          "default": "Most Reactions",
+          "example": "Most Reactions",
+          "enum": [
+            "Most Reactions",
+            "Most Comments",
+            "Newest"
+          ]
+        },
+        {
+          "name": "period",
+          "type": "string",
+          "required": false,
+          "description": "Only images from the last Day, Week, Month, Year or AllTime (default).",
+          "default": "AllTime",
+          "example": "AllTime",
+          "enum": [
+            "Day",
+            "Week",
+            "Month",
+            "Year",
+            "AllTime"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 1 to 100. Default 10.",
+          "default": "10",
+          "example": "5",
+          "min": 1,
+          "max": 100,
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "Next page: the nextPage of the answer before.",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "versionId": "28907",
+            "sort": "Newest",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Another order"
+        },
+        {
+          "args": {
+            "versionId": "113556",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Another version"
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "metadata.nextCursor"
+      }
+    }
+  ]
+}

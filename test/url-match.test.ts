@@ -52,27 +52,29 @@ const siteOf = (name: string, baseUrl: string, ops: OpIn[], more: object = {}): 
 const at = (address: string, ...sites: Site[]) =>
   matchUrl(address, sites).map((m) => `${m.op}${JSON.stringify(m.args)}`);
 
-// Reads whose page does not hold a required arg: what it is, by op.
-const NOT_IN_THE_ADDRESS: Record<string, string> = {
-  "dominos-au.findDeliveryStore": "the street address is typed into the page",
-  "duckduckgo.suggest": "q is typed into the search box",
-  "goodreads.getReviews": "the page is one fixed book, and workId is not in it",
-  "google-flights.priceCalendar": "start and end are picked in the calendar",
-  "huggingface.searchDatasets": "q is typed into the search box",
-  "huggingface.searchModels": "q is typed into the search box",
-  "huggingface.searchSpaces": "q is typed into the search box",
-  "rightmove.locations": "location is typed into the search box",
-  "wikipedia.searchArticles": "q is typed into the search box",
-  "wikiquote.searchPages": "q is typed into the search box",
-  "wikivoyage.searchDestinations": "q is typed into the search box",
-  "wiktionary.searchWords": "q is typed into the search box",
-  "youtube.suggest": "q is typed into the search box: the page's own query is a fixed one",
-  "zoho-books.getReportMetadata": "entity_type is not in the page's address",
+// Reads whose address packs several args into one key or path segment (`filter=from:{from},until:{to}`): not taken apart.
+const PACKED = [
+  "arxiv.countPapers arxiv.queryPapers clinicaltrials.countStudies clinicaltrials.searchStudies crossref.countWorks",
+  "crossref.searchWorks europepmc.countArticles europepmc.getArticle europepmc.searchArticles fda.countReactions",
+  "fda.searchAdverseEvents fda.searchRecalls freesound.listPackSounds govinfo.getBill govinfo.listBillActions",
+  "govinfo.listBillVersions govinfo.listRelatedBills idealista.countHomes idealista.searchDistrict idealista.searchHomes",
+  "maven.getPom maven.listDependencies myntra.countResults myntra.searchFilters myntra.searchProducts",
+].flatMap((l) => l.split(" "));
+// Read back without these args: the page's `p[]=` holds a filter or a price limit.
+const PRICE_LOST = new Set(["flipkart.countResults", "flipkart.searchFilters", "flipkart.searchProducts"]);
+
+/** An address without the query pairs whose hole nothing filled: an optional param with no value has no place in a real one. */
+const filledOnly = (url: string): string => {
+  const [address, ...fragment] = url.split("#");
+  const [page, query] = [address!.split("?")[0]!, address!.split("?").slice(1).join("?")];
+  const pairs = query.split("&").filter((x) => x && !/\{\w+\}/.test(x));
+  return [page + (pairs.length ? `?${pairs.join("&")}` : ""), ...fragment].join("#");
 };
 
 test("every bundled read's page, filled with its example args, is that read again with equal args", (t) => {
   const missed: string[] = [];
   let checked = 0;
+  let read = 0;
   // which read a page is, not how long a check takes on a busy machine
   const was = DEADLINE.args;
   DEADLINE.args = 30_000;
@@ -91,19 +93,26 @@ test("every bundled read's page, filled with its example args, is that read agai
           return v === undefined ? [] : [[p.name, v]];
         }),
       );
-      // an optional param with no value has no place in a real address
-      const url = fillTrigger(op.trigger, values).url.replace(/[?&]\w+=\{\w+\}/g, "");
+      const url = filledOnly(fillTrigger(op.trigger, values).url);
       const m = matchUrl(url, bundled).find((x) => x.site === site.name && x.op === op.name);
+      // typed into the page, or picked there: no address says it, so none may be taken for this read
+      if (op.params.some((p) => p.required && p.default === undefined && !holes.has(p.name))) {
+        assert.equal(m, undefined, `${name} lacks a required arg`);
+        continue;
+      }
       if (!m) {
         missed.push(name);
         continue;
       }
       assert.deepEqual(requestArgs(op, { ...values, ...m.args }), requestArgs(op, values), name);
       // every value the address holds is given, not left to a default
-      for (const h of holes) if (values[h] !== undefined && values[h] !== "") assert.ok(h in m.args, `${name} ${h}`);
+      for (const h of holes)
+        if (values[h] !== undefined && values[h] !== "" && !(PRICE_LOST.has(name) && /Price$/.test(h)))
+          assert.ok(h in m.args, `${name} ${h}`);
+      read++;
     }
-  assert.ok(checked > 300);
-  assert.deepEqual(missed.sort(), Object.keys(NOT_IN_THE_ADDRESS).sort());
+  assert.ok(checked > 900 && read > 700, `${read} of ${checked}`);
+  assert.deepEqual(missed.sort(), PACKED);
 });
 
 test("host, scheme, slash, extra query and fragment", () => {

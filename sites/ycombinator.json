@@ -1,0 +1,753 @@
+{
+  "name": "ycombinator",
+  "displayName": "Y Combinator",
+  "baseUrl": "https://www.ycombinator.com",
+  "description": "Y Combinator's startup directory and job board: find funded companies by words, batch, industry and hiring, read one company's profile and news, and list open startup jobs with pay, equity and visa.",
+  "operations": [
+    {
+      "name": "searchCompanies",
+      "description": "Search every company Y Combinator has funded by words, and by batch, industry, region, status or hiring: name, one-liner, batch, team size, place, status and website.",
+      "links": [
+        {
+          "from": "slug",
+          "to": {
+            "op": "getCompany",
+            "arg": "company"
+          }
+        },
+        {
+          "from": "slug",
+          "to": {
+            "op": "listCompanyJobs",
+            "arg": "company"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://45bwzj1sgc-dsn.algolia.net/1/indexes/*/queries?x-algolia-agent=Algolia%20for%20JavaScript%20(3.35.1)%3B%20Browser&x-algolia-application-id=45BWZJ1SGC&x-algolia-api-key=",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "content-type": "application/x-www-form-urlencoded",
+          "origin": "https://www.ycombinator.com",
+          "referer": "https://www.ycombinator.com/"
+        },
+        "body": "{\"requests\":[{\"indexName\":\"YCCompany_production\",\"params\":\"facets=%5B%5D&hitsPerPage=50&page=0&query=payments&filters=&tagFilters=\"}]}"
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "body",
+            "json:/requests/0/params"
+          ],
+          "template": "facets=%5B%5D&hitsPerPage=50&page={page}&query={query}&filters={filters}&tagFilters=",
+          "escape": "url"
+        },
+        {
+          "ref": "session:searchCompanies/x-algolia-api-key",
+          "at": [
+            "query:x-algolia-api-key"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ycombinator.com/companies?query={query}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "45bwzj1sgc-dsn.algolia.net",
+        "path": "/1/indexes/*/queries"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "results[0].hits",
+        "pick": [
+          "slug",
+          "name",
+          "oneLiner=one_liner",
+          "batch",
+          "status",
+          "teamSize=team_size",
+          "locations=all_locations",
+          "industry",
+          "subindustry",
+          "tags",
+          "isHiring",
+          "topCompany=top_company",
+          "website"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words in the company's name, one-line or long description.",
+          "example": "payments"
+        },
+        {
+          "name": "filters",
+          "type": "string",
+          "required": false,
+          "description": "Algolia conditions joined by AND, such as batch:\"Winter 2024\" AND isHiring:true AND industries:\"Fintech\". Fields: batch, industries, regions, status, isHiring, top_company, nonprofit, team_size.",
+          "default": ""
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "Zero-based page number, 50 companies a page.",
+          "default": "0",
+          "example": "0",
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "robotics",
+            "filters": "isHiring:true AND batch:\"Winter 2024\"",
+            "page": "0"
+          },
+          "expect": "result",
+          "purpose": "Both filters leave out companies of the plain search."
+        },
+        {
+          "args": {
+            "query": "zzqqnosuchcompany"
+          },
+          "expect": "empty",
+          "purpose": "Words no company has."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "getCompany",
+      "description": "One Y Combinator company: what it does, batch, status, year founded, team size, place, links, founders' names and roles, and recent news.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ycombinator.com/companies/%7Bcompany%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ycombinator.com/companies/{company}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ycombinator.com",
+        "path": "/companies/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "div[data-page]",
+          "fields": {
+            "page": "@data-page"
+          }
+        },
+        "extract": "[0].page.props.company",
+        "pick": [
+          "slug",
+          "name",
+          "oneLiner=one_liner",
+          "description=long_description",
+          "batch=batch_name",
+          "status=ycdc_status",
+          "yearFounded=year_founded",
+          "teamSize=team_size",
+          "location",
+          "country",
+          "website",
+          "tags",
+          "linkedin=linkedin_url",
+          "crunchbase=cb_url",
+          "github=github_url",
+          "founders=founders[*].full_name",
+          "founderTitles=founders[*].title"
+        ]
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The company's name in its address, ycombinator.com/companies/<company>. searchCompanies returns it as slug.",
+          "example": "airbnb",
+          "pattern": "[A-Za-z0-9._-]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "cityfurnish"
+          },
+          "expect": "result",
+          "purpose": "A second company."
+        },
+        {
+          "args": {
+            "company": "zzqq-no-such-company"
+          },
+          "expect": "input",
+          "purpose": "A company that is not in the directory."
+        }
+      ]
+    },
+    {
+      "name": "getCompanyNews",
+      "description": "Recent news articles about one Y Combinator company that its profile lists: title, link and date.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ycombinator.com/companies/%7Bcompany%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ycombinator.com/companies/{company}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ycombinator.com",
+        "path": "/companies/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "div[data-page]",
+          "fields": {
+            "page": "@data-page"
+          }
+        },
+        "extract": "[0].page.props.newsItems",
+        "pick": [
+          "title",
+          "url",
+          "date"
+        ]
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The company's name in its address, ycombinator.com/companies/<company>. searchCompanies returns it as slug.",
+          "example": "airbnb",
+          "pattern": "[A-Za-z0-9._-]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "stripe"
+          },
+          "expect": "result",
+          "purpose": "A second company."
+        }
+      ]
+    },
+    {
+      "name": "listCompanyJobs",
+      "description": "All open jobs of one Y Combinator company with place, pay, equity, experience, visa and age.",
+      "links": [
+        {
+          "from": "company",
+          "to": {
+            "op": "getCompany",
+            "arg": "company"
+          }
+        },
+        {
+          "from": "job",
+          "to": {
+            "op": "getJob",
+            "arg": "job"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://www.ycombinator.com/companies/%7Bcompany%7D/jobs",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ycombinator.com/companies/{company}/jobs"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ycombinator.com",
+        "path": "/companies/*/jobs"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "div[data-page]",
+          "fields": {
+            "page": "@data-page"
+          }
+        },
+        "extract": "[0].page.props.jobPostings",
+        "pick": [
+          "jobId=id",
+          "title",
+          "job=url~/jobs/([^/?#]+)",
+          "batch=companyBatchName",
+          "location",
+          "type",
+          "role=prettyRole",
+          "specialty=roleSpecificType",
+          "salary=salaryRange",
+          "equity=equityRange",
+          "experience=minExperience",
+          "visa",
+          "skills",
+          "postedAgo=createdAt",
+          "company=companyUrl~/companies/([^/?#]+)"
+        ]
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The company's name in its address, ycombinator.com/companies/<company>. searchCompanies returns it as slug.",
+          "example": "cityfurnish",
+          "pattern": "[A-Za-z0-9._-]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "boldvoice"
+          },
+          "expect": "result",
+          "purpose": "A second company."
+        }
+      ]
+    },
+    {
+      "name": "listJobsByRole",
+      "description": "Open jobs at Y Combinator startups for one kind of role, in any place: company, place, pay, equity, experience, visa and age. The site shows a selection of up to about 50, not every job.",
+      "links": [
+        {
+          "from": "company",
+          "to": {
+            "op": "getCompany",
+            "arg": "company"
+          }
+        },
+        {
+          "from": "job",
+          "to": {
+            "op": "getJob",
+            "arg": "job"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://www.ycombinator.com/jobs/role/%7Brole%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "role",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ycombinator.com/jobs/role/{role}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ycombinator.com",
+        "path": "/jobs/role/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "div[data-page]",
+          "fields": {
+            "page": "@data-page"
+          }
+        },
+        "extract": "[0].page.props.jobPostings",
+        "pick": [
+          "jobId=id",
+          "title",
+          "job=url~/jobs/([^/?#]+)",
+          "company=companyUrl~/companies/([^/?#]+)",
+          "companyName",
+          "batch=companyBatchName",
+          "companyOneLiner",
+          "location",
+          "type",
+          "role=prettyRole",
+          "specialty=roleSpecificType",
+          "salary=salaryRange",
+          "equity=equityRange",
+          "experience=minExperience",
+          "visa",
+          "skills",
+          "postedAgo=createdAt",
+          "companyActiveAgo=lastActive"
+        ]
+      },
+      "params": [
+        {
+          "name": "role",
+          "type": "string",
+          "required": true,
+          "description": "The kind of role.",
+          "example": "software-engineer",
+          "enum": [
+            "software-engineer",
+            "designer",
+            "product-manager",
+            "recruiting-hr",
+            "sales-manager",
+            "marketing",
+            "support",
+            "operations",
+            "science"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "role": "designer"
+          },
+          "expect": "result",
+          "purpose": "Another role."
+        }
+      ]
+    },
+    {
+      "name": "listJobsByPlace",
+      "description": "Open jobs at Y Combinator startups for one city or country, in any role: company, place, pay, equity, experience, visa and age. The site shows a selection of up to 50, not every job.",
+      "links": [
+        {
+          "from": "company",
+          "to": {
+            "op": "getCompany",
+            "arg": "company"
+          }
+        },
+        {
+          "from": "job",
+          "to": {
+            "op": "getJob",
+            "arg": "job"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://www.ycombinator.com/jobs/location/%7Bplace%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "place",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ycombinator.com/jobs/location/{place}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ycombinator.com",
+        "path": "/jobs/location/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "div[data-page]",
+          "fields": {
+            "page": "@data-page"
+          }
+        },
+        "extract": "[0].page.props.jobPostings",
+        "pick": [
+          "jobId=id",
+          "title",
+          "job=url~/jobs/([^/?#]+)",
+          "company=companyUrl~/companies/([^/?#]+)",
+          "companyName",
+          "batch=companyBatchName",
+          "companyOneLiner",
+          "location",
+          "type",
+          "role=prettyRole",
+          "specialty=roleSpecificType",
+          "salary=salaryRange",
+          "equity=equityRange",
+          "experience=minExperience",
+          "visa",
+          "skills",
+          "postedAgo=createdAt",
+          "companyActiveAgo=lastActive"
+        ]
+      },
+      "params": [
+        {
+          "name": "place",
+          "type": "string",
+          "required": true,
+          "description": "The place.",
+          "example": "new-york",
+          "enum": [
+            "san-francisco",
+            "new-york",
+            "los-angeles",
+            "seattle",
+            "austin",
+            "chicago",
+            "india"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "place": "india"
+          },
+          "expect": "result",
+          "purpose": "Another place."
+        }
+      ]
+    },
+    {
+      "name": "getJob",
+      "description": "One Y Combinator startup job in full: description, place, pay, equity, skills, experience, visa and age.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ycombinator.com/companies/%7Bcompany%7D/jobs/%7Bjob%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "job",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ycombinator.com/companies/{company}/jobs/{job}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ycombinator.com",
+        "path": "/companies/*/jobs/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "div[data-page]",
+          "fields": {
+            "page": "@data-page"
+          }
+        },
+        "extract": "[0].page.props.job",
+        "pick": [
+          "jobId=id",
+          "title",
+          "companyName",
+          "batch=companyBatchName",
+          "companyOneLiner",
+          "location",
+          "type",
+          "role=prettyRole",
+          "specialty=roleSpecificType",
+          "salary=salaryRange",
+          "equity=equityRange",
+          "experience=minExperience",
+          "visa",
+          "skills",
+          "postedAgo=createdAt",
+          "companyActiveAgo=lastActive",
+          "description"
+        ]
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The company's name in its address, ycombinator.com/companies/<company>. searchCompanies returns it as slug.",
+          "example": "cityfurnish",
+          "pattern": "[A-Za-z0-9._-]+"
+        },
+        {
+          "name": "job",
+          "type": "string",
+          "required": true,
+          "description": "The last part of the job's address, from listJobs or listCompanyJobs (its job field).",
+          "example": "m1NPlhu-full-stack-engineer",
+          "pattern": "[A-Za-z0-9_%-]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "boldvoice",
+            "job": "vqMgV88-senior-product-designer-nyc"
+          },
+          "expect": "result",
+          "purpose": "A second company."
+        }
+      ]
+    }
+  ]
+}

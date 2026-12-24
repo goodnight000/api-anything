@@ -1,0 +1,946 @@
+{
+  "name": "sam",
+  "displayName": "SAM.gov",
+  "baseUrl": "https://sam.gov",
+  "description": "Search US federal contract opportunities and assistance programs, read notices, list their files, and follow amendments.",
+  "operations": [
+    {
+      "name": "searchOpportunities",
+      "description": "Search federal contract opportunities by words, notice type and publication date.",
+      "request": {
+        "method": "GET",
+        "url": "https://sam.gov/api/prod/sgs/v1/search/?index=opp&mode=search&q=%7Bquery%7D&is_active=%7Bactive%7D&notice_type=%7BnoticeType%7D&publish_date.from=%7Bfrom%7D-05:00&publish_date.to=%7Bto%7D-05:00&sort=%7Bsort%7D&page=%7Bpage%7D&size=%7Blimit%7D",
+        "headers": {
+          "accept": "application/hal+json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "active",
+          "at": [
+            "query:is_active"
+          ]
+        },
+        {
+          "param": "noticeType",
+          "at": [
+            "query:notice_type"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:publish_date.from"
+          ],
+          "template": "{from}-05:00"
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:publish_date.to"
+          ],
+          "template": "{to}-05:00"
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:size"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://sam.gov/api/prod/sgs/v1/search/?index=opp&mode=search&q={query}&is_active={active}&notice_type={noticeType}&publish_date.from={from}-05:00&publish_date.to={to}-05:00&sort={sort}&page={page}&size={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "sam.gov",
+        "path": "/api/prod/sgs/v1/search/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "_embedded.results",
+        "pick": [
+          "noticeId=_id",
+          "title",
+          "type=type.value",
+          "solicitationNumber",
+          "agency=organizationHierarchy[0].name",
+          "office=organizationHierarchy[*].name",
+          "published=publishDate",
+          "modified=modifiedDate",
+          "responseDeadline=responseDate",
+          "isActive",
+          "isCanceled",
+          "awardee=award.awardee.name",
+          "excerpt=descriptions[0].content"
+        ],
+        "key": "noticeId",
+        "shape": {
+          "_embedded.results[]._id": "string",
+          "_embedded.results[].title": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "description": "Words or a quoted phrase in the notice, its number or agency. Empty matches everything.",
+          "example": "drone",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text without control characters"
+        },
+        {
+          "name": "active",
+          "type": "string",
+          "required": false,
+          "description": "true for open notices, false for inactive ones, or \"true,false\" for both.",
+          "default": "true",
+          "enum": [
+            "true",
+            "false",
+            "true,false"
+          ]
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Newest change first, best match first, or earliest response deadline first.",
+          "default": "-modifiedDate",
+          "enum": [
+            "-modifiedDate",
+            "-relevance",
+            "responseDate"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results, from 0.",
+          "example": 0,
+          "default": 0,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 0 to 9999",
+          "min": 0,
+          "max": 9999
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Notices per page, from 1 to 100.",
+          "example": 25,
+          "default": 25,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "noticeType",
+          "type": "string",
+          "required": false,
+          "description": "Notice type codes joined with commas: o solicitation, k combined synopsis/solicitation, p presolicitation, r sources sought, s special notice, a award notice, u justification, g sale of surplus property, i intent to bundle.",
+          "default": "k,o,p,r,s,a,u,g,i,m,l,j,f",
+          "pattern": "[a-z](?:,[a-z])*",
+          "hint": "letters joined with commas, such as o,k"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First publication date to include.",
+          "default": "1990-01-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last publication date to include.",
+          "default": "2099-12-31",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "cleaning",
+            "active": "true,false",
+            "noticeType": "o,k",
+            "from": "2026-01-01",
+            "to": "2026-06-30",
+            "sort": "-relevance",
+            "page": 1,
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "Every argument at once: solicitations from the first half of 2026, second page."
+        },
+        {
+          "args": {
+            "query": "zzqqxxwvnothing"
+          },
+          "expect": "input",
+          "purpose": "Words in no notice: the site leaves out the list, so the answer says no results for these args."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "noticeId",
+          "to": {
+            "op": "getOpportunity",
+            "arg": "noticeId"
+          }
+        },
+        {
+          "from": "noticeId",
+          "to": {
+            "op": "listAttachments",
+            "arg": "noticeId"
+          }
+        },
+        {
+          "from": "noticeId",
+          "to": {
+            "op": "listHistory",
+            "arg": "noticeId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchByIndustry",
+      "description": "Search opportunities in one NAICS industry.",
+      "request": {
+        "method": "GET",
+        "url": "https://sam.gov/api/prod/sgs/v1/search/?index=opp&mode=search&q=%7Bquery%7D&is_active=%7Bactive%7D&naics=%7Bnaics%7D&sort=%7Bsort%7D&page=%7Bpage%7D&size=%7Blimit%7D",
+        "headers": {
+          "accept": "application/hal+json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "active",
+          "at": [
+            "query:is_active"
+          ]
+        },
+        {
+          "param": "naics",
+          "at": [
+            "query:naics"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:size"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://sam.gov/api/prod/sgs/v1/search/?index=opp&mode=search&q={query}&is_active={active}&naics={naics}&sort={sort}&page={page}&size={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "sam.gov",
+        "path": "/api/prod/sgs/v1/search/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "_embedded.results",
+        "pick": [
+          "noticeId=_id",
+          "title",
+          "type=type.value",
+          "solicitationNumber",
+          "agency=organizationHierarchy[0].name",
+          "office=organizationHierarchy[*].name",
+          "published=publishDate",
+          "modified=modifiedDate",
+          "responseDeadline=responseDate",
+          "isActive",
+          "isCanceled",
+          "awardee=award.awardee.name",
+          "excerpt=descriptions[0].content"
+        ],
+        "key": "noticeId",
+        "shape": {
+          "_embedded.results[]._id": "string",
+          "_embedded.results[].title": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "description": "Words or a quoted phrase in the notice, its number or agency. Empty matches everything.",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text without control characters"
+        },
+        {
+          "name": "active",
+          "type": "string",
+          "required": false,
+          "description": "true for open notices, false for inactive ones, or \"true,false\" for both.",
+          "default": "true",
+          "enum": [
+            "true",
+            "false",
+            "true,false"
+          ]
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Newest change first, best match first, or earliest response deadline first.",
+          "default": "-modifiedDate",
+          "enum": [
+            "-modifiedDate",
+            "-relevance",
+            "responseDate"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results, from 0.",
+          "example": 0,
+          "default": 0,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 0 to 9999",
+          "min": 0,
+          "max": 9999
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Notices per page, from 1 to 100.",
+          "example": 25,
+          "default": 25,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "naics",
+          "type": "string",
+          "required": true,
+          "description": "Six-digit NAICS code, such as 541512 (computer systems design).",
+          "example": "541512",
+          "pattern": "[0-9]{2,6}",
+          "hint": "a NAICS code"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "drone",
+            "naics": "561720",
+            "active": "true,false"
+          },
+          "expect": "result",
+          "purpose": "A word narrows the industry."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "noticeId",
+          "to": {
+            "op": "getOpportunity",
+            "arg": "noticeId"
+          }
+        },
+        {
+          "from": "noticeId",
+          "to": {
+            "op": "listAttachments",
+            "arg": "noticeId"
+          }
+        },
+        {
+          "from": "noticeId",
+          "to": {
+            "op": "listHistory",
+            "arg": "noticeId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchBySetAside",
+      "description": "Search opportunities reserved for one kind of small business.",
+      "request": {
+        "method": "GET",
+        "url": "https://sam.gov/api/prod/sgs/v1/search/?index=opp&mode=search&q=%7Bquery%7D&is_active=%7Bactive%7D&set_aside=%7BsetAside%7D&sort=%7Bsort%7D&page=%7Bpage%7D&size=%7Blimit%7D",
+        "headers": {
+          "accept": "application/hal+json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "active",
+          "at": [
+            "query:is_active"
+          ]
+        },
+        {
+          "param": "setAside",
+          "at": [
+            "query:set_aside"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:size"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://sam.gov/api/prod/sgs/v1/search/?index=opp&mode=search&q={query}&is_active={active}&set_aside={setAside}&sort={sort}&page={page}&size={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "sam.gov",
+        "path": "/api/prod/sgs/v1/search/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "_embedded.results",
+        "pick": [
+          "noticeId=_id",
+          "title",
+          "type=type.value",
+          "solicitationNumber",
+          "agency=organizationHierarchy[0].name",
+          "office=organizationHierarchy[*].name",
+          "published=publishDate",
+          "modified=modifiedDate",
+          "responseDeadline=responseDate",
+          "isActive",
+          "isCanceled",
+          "awardee=award.awardee.name",
+          "excerpt=descriptions[0].content"
+        ],
+        "key": "noticeId",
+        "shape": {
+          "_embedded.results[]._id": "string",
+          "_embedded.results[].title": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "description": "Words or a quoted phrase in the notice, its number or agency. Empty matches everything.",
+          "default": "",
+          "pattern": "[^\\x00-\\x1f\\x7f]*",
+          "hint": "text without control characters"
+        },
+        {
+          "name": "active",
+          "type": "string",
+          "required": false,
+          "description": "true for open notices, false for inactive ones, or \"true,false\" for both.",
+          "default": "true",
+          "enum": [
+            "true",
+            "false",
+            "true,false"
+          ]
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Newest change first, best match first, or earliest response deadline first.",
+          "default": "-modifiedDate",
+          "enum": [
+            "-modifiedDate",
+            "-relevance",
+            "responseDate"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results, from 0.",
+          "example": 0,
+          "default": 0,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 0 to 9999",
+          "min": 0,
+          "max": 9999
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Notices per page, from 1 to 100.",
+          "example": 25,
+          "default": 25,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "setAside",
+          "type": "string",
+          "required": true,
+          "description": "SBA total small business, SBP partial, 8A and 8AN 8(a), HZC HUBZone, SDVOSBC service-disabled veteran-owned, WOSB women-owned, EDWOSB economically disadvantaged women-owned, VSA veteran-owned.",
+          "example": "SDVOSBC",
+          "enum": [
+            "SBA",
+            "SBP",
+            "8A",
+            "8AN",
+            "HZC",
+            "HZS",
+            "SDVOSBC",
+            "SDVOSBS",
+            "WOSB",
+            "WOSBSS",
+            "EDWOSB",
+            "EDWOSBSS",
+            "VSA",
+            "VSS"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "drone",
+            "setAside": "SBA",
+            "active": "true,false"
+          },
+          "expect": "result",
+          "purpose": "A word narrows the set-aside."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "noticeId",
+          "to": {
+            "op": "getOpportunity",
+            "arg": "noticeId"
+          }
+        },
+        {
+          "from": "noticeId",
+          "to": {
+            "op": "listAttachments",
+            "arg": "noticeId"
+          }
+        },
+        {
+          "from": "noticeId",
+          "to": {
+            "op": "listHistory",
+            "arg": "noticeId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getOpportunity",
+      "description": "Read one notice: full description, deadline, set-aside, NAICS and product codes, place of performance and award.",
+      "request": {
+        "method": "GET",
+        "url": "https://sam.gov/api/prod/opps/v2/opportunities/%7BnoticeId%7D",
+        "headers": {
+          "accept": "application/hal+json"
+        }
+      },
+      "slots": [
+        {
+          "param": "noticeId",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://sam.gov/api/prod/opps/v2/opportunities/{noticeId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "sam.gov",
+        "path": "/api/prod/opps/v2/opportunities/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "title=data2.title",
+          "type=data2.type",
+          "solicitationNumber=data2.solicitationNumber",
+          "responseDeadline=data2.solicitation.deadlines.response",
+          "setAside=data2.solicitation.setAside",
+          "naics=data2.naics[*].code",
+          "productCode=data2.classificationCode",
+          "placeOfPerformance=data2.placeOfPerformance",
+          "award=data2.award",
+          "posted=postedDate",
+          "modified=modifiedDate",
+          "archiveDate=data2.archive.date",
+          "archived",
+          "cancelled",
+          "organizationId=data2.organizationId",
+          "relatedNotices=related",
+          "description=description[0].body"
+        ],
+        "shape": {
+          "data2.title": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "noticeId",
+          "type": "string",
+          "required": true,
+          "description": "The noticeId of a search result, the id in sam.gov/opp/<id>/view.",
+          "example": "65f97592ab194e61b954438b03a473bf",
+          "pattern": "[0-9a-f]{32}",
+          "hint": "32 hexadecimal characters"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "noticeId": "00000000000000000000000000000000"
+          },
+          "expect": "input",
+          "purpose": "No such notice."
+        }
+      ]
+    },
+    {
+      "name": "listAttachments",
+      "description": "List a notice's files and links with name, type, size and date.",
+      "request": {
+        "method": "GET",
+        "url": "https://sam.gov/api/prod/opps/v3/opportunities/%7BnoticeId%7D/resources",
+        "headers": {
+          "accept": "application/hal+json"
+        }
+      },
+      "slots": [
+        {
+          "param": "noticeId",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://sam.gov/api/prod/opps/v3/opportunities/{noticeId}/resources"
+      },
+      "match": {
+        "method": "GET",
+        "host": "sam.gov",
+        "path": "/api/prod/opps/v3/opportunities/*/resources"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "_embedded.opportunityAttachmentList[0].attachments",
+        "pick": [
+          "name",
+          "description",
+          "type",
+          "mimeType",
+          "bytes=size",
+          "posted=postedDate",
+          "accessLevel",
+          "url=uri",
+          "fileId=resourceId"
+        ]
+      },
+      "params": [
+        {
+          "name": "noticeId",
+          "type": "string",
+          "required": true,
+          "description": "The noticeId of a search result, the id in sam.gov/opp/<id>/view.",
+          "example": "65f97592ab194e61b954438b03a473bf",
+          "pattern": "[0-9a-f]{32}",
+          "hint": "32 hexadecimal characters"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    },
+    {
+      "name": "listHistory",
+      "description": "List every version of a notice: when it was posted, amended, cancelled or awarded.",
+      "request": {
+        "method": "GET",
+        "url": "https://sam.gov/api/prod/opps/v2/opportunities/%7BnoticeId%7D/history",
+        "headers": {
+          "accept": "application/hal+json"
+        }
+      },
+      "slots": [
+        {
+          "param": "noticeId",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://sam.gov/api/prod/opps/v2/opportunities/{noticeId}/history"
+      },
+      "match": {
+        "method": "GET",
+        "host": "sam.gov",
+        "path": "/api/prod/opps/v2/opportunities/*/history"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "history",
+        "pick": [
+          "noticeId=opportunityId",
+          "title",
+          "solicitationNumber",
+          "noticeType=procurementType",
+          "action=actionType",
+          "actionDate",
+          "posted=postedDate",
+          "latest",
+          "cancelNotice"
+        ]
+      },
+      "params": [
+        {
+          "name": "noticeId",
+          "type": "string",
+          "required": true,
+          "description": "The noticeId of a search result, the id in sam.gov/opp/<id>/view.",
+          "example": "65f97592ab194e61b954438b03a473bf",
+          "pattern": "[0-9a-f]{32}",
+          "hint": "32 hexadecimal characters"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    },
+    {
+      "name": "searchAssistanceListings",
+      "description": "Search federal assistance listings: grant, loan and benefit programs with their listing number and objective.",
+      "request": {
+        "method": "GET",
+        "url": "https://sam.gov/api/prod/sgs/v1/search/?index=cfda&mode=search&q=%7Bquery%7D&is_active=true&sort=-relevance&page=%7Bpage%7D&size=%7Blimit%7D",
+        "headers": {
+          "accept": "application/hal+json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:size"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://sam.gov/api/prod/sgs/v1/search/?index=cfda&mode=search&q={query}&is_active=true&sort=-relevance&page={page}&size={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "sam.gov",
+        "path": "/api/prod/sgs/v1/search/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "_embedded.results",
+        "pick": [
+          "listingId=_id",
+          "number=programNumber",
+          "title",
+          "agency=organizationHierarchy[*].name",
+          "objective",
+          "assistanceTypes=assistanceTypes[*].hierarchy[*].value",
+          "isFunded",
+          "published=publishDate"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words of the program.",
+          "example": "climate",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results, from 0.",
+          "example": 0,
+          "default": 0,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 0 to 9999",
+          "min": 0,
+          "max": 9999
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Listings per page, from 1 to 100.",
+          "example": 25,
+          "default": 25,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "broadband",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Other words."
+        },
+        {
+          "args": {
+            "query": "zzqqxxwvnothing"
+          },
+          "expect": "input",
+          "purpose": "Words in no notice: the site leaves out the list, so the answer says no results for these args."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    }
+  ]
+}

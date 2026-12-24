@@ -2,7 +2,7 @@
   "name": "kiwi",
   "displayName": "Kiwi.com",
   "baseUrl": "https://www.kiwi.com",
-  "description": "Featured fares and airport details from Kiwi.com's public pages.",
+  "description": "Kiwi.com signed out: flight search across a range of dates with total prices, one way and return, place ids, plus route deals and airport facts.",
   "operations": [
     {
       "name": "getRouteDeals",
@@ -169,6 +169,638 @@
           },
           "expect": "result",
           "purpose": "Newark resolves to EWR and has a different airport details table from LAX."
+        }
+      ]
+    },
+    {
+      "name": "findPlaces",
+      "description": "City and airport ids by name or code, for the flight searches.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.skypicker.com/umbrella/v2/graphql?featureName=UmbrellaPlacesQuery",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://www.kiwi.com",
+          "referer": "https://www.kiwi.com/"
+        },
+        "body": "{\"query\":\"query UmbrellaPlacesQuery($search:PlacesSearchInput,$filter:PlacesFilterInput,$options:PlacesOptionsInput,$first:Int!){places(search:$search,filter:$filter,options:$options,first:$first){__typename ... on AppError{error:message} ... on PlaceConnection{edges{rank node{__typename id legacyId name slug ... on City{code country{ name }} ... on Station{code type city{ name }}}}}}}\",\"variables\":{\"search\":{\"term\":\"\"},\"filter\":{\"onlyTypes\":[\"AIRPORT\",\"CITY\"],\"groupByCity\":true},\"options\":{\"locale\":\"en\"},\"first\":10}}"
+      },
+      "slots": [
+        {
+          "param": "term",
+          "at": [
+            "body",
+            "json:/variables/search/term"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.kiwi.com/en/"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.skypicker.com",
+        "path": "/umbrella/v2/graphql",
+        "operationName": "UmbrellaPlacesQuery"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data.places.edges",
+        "pick": [
+          "id=node.id",
+          "name=node.name",
+          "code=node.code",
+          "kind=node.__typename",
+          "city=node.city.name",
+          "country=node.country.name",
+          "slug=node.slug"
+        ],
+        "failureWhen": [
+          {
+            "path": "data.places.error",
+            "op": "nonNull"
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "term",
+          "type": "string",
+          "required": true,
+          "description": "City name, airport name or IATA code.",
+          "example": "lisbon"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "term": "SFO"
+          },
+          "expect": "result",
+          "purpose": "an IATA code finds the airport"
+        }
+      ]
+    },
+    {
+      "name": "searchFlights",
+      "description": "One-way flights between two cities or airports, leaving on any day of a date range, cheapest first: total price for all adults, airlines, times, stops and what bags cost extra.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.skypicker.com/umbrella/v2/graphql?featureName=SearchOneWayItinerariesQuery",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://www.kiwi.com",
+          "referer": "https://www.kiwi.com/"
+        },
+        "body": "{\"query\":\"query SearchOneWayItinerariesQuery($search:SearchOnewayInput,$filter:ItinerariesFilterInput,$options:ItinerariesOptionsInput){onewayItineraries(search:$search,filter:$filter,options:$options){__typename ... on AppError{error:message} ... on Itineraries{metadata{itinerariesCount hasMorePending} itineraries{... on ItineraryOneWay{id sector{duration sectorSegments{segment{code cabinClass duration source{localTime station{code name city{ name }}} destination{localTime station{code name city{ name }}} carrier{ name }} layover{ duration }}} price{ amount } bagsInfo{includedCheckedBags includedHandBags checkedBagTiers{tierPrice{ amount }} handBagTiers{tierPrice{ amount }}} bookingOptions{edges{node{ bookingUrl }}} travelHack{isTrueHiddenCity isVirtualInterlining isThrowawayTicket}}}}}}\",\"variables\":{\"search\":{\"itinerary\":{\"source\":{\"ids\":[\"\"]},\"destination\":{\"ids\":[\"\"]},\"outboundDepartureDate\":{\"start\":\"\",\"end\":\"\"}},\"passengers\":{\"adults\":1,\"children\":0,\"infants\":0},\"cabinClass\":{\"cabinClass\":\"ECONOMY\",\"applyMixedClasses\":false}},\"filter\":{\"enableSelfTransfer\":true,\"enableThrowAwayTicketing\":false,\"enableTrueHiddenCity\":false,\"transportTypes\":[\"FLIGHT\"],\"contentProviders\":[\"KIWI\",\"FRESH\"],\"flightsApiLimit\":25,\"limit\":20,\"maxStopsCount\":3},\"options\":{\"sortBy\":\"PRICE\",\"currency\":\"usd\",\"locale\":\"en\",\"market\":\"us\",\"partner\":\"skypicker\",\"partnerMarket\":\"us\",\"affilID\":\"skypicker\"}}}"
+      },
+      "slots": [
+        {
+          "param": "origin",
+          "at": [
+            "body",
+            "json:/variables/search/itinerary/source/ids/0"
+          ]
+        },
+        {
+          "param": "destination",
+          "at": [
+            "body",
+            "json:/variables/search/itinerary/destination/ids/0"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "body",
+            "json:/variables/search/itinerary/outboundDepartureDate/start"
+          ],
+          "template": "{from}T00:00:00"
+        },
+        {
+          "param": "to",
+          "at": [
+            "body",
+            "json:/variables/search/itinerary/outboundDepartureDate/end"
+          ],
+          "template": "{to}T23:59:59"
+        },
+        {
+          "param": "adults",
+          "at": [
+            "body",
+            "json:/variables/search/passengers/adults"
+          ]
+        },
+        {
+          "param": "cabin",
+          "at": [
+            "body",
+            "json:/variables/search/cabinClass/cabinClass"
+          ]
+        },
+        {
+          "param": "maxStops",
+          "at": [
+            "body",
+            "json:/variables/filter/maxStopsCount"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "body",
+            "json:/variables/options/sortBy"
+          ]
+        },
+        {
+          "param": "currency",
+          "at": [
+            "body",
+            "json:/variables/options/currency"
+          ]
+        },
+        {
+          "param": "market",
+          "at": [
+            "body",
+            "json:/variables/options/market"
+          ]
+        },
+        {
+          "param": "market",
+          "at": [
+            "body",
+            "json:/variables/options/partnerMarket"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.kiwi.com/en/search/results/lisbon-portugal/paris-france/{from}/no-return/"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.skypicker.com",
+        "path": "/umbrella/v2/graphql",
+        "operationName": "SearchOneWayItinerariesQuery"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data.onewayItineraries.itineraries",
+        "pick": [
+          "price=price.amount",
+          "departs=sector.sectorSegments[0].segment.source.localTime",
+          "from=sector.sectorSegments[0].segment.source.station.code",
+          "arrivals=sector.sectorSegments[*].segment.destination.localTime",
+          "to=sector.sectorSegments[*].segment.destination.station.code",
+          "carriers=sector.sectorSegments[*].segment.carrier.name",
+          "flights=sector.sectorSegments[*].segment.code",
+          "seconds=sector.duration",
+          "cabinBagPrices=bagsInfo.handBagTiers[*].tierPrice.amount",
+          "checkedBagPrices=bagsInfo.checkedBagTiers[*].tierPrice.amount",
+          "includedCabinBags=bagsInfo.includedHandBags",
+          "includedCheckedBags=bagsInfo.includedCheckedBags",
+          "selfTransfer=travelHack.isVirtualInterlining"
+        ],
+        "failureWhen": [
+          {
+            "path": "data.onewayItineraries.error",
+            "op": "nonNull"
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "origin",
+          "type": "string",
+          "required": true,
+          "description": "Where from: an id from findPlaces.",
+          "example": "City:lisbon_pt",
+          "pattern": "^(City|Station|Country):[A-Za-z0-9_:.-]+$",
+          "hint": "an id from findPlaces, such as City:lisbon_pt or Station:airport:LIS"
+        },
+        {
+          "name": "destination",
+          "type": "string",
+          "required": true,
+          "description": "Where to: an id from findPlaces.",
+          "example": "City:paris_fr",
+          "pattern": "^(City|Station|Country):[A-Za-z0-9_:.-]+$",
+          "hint": "an id from findPlaces, such as City:lisbon_pt or Station:airport:LIS"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": true,
+          "description": "First departure day.",
+          "example": "2027-03-10",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": true,
+          "description": "Last departure day; the same as from for one day.",
+          "example": "2027-03-16",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "adults",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "min": 1,
+          "max": 9,
+          "description": "Number of adults; default 1. The price is for all of them.",
+          "example": 1
+        },
+        {
+          "name": "cabin",
+          "type": "string",
+          "required": false,
+          "default": "ECONOMY",
+          "enum": [
+            "ECONOMY",
+            "PREMIUM_ECONOMY",
+            "BUSINESS",
+            "FIRST_CLASS"
+          ],
+          "description": "Cabin class; default ECONOMY.",
+          "example": "ECONOMY"
+        },
+        {
+          "name": "maxStops",
+          "type": "number",
+          "required": false,
+          "default": 3,
+          "min": 0,
+          "max": 3,
+          "description": "Most stops each way: 0 for direct flights only; default 3.",
+          "example": 3
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "default": "PRICE",
+          "enum": [
+            "PRICE",
+            "DURATION",
+            "QUALITY"
+          ],
+          "description": "PRICE (default, cheapest first), DURATION (fastest) or QUALITY (Kiwi.com's best mix).",
+          "example": "PRICE"
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": false,
+          "default": "usd",
+          "pattern": "^[a-z]{3}$",
+          "hint": "three lower-case letters such as eur",
+          "description": "Currency of the prices, lower case; default usd.",
+          "example": "usd"
+        },
+        {
+          "name": "market",
+          "type": "string",
+          "required": false,
+          "default": "us",
+          "pattern": "^[a-z]{2}$",
+          "hint": "two lower-case letters such as pt",
+          "description": "Country the traveller buys from, as Kiwi.com prices by market; default us.",
+          "example": "us"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "origin": "Station:airport:SFO",
+            "destination": "City:new-york-city_ny_us",
+            "from": "2027-04-10",
+            "to": "2027-04-10",
+            "adults": 2,
+            "maxStops": 0,
+            "sort": "DURATION",
+            "currency": "eur",
+            "market": "de"
+          },
+          "expect": "result",
+          "purpose": "one airport, one day, two adults, direct only, fastest first, in EUR on the German market"
+        }
+      ]
+    },
+    {
+      "name": "searchReturnFlights",
+      "description": "Return flights between two cities or airports, each way on any day of a date range, cheapest first: total price for all adults, airlines, times and stops both ways, and what bags cost extra.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.skypicker.com/umbrella/v2/graphql?featureName=SearchReturnItinerariesQuery",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://www.kiwi.com",
+          "referer": "https://www.kiwi.com/"
+        },
+        "body": "{\"query\":\"query SearchReturnItinerariesQuery($search:SearchReturnInput,$filter:ItinerariesFilterInput,$options:ItinerariesOptionsInput){returnItineraries(search:$search,filter:$filter,options:$options){__typename ... on AppError{error:message} ... on Itineraries{metadata{itinerariesCount hasMorePending} itineraries{... on ItineraryReturn{id outbound{duration sectorSegments{segment{code cabinClass duration source{localTime station{code name city{ name }}} destination{localTime station{code name city{ name }}} carrier{ name }} layover{ duration }}} inbound{duration sectorSegments{segment{code cabinClass duration source{localTime station{code name city{ name }}} destination{localTime station{code name city{ name }}} carrier{ name }} layover{ duration }}} price{ amount } bagsInfo{includedCheckedBags includedHandBags checkedBagTiers{tierPrice{ amount }} handBagTiers{tierPrice{ amount }}} bookingOptions{edges{node{ bookingUrl }}} travelHack{isTrueHiddenCity isVirtualInterlining isThrowawayTicket}}}}}}\",\"variables\":{\"search\":{\"itinerary\":{\"source\":{\"ids\":[\"\"]},\"destination\":{\"ids\":[\"\"]},\"outboundDepartureDate\":{\"start\":\"\",\"end\":\"\"},\"inboundDepartureDate\":{\"start\":\"\",\"end\":\"\"}},\"passengers\":{\"adults\":1,\"children\":0,\"infants\":0},\"cabinClass\":{\"cabinClass\":\"ECONOMY\",\"applyMixedClasses\":false}},\"filter\":{\"enableSelfTransfer\":true,\"enableThrowAwayTicketing\":false,\"enableTrueHiddenCity\":false,\"transportTypes\":[\"FLIGHT\"],\"contentProviders\":[\"KIWI\",\"FRESH\"],\"flightsApiLimit\":25,\"limit\":20,\"maxStopsCount\":3},\"options\":{\"sortBy\":\"PRICE\",\"currency\":\"usd\",\"locale\":\"en\",\"market\":\"us\",\"partner\":\"skypicker\",\"partnerMarket\":\"us\",\"affilID\":\"skypicker\"}}}"
+      },
+      "slots": [
+        {
+          "param": "origin",
+          "at": [
+            "body",
+            "json:/variables/search/itinerary/source/ids/0"
+          ]
+        },
+        {
+          "param": "destination",
+          "at": [
+            "body",
+            "json:/variables/search/itinerary/destination/ids/0"
+          ]
+        },
+        {
+          "param": "departFrom",
+          "at": [
+            "body",
+            "json:/variables/search/itinerary/outboundDepartureDate/start"
+          ],
+          "template": "{departFrom}T00:00:00"
+        },
+        {
+          "param": "departTo",
+          "at": [
+            "body",
+            "json:/variables/search/itinerary/outboundDepartureDate/end"
+          ],
+          "template": "{departTo}T23:59:59"
+        },
+        {
+          "param": "returnFrom",
+          "at": [
+            "body",
+            "json:/variables/search/itinerary/inboundDepartureDate/start"
+          ],
+          "template": "{returnFrom}T00:00:00"
+        },
+        {
+          "param": "returnTo",
+          "at": [
+            "body",
+            "json:/variables/search/itinerary/inboundDepartureDate/end"
+          ],
+          "template": "{returnTo}T23:59:59"
+        },
+        {
+          "param": "adults",
+          "at": [
+            "body",
+            "json:/variables/search/passengers/adults"
+          ]
+        },
+        {
+          "param": "cabin",
+          "at": [
+            "body",
+            "json:/variables/search/cabinClass/cabinClass"
+          ]
+        },
+        {
+          "param": "maxStops",
+          "at": [
+            "body",
+            "json:/variables/filter/maxStopsCount"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "body",
+            "json:/variables/options/sortBy"
+          ]
+        },
+        {
+          "param": "currency",
+          "at": [
+            "body",
+            "json:/variables/options/currency"
+          ]
+        },
+        {
+          "param": "market",
+          "at": [
+            "body",
+            "json:/variables/options/market"
+          ]
+        },
+        {
+          "param": "market",
+          "at": [
+            "body",
+            "json:/variables/options/partnerMarket"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.kiwi.com/en/search/results/lisbon-portugal/paris-france/{departFrom}/{returnFrom}/"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.skypicker.com",
+        "path": "/umbrella/v2/graphql",
+        "operationName": "SearchReturnItinerariesQuery"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data.returnItineraries.itineraries",
+        "pick": [
+          "price=price.amount",
+          "out_departs=outbound.sectorSegments[0].segment.source.localTime",
+          "out_from=outbound.sectorSegments[0].segment.source.station.code",
+          "out_arrivals=outbound.sectorSegments[*].segment.destination.localTime",
+          "out_to=outbound.sectorSegments[*].segment.destination.station.code",
+          "out_carriers=outbound.sectorSegments[*].segment.carrier.name",
+          "out_flights=outbound.sectorSegments[*].segment.code",
+          "out_seconds=outbound.duration",
+          "back_departs=inbound.sectorSegments[0].segment.source.localTime",
+          "back_from=inbound.sectorSegments[0].segment.source.station.code",
+          "back_arrivals=inbound.sectorSegments[*].segment.destination.localTime",
+          "back_to=inbound.sectorSegments[*].segment.destination.station.code",
+          "back_carriers=inbound.sectorSegments[*].segment.carrier.name",
+          "back_flights=inbound.sectorSegments[*].segment.code",
+          "back_seconds=inbound.duration",
+          "cabinBagPrices=bagsInfo.handBagTiers[*].tierPrice.amount",
+          "checkedBagPrices=bagsInfo.checkedBagTiers[*].tierPrice.amount",
+          "includedCabinBags=bagsInfo.includedHandBags",
+          "includedCheckedBags=bagsInfo.includedCheckedBags",
+          "selfTransfer=travelHack.isVirtualInterlining"
+        ],
+        "failureWhen": [
+          {
+            "path": "data.returnItineraries.error",
+            "op": "nonNull"
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "origin",
+          "type": "string",
+          "required": true,
+          "description": "Where from: an id from findPlaces.",
+          "example": "City:lisbon_pt",
+          "pattern": "^(City|Station|Country):[A-Za-z0-9_:.-]+$",
+          "hint": "an id from findPlaces, such as City:lisbon_pt or Station:airport:LIS"
+        },
+        {
+          "name": "destination",
+          "type": "string",
+          "required": true,
+          "description": "Where to: an id from findPlaces.",
+          "example": "City:paris_fr",
+          "pattern": "^(City|Station|Country):[A-Za-z0-9_:.-]+$",
+          "hint": "an id from findPlaces, such as City:lisbon_pt or Station:airport:LIS"
+        },
+        {
+          "name": "departFrom",
+          "type": "string",
+          "required": true,
+          "description": "First day to leave.",
+          "example": "2027-03-10",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "departTo",
+          "type": "string",
+          "required": true,
+          "description": "Last day to leave.",
+          "example": "2027-03-11",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "returnFrom",
+          "type": "string",
+          "required": true,
+          "description": "First day to return.",
+          "example": "2027-03-14",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "returnTo",
+          "type": "string",
+          "required": true,
+          "description": "Last day to return.",
+          "example": "2027-03-16",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "adults",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "min": 1,
+          "max": 9,
+          "description": "Number of adults; default 1. The price is for all of them.",
+          "example": 1
+        },
+        {
+          "name": "cabin",
+          "type": "string",
+          "required": false,
+          "default": "ECONOMY",
+          "enum": [
+            "ECONOMY",
+            "PREMIUM_ECONOMY",
+            "BUSINESS",
+            "FIRST_CLASS"
+          ],
+          "description": "Cabin class; default ECONOMY.",
+          "example": "ECONOMY"
+        },
+        {
+          "name": "maxStops",
+          "type": "number",
+          "required": false,
+          "default": 3,
+          "min": 0,
+          "max": 3,
+          "description": "Most stops each way: 0 for direct flights only; default 3.",
+          "example": 3
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "default": "PRICE",
+          "enum": [
+            "PRICE",
+            "DURATION",
+            "QUALITY"
+          ],
+          "description": "PRICE (default, cheapest first), DURATION (fastest) or QUALITY (Kiwi.com's best mix).",
+          "example": "PRICE"
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": false,
+          "default": "usd",
+          "pattern": "^[a-z]{3}$",
+          "hint": "three lower-case letters such as eur",
+          "description": "Currency of the prices, lower case; default usd.",
+          "example": "usd"
+        },
+        {
+          "name": "market",
+          "type": "string",
+          "required": false,
+          "default": "us",
+          "pattern": "^[a-z]{2}$",
+          "hint": "two lower-case letters such as pt",
+          "description": "Country the traveller buys from, as Kiwi.com prices by market; default us.",
+          "example": "us"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "origin": "City:london_gb",
+            "destination": "City:barcelona_es",
+            "departFrom": "2027-04-10",
+            "departTo": "2027-04-10",
+            "returnFrom": "2027-04-17",
+            "returnTo": "2027-04-17",
+            "maxStops": 0,
+            "cabin": "ECONOMY"
+          },
+          "expect": "result",
+          "purpose": "another pair, fixed days, direct both ways"
         }
       ]
     }

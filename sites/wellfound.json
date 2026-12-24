@@ -1,0 +1,513 @@
+{
+  "name": "wellfound",
+  "displayName": "Wellfound",
+  "baseUrl": "https://wellfound.com",
+  "description": "Startup jobs on Wellfound (formerly AngelList Talent): open jobs by role and city or remote, how many there are, one job in full with salary, and a startup's size, funding and open job count.",
+  "aliases": [
+    "angel.co"
+  ],
+  "pace": {
+    "minIntervalMs": 1500
+  },
+  "operations": [
+    {
+      "name": "searchJobs",
+      "description": "Startup jobs for one role in one place, grouped by company, 20 companies a page: what the company does, its size, and each job with contract, place, pay when published and age.",
+      "links": [
+        {
+          "from": "companyUrl",
+          "to": {
+            "op": "getCompany",
+            "arg": "company"
+          },
+          "transform": "lastPathSegment"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://wellfound.com/role/l/%7Brole%7D/%7Blocation%7D?page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "role",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "location",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wellfound.com/role/l/{role}/{location}?page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "wellfound.com",
+        "path": "/role/l/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "div:has(> div > div > [data-testid=\"startup-header\"])",
+          "fields": {
+            "company": "h2",
+            "companyUrl": "a[href^=\"/company/\"]@href",
+            "about": "[data-testid=\"startup-header\"] span",
+            "companySize": "[data-testid=\"startup-header\"] span.italic",
+            "jobTitles": "all:a[href^=\"/jobs/\"]",
+            "jobs": "all:div.rounded-2xl:has(> div a[href^=\"/jobs/\"])",
+            "jobUrls": "all:a[href^=\"/jobs/\"]@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "role",
+          "type": "string",
+          "required": true,
+          "description": "The role as in wellfound.com/role/<role>: software-engineer, product-manager, designer, data-scientist, marketing-manager, account-executive.",
+          "example": "designer",
+          "pattern": "[a-z0-9-]+"
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": true,
+          "description": "The city, region or country as in wellfound.com/location/<location>: san-francisco, new-york, london, india.",
+          "example": "new-york",
+          "pattern": "[a-z0-9-]+"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "One-based page number, 20 companies a page.",
+          "default": "1",
+          "example": "1",
+          "pattern": "[1-9][0-9]*"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "role": "product-manager",
+            "location": "san-francisco",
+            "page": "2"
+          },
+          "expect": "result",
+          "purpose": "Another role and place, second page."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "searchRemoteJobs",
+      "description": "Remote startup jobs for one role, grouped by company, 20 companies a page: what the company does, its size, and each job with contract, place, pay when published and age.",
+      "links": [
+        {
+          "from": "companyUrl",
+          "to": {
+            "op": "getCompany",
+            "arg": "company"
+          },
+          "transform": "lastPathSegment"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://wellfound.com/role/r/%7Brole%7D?page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "role",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wellfound.com/role/r/{role}?page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "wellfound.com",
+        "path": "/role/r/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "div:has(> div > div > [data-testid=\"startup-header\"])",
+          "fields": {
+            "company": "h2",
+            "companyUrl": "a[href^=\"/company/\"]@href",
+            "about": "[data-testid=\"startup-header\"] span",
+            "companySize": "[data-testid=\"startup-header\"] span.italic",
+            "jobTitles": "all:a[href^=\"/jobs/\"]",
+            "jobs": "all:div.rounded-2xl:has(> div a[href^=\"/jobs/\"])",
+            "jobUrls": "all:a[href^=\"/jobs/\"]@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "role",
+          "type": "string",
+          "required": true,
+          "description": "The role as in wellfound.com/role/<role>: software-engineer, product-manager, designer, data-scientist, marketing-manager, account-executive.",
+          "example": "software-engineer",
+          "pattern": "[a-z0-9-]+"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "One-based page number, 20 companies a page.",
+          "default": "1",
+          "example": "1",
+          "pattern": "[1-9][0-9]*"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "role": "designer"
+          },
+          "expect": "result",
+          "purpose": "Another role."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "countJobs",
+      "description": "How many startup jobs and companies Wellfound has for one role in one place, and on how many searchJobs pages.",
+      "request": {
+        "method": "GET",
+        "url": "https://wellfound.com/role/l/%7Brole%7D/%7Blocation%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "role",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "location",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wellfound.com/role/l/{role}/{location}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "wellfound.com",
+        "path": "/role/l/*/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "jobs=totalJobCount",
+          "companies=totalStartupCount",
+          "pages=pageCount"
+        ],
+        "embedded": {
+          "regex": "seoLandingPageJobSearchResults\\([^)]*role[^)]*\\)\":([{])"
+        }
+      },
+      "params": [
+        {
+          "name": "role",
+          "type": "string",
+          "required": true,
+          "description": "The role as in wellfound.com/role/<role>: software-engineer, product-manager, designer, data-scientist, marketing-manager, account-executive.",
+          "example": "designer",
+          "pattern": "[a-z0-9-]+"
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": true,
+          "description": "The city, region or country as in wellfound.com/location/<location>: san-francisco, new-york, london, india.",
+          "example": "new-york",
+          "pattern": "[a-z0-9-]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "role": "product-manager",
+            "location": "san-francisco"
+          },
+          "expect": "result",
+          "purpose": "Another role and place."
+        },
+        {
+          "args": {
+            "role": "zzqq-no-such-role",
+            "location": "new-york"
+          },
+          "expect": "input",
+          "purpose": "A role Wellfound does not have, which its site answers with every job of the place."
+        }
+      ]
+    },
+    {
+      "name": "getJob",
+      "description": "One startup job in full: description, posting date, places, contract, salary range, benefits and the company.",
+      "request": {
+        "method": "GET",
+        "url": "https://wellfound.com/jobs/%7Bjob%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "job",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wellfound.com/jobs/{job}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "wellfound.com",
+        "path": "/jobs/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "title",
+          "company=hiringOrganization.name",
+          "companyWebsite=hiringOrganization.sameAs",
+          "industry",
+          "datePosted",
+          "validThrough",
+          "employmentType",
+          "places=jobLocation[*].address.addressLocality",
+          "remote=jobLocationType",
+          "salaryCurrency=estimatedSalary.currency",
+          "salaryMin=estimatedSalary.minValue",
+          "salaryMax=estimatedSalary.maxValue",
+          "salaryPeriod=estimatedSalary.value.unitText",
+          "benefits=jobBenefits",
+          "description"
+        ],
+        "embedded": {
+          "regex": "<script type=\"application/ld\\+json\">([{])"
+        }
+      },
+      "params": [
+        {
+          "name": "job",
+          "type": "string",
+          "required": true,
+          "description": "The last part of a job link, number and words: 4627146-software-engineer. It ends each of searchJobs's jobUrls.",
+          "example": "4627146-software-engineer",
+          "pattern": "[0-9]+-[A-Za-z0-9_-]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "job": "5373056-senior-brand-designer"
+          },
+          "expect": "result",
+          "purpose": "A second job."
+        },
+        {
+          "args": {
+            "job": "1-zzqq"
+          },
+          "expect": "input",
+          "purpose": "A job that does not exist."
+        }
+      ]
+    },
+    {
+      "name": "getCompany",
+      "description": "One startup on Wellfound: what it does, product, size, total funding raised in US dollars, website, team highlights and how many jobs it has open.",
+      "request": {
+        "method": "GET",
+        "url": "https://wellfound.com/company/%7Bcompany%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wellfound.com/company/{company}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "wellfound.com",
+        "path": "/company/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "company=slug",
+          "name",
+          "pitch=highConcept",
+          "product=productDescription",
+          "companySize",
+          "totalRaisedUsd=totalRaisedAmount",
+          "website=companyUrl",
+          "domain",
+          "linkedin=linkedInUrl",
+          "hiring",
+          "openJobs=liveJobListingsCount",
+          "jobsByRole=jobListingCounts.roles",
+          "highlights=teamInsights.highlights"
+        ],
+        "embedded": {
+          "regex": "\"Startup:[0-9]+\":([{])"
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The last part of wellfound.com/company/<company>, from companyUrl.",
+          "example": "petual-1",
+          "pattern": "[A-Za-z0-9_-]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "airbnb"
+          },
+          "expect": "result",
+          "purpose": "A second company."
+        },
+        {
+          "args": {
+            "company": "zzqq-no-such-startup"
+          },
+          "expect": "input",
+          "purpose": "A company that is not on Wellfound."
+        }
+      ]
+    }
+  ]
+}

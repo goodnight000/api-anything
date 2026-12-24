@@ -162,6 +162,148 @@
           "purpose": "A different group advertises a different populated event collection."
         }
       ]
+    },
+    {
+      "name": "searchEvents",
+      "description": "Meetup events near a city by keyword and dates: start time with offset, venue or online, the group, and the namespace and eventId eventSchedule takes. The first page of Meetup's own search.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.meetup.com/find/?location=%7Blocation%7D&keywords=%7Bkeywords%7D&source=EVENTS&customStartDate=%7BstartDate%7DT00%3A00%3A00-05%3A00&customEndDate=%7BendDate%7DT23%3A59%3A00-05%3A00&eventType=%7BeventType%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "location",
+          "at": [
+            "query:location"
+          ]
+        },
+        {
+          "param": "keywords",
+          "at": [
+            "query:keywords"
+          ]
+        },
+        {
+          "param": "startDate",
+          "at": [
+            "query:customStartDate"
+          ],
+          "template": "{startDate}T00:00:00-05:00"
+        },
+        {
+          "param": "endDate",
+          "at": [
+            "query:customEndDate"
+          ],
+          "template": "{endDate}T23:59:00-05:00"
+        },
+        {
+          "param": "eventType",
+          "at": [
+            "query:eventType"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.meetup.com/find/?location={location}&keywords={keywords}&source=EVENTS&customStartDate={startDate}T00:00:00-05:00&customEndDate={endDate}T23:59:00-05:00&eventType={eventType}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.meetup.com",
+        "path": "/find/"
+      },
+      "response": {
+        "format": "embedded",
+        "embedded": {
+          "regex": "<script type=\"application/ld\\+json\"[^>]*>(\\[)"
+        },
+        "pick": [
+          "name",
+          "startDate",
+          "endDate",
+          "namespace=url~meetup\\.com/([^/]+)/events/",
+          "eventId=url~/events/(\\d+)",
+          "group=organizer.name",
+          "venue=location.name",
+          "address=location.address.streetAddress",
+          "city=location.address.addressLocality",
+          "mode=eventAttendanceMode~schema\\.org/(\\w+?)EventAttendanceMode",
+          "status=eventStatus~schema\\.org/Event(\\w+)",
+          "description",
+          "url"
+        ]
+      },
+      "params": [
+        {
+          "name": "keywords",
+          "type": "string",
+          "required": true,
+          "description": "Topic or activity: hiking, board games, python.",
+          "example": "hiking"
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": true,
+          "description": "Place as country--state--City for the US (us--ca--San Francisco) or country--City elsewhere (gb--London).",
+          "example": "us--ca--San Francisco",
+          "pattern": "^[a-z]{2}--.+$",
+          "hint": "us--ca--San Francisco or gb--London"
+        },
+        {
+          "name": "startDate",
+          "type": "string",
+          "required": true,
+          "description": "First day, YYYY-MM-DD.",
+          "example": "2027-01-10",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "endDate",
+          "type": "string",
+          "required": true,
+          "description": "Last day, YYYY-MM-DD.",
+          "example": "2027-02-20",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "eventType",
+          "type": "string",
+          "required": false,
+          "default": "",
+          "enum": [
+            "",
+            "inPerson",
+            "online"
+          ],
+          "description": "inPerson or online; default both.",
+          "example": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "keywords": "board games",
+            "location": "gb--London",
+            "startDate": "2027-01-10",
+            "endDate": "2027-01-24",
+            "eventType": "inPerson"
+          },
+          "expect": "result",
+          "purpose": "another country, two weeks, in person only"
+        }
+      ]
     }
   ]
 }

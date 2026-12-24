@@ -1,8 +1,18 @@
-Signed-out public reads. `listFeaturedEvents` returns only the first shelf on a city's browse page, currently four cards in the documented cities and up to eight elsewhere. It is a curated shelf, not a full search, distance filter, or complete event inventory. The city slug comes from an Eventbrite `/d/<city>/events/` link, for example `ca--san-francisco`, `ny--new-york`, or `ca--los-angeles`.
+Signed-out public reads.
 
-For `getEvent`, use the whole final `/e/` path segment from a returned event URL, including its title slug and numeric ticket ID. Remove query parameters. `when` is the site's relative display label; detail dates include time-zone offsets. Offers are advertised ranges, not a booking quote or a guarantee of availability. No pagination, keyword filtering, ticket purchase, booking, or account actions are covered.
+- `searchEvents` finds events by city, keyword and dates, 20 a page. City slugs are state or country, two hyphens, city: `ca--san-francisco`, `ny--new-york`, `united-kingdom--london`. Times are local to `timezone`. Ask for further pages until an empty list. Eventbrite fills a thin search with loosely related events, so read the names and `tags`.
+- A search has no prices. For the price range pass `slug` to `getEvent`; its offers are advertised ranges, not a quote or a promise of seats.
+- `listFeaturedEvents` is only the first shelf of a city's page (four to eight cards), and its `when` is the site's own label.
+- For `getEvent` use the whole last part of an `/e/` address: title slug and number, without query parameters.
+- Buying tickets and account actions are not covered.
 
 ## Maintainer notes
+
+### 2026-12-24, signed out: search
+
+`searchEvents` reads `search_data.events.results` in the `/d/<city>/<keyword>/` page's server data, at tier 1. The page echoes the filters it used (`date_range`, `page`), and for jazz in San Francisco, 10 to 20 January 2027, it counted 919 events. Held out: jazz in Seattle, 15 to 31 January 2027. All 20 events fell in the dates, and the names and times of the first cards matched the rendered page. The count sits beside the list, so the answer cannot carry it. The results have no ticket price field.
+
+### Earlier
 
 Verified 2026-10-26 UTC while signed out, with isolated `API_ANYTHING_HOME` directories and no personal cookie import or login. Actual frontend documents were captured using the repository's `bench/discovery/capture-document.mjs`. It permits only the requested GET document and aborts other requests. Raw evidence is ignored under `bench/explore/state/discovery/events-activities-r1/`.
 

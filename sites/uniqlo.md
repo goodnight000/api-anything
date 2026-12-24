@@ -1,25 +1,14 @@
-UNIQLO Denmark English public product metadata. No account is required.
+No account is needed. All ops use the US store (prices in USD) except `getProduct`, which reads the Denmark English store.
 
-`getProduct` takes both components from an existing product link. For
-`https://www.uniqlo.com/dk/en/products/E489013-000/00`, use
-`routeProductId=E489013-000` and `routeSuffix=00`. Keep the suffix as two digits,
-including leading zeroes. Arbitrary identifier and suffix combinations are untested.
-
-`routeProductId` and `routeSuffix` identify the route. The source names the latter
-`priceGroup`; it does not establish a price amount or a selected color or size.
-`displayedProductIds` preserves the source's full list of displayed item IDs. These
-can differ from the route ID and can include several IDs for the same item.
-`gender` is the source's category label. Composition and care are source text.
-
-The operation reads the product document's embedded metadata. It does not return
-prices, selectable variants, stock, delivery estimates, search results or catalog
-coverage. Product-link query parameters such as `colorDisplayCode` are not inputs.
-Only the Denmark English storefront was checked.
-
-A category-navigation probe on 2026-10-28 received an Akamai challenge. Further
-UNIQLO reads were stopped. The product cases below retain their 2026-10-26 evidence;
-they were not freshly reverified after that stop.
-
+- `searchProducts`, `searchInColorAndSize`, `getDetails`, `getStock` and `getReviews` take `productId` and `priceGroup` from one search
+  row. The product page is `https://www.uniqlo.com/us/en/products/{productId}/{priceGroup}`.
+- `price` is what the product sells for now, `listPrice` the price before a sale. `rating` 0 with `ratingCount` 0 means nobody has
+  rated it. A search row's `sizes` are those still sold in some colour: read `getStock` for the exact one.
+- `getStock`: `variants`, `colorCodes` and `sizeCodes` line up, and `stock` is keyed by variant. `getDetails` gives the names for those
+  codes (`colorCodes` with `colors`, `sizeCodes` with `sizes`). Stock is the online shop's, not a store's.
+- `date` in reviews is seconds since 1970. `fit` runs from 1 (tight) to 5 (loose), 3 is true to size.
+- `getProduct` is product metadata only, in Denmark: use both parts of a real `/dk/en/products/` link, keeping the two digits of
+  `routeSuffix`. `displayedProductIds` can differ from the route id.
 ## Maintainer notes
 
 Qualified signed out on 2026-10-26 UTC. No private browser import or login occurred.
@@ -83,3 +72,17 @@ unchanged. This run adds no current live reuse proof for them. The brand stop
 applies across UNIQLO consumer routes and transports. See
 `docs/research/discovery/uniqlo-discovery-qualified-r1.md` for exact receipts,
 hashes and the missing gates. Integrated checks remain with the coordinator.
+
+### 2026-12-24, signed out, tier 1
+
+Added the US store's ops. They call the web shop's own JSON API, `/us/api/commerce/v5/en/products` and below it
+`/{productId}/price-groups/{priceGroup}/details`, `/l2s` and `/{productId}/reviews`. The API wants the header `x-fr-clientid:
+uq.us.web-spa`, which names the web app and is the same for every visitor. The specs were built by hand and called at tier 1.
+
+- `path` takes the gender id, `sort` 1 to 4 were each checked against the order of prices, ratings and dates. `priceRanges=0-10000`
+  answers the same 142 jackets as no price range. An empty `colorCodes`, `sizeCodes` or `flagCodes` is HTTP 422, so colour and size are
+  required in an op of their own.
+- The UK store's API refused `uq.uk.web-spa` (HTTP 400, invalid client id). The US search page itself answered HTTP 403 to a plain
+  request.
+- Compared with the rendered US page: E487326-000 (89.90 USD, 4.9 from 65 ratings, brown in S in stock, newest review "Versatile").
+- `getProduct` is unchanged.

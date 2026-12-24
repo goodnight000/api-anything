@@ -1,0 +1,881 @@
+{
+  "name": "kwork",
+  "displayName": "Kwork",
+  "baseUrl": "https://kwork.ru",
+  "description": "Kwork, the Russian fixed-price freelance marketplace, signed out: search services by price, delivery time and reviews, read one, check its seller and reviews, and list the jobs buyers posted.",
+  "operations": [
+    {
+      "name": "search",
+      "description": "Search freelance services (kworks) with price, category, delivery, review and seller-level filters.",
+      "request": {
+        "method": "POST",
+        "url": "https://kwork.ru/search",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "origin": "https://kwork.ru",
+          "x-requested-with": "XMLHttpRequest",
+          "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+          "referer": "https://kwork.ru/search"
+        },
+        "body": "query=x&s=x&page=1&onePage=1&price=&c=&sminreview=&sdeliverytime=&sellerlvl="
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "form:query"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "form:s"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "form:page"
+          ]
+        },
+        {
+          "param": "priceRange",
+          "at": [
+            "form:price"
+          ]
+        },
+        {
+          "param": "categoryId",
+          "at": [
+            "form:c"
+          ]
+        },
+        {
+          "param": "minReviews",
+          "at": [
+            "form:sminreview"
+          ]
+        },
+        {
+          "param": "maxDays",
+          "at": [
+            "form:sdeliverytime"
+          ]
+        },
+        {
+          "param": "sellerLevel",
+          "at": [
+            "form:sellerlvl"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://kwork.ru/search?query={query}",
+        "steps": [
+          {
+            "action": "click",
+            "selector": "text=Показать еще"
+          },
+          {
+            "action": "wait",
+            "ms": 3000
+          }
+        ]
+      },
+      "match": {
+        "method": "POST",
+        "host": "kwork.ru",
+        "path": "/search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "posts.data",
+        "pick": [
+          "serviceId=id",
+          "title=gtitle",
+          "price",
+          "days",
+          "sellerId=userId",
+          "seller=userName",
+          "sellerRating=convertedUserRating",
+          "sellerRatingCount=userRatingCount",
+          "sellerLevel",
+          "ordersInQueue=queueCount",
+          "category=categoryTitle",
+          "path=url"
+        ],
+        "key": "serviceId"
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words, best in Russian, e.g. логотип",
+          "example": "логотип"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "page number, 24 services a page",
+          "example": "2",
+          "default": "1",
+          "pattern": "[0-9]+",
+          "min": 1
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "x: recommended (the default), new: newest first",
+          "default": "x",
+          "enum": [
+            "x",
+            "new"
+          ]
+        },
+        {
+          "name": "priceRange",
+          "type": "string",
+          "required": false,
+          "description": "price in roubles as FROM_TO, either side may be empty: 1000_3000, 20000_ (from) or _500 (up to)",
+          "pattern": "[0-9]*_[0-9]*",
+          "hint": "FROM_TO in roubles, e.g. 1000_3000"
+        },
+        {
+          "name": "categoryId",
+          "type": "string",
+          "required": false,
+          "description": "a category id, from the results or the site: 25 logos and branding, 37 website creation, 41 scripts and bots, 73 texts, 68 photo editing",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "minReviews",
+          "type": "string",
+          "required": false,
+          "description": "only sellers with at least this many positive reviews",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "maxDays",
+          "type": "string",
+          "required": false,
+          "description": "delivered within this many days",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "sellerLevel",
+          "type": "string",
+          "required": false,
+          "description": "1 rising star or better, 2 top rated or better, 3 top rated plus",
+          "enum": [
+            "1",
+            "2",
+            "3"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "logo",
+            "priceRange": "1000_3000",
+            "categoryId": "25",
+            "minReviews": "20",
+            "maxDays": "3",
+            "sellerLevel": "2",
+            "page": "2"
+          },
+          "expect": "result",
+          "purpose": "every filter at once: a price range, logos, 20 reviews, 3 days, top rated, page 2"
+        },
+        {
+          "args": {
+            "query": "сайт",
+            "sort": "new",
+            "priceRange": "5000_"
+          },
+          "expect": "result",
+          "purpose": "newest first, from 5000 roubles"
+        },
+        {
+          "args": {
+            "query": "zxqvunlikely983"
+          },
+          "expect": "empty",
+          "purpose": "nothing matches"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "serviceId",
+          "to": {
+            "op": "getService",
+            "arg": "serviceId"
+          }
+        },
+        {
+          "from": "serviceId",
+          "to": {
+            "op": "getServiceReviews",
+            "arg": "serviceId"
+          }
+        },
+        {
+          "from": "sellerId",
+          "to": {
+            "op": "getSellerReviews",
+            "arg": "sellerId"
+          }
+        },
+        {
+          "from": "seller",
+          "to": {
+            "op": "getSeller",
+            "arg": "username"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getService",
+      "description": "One service: full description, what the seller needs from you, price packages, paid extras, delivery days, and its seller's record.",
+      "request": {
+        "method": "GET",
+        "url": "https://kwork.ru/service/%7BserviceId%7D/x",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "serviceId",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://kwork.ru/service/{serviceId}/x"
+      },
+      "match": {
+        "method": "GET",
+        "host": "kwork.ru",
+        "path": "/service/*/x"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "embedded": {
+          "regex": "window\\.stateData\\s*=\\s*(\\{)"
+        },
+        "pick": [
+          "title=kwork.gtitle",
+          "price=kwork.price",
+          "days=kwork.days",
+          "description=kwork.gdesc",
+          "buyerMustProvide=kwork.ginst",
+          "category=kwork.categoryTitle",
+          "ordersInQueue=kwork.queueCount",
+          "bookmarks=kwork.bookmarkCount",
+          "packages=kwork.packages",
+          "extraNames=extras[*].title",
+          "extraPrices=extras[*].price",
+          "sellerId=kworkAuthor.id",
+          "seller=kworkAuthor.username",
+          "sellerLevel=kworkAuthor.sellerLevelLabel",
+          "sellerRating=kworkAuthor.convertedUserRating",
+          "sellerReviews=kworkAuthor.reviewCount",
+          "sellerOrdersDone=kworkAuthor.orderDoneCount",
+          "url=canonicalUrl"
+        ]
+      },
+      "params": [
+        {
+          "name": "serviceId",
+          "type": "string",
+          "required": true,
+          "description": "the service's numeric id, from search",
+          "pattern": "[0-9]+",
+          "hint": "a numeric Kwork service id, e.g. 298620",
+          "example": "298620"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "serviceId": "999999999"
+          },
+          "expect": "input",
+          "purpose": "no such service"
+        }
+      ],
+      "links": [
+        {
+          "from": "sellerId",
+          "to": {
+            "op": "getSellerReviews",
+            "arg": "sellerId"
+          }
+        },
+        {
+          "from": "seller",
+          "to": {
+            "op": "getSeller",
+            "arg": "username"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getServiceReviews",
+      "description": "Reviews of one service, newest first, positive or negative, with the seller's reply.",
+      "request": {
+        "method": "POST",
+        "url": "https://kwork.ru/kwork/get_reviews",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "origin": "https://kwork.ru",
+          "x-requested-with": "XMLHttpRequest",
+          "content-type": "application/json"
+        },
+        "body": "{\"id\":\"{serviceId}\",\"type\":\"positive\",\"offset\":0,\"limit\":10}"
+      },
+      "slots": [
+        {
+          "param": "serviceId",
+          "at": [
+            "body",
+            "json:/id"
+          ]
+        },
+        {
+          "param": "kind",
+          "at": [
+            "body",
+            "json:/type"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "body",
+            "json:/offset"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "body",
+            "json:/limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://kwork.ru/service/{serviceId}/x"
+      },
+      "match": {
+        "method": "POST",
+        "host": "kwork.ru",
+        "path": "/kwork/get_reviews"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.reviews",
+        "pick": [
+          "reviewId=RID",
+          "isNegative=bad",
+          "comment=comment_source",
+          "sellerReply=answer.message",
+          "when=time_ago",
+          "unixTime=time_added",
+          "serviceId=PID"
+        ],
+        "key": "reviewId"
+      },
+      "params": [
+        {
+          "name": "serviceId",
+          "type": "string",
+          "required": true,
+          "description": "the service's numeric id, from search",
+          "pattern": "[0-9]+",
+          "hint": "a numeric Kwork service id, e.g. 298620",
+          "example": "298620"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "required": false,
+          "description": "positive or negative",
+          "default": "positive",
+          "enum": [
+            "positive",
+            "negative"
+          ]
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "reviews to skip: 0 for the first ones, then add limit each time",
+          "default": 0,
+          "min": 0
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "reviews to return",
+          "default": 10,
+          "min": 1,
+          "max": 30
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "serviceId": "298620",
+            "kind": "negative"
+          },
+          "expect": "result",
+          "purpose": "the negative ones only"
+        },
+        {
+          "args": {
+            "serviceId": "298620",
+            "offset": 5,
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "the second five"
+        }
+      ]
+    },
+    {
+      "name": "getSeller",
+      "description": "A seller's record: rating, reviews, orders done, share completed, on time and repeated, level, skills and join date.",
+      "request": {
+        "method": "GET",
+        "url": "https://kwork.ru/user/%7Busername%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://kwork.ru/user/{username}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "kwork.ru",
+        "path": "/user/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "embedded": {
+          "regex": "window\\.stateData\\s*=\\s*(\\{)"
+        },
+        "pick": [
+          "username=userProfileName",
+          "sellerId=userProfileId",
+          "profession=userProfileProfession",
+          "rating=userRating",
+          "reviewCount=totalReviewsCount",
+          "ordersDone=orderDoneCount",
+          "completedPercent=orderDonePersent",
+          "onTimePercent=orderDoneIntimePersent",
+          "repeatOrdersPercent=orderDoneRepeatPersent",
+          "completedPercent3Months=orderDonePersent3Month",
+          "level=userSellerLevel",
+          "serviceCount=totalKworks",
+          "verified=isVerifiedWorker",
+          "joined=userProfileAddTime",
+          "lastOnline=lastOnlineAsString",
+          "skills=userSkills[*].name"
+        ]
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "the seller's username, from search or getService",
+          "example": "karina_elurra",
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "a Kwork username, e.g. karina_elurra"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "username": "nosuchuser_zzqx9183"
+          },
+          "expect": "input",
+          "purpose": "no such user"
+        }
+      ],
+      "links": [
+        {
+          "from": "sellerId",
+          "to": {
+            "op": "getSellerReviews",
+            "arg": "sellerId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getSellerReviews",
+      "description": "Reviews of a seller across all services, newest first, positive or negative.",
+      "request": {
+        "method": "POST",
+        "url": "https://kwork.ru/user/get_reviews",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "origin": "https://kwork.ru",
+          "x-requested-with": "XMLHttpRequest",
+          "content-type": "application/json"
+        },
+        "body": "{\"userId\":\"{sellerId}\",\"type\":\"positive\",\"offset\":0,\"limit\":10}"
+      },
+      "slots": [
+        {
+          "param": "sellerId",
+          "at": [
+            "body",
+            "json:/userId"
+          ]
+        },
+        {
+          "param": "kind",
+          "at": [
+            "body",
+            "json:/type"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "body",
+            "json:/offset"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "body",
+            "json:/limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://kwork.ru/user/karina_elurra"
+      },
+      "match": {
+        "method": "POST",
+        "host": "kwork.ru",
+        "path": "/user/get_reviews"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.reviews",
+        "pick": [
+          "reviewId=RID",
+          "isNegative=bad",
+          "comment=comment_source",
+          "sellerReply=answer.message",
+          "when=time_ago",
+          "unixTime=time_added",
+          "serviceId=PID"
+        ],
+        "key": "reviewId"
+      },
+      "params": [
+        {
+          "name": "sellerId",
+          "type": "string",
+          "required": true,
+          "description": "the seller's numeric id, from search, getService or getSeller",
+          "example": "474984",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "required": false,
+          "description": "positive or negative",
+          "default": "positive",
+          "enum": [
+            "positive",
+            "negative"
+          ]
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "reviews to skip: 0 for the first ones, then add limit each time",
+          "default": 0,
+          "min": 0
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "reviews to return",
+          "default": 10,
+          "min": 1,
+          "max": 30
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "sellerId": "474984",
+            "kind": "negative"
+          },
+          "expect": "result",
+          "purpose": "the negative ones only"
+        },
+        {
+          "args": {
+            "sellerId": "9832208",
+            "offset": 5,
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "another seller, the second five"
+        }
+      ]
+    },
+    {
+      "name": "listProjects",
+      "description": "Jobs buyers posted on the exchange, in the site's own order (not by date), with budget, offers so far and expiry.",
+      "request": {
+        "method": "GET",
+        "url": "https://kwork.ru/projects?c=%7BcategoryId%7D&keyword=&price-from=&price-to=%7BmaxPrice%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "categoryId",
+          "at": [
+            "query:c"
+          ]
+        },
+        {
+          "param": "keyword",
+          "at": [
+            "query:keyword"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:price-from"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:price-to"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://kwork.ru/projects?c={categoryId}&keyword={keyword}&price-from={minPrice}&price-to={maxPrice}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "kwork.ru",
+        "path": "/projects"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "embedded": {
+          "regex": "window\\.stateData\\s*=\\s*(\\{)"
+        },
+        "extract": "wantsListData.pagination.data",
+        "pick": [
+          "projectId=id",
+          "title=name",
+          "description",
+          "budget=priceLimit",
+          "acceptableUpTo=possiblePriceLimit",
+          "offers=kwork_count",
+          "categoryId=category_id",
+          "maxDays=max_days",
+          "posted=date_create",
+          "expires=date_expire",
+          "timeLeft"
+        ],
+        "key": "projectId"
+      },
+      "params": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "page number, 12 jobs a page",
+          "example": "2",
+          "default": "1",
+          "pattern": "[0-9]+",
+          "min": 1
+        },
+        {
+          "name": "categoryId",
+          "type": "string",
+          "required": false,
+          "description": "a category id: 11 development and IT, 15 design; all for every one",
+          "default": "all",
+          "pattern": "all|[0-9]+"
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "description": "words in the job"
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "lowest budget in roubles, compared with acceptableUpTo (the most the buyer would pay)",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "highest budget in roubles; the default is no limit",
+          "default": "100000000",
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "categoryId": "11",
+            "minPrice": "30000",
+            "page": "2"
+          },
+          "expect": "result",
+          "purpose": "development jobs from 30000 roubles, page 2"
+        },
+        {
+          "args": {
+            "keyword": "wordpress"
+          },
+          "expect": "result",
+          "purpose": "a keyword"
+        },
+        {
+          "args": {
+            "categoryId": "15",
+            "maxPrice": "3000"
+          },
+          "expect": "result",
+          "purpose": "cheap design jobs"
+        },
+        {
+          "args": {
+            "keyword": "zxqvunlikely983"
+          },
+          "expect": "empty",
+          "purpose": "nothing matches"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    }
+  ]
+}

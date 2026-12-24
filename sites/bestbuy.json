@@ -1,0 +1,615 @@
+{
+  "name": "bestbuy",
+  "displayName": "Best Buy",
+  "baseUrl": "https://www.bestbuy.com",
+  "description": "Best Buy US, signed out: search electronics with filters, compare names, ratings and review counts, price in USD, and customer reviews.",
+  "operations": [
+    {
+      "name": "searchProducts",
+      "description": "Search Best Buy with filters: the matching products in order, about 20 a page. The first few come with price (USD), rating and stock; the rest are SKUs for compareProducts. For one product's price, search its full title.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.bestbuy.com/site/searchpage.jsp?st=%7Bquery%7D&intl=nosplash&qp=%7Bfilters%7D&sp=%7Bsort%7D&cp=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:st"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "query:qp"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sp"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:cp"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.bestbuy.com/site/searchpage.jsp?st={query}&intl=nosplash&qp={filters}&sp={sort}&cp={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.bestbuy.com",
+        "path": "/site/searchpage.jsp"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "withBestMedia.placements[*].documentsGridView.sponsoredDocuments",
+        "pick": [
+          "skuId=product.skuId",
+          "title=product.name.short",
+          "brand=product.brand",
+          "kind=product.whatItIs[0]",
+          "price=product.price.customerPrice",
+          "rating=product.reviewInfo.averageRating",
+          "reviewCount=product.reviewInfo.reviewCount",
+          "buy=product.fulfillmentOptions.buttonStates[0].buttonState",
+          "sponsored=source",
+          "url=product.url.pdp"
+        ],
+        "embedded": {
+          "regex": "\"data\":\\{\"search\":(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "rtx 5070"
+        },
+        {
+          "name": "filters",
+          "type": "string",
+          "required": false,
+          "description": "filters from searchFilters, each code=option, joined with ^  For example brand_facet=MSI^condition_facet=New",
+          "default": ""
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Best-Match, Best-Selling, Best-Discount, Price-Low-To-High, Price-High-To-Low, Customer-Rating, New-Arrivals",
+          "default": "Best-Match",
+          "enum": [
+            "Best-Match",
+            "Best-Selling",
+            "Best-Discount",
+            "Price-Low-To-High",
+            "Price-High-To-Low",
+            "Customer-Rating",
+            "New-Arrivals"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "page number",
+          "default": 1,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "skuId",
+          "to": {
+            "op": "getRatings",
+            "arg": "skuId"
+          }
+        },
+        {
+          "from": "skuId",
+          "to": {
+            "op": "getReviews",
+            "arg": "skuId"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "query": "rtx 5070",
+            "filters": "brand_facet=MSI",
+            "sort": "Price-Low-To-High"
+          },
+          "expect": "result",
+          "purpose": "MSI only, cheapest first"
+        },
+        {
+          "args": {
+            "query": "wireless earbuds",
+            "sort": "Customer-Rating",
+            "page": 2
+          },
+          "expect": "result",
+          "purpose": "page 2 of another search"
+        }
+      ]
+    },
+    {
+      "name": "searchFilters",
+      "description": "The filters Best Buy offers for a search (brand, price, condition, deals, specs): each one's code, options and product counts.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.bestbuy.com/site/searchpage.jsp?st=%7Bquery%7D&intl=nosplash&qp=%7Bfilters%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:st"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "query:qp"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.bestbuy.com/site/searchpage.jsp?st={query}&intl=nosplash&qp={filters}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.bestbuy.com",
+        "path": "/site/searchpage.jsp"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "facets",
+        "pick": [
+          "filter=displayName",
+          "code=facetField",
+          "options=values[*].value",
+          "counts=values[*].count"
+        ],
+        "embedded": {
+          "regex": "\"data\":\\{\"search\":(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "rtx 5070"
+        },
+        {
+          "name": "filters",
+          "type": "string",
+          "required": false,
+          "description": "filters from searchFilters, each code=option, joined with ^  For example brand_facet=MSI^condition_facet=New",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "wireless earbuds"
+          },
+          "expect": "result",
+          "purpose": "another search has other filters"
+        }
+      ]
+    },
+    {
+      "name": "countResults",
+      "description": "How many products match a search.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.bestbuy.com/site/searchpage.jsp?st=%7Bquery%7D&intl=nosplash&qp=%7Bfilters%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:st"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "query:qp"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.bestbuy.com/site/searchpage.jsp?st={query}&intl=nosplash&qp={filters}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.bestbuy.com",
+        "path": "/site/searchpage.jsp"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "total=numFound",
+          "correctedQuery=suggestQueryInfo.correctedQuery"
+        ],
+        "embedded": {
+          "regex": "\"data\":\\{\"search\":(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "rtx 5070"
+        },
+        {
+          "name": "filters",
+          "type": "string",
+          "required": false,
+          "description": "filters from searchFilters, each code=option, joined with ^  For example brand_facet=MSI^condition_facet=New",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "rtx 5070",
+            "filters": "brand_facet=MSI"
+          },
+          "expect": "result",
+          "purpose": "MSI is a small part of the example's total"
+        }
+      ]
+    },
+    {
+      "name": "compareProducts",
+      "description": "Name, average rating, review count and link of several products at once, by SKU.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.bestbuy.com/suggest/v1/fragment/products/www?skuids=%7BskuIds%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.bestbuy.com/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-origin"
+        }
+      },
+      "slots": [
+        {
+          "param": "skuIds",
+          "at": [
+            "query:skuids"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.bestbuy.com/suggest/v1/fragment/products/www?skuids={skuIds}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.bestbuy.com",
+        "path": "/suggest/v1/fragment/products/www"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "products",
+        "pick": [
+          "skuId=skuid",
+          "title=skushortlabel",
+          "rating=customerrating_facet",
+          "reviewCount=numberofreviews_facet",
+          "path=pdpUrl"
+        ]
+      },
+      "params": [
+        {
+          "name": "skuIds",
+          "type": "string",
+          "required": true,
+          "description": "SKUs from searchProducts joined with commas, up to 20",
+          "example": "6619436,6614740",
+          "pattern": "\\d[\\d,]*",
+          "hint": "digits and commas, e.g. 6619436,6614740"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "skuId",
+          "to": {
+            "op": "getRatings",
+            "arg": "skuId"
+          }
+        },
+        {
+          "from": "skuId",
+          "to": {
+            "op": "getReviews",
+            "arg": "skuId"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "skuIds": "6376553"
+          },
+          "expect": "result",
+          "purpose": "one other product"
+        }
+      ]
+    },
+    {
+      "name": "getRatings",
+      "description": "A product's rating summary: average, review count, share who recommend it, how many gave each star, and the pros and cons named most, with counts.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.bestbuy.com/ugc/v2/reviews?page=1&pageSize=1&sku=%7BskuId%7D&sort=MOST_RECENT",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.bestbuy.com/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-origin"
+        }
+      },
+      "slots": [
+        {
+          "param": "skuId",
+          "at": [
+            "query:sku"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.bestbuy.com/ugc/v2/reviews?page=1&pageSize=1&sku={skuId}&sort=MOST_RECENT"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.bestbuy.com",
+        "path": "/ugc/v2/reviews"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "stats",
+        "pick": [
+          "skuId=sku",
+          "average=overallStats.averageOverallRating",
+          "reviewCount=overallStats.totalReviewCount",
+          "recommendedPercent=overallStats.recommendedPercent",
+          "verifiedPurchaseCount",
+          "stars=distribution[*].value",
+          "counts=distribution[*].count",
+          "percents=distribution[*].roundedPercent",
+          "pros=prosDistribution[*].value",
+          "prosCounts=prosDistribution[*].count",
+          "cons=consDistribution[*].value",
+          "consCounts=consDistribution[*].count"
+        ]
+      },
+      "params": [
+        {
+          "name": "skuId",
+          "type": "string",
+          "required": true,
+          "description": "skuId from searchProducts, or the number after /sku/ or skuId= in a product link",
+          "example": "6619436",
+          "pattern": "\\d{7,8}",
+          "hint": "7 or 8 digits, e.g. 6376553"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "skuId": "6376553"
+          },
+          "expect": "result",
+          "purpose": "another product"
+        }
+      ]
+    },
+    {
+      "name": "getReviews",
+      "description": "Customer reviews of a product, 20 a page: rating, title, text, date, verified purchase and helpful votes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.bestbuy.com/ugc/v2/reviews?page=%7Bpage%7D&pageSize=20&sku=%7BskuId%7D&sort=%7Bsort%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.bestbuy.com/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-origin"
+        }
+      },
+      "slots": [
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "skuId",
+          "at": [
+            "query:sku"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.bestbuy.com/ugc/v2/reviews?page={page}&pageSize=20&sku={skuId}&sort={sort}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.bestbuy.com",
+        "path": "/ugc/v2/reviews"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "topics",
+        "pick": [
+          "rating",
+          "title",
+          "text",
+          "date=submissionTime",
+          "recommended",
+          "daysOwned=daysOfOwnership",
+          "helpfulVotes=positiveFeedbackCount",
+          "unhelpfulVotes=negativeFeedbackCount"
+        ]
+      },
+      "params": [
+        {
+          "name": "skuId",
+          "type": "string",
+          "required": true,
+          "description": "skuId from searchProducts, or the number after /sku/ or skuId= in a product link",
+          "example": "6619436",
+          "pattern": "\\d{7,8}",
+          "hint": "7 or 8 digits, e.g. 6376553"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "MOST_RECENT, MOST_HELPFUL, HIGHEST_RATING or LOWEST_RATING",
+          "default": "MOST_RECENT",
+          "enum": [
+            "MOST_RECENT",
+            "MOST_HELPFUL",
+            "HIGHEST_RATING",
+            "LOWEST_RATING"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "page number, 20 reviews a page",
+          "default": 1,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      },
+      "checks": [
+        {
+          "args": {
+            "skuId": "6376553",
+            "sort": "LOWEST_RATING"
+          },
+          "expect": "result",
+          "purpose": "another product, worst first"
+        }
+      ]
+    }
+  ]
+}
