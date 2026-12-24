@@ -1,0 +1,1258 @@
+{
+  "name": "usaspending",
+  "displayName": "USAspending.gov",
+  "baseUrl": "https://www.usaspending.gov",
+  "description": "Search US federal contracts and grants, read an award and its changes over time, and rank recipients.",
+  "operations": [
+    {
+      "name": "searchAwards",
+      "description": "Search federal awards by words of their description, with recipient, amount in US dollars, agency and dates.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.usaspending.gov/api/v2/search/spending_by_award/",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"filters\": {\"award_type_codes\": [\"A\", \"B\", \"C\", \"D\"], \"time_period\": [{\"start_date\": \"{from}\", \"end_date\": \"{to}\"}], \"keywords\": [\"{keyword}\"]}, \"fields\": [\"Award ID\", \"Recipient Name\", \"Award Amount\", \"Awarding Agency\", \"Awarding Sub Agency\", \"Start Date\", \"End Date\", \"Description\", \"generated_internal_id\", \"Last Modified Date\"], \"sort\": \"{sort}\", \"order\": \"{order}\", \"page\": 1, \"limit\": 25, \"subawards\": false}"
+      },
+      "slots": [
+        {
+          "param": "awardTypes",
+          "at": [
+            "body",
+            "json:/filters/award_type_codes"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "body",
+            "json:/filters/time_period/0/start_date"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "body",
+            "json:/filters/time_period/0/end_date"
+          ]
+        },
+        {
+          "param": "keyword",
+          "at": [
+            "body",
+            "json:/filters/keywords/0"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "body",
+            "json:/sort"
+          ]
+        },
+        {
+          "param": "order",
+          "at": [
+            "body",
+            "json:/order"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "body",
+            "json:/page"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "body",
+            "json:/limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.usaspending.gov/search"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.usaspending.gov",
+        "path": "/api/v2/search/spending_by_award/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "awardId=generated_internal_id",
+          "awardNumber=[\"Award ID\"]",
+          "recipient=[\"Recipient Name\"]",
+          "amountUsd=[\"Award Amount\"]",
+          "agency=[\"Awarding Agency\"]",
+          "subAgency=[\"Awarding Sub Agency\"]",
+          "startDate=[\"Start Date\"]",
+          "endDate=[\"End Date\"]",
+          "description=Description",
+          "lastModified=[\"Last Modified Date\"]"
+        ],
+        "key": "awardId",
+        "shape": {
+          "results[].generated_internal_id": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": true,
+          "description": "Words of the award description, at least three letters.",
+          "example": "drone",
+          "pattern": "[^\\x00-\\x1f]{3,}",
+          "hint": "at least 3 characters"
+        },
+        {
+          "name": "awardTypes",
+          "type": "array",
+          "required": false,
+          "description": "Award type codes as a JSON list, all of one group: contracts [\"A\",\"B\",\"C\",\"D\"], contract vehicles [\"IDV_A\",\"IDV_B\",\"IDV_C\",\"IDV_D\",\"IDV_E\"], grants [\"02\",\"03\",\"04\",\"05\"], direct payments [\"06\",\"10\"].",
+          "default": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First day of award activity to include, 2007-10-01 or later.",
+          "default": "2007-10-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last day of award activity to include.",
+          "default": "2099-09-30",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "What to order by, largest or latest first.",
+          "default": "Award Amount",
+          "enum": [
+            "Award Amount",
+            "Start Date",
+            "End Date",
+            "Last Modified Date",
+            "Recipient Name"
+          ]
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "description": "desc or asc.",
+          "default": "desc",
+          "enum": [
+            "desc",
+            "asc"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Awards per page, from 1 to 100.",
+          "example": 25,
+          "default": 25,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "keyword": "wildfire",
+            "awardTypes": "[\"02\",\"03\",\"04\",\"05\"]",
+            "from": "2022-10-01",
+            "to": "2023-09-30",
+            "sort": "Start Date",
+            "order": "asc",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Every argument at once: fiscal year 2023 grants on wildfire, earliest start first."
+        },
+        {
+          "args": {
+            "keyword": "zzqqxxwvnothing"
+          },
+          "expect": "empty",
+          "purpose": "Words in no award."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "awardId",
+          "to": {
+            "op": "getAward",
+            "arg": "awardId"
+          }
+        },
+        {
+          "from": "awardId",
+          "to": {
+            "op": "listAwardActions",
+            "arg": "awardId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listRecipientAwards",
+      "description": "List the awards of a company, university or other recipient, by name or UEI.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.usaspending.gov/api/v2/search/spending_by_award/",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"filters\": {\"award_type_codes\": [\"A\", \"B\", \"C\", \"D\"], \"time_period\": [{\"start_date\": \"{from}\", \"end_date\": \"{to}\"}], \"recipient_search_text\": [\"{recipient}\"]}, \"fields\": [\"Award ID\", \"Recipient Name\", \"Award Amount\", \"Awarding Agency\", \"Awarding Sub Agency\", \"Start Date\", \"End Date\", \"Description\", \"generated_internal_id\", \"Last Modified Date\"], \"sort\": \"{sort}\", \"order\": \"{order}\", \"page\": 1, \"limit\": 25, \"subawards\": false}"
+      },
+      "slots": [
+        {
+          "param": "awardTypes",
+          "at": [
+            "body",
+            "json:/filters/award_type_codes"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "body",
+            "json:/filters/time_period/0/start_date"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "body",
+            "json:/filters/time_period/0/end_date"
+          ]
+        },
+        {
+          "param": "recipient",
+          "at": [
+            "body",
+            "json:/filters/recipient_search_text/0"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "body",
+            "json:/sort"
+          ]
+        },
+        {
+          "param": "order",
+          "at": [
+            "body",
+            "json:/order"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "body",
+            "json:/page"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "body",
+            "json:/limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.usaspending.gov/search"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.usaspending.gov",
+        "path": "/api/v2/search/spending_by_award/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "awardId=generated_internal_id",
+          "awardNumber=[\"Award ID\"]",
+          "recipient=[\"Recipient Name\"]",
+          "amountUsd=[\"Award Amount\"]",
+          "agency=[\"Awarding Agency\"]",
+          "subAgency=[\"Awarding Sub Agency\"]",
+          "startDate=[\"Start Date\"]",
+          "endDate=[\"End Date\"]",
+          "description=Description",
+          "lastModified=[\"Last Modified Date\"]"
+        ],
+        "key": "awardId",
+        "shape": {
+          "results[].generated_internal_id": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "recipient",
+          "type": "string",
+          "required": true,
+          "description": "Recipient name as USAspending spells it, part of it, or its UEI.",
+          "example": "GENERAL ATOMICS AERONAUTICAL SYSTEMS",
+          "pattern": "[^\\x00-\\x1f]{3,}",
+          "hint": "at least 3 characters"
+        },
+        {
+          "name": "awardTypes",
+          "type": "array",
+          "required": false,
+          "description": "Award type codes as a JSON list, all of one group: contracts [\"A\",\"B\",\"C\",\"D\"], contract vehicles [\"IDV_A\",\"IDV_B\",\"IDV_C\",\"IDV_D\",\"IDV_E\"], grants [\"02\",\"03\",\"04\",\"05\"], direct payments [\"06\",\"10\"].",
+          "default": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First day of award activity to include, 2007-10-01 or later.",
+          "default": "2007-10-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last day of award activity to include.",
+          "default": "2099-09-30",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "What to order by, largest or latest first.",
+          "default": "Award Amount",
+          "enum": [
+            "Award Amount",
+            "Start Date",
+            "End Date",
+            "Last Modified Date",
+            "Recipient Name"
+          ]
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "description": "desc or asc.",
+          "default": "desc",
+          "enum": [
+            "desc",
+            "asc"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Awards per page, from 1 to 100.",
+          "example": 25,
+          "default": 25,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "recipient": "TEXTRON SYSTEMS CORPORATION",
+            "sort": "Start Date",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Another recipient, latest first."
+        },
+        {
+          "args": {
+            "recipient": "zzqqxxwvnothing"
+          },
+          "expect": "empty",
+          "purpose": "No such recipient."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "awardId",
+          "to": {
+            "op": "getAward",
+            "arg": "awardId"
+          }
+        },
+        {
+          "from": "awardId",
+          "to": {
+            "op": "listAwardActions",
+            "arg": "awardId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listAgencyAwards",
+      "description": "Search the awards of one agency by words of their description.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.usaspending.gov/api/v2/search/spending_by_award/",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"filters\": {\"award_type_codes\": [\"A\", \"B\", \"C\", \"D\"], \"time_period\": [{\"start_date\": \"{from}\", \"end_date\": \"{to}\"}], \"agencies\": [{\"type\": \"awarding\", \"tier\": \"toptier\", \"name\": \"{agency}\"}], \"keywords\": [\"{keyword}\"]}, \"fields\": [\"Award ID\", \"Recipient Name\", \"Award Amount\", \"Awarding Agency\", \"Awarding Sub Agency\", \"Start Date\", \"End Date\", \"Description\", \"generated_internal_id\", \"Last Modified Date\"], \"sort\": \"{sort}\", \"order\": \"{order}\", \"page\": 1, \"limit\": 25, \"subawards\": false}"
+      },
+      "slots": [
+        {
+          "param": "awardTypes",
+          "at": [
+            "body",
+            "json:/filters/award_type_codes"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "body",
+            "json:/filters/time_period/0/start_date"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "body",
+            "json:/filters/time_period/0/end_date"
+          ]
+        },
+        {
+          "param": "agency",
+          "at": [
+            "body",
+            "json:/filters/agencies/0/name"
+          ]
+        },
+        {
+          "param": "keyword",
+          "at": [
+            "body",
+            "json:/filters/keywords/0"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "body",
+            "json:/sort"
+          ]
+        },
+        {
+          "param": "order",
+          "at": [
+            "body",
+            "json:/order"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "body",
+            "json:/page"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "body",
+            "json:/limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.usaspending.gov/search"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.usaspending.gov",
+        "path": "/api/v2/search/spending_by_award/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "awardId=generated_internal_id",
+          "awardNumber=[\"Award ID\"]",
+          "recipient=[\"Recipient Name\"]",
+          "amountUsd=[\"Award Amount\"]",
+          "agency=[\"Awarding Agency\"]",
+          "subAgency=[\"Awarding Sub Agency\"]",
+          "startDate=[\"Start Date\"]",
+          "endDate=[\"End Date\"]",
+          "description=Description",
+          "lastModified=[\"Last Modified Date\"]"
+        ],
+        "key": "awardId",
+        "shape": {
+          "results[].generated_internal_id": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "agency",
+          "type": "string",
+          "required": true,
+          "description": "Agency name from listAgencies, such as Department of the Interior.",
+          "example": "Department of the Interior",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": true,
+          "description": "Words of the award description, at least three letters.",
+          "example": "drone",
+          "pattern": "[^\\x00-\\x1f]{3,}",
+          "hint": "at least 3 characters"
+        },
+        {
+          "name": "awardTypes",
+          "type": "array",
+          "required": false,
+          "description": "Award type codes as a JSON list, all of one group: contracts [\"A\",\"B\",\"C\",\"D\"], contract vehicles [\"IDV_A\",\"IDV_B\",\"IDV_C\",\"IDV_D\",\"IDV_E\"], grants [\"02\",\"03\",\"04\",\"05\"], direct payments [\"06\",\"10\"].",
+          "default": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First day of award activity to include, 2007-10-01 or later.",
+          "default": "2007-10-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last day of award activity to include.",
+          "default": "2099-09-30",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "What to order by, largest or latest first.",
+          "default": "Award Amount",
+          "enum": [
+            "Award Amount",
+            "Start Date",
+            "End Date",
+            "Last Modified Date",
+            "Recipient Name"
+          ]
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "description": "desc or asc.",
+          "default": "desc",
+          "enum": [
+            "desc",
+            "asc"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Awards per page, from 1 to 100.",
+          "example": 25,
+          "default": 25,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "agency": "Department of Agriculture",
+            "keyword": "drone",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Another agency."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "awardId",
+          "to": {
+            "op": "getAward",
+            "arg": "awardId"
+          }
+        },
+        {
+          "from": "awardId",
+          "to": {
+            "op": "listAwardActions",
+            "arg": "awardId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "countAwards",
+      "description": "Count the awards that match words of the description, by kind of award.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.usaspending.gov/api/v2/search/spending_by_award_count/",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"filters\": {\"keywords\": [\"{keyword}\"], \"time_period\": [{\"start_date\": \"{from}\", \"end_date\": \"{to}\"}]}}"
+      },
+      "slots": [
+        {
+          "param": "keyword",
+          "at": [
+            "body",
+            "json:/filters/keywords/0"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "body",
+            "json:/filters/time_period/0/start_date"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "body",
+            "json:/filters/time_period/0/end_date"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.usaspending.gov/search"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.usaspending.gov",
+        "path": "/api/v2/search/spending_by_award_count/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "contracts",
+          "contractVehicles=idvs",
+          "grants",
+          "directPayments=direct_payments",
+          "loans",
+          "other"
+        ],
+        "shape": {
+          "results.contracts": "number"
+        }
+      },
+      "params": [
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": true,
+          "description": "Words of the award description, at least three letters.",
+          "example": "drone",
+          "pattern": "[^\\x00-\\x1f]{3,}",
+          "hint": "at least 3 characters"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First day of award activity to include, 2007-10-01 or later.",
+          "default": "2007-10-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last day of award activity to include.",
+          "default": "2099-09-30",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "keyword": "drone",
+            "from": "2022-10-01",
+            "to": "2023-09-30"
+          },
+          "expect": "result",
+          "purpose": "One fiscal year."
+        }
+      ]
+    },
+    {
+      "name": "getAward",
+      "description": "Read one award: recipient, obligated and potential amounts, agencies, period, competition, codes and place of performance.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.usaspending.gov/api/v2/awards/%7BawardId%7D/",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "awardId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.usaspending.gov/api/v2/awards/{awardId}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.usaspending.gov",
+        "path": "/api/v2/awards/*/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "awardId=generated_unique_award_id",
+          "awardNumber=piid",
+          "grantNumber=fain",
+          "category",
+          "type=type_description",
+          "description",
+          "recipient=recipient.recipient_name",
+          "recipientUei=recipient.recipient_uei",
+          "parentRecipient=recipient.parent_recipient_name",
+          "recipientState=recipient.location.state_code",
+          "obligatedUsd=total_obligation",
+          "exercisedOptionsUsd=base_exercised_options",
+          "potentialUsd=base_and_all_options",
+          "outlayedUsd=total_account_outlay",
+          "subawardCount=subaward_count",
+          "subawardUsd=total_subaward_amount",
+          "signed=date_signed",
+          "startDate=period_of_performance.start_date",
+          "endDate=period_of_performance.end_date",
+          "potentialEndDate=period_of_performance.potential_end_date",
+          "lastModified=period_of_performance.last_modified_date",
+          "awardingAgency=awarding_agency.toptier_agency.name",
+          "awardingOffice=awarding_agency.office_agency_name",
+          "fundingAgency=funding_agency.toptier_agency.name",
+          "fundingOffice=funding_agency.office_agency_name",
+          "competition=latest_transaction_contract_data.extent_competed_description",
+          "offersReceived=latest_transaction_contract_data.number_of_offers_received",
+          "pricing=latest_transaction_contract_data.type_of_contract_pricing_description",
+          "setAside=latest_transaction_contract_data.type_set_aside_description",
+          "naics=latest_transaction_contract_data.naics_description",
+          "productOrService=latest_transaction_contract_data.product_or_service_description",
+          "assistanceListings=cfda_info",
+          "placeOfPerformance=place_of_performance",
+          "parentAward=parent_award"
+        ],
+        "shape": {
+          "generated_unique_award_id": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "awardId",
+          "type": "string",
+          "required": true,
+          "description": "The awardId of a search result.",
+          "example": "CONT_AWD_W912CH26CA009_9700_-NONE-_-NONE-",
+          "pattern": "[A-Za-z0-9_. &/-]+",
+          "hint": "an id such as CONT_AWD_..._..."
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "awardId": "CONT_AWD_NOPE"
+          },
+          "expect": "input",
+          "purpose": "No such award."
+        }
+      ]
+    },
+    {
+      "name": "listAwardActions",
+      "description": "List the changes to an award over time: date, kind of action, modification number and dollars obligated.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.usaspending.gov/api/v2/transactions/",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"award_id\": \"{awardId}\", \"page\": 1, \"limit\": 50, \"sort\": \"action_date\", \"order\": \"{order}\"}"
+      },
+      "slots": [
+        {
+          "param": "awardId",
+          "at": [
+            "body",
+            "json:/award_id"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "body",
+            "json:/page"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "body",
+            "json:/limit"
+          ]
+        },
+        {
+          "param": "order",
+          "at": [
+            "body",
+            "json:/order"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.usaspending.gov/search"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.usaspending.gov",
+        "path": "/api/v2/transactions/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "date=action_date",
+          "action=action_type_description",
+          "modification=modification_number",
+          "obligatedUsd=federal_action_obligation",
+          "description"
+        ]
+      },
+      "params": [
+        {
+          "name": "awardId",
+          "type": "string",
+          "required": true,
+          "description": "The awardId of a search result.",
+          "example": "CONT_AWD_W912CH26CA009_9700_-NONE-_-NONE-",
+          "pattern": "[A-Za-z0-9_. &/-]+",
+          "hint": "an id such as CONT_AWD_..._..."
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of actions.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Actions per page, from 1 to 5000.",
+          "example": 2,
+          "default": 50,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 5000",
+          "min": 1,
+          "max": 5000
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "description": "desc for the latest first, asc for the first.",
+          "default": "desc",
+          "enum": [
+            "desc",
+            "asc"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      },
+      "checks": [
+        {
+          "args": {
+            "awardId": "CONT_AWD_W912CH26CA009_9700_-NONE-_-NONE-",
+            "order": "asc",
+            "page": 2,
+            "limit": 2
+          },
+          "expect": "result",
+          "purpose": "First actions first."
+        }
+      ]
+    },
+    {
+      "name": "topRecipients",
+      "description": "Rank recipients by dollars obligated on awards whose description has the words.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.usaspending.gov/api/v2/search/spending_by_category/recipient/",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"filters\": {\"award_type_codes\": [\"A\", \"B\", \"C\", \"D\"], \"time_period\": [{\"start_date\": \"{from}\", \"end_date\": \"{to}\"}], \"keywords\": [\"{keyword}\"]}, \"category\": \"recipient\", \"page\": 1, \"limit\": 10}"
+      },
+      "slots": [
+        {
+          "param": "awardTypes",
+          "at": [
+            "body",
+            "json:/filters/award_type_codes"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "body",
+            "json:/filters/time_period/0/start_date"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "body",
+            "json:/filters/time_period/0/end_date"
+          ]
+        },
+        {
+          "param": "keyword",
+          "at": [
+            "body",
+            "json:/filters/keywords/0"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "body",
+            "json:/page"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "body",
+            "json:/limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.usaspending.gov/search"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.usaspending.gov",
+        "path": "/api/v2/search/spending_by_category/recipient/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "recipient=name",
+          "uei",
+          "obligatedUsd=amount"
+        ]
+      },
+      "params": [
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": true,
+          "description": "Words of the award description, at least three letters.",
+          "example": "drone",
+          "pattern": "[^\\x00-\\x1f]{3,}",
+          "hint": "at least 3 characters"
+        },
+        {
+          "name": "awardTypes",
+          "type": "array",
+          "required": false,
+          "description": "Award type codes as a JSON list, all of one group: contracts [\"A\",\"B\",\"C\",\"D\"], contract vehicles [\"IDV_A\",\"IDV_B\",\"IDV_C\",\"IDV_D\",\"IDV_E\"], grants [\"02\",\"03\",\"04\",\"05\"], direct payments [\"06\",\"10\"].",
+          "default": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First day of award activity to include, 2007-10-01 or later.",
+          "default": "2007-10-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last day of award activity to include.",
+          "default": "2099-09-30",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Recipients per page, from 1 to 100.",
+          "example": 10,
+          "default": 10,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "keyword": "wildfire",
+            "awardTypes": "[\"02\",\"03\",\"04\",\"05\"]",
+            "from": "2022-10-01",
+            "to": "2023-09-30",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Every argument at once."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "recipient",
+          "to": {
+            "op": "listRecipientAwards",
+            "arg": "recipient"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listAgencies",
+      "description": "List the top-level agencies with their budget this fiscal year.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.usaspending.gov/api/v2/references/toptier_agencies/",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.usaspending.gov/api/v2/references/toptier_agencies/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.usaspending.gov",
+        "path": "/api/v2/references/toptier_agencies/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "agency=agency_name",
+          "abbreviation",
+          "code=toptier_code",
+          "slug=agency_slug",
+          "budgetUsd=budget_authority_amount",
+          "obligatedUsd=obligated_amount",
+          "outlayedUsd=outlay_amount",
+          "fiscalYear=active_fy"
+        ]
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "agency",
+          "to": {
+            "op": "listAgencyAwards",
+            "arg": "agency"
+          }
+        }
+      ]
+    }
+  ]
+}
