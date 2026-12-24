@@ -128,6 +128,7 @@ export async function shareOps(
   // One read of the site: every upload below is built from the ops replayed and checked here, so another
   // process learning the op meanwhile cannot put its op under this op's proof.
   let read: Site | undefined;
+  let session: ReturnType<typeof loadSession>;
   try {
     read = loadSite(site)?.site;
     // planned from this read alone: a site saved meanwhile is the next share's
@@ -147,17 +148,12 @@ export async function shareOps(
       spec: read,
     };
     p = plan(site, planned);
+    session = loadSession(p.site);
   } catch (e) {
     return ops.map((op) => ({ site, op, shared: false, reason: (e as Error).message.split("\n")[0] }));
   }
   const spec = read;
   const share = loadSettings().share;
-  let session: ReturnType<typeof loadSession>;
-  try {
-    session = loadSession(p.site);
-  } catch (e) {
-    return ops.map((op) => ({ site, op, shared: false, reason: (e as Error).message.split("\n")[0] }));
-  }
   const out: ShareOutcome[] = [];
   for (let op of p.ops) {
     const base = {
