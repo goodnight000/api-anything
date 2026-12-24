@@ -1,0 +1,749 @@
+{
+  "name": "govinfo",
+  "displayName": "GovInfo",
+  "baseUrl": "https://www.govinfo.gov",
+  "description": "Track US bills through Congress (status, actions, related bills, texts) and search federal publications.",
+  "aliases": [
+    "congress.gov"
+  ],
+  "operations": [
+    {
+      "name": "getBill",
+      "description": "Read where a bill stands: title, sponsor, latest action, public law number, committees, policy area and summaries.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/%7Bcongress%7D/%7Btype%7D/BILLSTATUS-%7Bcongress%7D%7Btype%7D%7Bnumber%7D.xml",
+        "headers": {
+          "accept": "application/xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "congress",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "type",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "number",
+          "at": [
+            "path:4"
+          ],
+          "template": "BILLSTATUS-{congress}{type}{number}.xml"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/{congress}/{type}/BILLSTATUS-{congress}{type}{number}.xml"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.govinfo.gov",
+        "path": "/bulkdata/BILLSTATUS/*/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "application/xml",
+        "html": {
+          "items": "billstatus:has(bill)",
+          "fields": {
+            "title": "bill > title",
+            "type": "bill > type",
+            "number": "bill > number",
+            "congress": "bill > congress",
+            "introduced": "introduceddate",
+            "originChamber": "originchamber",
+            "sponsor": "bill > sponsors > item > fullname",
+            "latestActionDate": "bill > latestaction > actiondate",
+            "latestAction": "bill > latestaction > text",
+            "laws": "all:bill > laws > item > number",
+            "committees": "all:bill > committees > item > name",
+            "policyArea": "bill > policyarea > name",
+            "summaries": "all:bill > summaries > summary > text, bill > summaries > summary > cdata > text",
+            "summaryStages": "all:bill > summaries > summary > actiondesc",
+            "shortTitles": "all:bill > titles > item > title",
+            "costEstimates": "all:cbocostestimates > item > url",
+            "updated": "updatedate",
+            "url": "legislationurl"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "congress",
+          "type": "number",
+          "required": true,
+          "description": "Congress number: 119 is 2025 and 2026.",
+          "example": 119,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 108 to 200",
+          "min": 108,
+          "max": 200
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "hr or s for bills, hjres or sjres for joint resolutions, hconres or sconres, hres or sres.",
+          "example": "hr",
+          "enum": [
+            "hr",
+            "s",
+            "hjres",
+            "sjres",
+            "hconres",
+            "sconres",
+            "hres",
+            "sres"
+          ]
+        },
+        {
+          "name": "number",
+          "type": "string",
+          "required": true,
+          "description": "Bill number.",
+          "example": "1",
+          "pattern": "[1-9][0-9]{0,5}",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "congress": 118,
+            "type": "s",
+            "number": "1"
+          },
+          "expect": "result",
+          "purpose": "A Senate bill."
+        },
+        {
+          "args": {
+            "congress": 119,
+            "type": "hr",
+            "number": "99999"
+          },
+          "expect": "input",
+          "purpose": "No such bill."
+        }
+      ]
+    },
+    {
+      "name": "listBillActions",
+      "description": "List everything that happened to a bill, latest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/%7Bcongress%7D/%7Btype%7D/BILLSTATUS-%7Bcongress%7D%7Btype%7D%7Bnumber%7D.xml",
+        "headers": {
+          "accept": "application/xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "congress",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "type",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "number",
+          "at": [
+            "path:4"
+          ],
+          "template": "BILLSTATUS-{congress}{type}{number}.xml"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/{congress}/{type}/BILLSTATUS-{congress}{type}{number}.xml"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.govinfo.gov",
+        "path": "/bulkdata/BILLSTATUS/*/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "application/xml",
+        "html": {
+          "items": "bill > actions > item",
+          "fields": {
+            "date": "actiondate",
+            "time": "actiontime",
+            "action": "text",
+            "stage": "type",
+            "source": "sourcesystem > name",
+            "committee": "committees > item > name",
+            "rollCall": "recordedvotes > recordedvote > url"
+          },
+          "empty": "billstatus > bill"
+        }
+      },
+      "params": [
+        {
+          "name": "congress",
+          "type": "number",
+          "required": true,
+          "description": "Congress number: 119 is 2025 and 2026.",
+          "example": 119,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 108 to 200",
+          "min": 108,
+          "max": 200
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "hr or s for bills, hjres or sjres for joint resolutions, hconres or sconres, hres or sres.",
+          "example": "hr",
+          "enum": [
+            "hr",
+            "s",
+            "hjres",
+            "sjres",
+            "hconres",
+            "sconres",
+            "hres",
+            "sres"
+          ]
+        },
+        {
+          "name": "number",
+          "type": "string",
+          "required": true,
+          "description": "Bill number.",
+          "example": "1",
+          "pattern": "[1-9][0-9]{0,5}",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "congress": 119,
+            "type": "hr",
+            "number": "99999"
+          },
+          "expect": "input",
+          "purpose": "No such bill."
+        }
+      ]
+    },
+    {
+      "name": "listRelatedBills",
+      "description": "List bills related to a bill, with how they are related and their latest action.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/%7Bcongress%7D/%7Btype%7D/BILLSTATUS-%7Bcongress%7D%7Btype%7D%7Bnumber%7D.xml",
+        "headers": {
+          "accept": "application/xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "congress",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "type",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "number",
+          "at": [
+            "path:4"
+          ],
+          "template": "BILLSTATUS-{congress}{type}{number}.xml"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/{congress}/{type}/BILLSTATUS-{congress}{type}{number}.xml"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.govinfo.gov",
+        "path": "/bulkdata/BILLSTATUS/*/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "application/xml",
+        "html": {
+          "items": "bill > relatedbills > item",
+          "fields": {
+            "type": "type",
+            "number": "number",
+            "congress": "congress",
+            "title": "title",
+            "relationship": "relationshipdetails > item > type",
+            "latestActionDate": "latestaction > actiondate",
+            "latestAction": "latestaction > text"
+          },
+          "empty": "billstatus > bill"
+        }
+      },
+      "params": [
+        {
+          "name": "congress",
+          "type": "number",
+          "required": true,
+          "description": "Congress number: 119 is 2025 and 2026.",
+          "example": 119,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 108 to 200",
+          "min": 108,
+          "max": 200
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "hr or s for bills, hjres or sjres for joint resolutions, hconres or sconres, hres or sres.",
+          "example": "hr",
+          "enum": [
+            "hr",
+            "s",
+            "hjres",
+            "sjres",
+            "hconres",
+            "sconres",
+            "hres",
+            "sres"
+          ]
+        },
+        {
+          "name": "number",
+          "type": "string",
+          "required": true,
+          "description": "Bill number.",
+          "example": "1",
+          "pattern": "[1-9][0-9]{0,5}",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "congress": 119,
+            "type": "hr",
+            "number": "99999"
+          },
+          "expect": "input",
+          "purpose": "No such bill."
+        }
+      ]
+    },
+    {
+      "name": "listBillVersions",
+      "description": "List the published texts of a bill, newest first, with the package id getBillText takes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/%7Bcongress%7D/%7Btype%7D/BILLSTATUS-%7Bcongress%7D%7Btype%7D%7Bnumber%7D.xml",
+        "headers": {
+          "accept": "application/xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "congress",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "type",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "number",
+          "at": [
+            "path:4"
+          ],
+          "template": "BILLSTATUS-{congress}{type}{number}.xml"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.govinfo.gov/bulkdata/BILLSTATUS/{congress}/{type}/BILLSTATUS-{congress}{type}{number}.xml"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.govinfo.gov",
+        "path": "/bulkdata/BILLSTATUS/*/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "application/xml",
+        "html": {
+          "items": "bill > textversions > item",
+          "fields": {
+            "version": "type",
+            "date": "date",
+            "url": "formats > item > url"
+          },
+          "empty": "billstatus > bill"
+        },
+        "pick": [
+          "version",
+          "date",
+          "packageId=url~(BILLS-[0-9]+[a-z]+[0-9]+[a-z]+)",
+          "url"
+        ]
+      },
+      "params": [
+        {
+          "name": "congress",
+          "type": "number",
+          "required": true,
+          "description": "Congress number: 119 is 2025 and 2026.",
+          "example": 119,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 108 to 200",
+          "min": 108,
+          "max": 200
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "hr or s for bills, hjres or sjres for joint resolutions, hconres or sconres, hres or sres.",
+          "example": "hr",
+          "enum": [
+            "hr",
+            "s",
+            "hjres",
+            "sjres",
+            "hconres",
+            "sconres",
+            "hres",
+            "sres"
+          ]
+        },
+        {
+          "name": "number",
+          "type": "string",
+          "required": true,
+          "description": "Bill number.",
+          "example": "1",
+          "pattern": "[1-9][0-9]{0,5}",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "congress": 119,
+            "type": "hr",
+            "number": "99999"
+          },
+          "expect": "input",
+          "purpose": "No such bill."
+        }
+      ],
+      "links": [
+        {
+          "from": "packageId",
+          "to": {
+            "op": "getBillText",
+            "arg": "packageId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getBillText",
+      "description": "Read the text of one version of a bill.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.govinfo.gov/content/pkg/%7BpackageId%7D/html/%7BpackageId%7D.htm",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "packageId",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "packageId",
+          "at": [
+            "path:4"
+          ],
+          "template": "{packageId}.htm"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.govinfo.gov/content/pkg/{packageId}/html/{packageId}.htm"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.govinfo.gov",
+        "path": "/content/pkg/*/html/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "body",
+          "fields": {
+            "text": "pre"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "packageId",
+          "type": "string",
+          "required": true,
+          "description": "The packageId of listBillVersions or searchDocuments: BILLS-, congress, type, number and version, such as BILLS-119hr1enr.",
+          "example": "BILLS-119hres1708ih",
+          "pattern": "BILLS-[0-9]+[a-z]+[0-9]+[a-z]+",
+          "hint": "such as BILLS-119hr1enr"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    },
+    {
+      "name": "searchDocuments",
+      "description": "Search US government publications: bills, laws, regulations, the Congressional Record, hearings, reports and court opinions.",
+      "request": {
+        "method": "POST",
+        "url": "https://www.govinfo.gov/wssearch/search",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"query\": \"{query}\", \"offset\": 0, \"pageSize\": 10, \"historical\": false, \"sortBy\": \"{sort}\"}"
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "body",
+            "json:/query"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "body",
+            "json:/offset"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "body",
+            "json:/pageSize"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "body",
+            "json:/sortBy"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.govinfo.gov/app/search/"
+      },
+      "match": {
+        "method": "POST",
+        "host": "www.govinfo.gov",
+        "path": "/wssearch/search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "resultSet",
+        "pick": [
+          "title=line1",
+          "details=line2",
+          "collection=fieldMap.collectionCode",
+          "packageId=fieldMap.packageid",
+          "granuleId=fieldMap.granuleid",
+          "excerpt=fieldMap.teaser",
+          "url=fieldMap.url"
+        ],
+        "shape": {
+          "resultSet[].line1": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words, with AND, OR, NOT, quotes, and fields such as collection:BILLS, collection:PLAW, collection:CHRG (hearings), collection:CREC, collection:CRPT, congress:119 or publishdate:range(2026-01-01,2026-12-31).",
+          "example": "collection:BILLS AND congress:119 AND drone",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results, from 0.",
+          "example": 0,
+          "default": 0,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 0 to 999",
+          "min": 0,
+          "max": 999
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Documents per page, from 1 to 100.",
+          "example": 10,
+          "default": 10,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "0 for relevance, 2 for newest first, 3 for oldest first.",
+          "default": "0",
+          "enum": [
+            "0",
+            "2",
+            "3"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "collection:PLAW AND congress:119",
+            "page": 1,
+            "limit": 3,
+            "sort": "2"
+          },
+          "expect": "result",
+          "purpose": "Newest public laws first, second page."
+        },
+        {
+          "args": {
+            "query": "zzqqxxwvnothing"
+          },
+          "expect": "empty",
+          "purpose": "Words in no document."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "countDocuments",
+      "description": "Total number of government publications that match a query.",
+      "request": {
+        "method": "POST",
+        "url": "https://www.govinfo.gov/wssearch/search",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"query\": \"{query}\", \"offset\": 0, \"pageSize\": 1, \"historical\": false, \"sortBy\": \"0\"}"
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "body",
+            "json:/query"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.govinfo.gov/app/search/"
+      },
+      "match": {
+        "method": "POST",
+        "host": "www.govinfo.gov",
+        "path": "/wssearch/search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "total=iTotalCount"
+        ],
+        "shape": {
+          "iTotalCount": "number"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words, with AND, OR, NOT, quotes, and fields such as collection:BILLS, collection:PLAW, collection:CHRG (hearings), collection:CREC, collection:CRPT, congress:119 or publishdate:range(2026-01-01,2026-12-31).",
+          "example": "collection:BILLS AND congress:119 AND drone",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "collection:PLAW AND congress:119"
+          },
+          "expect": "result",
+          "purpose": "Laws of the 119th Congress."
+        }
+      ]
+    }
+  ]
+}
