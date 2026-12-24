@@ -1,0 +1,621 @@
+{
+  "name": "fab",
+  "displayName": "Fab",
+  "baseUrl": "https://www.fab.com",
+  "description": "Fab, Epic Games' asset marketplace, signed out: search 3D models, materials, audio and tools by licence and price, one listing's licences and prices, its reviews, and a seller's listings.",
+  "operations": [
+    {
+      "name": "searchListings",
+      "description": "Search Fab for 3D models, materials, audio, plugins and other assets, with filters for licence, price, format and rating. 20 a page. Each has its price, licences, rating, seller and formats.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.fab.com/i/listings/search?q=%7Bquery%7D&count=20&listing_types=%7Btype%7D&licenses=%7Blicense%7D&is_free=%7Bfree%7D&max_price=%7BmaxPrice%7D&asset_formats=%7Bformat%7D&min_average_rating=%7BminRating%7D&published_since=%7Bsince%7D&sort_by=%7Bsort%7D&cursor=%7Bcursor%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "type",
+          "at": [
+            "query:listing_types"
+          ]
+        },
+        {
+          "param": "license",
+          "at": [
+            "query:licenses"
+          ]
+        },
+        {
+          "param": "free",
+          "at": [
+            "query:is_free"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:max_price"
+          ]
+        },
+        {
+          "param": "format",
+          "at": [
+            "query:asset_formats"
+          ]
+        },
+        {
+          "param": "minRating",
+          "at": [
+            "query:min_average_rating"
+          ]
+        },
+        {
+          "param": "since",
+          "at": [
+            "query:published_since"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort_by"
+          ]
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:cursor"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.fab.com/i/listings/search?q={query}&count=20&listing_types={type}&licenses={license}&is_free={free}&max_price={maxPrice}&asset_formats={format}&min_average_rating={minRating}&published_since={since}&sort_by={sort}&cursor={cursor}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.fab.com",
+        "path": "/i/listings/search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "listingId=uid",
+          "title",
+          "type=listingType",
+          "category=category.name",
+          "price=startingPrice.price",
+          "currency=startingPrice.priceTierId~_([A-Z]{3})_",
+          "free=isFree",
+          "discounted=isDiscounted",
+          "licenses=licenses[*].name",
+          "rating=ratings.averageRating",
+          "ratings=ratings.total",
+          "seller=user.sellerName",
+          "formats=assetFormats[*].assetFormatType.name",
+          "updated=publishedAt",
+          "mature=isMature",
+          "image=thumbnails[0].mediaUrl"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words to search for.",
+          "example": "tree"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "description": "Kind of asset, such as 3d-model, material, audio or tool-and-plugin. Default any.",
+          "default": "",
+          "example": "3d-model",
+          "pattern": "[a-z0-9-]*",
+          "hint": "a kind such as 3d-model, material or audio"
+        },
+        {
+          "name": "license",
+          "type": "string",
+          "required": false,
+          "description": "Only this licence: cc-by, personal or professional. Default any.",
+          "default": "",
+          "example": "cc-by",
+          "enum": [
+            "",
+            "cc-by",
+            "personal",
+            "professional"
+          ]
+        },
+        {
+          "name": "free",
+          "type": "string",
+          "required": false,
+          "description": "1 for free assets only. Default any.",
+          "default": "",
+          "example": "1",
+          "enum": [
+            "",
+            "1"
+          ]
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "Highest price, in the currency Fab shows in your country. Default any.",
+          "default": "",
+          "pattern": "[0-9.]*",
+          "hint": "a number, e.g. 20"
+        },
+        {
+          "name": "format",
+          "type": "string",
+          "required": false,
+          "description": "Only assets with this format: unreal-engine, unity, blender, fbx, gltf, glb, obj, usdz and so on. Default any.",
+          "default": "",
+          "pattern": "[a-z0-9-]*",
+          "hint": "a format code such as unity or blender"
+        },
+        {
+          "name": "minRating",
+          "type": "string",
+          "required": false,
+          "description": "Lowest average rating, 1 to 5. Default any.",
+          "default": "",
+          "pattern": "[1-5]?",
+          "hint": "1 to 5"
+        },
+        {
+          "name": "since",
+          "type": "string",
+          "required": false,
+          "description": "Only listings published on or after this date, YYYY-MM-DD. Default any.",
+          "default": "",
+          "pattern": "([0-9]{4}-[0-9]{2}-[0-9]{2})?",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "-relevance (default), -createdAt (newest first), price or -price (dearest first).",
+          "default": "-relevance",
+          "example": "-createdAt",
+          "enum": [
+            "-relevance",
+            "-createdAt",
+            "price",
+            "-price"
+          ]
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "Next page: the nextPage of the answer before.",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "castle"
+          },
+          "expect": "result",
+          "purpose": "The defaults"
+        },
+        {
+          "args": {
+            "query": "tree",
+            "type": "audio",
+            "maxPrice": "10"
+          },
+          "expect": "result",
+          "purpose": "Another kind, under a price"
+        },
+        {
+          "args": {
+            "query": "tree",
+            "format": "unity",
+            "minRating": "4",
+            "since": "2026-06-01",
+            "sort": "price"
+          },
+          "expect": "result",
+          "purpose": "Format, rating, date and order"
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "cursors.next"
+      },
+      "links": [
+        {
+          "from": "listingId",
+          "to": {
+            "op": "getListing",
+            "arg": "listingId"
+          }
+        },
+        {
+          "from": "listingId",
+          "to": {
+            "op": "listReviews",
+            "arg": "listingId"
+          }
+        },
+        {
+          "from": "seller",
+          "to": {
+            "op": "listSellerListings",
+            "arg": "seller"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getListing",
+      "description": "One listing: description, licences each with its price in your country's currency, rating breakdown, formats, seller, dates, and whether it is AI-generated or may be used for AI training.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.fab.com/i/listings/%7BlistingId%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "listingId",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.fab.com/i/listings/{listingId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.fab.com",
+        "path": "/i/listings/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "listingId=uid",
+          "title",
+          "type=listingType",
+          "category=category.name",
+          "description",
+          "price=startingPrice.price",
+          "currency=startingPrice.currencyCode",
+          "licenses",
+          "rating=ratings.averageRating",
+          "ratings",
+          "formats=assetFormats[*].assetFormatType.name",
+          "seller=user.sellerName",
+          "sellerUrl=user.profileUrl",
+          "firstPublished=firstPublishedAt",
+          "updated=publishedAt",
+          "aiGenerated=isAiGenerated",
+          "aiTrainingForbidden=isAiForbidden",
+          "mature=isMature",
+          "tags=tags[*].name"
+        ]
+      },
+      "params": [
+        {
+          "name": "listingId",
+          "type": "string",
+          "required": true,
+          "description": "Listing id: listingId from a search, or the end of a fab.com/listings/ link.",
+          "example": "798d2af3-1067-4e2b-ae7f-967dd435c9c2",
+          "pattern": "[0-9a-f-]{36}",
+          "hint": "the id at the end of a listing link"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "listingId": "e5ac0773-7e11-4e78-8d59-526ecd661b93"
+          },
+          "expect": "result",
+          "purpose": "Another listing"
+        },
+        {
+          "args": {
+            "listingId": "00000000-0000-4000-8000-000000000000"
+          },
+          "expect": "input",
+          "purpose": "No such listing"
+        }
+      ],
+      "links": [
+        {
+          "from": "listingId",
+          "to": {
+            "op": "listReviews",
+            "arg": "listingId"
+          }
+        },
+        {
+          "from": "seller",
+          "to": {
+            "op": "listSellerListings",
+            "arg": "seller"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listReviews",
+      "description": "Buyers' reviews of one listing: rating out of 5, title, text, date and whether it was bought or free.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.fab.com/i/store/listings/%7BlistingId%7D/reviews?start=%7Bstart%7D&count=%7Bcount%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "listingId",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "start",
+          "at": [
+            "query:start"
+          ]
+        },
+        {
+          "param": "count",
+          "at": [
+            "query:count"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.fab.com/i/store/listings/{listingId}/reviews?start={start}&count={count}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.fab.com",
+        "path": "/i/store/listings/*/reviews"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "elements",
+        "pick": [
+          "rating",
+          "title",
+          "text=content",
+          "posted=createdAt",
+          "purchase=purchaseType",
+          "helpful=helpfulNum",
+          "replies=replyNum"
+        ]
+      },
+      "params": [
+        {
+          "name": "listingId",
+          "type": "string",
+          "required": true,
+          "description": "Listing id: listingId from a search, or the end of a fab.com/listings/ link.",
+          "example": "e5ac0773-7e11-4e78-8d59-526ecd661b93",
+          "pattern": "[0-9a-f-]{36}",
+          "hint": "the id at the end of a listing link"
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "description": "Skip this many reviews. Default 0.",
+          "default": "0",
+          "example": "0",
+          "min": 0,
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "count",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 1 to 50. Default 10.",
+          "default": "10",
+          "example": "2",
+          "min": 1,
+          "max": 50,
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "listingId": "e5ac0773-7e11-4e78-8d59-526ecd661b93",
+            "start": 2,
+            "count": 2
+          },
+          "expect": "result",
+          "purpose": "The next page"
+        }
+      ]
+    },
+    {
+      "name": "listSellerListings",
+      "description": "Everything one seller has on Fab, with the same fields as searchListings. 20 a page.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.fab.com/i/listings/search?seller=%7Bseller%7D&count=20&sort_by=%7Bsort%7D&cursor=%7Bcursor%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "seller",
+          "at": [
+            "query:seller"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort_by"
+          ]
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:cursor"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.fab.com/i/listings/search?seller={seller}&count=20&sort_by={sort}&cursor={cursor}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.fab.com",
+        "path": "/i/listings/search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "listingId=uid",
+          "title",
+          "type=listingType",
+          "category=category.name",
+          "price=startingPrice.price",
+          "currency=startingPrice.priceTierId~_([A-Z]{3})_",
+          "free=isFree",
+          "discounted=isDiscounted",
+          "licenses=licenses[*].name",
+          "rating=ratings.averageRating",
+          "ratings=ratings.total",
+          "seller=user.sellerName",
+          "formats=assetFormats[*].assetFormatType.name",
+          "updated=publishedAt",
+          "mature=isMature",
+          "image=thumbnails[0].mediaUrl"
+        ]
+      },
+      "params": [
+        {
+          "name": "seller",
+          "type": "string",
+          "required": true,
+          "description": "Seller name exactly as shown: seller in a search.",
+          "example": "60fps"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "-relevance (default), -createdAt (newest first), price or -price (dearest first).",
+          "default": "-relevance",
+          "example": "price",
+          "enum": [
+            "-relevance",
+            "-createdAt",
+            "price",
+            "-price"
+          ]
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "Next page: the nextPage of the answer before.",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "seller": "3D Nik",
+            "sort": "-createdAt"
+          },
+          "expect": "result",
+          "purpose": "Another seller, newest first"
+        },
+        {
+          "args": {
+            "seller": "zzqqxxnoseller"
+          },
+          "expect": "empty",
+          "purpose": "No such seller"
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "cursors.next"
+      },
+      "links": [
+        {
+          "from": "listingId",
+          "to": {
+            "op": "getListing",
+            "arg": "listingId"
+          }
+        },
+        {
+          "from": "listingId",
+          "to": {
+            "op": "listReviews",
+            "arg": "listingId"
+          }
+        },
+        {
+          "from": "seller",
+          "to": {
+            "op": "listSellerListings",
+            "arg": "seller"
+          }
+        }
+      ]
+    }
+  ]
+}
