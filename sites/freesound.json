@@ -1,0 +1,813 @@
+{
+  "name": "freesound",
+  "displayName": "Freesound",
+  "baseUrl": "https://freesound.org",
+  "description": "Freesound's Creative Commons sound library, signed out: search with licence and length filters, a sound's licence and facts, its credit line, packs, uploads and comments.",
+  "pace": {
+    "minIntervalMs": 3000
+  },
+  "operations": [
+    {
+      "name": "searchSounds",
+      "description": "Search Freesound for sound effects, field recordings and loops: each with its licence, length, rating, downloads, tags and an MP3 preview. 15 a page.",
+      "request": {
+        "method": "GET",
+        "url": "https://freesound.org/search/?q=%7Bquery%7D&f=%7Bfilter%7D&s=%7Bsort%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "filter",
+          "at": [
+            "query:f"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:s"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://freesound.org/search/?q={query}&f={filter}&s={sort}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "freesound.org",
+        "path": "/search/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "soundId",
+          "title",
+          "username",
+          "license=license~^License: (.+)$",
+          "url",
+          "description",
+          "durationSeconds",
+          "sampleRate",
+          "rating=rating~([0-9.]+)$",
+          "ratings=ratings~([0-9,.K]+)",
+          "downloads",
+          "comments",
+          "added",
+          "tags",
+          "previewMp3"
+        ],
+        "html": {
+          "items": ".bw-search__result",
+          "fields": {
+            "soundId": ".bw-player@data-sound-id",
+            "title": ".bw-player@data-title",
+            "username": ".bw-player@data-username",
+            "license": "[title^=\"License:\"]@title",
+            "url": "h5 a@href",
+            "description": ".max-h-60px-md-50px",
+            "durationSeconds": ".bw-player@data-duration",
+            "sampleRate": ".bw-player@data-samplerate",
+            "rating": ".bw-rating__container@aria-label",
+            "ratings": ".bw-rating__count",
+            "downloads": ".bw-player@data-num-downloads",
+            "comments": ".bw-player@data-num-comments",
+            "added": ".no-text-wrap.text-light-grey",
+            "tags": "all:a.tag-container",
+            "previewMp3": ".bw-player@data-mp3"
+          },
+          "empty": "main .v-spacing-7 > h5"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words to search for.",
+          "example": "rain"
+        },
+        {
+          "name": "filter",
+          "type": "string",
+          "required": false,
+          "description": "Freesound filter. By licence: license:\"Creative Commons 0\", license:\"Attribution\" or license:\"Attribution NonCommercial\". By length in seconds: duration:[0 TO 10]. By kind: category:\"Soundscapes\" (or Music, Speech, Sound effects, Instrument samples). Separate several with a space. Default none.",
+          "default": "",
+          "example": "license:\"Creative Commons 0\"",
+          "hint": "e.g. license:\"Creative Commons 0\" duration:[0 TO 10]"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order of the results. Default Automatic by relevance.",
+          "default": "Automatic by relevance",
+          "example": "Downloads (most first)",
+          "enum": [
+            "Automatic by relevance",
+            "Duration (longest first)",
+            "Duration (shortest first)",
+            "Date added (newest first)",
+            "Date added (oldest first)",
+            "Downloads (most first)",
+            "Downloads (least first)",
+            "Rating (highest first)",
+            "Rating (lowest first)"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results, from 1. Default 1.",
+          "default": "1",
+          "example": "1",
+          "min": 1,
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "rain",
+            "filter": "license:\"Attribution\" duration:[0 TO 3]"
+          },
+          "expect": "result",
+          "purpose": "Another licence, short sounds only"
+        },
+        {
+          "args": {
+            "query": "rain",
+            "sort": "Duration (longest first)"
+          },
+          "expect": "result",
+          "purpose": "sort changes the order"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "soundId",
+          "to": {
+            "op": "getSound",
+            "arg": "soundId"
+          }
+        },
+        {
+          "from": "soundId",
+          "to": {
+            "op": "getAttribution",
+            "arg": "soundId"
+          }
+        },
+        {
+          "from": "username",
+          "to": {
+            "op": "listUserSounds",
+            "arg": "username"
+          }
+        },
+        {
+          "from": "soundId",
+          "to": {
+            "op": "listComments",
+            "arg": "soundId"
+          }
+        },
+        {
+          "from": "username",
+          "to": {
+            "op": "listComments",
+            "arg": "username"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getSound",
+      "description": "One sound's page: licence with its link and what it allows, uploader, date, description, tags, file type, size, length, sample rate, bit depth, channels, downloads and rating.",
+      "request": {
+        "method": "GET",
+        "url": "https://freesound.org/s/%7BsoundId%7D/",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "soundId",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://freesound.org/s/{soundId}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "freesound.org",
+        "path": "/s/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "title",
+          "url",
+          "username",
+          "added",
+          "license",
+          "licenseUrl",
+          "description",
+          "category",
+          "subcategory",
+          "pack",
+          "packUrl",
+          "tags",
+          "facts",
+          "rating=rating~([0-9.]+)$",
+          "ratings=ratings~([0-9,.K]+)",
+          "downloads=downloads~([0-9,]+)",
+          "comments=comments~([0-9,]+)",
+          "previewMp3"
+        ],
+        "html": {
+          "items": ".bw-page__content, body",
+          "fields": {
+            "title": "h1 a",
+            "url": "h1 a@href",
+            "username": ".bw-sound-page__user a[href^=\"/people/\"]",
+            "added": ".bw-sound-page__user p",
+            "license": "a[title=\"Go to the full license text\"]",
+            "licenseUrl": "a[title=\"Go to the full license text\"]@href",
+            "description": "#soundDescriptionSection",
+            "category": "a[title^=\"Category:\"]",
+            "subcategory": "a[title^=\"Subcategory:\"]",
+            "pack": "a[title^=\"This sound is part of the pack\"]",
+            "packUrl": "a[title^=\"This sound is part of the pack\"]@href",
+            "tags": "all:.bw-sound-page__information a.tag-container",
+            "facts": "all:.bw-sound-page__information .text-17",
+            "rating": ".bw-rating__container@aria-label",
+            "ratings": ".bw-rating__count",
+            "downloads": "[title^=\"This sound has been downloaded\"]@title",
+            "comments": "[title^=\"This sound has received\"]@title",
+            "previewMp3": ".bw-player@data-mp3"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "soundId",
+          "type": "string",
+          "required": true,
+          "description": "Sound id: soundId from a search, or the number in a sound's link.",
+          "example": "856405",
+          "pattern": "[0-9]+",
+          "hint": "the number in a sound link"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "soundId": "97397"
+          },
+          "expect": "result",
+          "purpose": "Another sound"
+        },
+        {
+          "args": {
+            "soundId": "999999999"
+          },
+          "expect": "input",
+          "purpose": "No such sound"
+        }
+      ]
+    },
+    {
+      "name": "getAttribution",
+      "description": "The ready-made credit line of one sound, as Freesound words it for its licence: plain text, HTML, and JSON with the links.",
+      "request": {
+        "method": "GET",
+        "url": "https://freesound.org/people/freesound/sounds/%7BsoundId%7D/attribution/?ajax=1",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "soundId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://freesound.org/people/freesound/sounds/{soundId}/attribution/?ajax=1"
+      },
+      "match": {
+        "method": "GET",
+        "host": "freesound.org",
+        "path": "/people/freesound/sounds/*/attribution/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": ".modal-body",
+          "fields": {
+            "text": "select > option:nth-child(1)@value",
+            "html": "select > option:nth-child(2)@value",
+            "json": "select > option:nth-child(3)@value"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "soundId",
+          "type": "string",
+          "required": true,
+          "description": "Sound id: soundId from a search, or the number in a sound's link.",
+          "example": "856405",
+          "pattern": "[0-9]+",
+          "hint": "the number in a sound link"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "soundId": "379803"
+          },
+          "expect": "result",
+          "purpose": "A sound under the Attribution licence"
+        }
+      ]
+    },
+    {
+      "name": "listUserSounds",
+      "description": "The sounds one Freesound user has uploaded, newest first, with the same fields as searchSounds. 15 a page.",
+      "request": {
+        "method": "GET",
+        "url": "https://freesound.org/search/?f=username:\"%7Busername%7D\"&s=%7Bsort%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "query:f"
+          ],
+          "template": "username:\"{username}\""
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:s"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://freesound.org/search/?f=username:\"{username}\"&s={sort}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "freesound.org",
+        "path": "/search/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "soundId",
+          "title",
+          "username",
+          "license=license~^License: (.+)$",
+          "url",
+          "description",
+          "durationSeconds",
+          "sampleRate",
+          "rating=rating~([0-9.]+)$",
+          "ratings=ratings~([0-9,.K]+)",
+          "downloads",
+          "comments",
+          "added",
+          "tags",
+          "previewMp3"
+        ],
+        "html": {
+          "items": ".bw-search__result",
+          "fields": {
+            "soundId": ".bw-player@data-sound-id",
+            "title": ".bw-player@data-title",
+            "username": ".bw-player@data-username",
+            "license": "[title^=\"License:\"]@title",
+            "url": "h5 a@href",
+            "description": ".max-h-60px-md-50px",
+            "durationSeconds": ".bw-player@data-duration",
+            "sampleRate": ".bw-player@data-samplerate",
+            "rating": ".bw-rating__container@aria-label",
+            "ratings": ".bw-rating__count",
+            "downloads": ".bw-player@data-num-downloads",
+            "comments": ".bw-player@data-num-comments",
+            "added": ".no-text-wrap.text-light-grey",
+            "tags": "all:a.tag-container",
+            "previewMp3": ".bw-player@data-mp3"
+          },
+          "empty": "main .v-spacing-7 > h5"
+        }
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "The uploader's Freesound username, as in a sound's link.",
+          "example": "InspectorJ",
+          "pattern": "[^/?#\"]+",
+          "hint": "a username as in freesound.org/people/<username>/"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order of the results. Default Date added (newest first).",
+          "default": "Date added (newest first)",
+          "example": "Downloads (most first)",
+          "enum": [
+            "Automatic by relevance",
+            "Duration (longest first)",
+            "Duration (shortest first)",
+            "Date added (newest first)",
+            "Date added (oldest first)",
+            "Downloads (most first)",
+            "Downloads (least first)",
+            "Rating (highest first)",
+            "Rating (lowest first)"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results, from 1. Default 1.",
+          "default": "1",
+          "example": "1",
+          "min": 1,
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "username": "kijjaz"
+          },
+          "expect": "result",
+          "purpose": "Another user, newest first"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "soundId",
+          "to": {
+            "op": "getSound",
+            "arg": "soundId"
+          }
+        },
+        {
+          "from": "soundId",
+          "to": {
+            "op": "getAttribution",
+            "arg": "soundId"
+          }
+        },
+        {
+          "from": "username",
+          "to": {
+            "op": "listUserSounds",
+            "arg": "username"
+          }
+        },
+        {
+          "from": "soundId",
+          "to": {
+            "op": "listComments",
+            "arg": "soundId"
+          }
+        },
+        {
+          "from": "username",
+          "to": {
+            "op": "listComments",
+            "arg": "username"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listPackSounds",
+      "description": "The sounds of one pack (a set by one uploader), newest first, with the same fields as searchSounds. 15 a page.",
+      "request": {
+        "method": "GET",
+        "url": "https://freesound.org/search/?f=pack_grouping:\"%7BpackId%7D_%7BpackName%7D\"&s=Date added (newest first)&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "packId",
+          "at": [
+            "query:f"
+          ],
+          "template": "pack_grouping:\"{packId}_{packName}\""
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://freesound.org/search/?f=pack_grouping:\"{packId}_{packName}\"&s=Date added (newest first)&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "freesound.org",
+        "path": "/search/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "soundId",
+          "title",
+          "username",
+          "license=license~^License: (.+)$",
+          "url",
+          "description",
+          "durationSeconds",
+          "sampleRate",
+          "rating=rating~([0-9.]+)$",
+          "ratings=ratings~([0-9,.K]+)",
+          "downloads",
+          "comments",
+          "added",
+          "tags",
+          "previewMp3"
+        ],
+        "html": {
+          "items": ".bw-search__result",
+          "fields": {
+            "soundId": ".bw-player@data-sound-id",
+            "title": ".bw-player@data-title",
+            "username": ".bw-player@data-username",
+            "license": "[title^=\"License:\"]@title",
+            "url": "h5 a@href",
+            "description": ".max-h-60px-md-50px",
+            "durationSeconds": ".bw-player@data-duration",
+            "sampleRate": ".bw-player@data-samplerate",
+            "rating": ".bw-rating__container@aria-label",
+            "ratings": ".bw-rating__count",
+            "downloads": ".bw-player@data-num-downloads",
+            "comments": ".bw-player@data-num-comments",
+            "added": ".no-text-wrap.text-light-grey",
+            "tags": "all:a.tag-container",
+            "previewMp3": ".bw-player@data-mp3"
+          },
+          "empty": "main .v-spacing-7 > h5"
+        }
+      },
+      "params": [
+        {
+          "name": "packId",
+          "type": "string",
+          "required": true,
+          "description": "Pack id: the number in getSound's packUrl.",
+          "example": "18120",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "packName",
+          "type": "string",
+          "required": true,
+          "description": "The pack's exact name: getSound's pack.",
+          "example": "Raining in Bangkok",
+          "pattern": "[^\"]+"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results, from 1. Default 1.",
+          "default": "1",
+          "example": "1",
+          "min": 1,
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "soundId",
+          "to": {
+            "op": "getSound",
+            "arg": "soundId"
+          }
+        },
+        {
+          "from": "soundId",
+          "to": {
+            "op": "getAttribution",
+            "arg": "soundId"
+          }
+        },
+        {
+          "from": "username",
+          "to": {
+            "op": "listUserSounds",
+            "arg": "username"
+          }
+        },
+        {
+          "from": "soundId",
+          "to": {
+            "op": "listComments",
+            "arg": "soundId"
+          }
+        },
+        {
+          "from": "username",
+          "to": {
+            "op": "listComments",
+            "arg": "username"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listComments",
+      "description": "Comments on one sound, newest first, with how long ago each was left.",
+      "request": {
+        "method": "GET",
+        "url": "https://freesound.org/people/%7Busername%7D/sounds/%7BsoundId%7D/comments/?ajax=1&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "soundId",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://freesound.org/people/{username}/sounds/{soundId}/comments/?ajax=1&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "freesound.org",
+        "path": "/people/*/sounds/*/comments/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": ".modal-body .v-spacing-4 > div:has(p.text-grey)",
+          "fields": {
+            "text": "p.v-spacing-top-1 + p",
+            "posted": "p.text-grey"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "The uploader's Freesound username, as in a sound's link.",
+          "example": "kijjaz",
+          "pattern": "[^/?#\"]+",
+          "hint": "a username as in freesound.org/people/<username>/"
+        },
+        {
+          "name": "soundId",
+          "type": "string",
+          "required": true,
+          "description": "Sound id: soundId from a search, or the number in a sound's link.",
+          "example": "856405",
+          "pattern": "[0-9]+",
+          "hint": "the number in a sound link"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results, from 1. Default 1.",
+          "default": "1",
+          "example": "1",
+          "min": 1,
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "username": "jpnien",
+            "soundId": "97397"
+          },
+          "expect": "result",
+          "purpose": "Another sound"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    }
+  ]
+}
