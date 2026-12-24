@@ -1,0 +1,446 @@
+{
+  "name": "indeed",
+  "displayName": "Indeed",
+  "baseUrl": "https://www.indeed.com",
+  "description": "Job search on Indeed (United States): the first page of open jobs for words and a place, with company rating, pay and posting date, the total count, and Indeed's own suggestions for job titles and places.",
+  "pace": {
+    "minIntervalMs": 3000
+  },
+  "operations": [
+    {
+      "name": "searchJobs",
+      "description": "The first page of Indeed's open jobs for words and a place, narrowed by distance, age and job type: title, company, company rating, location, pay when known, posting date and job key.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.indeed.com/jobs?q=%7Bq%7D&l=%7Bl%7D&radius=%7Bradius%7D&fromage=%7Bfromage%7D&jt=%7Bjt%7D&sort=%7Bsort%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "l",
+          "at": [
+            "query:l"
+          ]
+        },
+        {
+          "param": "radius",
+          "at": [
+            "query:radius"
+          ]
+        },
+        {
+          "param": "fromage",
+          "at": [
+            "query:fromage"
+          ]
+        },
+        {
+          "param": "jt",
+          "at": [
+            "query:jt"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.indeed.com/jobs?q={q}&l={l}&radius={radius}&fromage={fromage}&jt={jt}&sort={sort}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.indeed.com",
+        "path": "/jobs"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "metaData.mosaicProviderJobCardsModel.results",
+        "pick": [
+          "jobKey=jobkey",
+          "title=displayTitle",
+          "company",
+          "companyRating",
+          "companyReviewCount",
+          "location=formattedLocation",
+          "remote=remoteLocation",
+          "salary=salarySnippet.text",
+          "salaryCurrency=salarySnippet.currency",
+          "payMin=extractedSalary.min",
+          "payMax=extractedSalary.max",
+          "payPeriod=extractedSalary.type",
+          "posted=formattedRelativeTime",
+          "publishedAt=pubDate",
+          "jobTypes",
+          "snippet",
+          "sponsored"
+        ],
+        "embedded": {
+          "regex": "providerData\\[\"mosaic-provider-jobcards\"\\]=([{])"
+        }
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Words to look for: a job title, a skill or a company.",
+          "example": "nurse"
+        },
+        {
+          "name": "l",
+          "type": "string",
+          "required": false,
+          "description": "A city and state, a state or a postal code (Boston, MA), or Remote.",
+          "default": "",
+          "example": "Boston, MA"
+        },
+        {
+          "name": "radius",
+          "type": "string",
+          "required": false,
+          "description": "Miles around the place. One of 5, 10, 15, 25, 35, 50, 100.",
+          "default": "",
+          "pattern": "(?:5|10|15|25|35|50|100)?",
+          "hint": "one of 5, 10, 15, 25, 35, 50, 100"
+        },
+        {
+          "name": "fromage",
+          "type": "string",
+          "required": false,
+          "description": "Only jobs posted in the last this many days. One of 1, 3, 7, 14.",
+          "default": "",
+          "pattern": "(?:1|3|7|14)?",
+          "hint": "one of 1, 3, 7, 14"
+        },
+        {
+          "name": "jt",
+          "type": "string",
+          "required": false,
+          "description": "Only this type of job. One of fulltime, parttime, contract, temporary, internship, permanent.",
+          "default": "",
+          "pattern": "(?:fulltime|parttime|contract|temporary|internship|permanent)?",
+          "hint": "one of fulltime, parttime, contract, temporary, internship, permanent"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order of the results. One of relevance, date.",
+          "default": "",
+          "pattern": "(?:relevance|date)?",
+          "hint": "one of relevance, date"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 3,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "python developer",
+            "l": "Austin, TX",
+            "radius": "25",
+            "fromage": "7",
+            "jt": "contract",
+            "sort": "date"
+          },
+          "expect": "result",
+          "purpose": "Every filter set on another search."
+        }
+      ]
+    },
+    {
+      "name": "countJobs",
+      "description": "How many jobs Indeed finds for the same words, place and filters as searchJobs. The total counts a job once per place; unique counts it once.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.indeed.com/jobs?q=%7Bq%7D&l=%7Bl%7D&radius=%7Bradius%7D&fromage=%7Bfromage%7D&jt=%7Bjt%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "l",
+          "at": [
+            "query:l"
+          ]
+        },
+        {
+          "param": "radius",
+          "at": [
+            "query:radius"
+          ]
+        },
+        {
+          "param": "fromage",
+          "at": [
+            "query:fromage"
+          ]
+        },
+        {
+          "param": "jt",
+          "at": [
+            "query:jt"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.indeed.com/jobs?q={q}&l={l}&radius={radius}&fromage={fromage}&jt={jt}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.indeed.com",
+        "path": "/jobs"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "total=totalJobCount",
+          "unique=uniqueJobsCount"
+        ],
+        "embedded": {
+          "regex": "window\\._initialData=([{])"
+        }
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Words to look for: a job title, a skill or a company.",
+          "example": "nurse"
+        },
+        {
+          "name": "l",
+          "type": "string",
+          "required": false,
+          "description": "A city and state, a state or a postal code (Boston, MA), or Remote.",
+          "default": "",
+          "example": "Boston, MA"
+        },
+        {
+          "name": "radius",
+          "type": "string",
+          "required": false,
+          "description": "Miles around the place. One of 5, 10, 15, 25, 35, 50, 100.",
+          "default": "",
+          "pattern": "(?:5|10|15|25|35|50|100)?",
+          "hint": "one of 5, 10, 15, 25, 35, 50, 100"
+        },
+        {
+          "name": "fromage",
+          "type": "string",
+          "required": false,
+          "description": "Only jobs posted in the last this many days. One of 1, 3, 7, 14.",
+          "default": "",
+          "pattern": "(?:1|3|7|14)?",
+          "hint": "one of 1, 3, 7, 14"
+        },
+        {
+          "name": "jt",
+          "type": "string",
+          "required": false,
+          "description": "Only this type of job. One of fulltime, parttime, contract, temporary, internship, permanent.",
+          "default": "",
+          "pattern": "(?:fulltime|parttime|contract|temporary|internship|permanent)?",
+          "hint": "one of fulltime, parttime, contract, temporary, internship, permanent"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 3,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "nurse",
+            "l": "Boston, MA",
+            "fromage": "1",
+            "jt": "parttime"
+          },
+          "expect": "result",
+          "purpose": "Fewer than the example."
+        }
+      ]
+    },
+    {
+      "name": "suggestSearches",
+      "description": "Job titles and searches that start with some letters, as Indeed's search box suggests them.",
+      "request": {
+        "method": "GET",
+        "url": "https://autocomplete.indeed.com/api/v0/suggestions/what?country=US&language=en&count=10&formatted=1&query=%7Bquery%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "referer": "https://www.indeed.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:query"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://autocomplete.indeed.com/api/v0/suggestions/what?country=US&language=en&count=10&formatted=1&query={query}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "autocomplete.indeed.com",
+        "path": "/api/v0/suggestions/what"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "pick": [
+          "suggestion"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "The first letters.",
+          "example": "nurs"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "electr"
+          },
+          "expect": "result",
+          "purpose": "Other letters, other suggestions."
+        },
+        {
+          "args": {
+            "query": "zzqqnosuchthing"
+          },
+          "expect": "empty",
+          "purpose": "Letters nothing starts with."
+        }
+      ]
+    },
+    {
+      "name": "suggestPlaces",
+      "description": "United States places that start with some letters, spelled as Indeed's location box wants them.",
+      "request": {
+        "method": "GET",
+        "url": "https://autocomplete.indeed.com/api/v0/suggestions/location?country=US&language=en&count=10&formatted=1&query=%7Bquery%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "referer": "https://www.indeed.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:query"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://autocomplete.indeed.com/api/v0/suggestions/location?country=US&language=en&count=10&formatted=1&query={query}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "autocomplete.indeed.com",
+        "path": "/api/v0/suggestions/location"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "pick": [
+          "suggestion"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "The first letters.",
+          "example": "Bost"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "Denv"
+          },
+          "expect": "result",
+          "purpose": "Other letters, other suggestions."
+        },
+        {
+          "args": {
+            "query": "zzqqnosuchthing"
+          },
+          "expect": "empty",
+          "purpose": "Letters nothing starts with."
+        }
+      ]
+    }
+  ]
+}
