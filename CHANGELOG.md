@@ -1,7 +1,7 @@
 # Changelog
 
-Every release is on [npm](https://www.npmjs.com/package/api-anything). Live verification results
-and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md).
+Every release is on [npm](https://www.npmjs.com/package/api-anything). The checks made before releases 0.2.0 to
+0.5.0 are in [RELEASE-READINESS.md at 0.10.1](https://github.com/goodnight000/api-anything/blob/v0.10.1/docs/RELEASE-READINESS.md).
 
 ## 0.10.1, 2026-12-23
 
@@ -299,15 +299,56 @@ The changes below are everything merged to `main` since 0.5.0.
 
 ### Known issues
 
-See [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md) and the open live verification issue for
-operations that currently fail from a cloud address (for example `youtube.getVideo`,
-`booking.searchHotels`, `allrecipes.searchRecipes`).
+See the open live verification issue for operations that currently fail from a cloud address (for
+example `youtube.getVideo`, `booking.searchHotels`, `allrecipes.searchRecipes`).
 
 ## 0.5.0, 2026-11-22
 
-See [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md). Highlights: site traffic can go through
-`API_ANYTHING_PROXY` at every tier, fewer repeated parsing steps on reads, and a set of security and
-locking fixes.
+### Added, changed and fixed
+
+- Site traffic through `API_ANYTHING_PROXY` at every tier, never registry traffic (#147).
+  0.4.0 and earlier ignore the proxy variables and connect directly (#153).
+- Less repeated parsing and response work on reads (#152); throttled calls stop rather than open
+  Chrome, challenged `learn_site` runs finish sooner, and headless Linux keeps cut answers (#148).
+- YouTube search reads the lockup layout; X accounts without a typed badge no longer drift (#149).
+  Filled Rest.li values keep their captured encoding, including LinkedIn URNs (#145).
+- Security fixes: shared specs cannot write as the caller, registry review cannot be skipped, and
+  local credentials and addresses stay local (#143). Response bodies are capped before buffering
+  (#133), deep bodies answer `error` rather than `drift` (#103), and the regex gate is tighter (#124).
+- Cross-process locks never run unlocked or admit two holders (#127, #140); sealing fails closed
+  when Secret Service is down (#130). Unreadable settings fail closed, and corrupt-file errors do
+  not quote contents (#128, #131, #139).
+- Strict-scan reports name knowingly allowed credential classes, never values (#134); registry
+  searches are rate-limited before D1 reads and return a retry delay (#132).
+
+## 0.4.0, 2026-11-06
+
+### Added and changed
+
+- `api-anything serve` (#120): REST, `/openapi.json` (OpenAPI 3.1, one typed path per read) and MCP
+  over HTTP at `/mcp`, on loopback with a bearer token, a shared limit on running calls, and Host and
+  Origin checks. docs/SERVE.md.
+- A Python client in `python/` (#114), installed from this repository (not on PyPI yet): `Client`,
+  tools for agent frameworks, typed code generation. docs/PYTHON.md.
+- Output schemas on the MCP tools (#115); `data` is left open so a repaired operation never fails a
+  strict client.
+- `--changes` / `--changes-only` with `--watch <name>`, `--max-age`, a per-site request budget, and
+  `shutdown()` for scripts (#117).
+- Sessions, captures and snapshots encrypted at rest with a key in the OS keychain (#108, #118).
+- Setup asks which agents to connect (#112); background verification is its own opt-in, default no,
+  and local-only mode stops all registry traffic (#110); `setup --pin` (#109); a site's first browser
+  cookie import needs a person, approved per domain and profile (#111) (#121).
+- The catalog: an install funnel in `/v1/stats`, and `/v1/try` for a few public reads with no
+  install (#116, #122). Deployed 2026-11-06 with migrations 0008 to 0010; all 114 bundled sites seeded.
+
+### Breaking
+
+- `setup` with no terminal and no `--agents` connects no agent; it prints the command for each.
+  Scripts pass `--agents <name>` or `--agents all`.
+- A first `login` from a browser profile with no terminal is refused. Use `--window`, `--cookies`,
+  or `API_ANYTHING_ALLOW_IMPORT=<domain>`.
+- Sealed files start with a non-JSON line, so 0.3.2 refuses them. Don't delete them to downgrade;
+  `logout <site>` and log in again instead.
 
 ## Earlier releases
 

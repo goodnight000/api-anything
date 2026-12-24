@@ -1429,6 +1429,7 @@ Known limits in detail:
   after a call, so the next one does not start it again, and closes it as soon as another api-anything process
   needs the profile. That process waits up to 15 s, then fails with a hint. A browser attached with
   `API_ANYTHING_CDP` is one process's at a time in the same way.
+- The Linux and Windows key stores are tested against stand-ins, not the real Secret Service or DPAPI.
 - Optional request structure (a reply block that only some calls have) needs a separate op.
 - Rescan only reads scripts that the page references directly. An id inside a lazily loaded
   chunk heals through recapture instead, which is slower.
@@ -1481,8 +1482,7 @@ Known limits in detail:
 122 sites, 373 read operations and one write operation ship with the package (`api-anything sites`
 from an empty home, 2026-12-11), and the catalog serves the same ones. They cover selected features, not whole sites.
 On 2026-10-31, called from an empty home with their examples, 97 of the 99 operations that needed no
-account in the first 55 sites answered with data ([release notes](RELEASE-READINESS.md)). On
-2026-11-26, `npm run verify:live` from an empty home on a cloud VM: 291 of the 323 operations then
+account in the first 55 sites answered with data. On 2026-11-26, `npm run verify:live` from an empty home on a cloud VM: 291 of the 323 operations then
 bundled passed, 11 failed, 13 were inconclusive (a rate limit, a challenge or a server error) and 8
 were skipped; the stale examples it found were replaced the same day.
 `api-anything ops <site>` lists each op's params and caveats, and the
