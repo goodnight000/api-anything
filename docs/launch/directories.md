@@ -1,7 +1,8 @@
 # Directories
 
 Where to list API Anything, what each place needs, and the copy to paste. Statuses were checked on
-2026-10-31; directories change their rules often, so look again before submitting. Files in this
+2026-10-31, rows 1 and 6 again on 2026-12-24. Directories change their rules often, so look again before
+submitting. Files in this
 repository that a directory reads are described in [../DISTRIBUTION.md](../DISTRIBUTION.md).
 
 ## Copy to paste
@@ -35,7 +36,7 @@ Longer description, where a directory has room:
 > repair the operation shares the fix. The catalog stores specs and counts reports and never proxies
 > a request. In a benchmark on Google Flights (Claude Opus 5.5, median of 5 runs), the same agent
 > answered 1.5 to 2 times sooner with about half the tokens, at the same cost or less, 20 of 20
-> correct. 107 read operations across 55 sites today. MIT licensed, no account, no API key.
+> correct. 373 read operations across 122 sites today. MIT licensed, no account, no API key.
 
 Categories, in order of fit: Web data or Search & Data Extraction; Browser Automation; Developer
 tools. Tags: web scraping, API, browser, reverse engineering, self-healing, MCP, Claude Code.
@@ -47,12 +48,12 @@ Media: `docs/media/logo.svg` (icon; export a square PNG for directories that ref
 
 | # | where | how | cost | status on 2026-10-31 |
 |---|---|---|---|---|
-| 1 | Official MCP Registry | automatic from `release.yml` on the next release; or by hand, see DISTRIBUTION.md | free | not listed; needs an npm release with `mcpName` first |
+| 1 | Official MCP Registry | automatic from `release.yml` on each release; or by hand, see DISTRIBUTION.md | free | listed, 0.10.1 is the latest |
 | 2 | Glama (glama.ai/mcp/servers/goodnight000/api-anything) | sign in with GitHub as goodnight000, claim the listing (glama.json names you), rename it | free | listed under the old name site2api, "cannot be deployed", not graded |
 | 3 | punkpeye/awesome-mcp-servers | pull request adding one line (below) | free | asks for a Glama listing first |
 | 4 | GitHub MCP Registry (github.com/mcp) | reads the official registry | free | follows #1 |
 | 5 | PulseMCP | ingests the official registry; its submit form is paused since September 2026 | free | follows #1 |
-| 6 | Claude Code plugin (this repository) | already works: `/plugin marketplace add goodnight000/api-anything` | free | live, but main still says version 0.2.0 and lists 4 tools until this change merges |
+| 6 | Claude Code plugin (this repository) | already works: `/plugin marketplace add goodnight000/api-anything` | free | live |
 | 7 | Anthropic's Claude directory (claude.ai/directory/manage) | submit the plugin; add `.claude-plugin/icon.png` first | needs a paid Claude plan | not submitted |
 | 8 | MCP Market (mcpmarket.com/submit) | form: GitHub URL | free | not submitted |
 | 9 | mcpservers.org (mcpservers.org/submit) | form | free | not submitted |
@@ -70,9 +71,8 @@ Skip for now:
   Learning, logins and the browser tier need a Chromium browser and the user's own sessions, so a
   container listing would ship a server that can only call shared operations. Revisit with a
   `--no-learn` image if people ask.
-- **Gemini CLI extensions** (geminicli.com/extensions): needs a `gemini-extension.json` in the
-  repository. `api-anything mcp --print-config` already prints the `gemini mcp add` command, so
-  this is a small follow-up if Gemini CLI users show up.
+- **Gemini CLI extensions** (geminicli.com/extensions): the repository has the `gemini-extension.json` it
+  needs, and `gemini extensions install https://github.com/goodnight000/api-anything` works. Not submitted.
 
 ## awesome-mcp-servers line
 
