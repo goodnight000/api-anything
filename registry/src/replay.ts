@@ -26,25 +26,17 @@ import {
   UNREPLAYABLE,
   type VersionRow,
 } from "./store.js";
-import { fetchCapped, httpsOrigin, limits, OverCap, sendRefusal, type TryEnv, tryEnabled } from "./try.js";
+import { fetchCapped, httpsOrigin, limits, OverCap, positive, sendRefusal, type TryEnv, tryEnabled } from "./try.js";
 import { cleanReplayReason, reviewReasons } from "./upload.js";
 
 const DAY = 86_400_000;
 export const ATTEMPTS = 3;
-/** Each a Worker var too: replays a minute's tick sends at most, and a UTC day. */
-const DEFAULTS = { perTick: 3, perDay: 200 };
-const VARS = { perTick: "REPLAY_PER_TICK", perDay: "REPLAY_PER_DAY" } as const;
 
 /** The outcome on record while a replay is under way, and all there is of one that never returned. */
 const STARTED = "started";
 
 /** The stored reasons of a version held for the skipped replay alone. */
 const SKIPPED_ONLY = JSON.stringify([cleanReplayReason({ cleanReplay: "skipped" })]);
-
-function bound(env: TryEnv, k: keyof typeof DEFAULTS): number {
-  const v = Number(env[VARS[k]]);
-  return env[VARS[k]] !== undefined && Number.isFinite(v) && v > 0 ? Math.floor(v) : DEFAULTS[k];
-}
 
 /**
  * Why no replay may run on this version, ever, or undefined when one may. The rules are asked again as
@@ -75,8 +67,9 @@ export async function replaySkipped(env: TryEnv, now: number): Promise<{ tried: 
   if (!tryEnabled(env)) return done;
   const db = env.DB;
   const l = limits(env);
-  const perTick = bound(env, "perTick");
-  const perDay = bound(env, "perDay");
+  // the replays a minute's tick sends at most, and a UTC day
+  const perTick = Math.floor(positive(env, "REPLAY_PER_TICK", 3));
+  const perDay = Math.floor(positive(env, "REPLAY_PER_DAY", 200));
   const at = new Date(now).toISOString();
   const dayHour = Math.floor(now / DAY) * 24;
   // more than a tick takes: one per site passes over a second version of a site

@@ -48,25 +48,6 @@ const BUNDLED: Readonly<Record<string, unknown>> = {
   "nasa-images": nasaImages,
 };
 
-/** Each is a Worker var too (e.g. TRY_PER_MINUTE), to tighten one without a code change. */
-const DEFAULTS = {
-  perMinute: 10,
-  perDay: 100,
-  allPerDay: 5000,
-  timeoutMs: 8000,
-  maxBytes: 1_000_000,
-  cacheSeconds: 600,
-};
-const VARS: Record<keyof typeof DEFAULTS, string> = {
-  perMinute: "TRY_PER_MINUTE",
-  perDay: "TRY_PER_DAY",
-  allPerDay: "TRY_PER_DAY_ALL",
-  timeoutMs: "TRY_TIMEOUT_MS",
-  maxBytes: "TRY_MAX_BYTES",
-  cacheSeconds: "TRY_CACHE_SECONDS",
-};
-export type Limits = typeof DEFAULTS;
-
 const MAX_ARG = 500;
 const MAX_ARGS = 20;
 const MAX_REDIRECTS = 2;
@@ -85,14 +66,22 @@ export interface TryEnv {
 /** On only when the Worker var says so: registry/wrangler.jsonc sets it, and any other value turns it off. */
 export const tryEnabled = (env: TryEnv) => /^(1|true|on|yes)$/i.test(String(env.TRY_ENABLED ?? ""));
 
-export function limits(env: TryEnv): Limits {
-  const out = { ...DEFAULTS };
-  for (const k of Object.keys(VARS) as (keyof Limits)[]) {
-    const v = Number(env[VARS[k]]);
-    if (env[VARS[k]] !== undefined && Number.isFinite(v) && v > 0) out[k] = v;
-  }
-  return out;
+/** The Worker var `name` when it is a positive number, else `fallback`. */
+export function positive(env: TryEnv, name: string, fallback: number): number {
+  const v = Number(env[name]);
+  return env[name] !== undefined && Number.isFinite(v) && v > 0 ? v : fallback;
 }
+
+/** Each is a Worker var, to tighten one without a code change. */
+export const limits = (env: TryEnv) => ({
+  perMinute: positive(env, "TRY_PER_MINUTE", 10),
+  perDay: positive(env, "TRY_PER_DAY", 100),
+  allPerDay: positive(env, "TRY_PER_DAY_ALL", 5000),
+  timeoutMs: positive(env, "TRY_TIMEOUT_MS", 8000),
+  maxBytes: positive(env, "TRY_MAX_BYTES", 1_000_000),
+  cacheSeconds: positive(env, "TRY_CACHE_SECONDS", 600),
+});
+export type Limits = ReturnType<typeof limits>;
 
 const sameSite = (url: string, baseUrl: string) => {
   try {
