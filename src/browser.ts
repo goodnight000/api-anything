@@ -2107,9 +2107,15 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     } else {
       await goto(page, o.url);
     }
+    // from here on, the wait below included: a page that marks what it showed as seen does so after it loaded
     acting = true;
-    // steps typed into a challenge interstitial would time out on selectors the real page has
-    if (o.steps?.length) await outwait();
+    if (o.steps?.length) {
+      // steps typed into a challenge interstitial would time out on selectors the real page has
+      await outwait();
+      // A step can depend on what the page's first requests bring (a cursor, a token).
+      // Bounded: a page that keeps polling must still reach its steps.
+      await idle(5000);
+    }
     // The step the time ran out in: the caller is told, since what the rest would have sent is not missing.
     let cut: number | undefined;
     for (const [i, s] of (o.steps ?? []).entries()) {
@@ -2126,6 +2132,8 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
         break;
       }
     }
+    // the quiet that ends the run counts from the last step: a debounced request comes a moment after it
+    if (o.steps?.length) lastActivity = Date.now();
     await waitForData();
     // A JS challenge (AWS WAF, Cloudflare) solves itself and reloads, often after a second or more:
     // judging now would take the interstitial for the page. Wait (bounded) for a real document.

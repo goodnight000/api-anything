@@ -1403,8 +1403,11 @@ hold never sends one more often.
   request answers; with no XHR yet it waits up to 2 s more for a deferred one. When the page it
   ended on is a bot challenge's interstitial (a JS challenge that solves itself, often after a second
   or more), it waits up to 15 s for the real document, then waits for its data as before; UI steps
-  wait for it the same way before they run. It records every URL the main frame had (history API
-  changes included) as the capture's `locations`.
+  wait for it the same way before they run, and then up to 5 s for the network to go quiet: a step can
+  depend on what the page's first requests bring (seen: a "Show more" clicked before page 1 had set its
+  cursor asked for page 1 again, and learning saw no paging). The guards hold during that wait as during
+  the steps: a page that marks what it showed as seen does it a moment after it loaded. It
+  records every URL the main frame had (history API changes included) as the capture's `locations`.
 - Native dialogs, in every page a trigger run holds (popups too) and in tier 2's origin page, get
   one answer each: leaving a page (`beforeunload`) is accepted, since leaving sends nothing and
   staying would abort the run's own navigation (a `goto` step, or the `about:blank` that empties a
