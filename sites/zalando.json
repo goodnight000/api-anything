@@ -2,11 +2,607 @@
   "name": "zalando",
   "displayName": "Zalando UK",
   "baseUrl": "https://www.zalando.co.uk",
-  "description": "Public UK article identity and colour metadata; excludes size selection, offers and inventory.",
+  "description": "Zalando UK, signed out: search fashion with brand, colour, size and price filters, product price in GBP, stock by size, rating and customer reviews.",
   "operations": [
     {
+      "name": "searchArticles",
+      "description": "Search Zalando UK with filters: the matching products' article numbers in order, up to 84 a page. Pass each to getByArticle for its name, price and rating.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.zalando.co.uk/catalog/?q=%7Bquery%7D&brands=%7Bbrands%7D&colors=%7Bcolors%7D&sizes=%7Bsizes%7D&price_from=%7BminPrice%7D&price_to=%7BmaxPrice%7D&order=%7Bsort%7D&dir=%7Bdirection%7D&p=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "brands",
+          "at": [
+            "query:brands"
+          ]
+        },
+        {
+          "param": "colors",
+          "at": [
+            "query:colors"
+          ]
+        },
+        {
+          "param": "sizes",
+          "at": [
+            "query:sizes"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:price_from"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:price_to"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:order"
+          ]
+        },
+        {
+          "param": "direction",
+          "at": [
+            "query:dir"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:p"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.zalando.co.uk/catalog/?q={query}&brands={brands}&colors={colors}&sizes={sizes}&price_from={minPrice}&price_to={maxPrice}&order={sort}&dir={direction}&p={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.zalando.co.uk",
+        "path": "/catalog/"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "articleId=node.id~::(.+)$"
+        ],
+        "embedded": {
+          "regex": "\"edges\":(\\[)\\{\"node\":\\{\"__typename\":\"Product\""
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "trainers"
+        },
+        {
+          "name": "brands",
+          "type": "string",
+          "required": false,
+          "description": "brand codes from searchFilters, several joined with a dot: adidas-originals.puma",
+          "default": ""
+        },
+        {
+          "name": "colors",
+          "type": "string",
+          "required": false,
+          "description": "colour codes from searchFilters: black, white",
+          "default": ""
+        },
+        {
+          "name": "sizes",
+          "type": "string",
+          "required": false,
+          "description": "size codes from searchFilters: 42, 8, m",
+          "default": ""
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "lowest price in GBP",
+          "pattern": "|\\d+",
+          "hint": "a whole number of pounds",
+          "default": ""
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "highest price in GBP",
+          "pattern": "|\\d+",
+          "hint": "a whole number of pounds",
+          "default": ""
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "popularity, price, activation_date (newest) or sale (biggest discount)",
+          "default": "popularity",
+          "enum": [
+            "popularity",
+            "price",
+            "activation_date",
+            "sale"
+          ]
+        },
+        {
+          "name": "direction",
+          "type": "string",
+          "required": false,
+          "description": "for sort=price: asc (cheapest first) or desc",
+          "default": "asc",
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "page number",
+          "default": 1,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "articleId",
+          "to": {
+            "op": "getByArticle",
+            "arg": "articleId"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "query": "trainers",
+            "brands": "adidas-originals.puma",
+            "minPrice": "50",
+            "maxPrice": "80",
+            "sort": "price",
+            "direction": "desc"
+          },
+          "expect": "result",
+          "purpose": "two brands from 50 to 80 GBP, dearest first"
+        },
+        {
+          "args": {
+            "query": "dress",
+            "colors": "black",
+            "sizes": "10",
+            "page": 2
+          },
+          "expect": "result",
+          "purpose": "page 2 of black products in one size"
+        }
+      ]
+    },
+    {
+      "name": "searchFilters",
+      "description": "The filters Zalando offers for a search (size, brand, colour, material and more): each option's label and, in the same order, its code.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.zalando.co.uk/catalog/?q=%7Bquery%7D&brands=%7Bbrands%7D&colors=%7Bcolors%7D&sizes=%7Bsizes%7D&price_from=%7BminPrice%7D&price_to=%7BmaxPrice%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "brands",
+          "at": [
+            "query:brands"
+          ]
+        },
+        {
+          "param": "colors",
+          "at": [
+            "query:colors"
+          ]
+        },
+        {
+          "param": "sizes",
+          "at": [
+            "query:sizes"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:price_from"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:price_to"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.zalando.co.uk/catalog/?q={query}&brands={brands}&colors={colors}&sizes={sizes}&price_from={minPrice}&price_to={maxPrice}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.zalando.co.uk",
+        "path": "/catalog/"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "filter=label",
+          "param=uriKey",
+          "options=options[*].label",
+          "codes=options[*].uriKey",
+          "range"
+        ],
+        "embedded": {
+          "regex": "\"orderedBy\":\"\\w+\",\"facets\":(\\[)"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "trainers"
+        },
+        {
+          "name": "brands",
+          "type": "string",
+          "required": false,
+          "description": "brand codes from searchFilters, several joined with a dot: adidas-originals.puma",
+          "default": ""
+        },
+        {
+          "name": "colors",
+          "type": "string",
+          "required": false,
+          "description": "colour codes from searchFilters: black, white",
+          "default": ""
+        },
+        {
+          "name": "sizes",
+          "type": "string",
+          "required": false,
+          "description": "size codes from searchFilters: 42, 8, m",
+          "default": ""
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "lowest price in GBP",
+          "pattern": "|\\d+",
+          "hint": "a whole number of pounds",
+          "default": ""
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "highest price in GBP",
+          "pattern": "|\\d+",
+          "hint": "a whole number of pounds",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "dress",
+            "colors": "black"
+          },
+          "expect": "result",
+          "purpose": "another search has other filters"
+        }
+      ]
+    },
+    {
+      "name": "countResults",
+      "description": "How many products match a search.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.zalando.co.uk/catalog/?q=%7Bquery%7D&brands=%7Bbrands%7D&colors=%7Bcolors%7D&sizes=%7Bsizes%7D&price_from=%7BminPrice%7D&price_to=%7BmaxPrice%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "brands",
+          "at": [
+            "query:brands"
+          ]
+        },
+        {
+          "param": "colors",
+          "at": [
+            "query:colors"
+          ]
+        },
+        {
+          "param": "sizes",
+          "at": [
+            "query:sizes"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:price_from"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:price_to"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.zalando.co.uk/catalog/?q={query}&brands={brands}&colors={colors}&sizes={sizes}&price_from={minPrice}&price_to={maxPrice}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.zalando.co.uk",
+        "path": "/catalog/"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "embedded": {
+          "regex": "\"totalCount\":(\\d+),\"orderedBy\""
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "trainers"
+        },
+        {
+          "name": "brands",
+          "type": "string",
+          "required": false,
+          "description": "brand codes from searchFilters, several joined with a dot: adidas-originals.puma",
+          "default": ""
+        },
+        {
+          "name": "colors",
+          "type": "string",
+          "required": false,
+          "description": "colour codes from searchFilters: black, white",
+          "default": ""
+        },
+        {
+          "name": "sizes",
+          "type": "string",
+          "required": false,
+          "description": "size codes from searchFilters: 42, 8, m",
+          "default": ""
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "lowest price in GBP",
+          "pattern": "|\\d+",
+          "hint": "a whole number of pounds",
+          "default": ""
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "highest price in GBP",
+          "pattern": "|\\d+",
+          "hint": "a whole number of pounds",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "trainers",
+            "brands": "adidas-originals.puma",
+            "minPrice": "50",
+            "maxPrice": "80"
+          },
+          "expect": "result",
+          "purpose": "two brands from 50 to 80 GBP is a small part of the example's total"
+        }
+      ]
+    },
+    {
+      "name": "getByArticle",
+      "description": "One product by its article number: everything getProduct returns, plus productPath, which getSizes and getReviews take.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.zalando.co.uk/catalog/?q=%7BarticleId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "articleId",
+          "at": [
+            "query:q"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.zalando.co.uk/catalog/?q={articleId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.zalando.co.uk",
+        "path": "/catalog/"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "[0]",
+        "pick": [
+          "name",
+          "articleId=productGroupID",
+          "brand=brand.name",
+          "schemaColour=color",
+          "url",
+          "price=hasVariant[0].offers.price",
+          "currency=hasVariant[0].offers.priceCurrency",
+          "firstSizeAvailability=hasVariant[0].offers.availability~([^/]+)$",
+          "rating=aggregateRating.ratingValue",
+          "ratingCount=aggregateRating.ratingCount",
+          "reviewCount=aggregateRating.reviewCount",
+          "returnDays=hasMerchantReturnPolicy.merchantReturnDays",
+          "productPath=url~zalando\\.co\\.uk/(.+)\\.html"
+        ],
+        "embedded": {
+          "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>(\\[)"
+        }
+      },
+      "params": [
+        {
+          "name": "articleId",
+          "type": "string",
+          "required": true,
+          "description": "article number from searchArticles, as on the product page",
+          "example": "AD115O1O3-Q11",
+          "pattern": "[A-Z0-9]{9}-[A-Z][0-9]{2}",
+          "hint": "9 letters and digits, a dash, a letter and 2 digits, e.g. AD115O1O3-Q11"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "productPath",
+          "to": {
+            "op": "getSizes",
+            "arg": "productPath"
+          }
+        },
+        {
+          "from": "productPath",
+          "to": {
+            "op": "getReviews",
+            "arg": "productPath"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "articleId": "NI112N022-A11"
+          },
+          "expect": "result",
+          "purpose": "a Nike shoe"
+        }
+      ]
+    },
+    {
       "name": "getProduct",
-      "description": "Read public UK article identity, brand and schema colour metadata from the product document.",
+      "description": "One product: name, brand, colour, article number, price and currency, availability of the first size, rating, rating and review counts. getSizes has the price and stock of every size.",
       "request": {
         "method": "GET",
         "url": "https://www.zalando.co.uk/%7BproductPath%7D.html",
@@ -46,7 +642,14 @@
           "articleId=productGroupID",
           "brand=brand.name",
           "schemaColour=color",
-          "url"
+          "url",
+          "price=hasVariant[0].offers.price",
+          "currency=hasVariant[0].offers.priceCurrency",
+          "firstSizeAvailability=hasVariant[0].offers.availability~([^/]+)$",
+          "rating=aggregateRating.ratingValue",
+          "ratingCount=aggregateRating.ratingCount",
+          "reviewCount=aggregateRating.reviewCount",
+          "returnDays=hasMerchantReturnPolicy.merchantReturnDays"
         ],
         "embedded": {
           "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>(\\[)"
@@ -82,6 +685,159 @@
           "purpose": "Held-out Handball Spezial independently compared with article detail, heading, canonical URL and document title."
         }
       ]
+    },
+    {
+      "name": "getSizes",
+      "description": "Every size of a product: size, price and currency, and whether it is in stock.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.zalando.co.uk/%7BproductPath%7D.html",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "productPath",
+          "at": [
+            "path:0"
+          ],
+          "template": "{productPath}.html"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.zalando.co.uk/{productPath}.html"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.zalando.co.uk",
+        "path": "/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "[0].hasVariant",
+        "pick": [
+          "size=url~size=([^&]+)",
+          "sku",
+          "price=offers.price",
+          "currency=offers.priceCurrency",
+          "availability=offers.availability~([^/]+)$"
+        ],
+        "embedded": {
+          "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>(\\[)"
+        }
+      },
+      "params": [
+        {
+          "name": "productPath",
+          "type": "string",
+          "required": true,
+          "description": "The complete path segment of a real Zalando UK product link, without its leading slash or .html: productPath from getByArticle.",
+          "example": "nike-sportswear-air-force-1-07-trainers-white-ni112n022-a11"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "productPath": "adidas-originals-samba-og-unisex-trainers-core-black-ad115o1o3-q11"
+          },
+          "expect": "result",
+          "purpose": "another product"
+        }
+      ]
+    },
+    {
+      "name": "getReviews",
+      "description": "The 10 newest customer reviews of a product: rating, text, date and language. getProduct has the overall rating and counts.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.zalando.co.uk/%7BproductPath%7D.html",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "productPath",
+          "at": [
+            "path:0"
+          ],
+          "template": "{productPath}.html"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.zalando.co.uk/{productPath}.html"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.zalando.co.uk",
+        "path": "/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "[0].review",
+        "pick": [
+          "rating=reviewRating.ratingValue",
+          "text=reviewBody",
+          "date=datePublished",
+          "language=inLanguage"
+        ],
+        "embedded": {
+          "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>(\\[)"
+        }
+      },
+      "params": [
+        {
+          "name": "productPath",
+          "type": "string",
+          "required": true,
+          "description": "The complete path segment of a real Zalando UK product link, without its leading slash or .html: productPath from getByArticle.",
+          "example": "nike-sportswear-air-force-1-07-trainers-white-ni112n022-a11"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "productPath": "adidas-originals-samba-og-unisex-trainers-core-black-ad115o1o3-q11"
+          },
+          "expect": "result",
+          "purpose": "another product"
+        }
+      ]
     }
-  ]
+  ],
+  "pace": {
+    "minIntervalMs": 6000,
+    "perHour": 120
+  }
 }

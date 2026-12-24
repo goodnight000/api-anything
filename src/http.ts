@@ -13,6 +13,7 @@ import {
   setFileSlots,
   templateRefs,
   walk,
+  withoutKeys,
 } from "./codec.js";
 import { isHtmlType } from "./extract.js";
 import { answersFile, fileCap } from "./files.js";
@@ -488,6 +489,7 @@ export function buildRequest(
     return leafTypes.get(JSON.stringify(at)) === "string";
   };
   delete req.headers.cookie;
+  const omitted: string[] = [];
   for (const slot of op.slots) {
     // a derived leaf keeps the value it holds: `derive` (lookup.ts) set it from this call's lookup
     if (slot.from) continue;
@@ -499,6 +501,10 @@ export function buildRequest(
     }
     const name = slot.param ?? slot.ref!;
     let v: unknown = slot.param !== undefined ? vals[slot.param] : resolveRef(slot.ref!, session, op.request.url);
+    if (v === undefined && slot.omit) {
+      omitted.push(slot.at[0]!);
+      continue;
+    }
     // No cursor is the first page. An op learned from the request that loads page 2 holds page 2's
     // cursor, which must not go: the slot is emptied (null in a JSON leaf).
     if (v === undefined && op.paging?.next && slot.param === op.paging.param)
@@ -528,6 +534,8 @@ export function buildRequest(
     }
     req = setAt(req, slot.at, v);
   }
+  // once every slot is filled: a repeated key's steps count the ones before it
+  if (omitted.length) req = withoutKeys(req, omitted);
 
   // A file param's slot names the multipart field; its bytes replace the template's part.
   const fileParts = new Map<string, FileArg>();

@@ -1,0 +1,480 @@
+{
+  "name": "polyhaven",
+  "displayName": "Poly Haven",
+  "baseUrl": "https://polyhaven.com",
+  "description": "Poly Haven's free CC0 HDRIs, textures and 3D models: find by category, licence and credit, specifications, and download links.",
+  "operations": [
+    {
+      "name": "listAssets",
+      "description": "Find HDRIs, textures or 3D models by type and categories. Answers an object keyed by asset id, each with name, authors, tags, categories, description, downloads and maximum resolution. All assets are CC0.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.polyhaven.com/assets?t=%7Btype%7D&c=%7Bcategories%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "type",
+          "at": [
+            "query:t"
+          ]
+        },
+        {
+          "param": "categories",
+          "at": [
+            "query:c"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.polyhaven.com/assets?t={type}&c={categories}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.polyhaven.com",
+        "path": "/assets"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json"
+      },
+      "params": [
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "hdris, textures or models.",
+          "example": "models",
+          "enum": [
+            "hdris",
+            "textures",
+            "models"
+          ]
+        },
+        {
+          "name": "categories",
+          "type": "string",
+          "required": false,
+          "description": "Comma-separated category names, all of which must match, from listCategories. Without it, every asset of the type, which is far over one answer.",
+          "default": "",
+          "example": "seating",
+          "pattern": "[^&]*",
+          "hint": "category names separated by commas, e.g. brick,wall"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "type": "textures",
+            "categories": "brick,wall,clean"
+          },
+          "expect": "result",
+          "purpose": "Several categories narrow the list"
+        },
+        {
+          "args": {
+            "type": "hdris",
+            "categories": "studio"
+          },
+          "expect": "result",
+          "purpose": "Another type"
+        },
+        {
+          "args": {
+            "type": "models",
+            "categories": "nosuchcategory"
+          },
+          "expect": "empty",
+          "purpose": "A category no asset has"
+        }
+      ]
+    },
+    {
+      "name": "listCategories",
+      "description": "The category names of one asset type with how many assets each has: the counts to pick from before listAssets. With within, only the categories found together with it.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.polyhaven.com/categories/%7Btype%7D?in=%7Bwithin%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "type",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "within",
+          "at": [
+            "query:in"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.polyhaven.com/categories/{type}?in={within}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.polyhaven.com",
+        "path": "/categories/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json"
+      },
+      "params": [
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "hdris, textures or models.",
+          "example": "textures",
+          "enum": [
+            "hdris",
+            "textures",
+            "models"
+          ]
+        },
+        {
+          "name": "within",
+          "type": "string",
+          "required": false,
+          "description": "Count only assets that are also in these comma-separated categories.",
+          "default": "",
+          "example": "brick"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "type": "models"
+          },
+          "expect": "result",
+          "purpose": "Another type, all categories"
+        },
+        {
+          "args": {
+            "type": "textures",
+            "within": "wood"
+          },
+          "expect": "result",
+          "purpose": "within changes the counts"
+        }
+      ]
+    },
+    {
+      "name": "getAsset",
+      "description": "One asset with its licence and credit: name, licence URL, copyright notice, author to credit, description, keywords, publish date, preview image, polygon count for a model.",
+      "request": {
+        "method": "GET",
+        "url": "https://polyhaven.com/a/%7BassetId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "assetId",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://polyhaven.com/a/{assetId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "polyhaven.com",
+        "path": "/a/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "[\"@graph\"][0]",
+        "pick": [
+          "name",
+          "url",
+          "license",
+          "licensePage=acquireLicensePage",
+          "copyrightNotice",
+          "creditText",
+          "free=isAccessibleForFree",
+          "description",
+          "keywords",
+          "datePublished",
+          "polygons=numberOfPolygons",
+          "previewUrl=thumbnailUrl"
+        ],
+        "embedded": {
+          "regex": "<script type=\"application/ld\\+json\"[^>]*>(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "assetId",
+          "type": "string",
+          "required": true,
+          "description": "Asset id: a key of listAssets' answer, or the end of a polyhaven.com/a/ link. Case matters.",
+          "example": "ArmChair_01",
+          "pattern": "[A-Za-z0-9_]+",
+          "hint": "an asset id from listAssets, e.g. brick_wall_001"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "assetId": "blocky_photo_studio"
+          },
+          "expect": "result",
+          "purpose": "An HDRI"
+        },
+        {
+          "args": {
+            "assetId": "nosuchasset_zz"
+          },
+          "expect": "input",
+          "purpose": "No such asset"
+        }
+      ]
+    },
+    {
+      "name": "getAssetStats",
+      "description": "One asset's specifications: download count, maximum resolution in pixels, real-world size in millimetres, authors with their part, categories, tags, and an HDRI's dynamic range and white balance.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.polyhaven.com/info/%7BassetId%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "assetId",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.polyhaven.com/info/{assetId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.polyhaven.com",
+        "path": "/info/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "name",
+          "type",
+          "downloads=download_count",
+          "maxResolution=max_resolution",
+          "dimensionsMm=dimensions",
+          "authors",
+          "category",
+          "categories",
+          "tags",
+          "datePublished=date_published",
+          "evs=evs_cap",
+          "whiteBalance=whitebalance",
+          "polygons=polycount",
+          "attributes",
+          "previewUrl=thumbnail_url"
+        ]
+      },
+      "params": [
+        {
+          "name": "assetId",
+          "type": "string",
+          "required": true,
+          "description": "Asset id: a key of listAssets' answer, or the end of a polyhaven.com/a/ link. Case matters.",
+          "example": "brick_wall_001",
+          "pattern": "[A-Za-z0-9_]+",
+          "hint": "an asset id from listAssets, e.g. brick_wall_001"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "assetId": "blocky_photo_studio"
+          },
+          "expect": "result",
+          "purpose": "An HDRI"
+        }
+      ]
+    },
+    {
+      "name": "getFiles",
+      "description": "Download links of one asset by format and resolution, with size in bytes and md5: hdri (hdr, exr) and tonemapped JPG for an HDRI; blend, gltf, fbx, usd and mtlx with their textures for a model or texture.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.polyhaven.com/files/%7BassetId%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "assetId",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.polyhaven.com/files/{assetId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.polyhaven.com",
+        "path": "/files/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "hdri",
+          "tonemapped",
+          "gltf",
+          "blend",
+          "fbx",
+          "usd",
+          "mtlx"
+        ]
+      },
+      "params": [
+        {
+          "name": "assetId",
+          "type": "string",
+          "required": true,
+          "description": "Asset id: a key of listAssets' answer, or the end of a polyhaven.com/a/ link. Case matters.",
+          "example": "ArmChair_01",
+          "pattern": "[A-Za-z0-9_]+",
+          "hint": "an asset id from listAssets, e.g. brick_wall_001"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "assetId": "blocky_photo_studio"
+          },
+          "expect": "result",
+          "purpose": "An HDRI"
+        },
+        {
+          "args": {
+            "assetId": "brick_wall_001"
+          },
+          "expect": "result",
+          "purpose": "A texture"
+        }
+      ]
+    },
+    {
+      "name": "getTextureMaps",
+      "description": "Download links of the separate texture maps of one texture or model by map, resolution and file type, with size in bytes: diffuse, roughness, normal, displacement, ambient occlusion, metal.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.polyhaven.com/files/%7BassetId%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "assetId",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.polyhaven.com/files/{assetId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.polyhaven.com",
+        "path": "/files/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "diffuse=Diffuse",
+          "roughness=Rough",
+          "normalGl=nor_gl",
+          "normalDx=nor_dx",
+          "displacement=Displacement",
+          "ao=AO",
+          "metal=Metal",
+          "arm"
+        ]
+      },
+      "params": [
+        {
+          "name": "assetId",
+          "type": "string",
+          "required": true,
+          "description": "Asset id: a key of listAssets' answer, or the end of a polyhaven.com/a/ link. Case matters.",
+          "example": "brick_wall_001",
+          "pattern": "[A-Za-z0-9_]+",
+          "hint": "an asset id from listAssets, e.g. brick_wall_001"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "assetId": "ArmChair_01"
+          },
+          "expect": "result",
+          "purpose": "A model's maps"
+        }
+      ]
+    }
+  ]
+}

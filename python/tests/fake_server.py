@@ -178,6 +178,7 @@ class FakeServer:
             "data": [{"title": "Hello", "points": 3}],
             "nextPage": 1,
             "hasMore": True,
+            "total": 61,
             "echo": {"site": site, "op": op, **body},
         }
 

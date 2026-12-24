@@ -1,0 +1,671 @@
+{
+  "name": "packagist",
+  "displayName": "Packagist",
+  "baseUrl": "https://packagist.org",
+  "description": "PHP packages for Composer: search, latest release and licence, version history, security advisories, abandoned packages and their replacements, downloads and dependents.",
+  "operations": [
+    {
+      "name": "searchPackages",
+      "description": "Search PHP packages by words, best match first.",
+      "request": {
+        "method": "GET",
+        "url": "https://packagist.org/search.json?q=%7Bq%7D&page=%7Bpage%7D&per_page=%7BperPage%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "perPage",
+          "at": [
+            "query:per_page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://packagist.org/?query={q}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "packagist.org",
+        "path": "/search.json"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "name",
+          "description",
+          "downloads",
+          "favers",
+          "repository",
+          "abandoned"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Words or a package name.",
+          "example": "monolog"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 1.",
+          "example": 1,
+          "default": 1,
+          "min": 1
+        },
+        {
+          "name": "perPage",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 100.",
+          "example": 15,
+          "default": 15,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "http client",
+            "perPage": 2
+          },
+          "expect": "result",
+          "purpose": "Two results a page."
+        },
+        {
+          "args": {
+            "q": "zzqqxnomatch987"
+          },
+          "expect": "empty",
+          "purpose": "Words nothing matches."
+        }
+      ],
+      "paging": {
+        "param": "page",
+        "next": "next~[?&]page=(\\d+)"
+      },
+      "links": [
+        {
+          "from": "name",
+          "to": {
+            "op": "getPackage",
+            "arg": "name"
+          }
+        },
+        {
+          "from": "name",
+          "to": {
+            "op": "getLatestRelease",
+            "arg": "name"
+          }
+        },
+        {
+          "from": "name",
+          "to": {
+            "op": "listSecurityAdvisories",
+            "arg": "name"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchPackagesByType",
+      "description": "Search packages of one Composer type, such as symfony-bundle or wordpress-plugin.",
+      "request": {
+        "method": "GET",
+        "url": "https://packagist.org/search.json?q=&type=%7Btype%7D&page=%7Bpage%7D&per_page=%7BperPage%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "type",
+          "at": [
+            "query:type"
+          ]
+        },
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "perPage",
+          "at": [
+            "query:per_page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://packagist.org/?query={q}&type={type}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "packagist.org",
+        "path": "/search.json"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "name",
+          "description",
+          "downloads",
+          "favers",
+          "repository",
+          "abandoned"
+        ]
+      },
+      "params": [
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "Composer package type.",
+          "example": "symfony-bundle",
+          "pattern": "[a-z0-9][a-z0-9-]*",
+          "hint": "a Composer type such as library or symfony-bundle"
+        },
+        {
+          "name": "q",
+          "type": "string",
+          "required": false,
+          "description": "Words. Every package of the type when left out.",
+          "example": "log"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 1.",
+          "example": 1,
+          "default": 1,
+          "min": 1
+        },
+        {
+          "name": "perPage",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 100.",
+          "example": 15,
+          "default": 15,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "type": "wordpress-plugin",
+            "q": "log",
+            "perPage": 3
+          },
+          "expect": "result",
+          "purpose": "Another type."
+        }
+      ],
+      "paging": {
+        "param": "page",
+        "next": "next~[?&]page=(\\d+)"
+      },
+      "links": [
+        {
+          "from": "name",
+          "to": {
+            "op": "getPackage",
+            "arg": "name"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getPackage",
+      "description": "One package: whether it is abandoned and what replaces it, downloads, GitHub stars, dependents and repository.",
+      "request": {
+        "method": "GET",
+        "url": "https://packagist.org/packages/%7Bname%7D.json",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "path:1"
+          ],
+          "template": "{name}.json"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://packagist.org/packages/{name}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "packagist.org",
+        "path": "/packages/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "package",
+        "pick": [
+          "name",
+          "description",
+          "type",
+          "abandoned",
+          "repository",
+          "language",
+          "created=time",
+          "downloads",
+          "favers",
+          "githubStars=github_stars",
+          "openIssues=github_open_issues",
+          "dependents",
+          "suggesters"
+        ]
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Package as vendor/package.",
+          "example": "monolog/monolog",
+          "pattern": "[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*",
+          "hint": "vendor/package in lower case, such as monolog/monolog"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "swiftmailer/swiftmailer"
+          },
+          "expect": "result",
+          "purpose": "An abandoned package names its replacement."
+        },
+        {
+          "args": {
+            "name": "zzqq/nope"
+          },
+          "expect": "input",
+          "purpose": "A package that does not exist."
+        }
+      ],
+      "links": [
+        {
+          "from": "name",
+          "to": {
+            "op": "listVersions",
+            "arg": "name"
+          }
+        },
+        {
+          "from": "name",
+          "to": {
+            "op": "listDependents",
+            "arg": "name"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getLatestRelease",
+      "description": "The newest stable release of a package: version, date, licence, PHP requirement and dependencies.",
+      "request": {
+        "method": "GET",
+        "url": "https://repo.packagist.org/p2/%7Bname%7D.json",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "path:1"
+          ],
+          "template": "{name}.json"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://packagist.org/packages/{name}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "repo.packagist.org",
+        "path": "/p2/*/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "application/json",
+        "pick": [
+          "name",
+          "version",
+          "released=time",
+          "license",
+          "type",
+          "require",
+          "requireDev=require-dev",
+          "homepage",
+          "source=source.url",
+          "keywords"
+        ],
+        "embedded": {
+          "regex": "\"packages\":\\s*\\{\"[^\"]+\":\\s*\\[(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Package as vendor/package.",
+          "example": "monolog/monolog",
+          "pattern": "[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*",
+          "hint": "vendor/package in lower case, such as monolog/monolog"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "symfony/console"
+          },
+          "expect": "result",
+          "purpose": "Another package."
+        },
+        {
+          "args": {
+            "name": "zzqq/nope"
+          },
+          "expect": "input",
+          "purpose": "A package that does not exist."
+        }
+      ],
+      "links": [
+        {
+          "from": "name",
+          "to": {
+            "op": "listVersions",
+            "arg": "name"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listVersions",
+      "description": "Every stable version of a package with its release date, newest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://repo.packagist.org/p2/%7Bname%7D.json",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "path:1"
+          ],
+          "template": "{name}.json"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://packagist.org/packages/{name}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "repo.packagist.org",
+        "path": "/p2/*/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "application/json",
+        "pick": [
+          "version",
+          "released=time"
+        ],
+        "embedded": {
+          "regex": "\"packages\":\\s*\\{\"[^\"]+\":\\s*(\\[)"
+        }
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Package as vendor/package.",
+          "example": "monolog/monolog",
+          "pattern": "[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*",
+          "hint": "vendor/package in lower case, such as monolog/monolog"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "guzzlehttp/guzzle"
+          },
+          "expect": "result",
+          "purpose": "Another package."
+        }
+      ]
+    },
+    {
+      "name": "listSecurityAdvisories",
+      "description": "Security advisories of one package, with CVE, severity and the affected version ranges.",
+      "request": {
+        "method": "GET",
+        "url": "https://packagist.org/api/security-advisories/?packages[]=%7Bname%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "query:packages[]"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://packagist.org/packages/{name}/advisories"
+      },
+      "match": {
+        "method": "GET",
+        "host": "packagist.org",
+        "path": "/api/security-advisories/"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "application/json",
+        "pick": [
+          "advisoryId",
+          "title",
+          "cve",
+          "severity",
+          "affectedVersions",
+          "reportedAt",
+          "link"
+        ],
+        "embedded": {
+          "regex": "\"advisories\":\\s*(?:\\{\"[^\"]+\":\\s*)?(\\[)"
+        }
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Package as vendor/package.",
+          "example": "symfony/http-foundation",
+          "pattern": "[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*",
+          "hint": "vendor/package in lower case"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "twig/twig"
+          },
+          "expect": "result",
+          "purpose": "Another package."
+        },
+        {
+          "args": {
+            "name": "psr/log"
+          },
+          "expect": "empty",
+          "purpose": "A package with no advisories."
+        }
+      ]
+    },
+    {
+      "name": "listDependents",
+      "description": "Packages that require a package, most downloaded first, 100 a page.",
+      "request": {
+        "method": "GET",
+        "url": "https://packagist.org/packages/%7Bname%7D/dependents.json?order_by=downloads&page=%7Bpage%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://packagist.org/packages/{name}/dependents?order_by=downloads&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "packagist.org",
+        "path": "/packages/*/*/dependents.json"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "packages",
+        "pick": [
+          "name",
+          "description",
+          "require",
+          "downloads",
+          "favers",
+          "abandoned",
+          "replacement=replacementPackage"
+        ]
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Package as vendor/package.",
+          "example": "monolog/monolog",
+          "pattern": "[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*",
+          "hint": "vendor/package in lower case, such as monolog/monolog"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 1.",
+          "example": 1,
+          "default": 1,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "twig/twig"
+          },
+          "expect": "result",
+          "purpose": "Another package."
+        }
+      ],
+      "paging": {
+        "param": "page",
+        "next": "next~[?&]page=(\\d+)"
+      },
+      "links": [
+        {
+          "from": "name",
+          "to": {
+            "op": "getPackage",
+            "arg": "name"
+          }
+        }
+      ]
+    }
+  ]
+}

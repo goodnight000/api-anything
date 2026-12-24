@@ -1,0 +1,359 @@
+{
+  "name": "binance",
+  "displayName": "Binance (public market data)",
+  "baseUrl": "https://data-api.binance.vision",
+  "aliases": [
+    "binance.com"
+  ],
+  "description": "Public spot market data from Binance: 24-hour price statistics for coin pairs, price candles and the order book.",
+  "operations": [
+    {
+      "name": "getTicker",
+      "description": "One pair's last price with change, high, low, average, bid, ask, volume and trades over the last 24 hours.",
+      "request": {
+        "method": "GET",
+        "url": "https://data-api.binance.vision/api/v3/ticker/24hr?symbol=%7Bsymbol%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "query:symbol"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://data-api.binance.vision/api/v3/ticker/24hr?symbol={symbol}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "data-api.binance.vision",
+        "path": "/api/v3/ticker/24hr"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "symbol",
+          "lastPrice",
+          "changePercent=priceChangePercent",
+          "open=openPrice",
+          "high=highPrice",
+          "low=lowPrice",
+          "averagePrice=weightedAvgPrice",
+          "bid=bidPrice",
+          "ask=askPrice",
+          "volumeBase=volume",
+          "volumeQuote=quoteVolume",
+          "trades=count",
+          "windowStartMs=openTime",
+          "asOfMs=closeTime"
+        ],
+        "shape": {
+          "symbol": "string",
+          "lastPrice": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "Pair in capitals with nothing between: BTCUSDT is bitcoin priced in USDT.",
+          "example": "BTCUSDT",
+          "pattern": "[A-Z0-9]{5,20}",
+          "hint": "a pair such as BTCUSDT"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "ETHEUR"
+          },
+          "expect": "result",
+          "purpose": "another pair, priced in euros"
+        }
+      ]
+    },
+    {
+      "name": "compareTickers",
+      "description": "The same 24-hour figures for several pairs in one call.",
+      "request": {
+        "method": "GET",
+        "url": "https://data-api.binance.vision/api/v3/ticker/24hr?symbols=%7Bsymbols%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbols",
+          "at": [
+            "query:symbols"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://data-api.binance.vision/api/v3/ticker/24hr?symbols={symbols}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "data-api.binance.vision",
+        "path": "/api/v3/ticker/24hr"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "symbol",
+          "lastPrice",
+          "changePercent=priceChangePercent",
+          "open=openPrice",
+          "high=highPrice",
+          "low=lowPrice",
+          "averagePrice=weightedAvgPrice",
+          "bid=bidPrice",
+          "ask=askPrice",
+          "volumeBase=volume",
+          "volumeQuote=quoteVolume",
+          "trades=count",
+          "windowStartMs=openTime",
+          "asOfMs=closeTime"
+        ],
+        "key": "symbol"
+      },
+      "params": [
+        {
+          "name": "symbols",
+          "type": "array",
+          "required": true,
+          "description": "JSON array of pairs, up to 100: [\"BTCUSDT\",\"ETHUSDT\"].",
+          "example": [
+            "BTCUSDT",
+            "ETHUSDT",
+            "SOLUSDT"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "symbol",
+          "to": {
+            "op": "getCandles",
+            "arg": "symbol"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getCandles",
+      "description": "Open, high, low, close, volume and trades of a pair per minute to month, oldest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://data-api.binance.vision/api/v3/klines?symbol=%7Bsymbol%7D&interval=%7Binterval%7D&limit=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "query:symbol"
+          ]
+        },
+        {
+          "param": "interval",
+          "at": [
+            "query:interval"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "endMs",
+          "at": [
+            "query:endTime"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://data-api.binance.vision/api/v3/klines?symbol={symbol}&interval={interval}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "data-api.binance.vision",
+        "path": "/api/v3/klines"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "openTimeMs=[0]",
+          "open=[1]",
+          "high=[2]",
+          "low=[3]",
+          "close=[4]",
+          "volumeBase=[5]",
+          "closeTimeMs=[6]",
+          "volumeQuote=[7]",
+          "trades=[8]"
+        ],
+        "key": "openTimeMs"
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "Pair in capitals with nothing between: BTCUSDT is bitcoin priced in USDT.",
+          "example": "BTCUSDT",
+          "pattern": "[A-Z0-9]{5,20}",
+          "hint": "a pair such as BTCUSDT"
+        },
+        {
+          "name": "interval",
+          "type": "string",
+          "required": false,
+          "description": "Length of a candle: 1m is a minute, 1M a month.",
+          "default": "1d",
+          "enum": [
+            "1m",
+            "5m",
+            "15m",
+            "1h",
+            "4h",
+            "1d",
+            "1w",
+            "1M"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many candles, up to 1000.",
+          "default": 30,
+          "min": 1,
+          "max": 1000
+        },
+        {
+          "name": "endMs",
+          "type": "number",
+          "required": false,
+          "description": "Only candles that opened by this time, in milliseconds since 1970; without it, up to now."
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "ETHEUR",
+            "interval": "1h",
+            "limit": 5,
+            "endMs": 1767225600000
+          },
+          "expect": "result",
+          "purpose": "another pair by the hour, up to the start of 2026"
+        }
+      ]
+    },
+    {
+      "name": "getOrderBook",
+      "description": "The best bids and asks of a pair, each a price and an amount.",
+      "request": {
+        "method": "GET",
+        "url": "https://data-api.binance.vision/api/v3/depth?symbol=%7Bsymbol%7D&limit=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "query:symbol"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://data-api.binance.vision/api/v3/depth?symbol={symbol}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "data-api.binance.vision",
+        "path": "/api/v3/depth"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "bids",
+          "asks"
+        ],
+        "shape": {
+          "bids": "array",
+          "asks": "array"
+        }
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "Pair in capitals with nothing between: BTCUSDT is bitcoin priced in USDT.",
+          "example": "BTCUSDT",
+          "pattern": "[A-Z0-9]{5,20}",
+          "hint": "a pair such as BTCUSDT"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Levels on each side, up to 1000.",
+          "default": 10,
+          "min": 1,
+          "max": 1000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "ETHEUR",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "another pair, three levels"
+        }
+      ]
+    }
+  ]
+}

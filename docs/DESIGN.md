@@ -75,6 +75,25 @@ follows it), and its value reaches the request only as the id it looked up. `exp
 example value as it strips a param's (a JSON number becomes `0`, a path segment `0`) and the lookup's
 own example values with it.
 
+A param's slot on one whole query or form key may say `"omit": true`: the key is an optional part of the
+request, and a call that does not give the param sends the request without it.
+
+```jsonc
+{ "param": "set_aside", "at": ["query:set_aside"], "omit": true }  // not given: no set_aside= at all
+```
+
+Without the mark the key goes as before (`set_aside=`, or as the stored text spells it), which specs
+rely on and some sites misread: sam.gov finds nothing for an empty `set_aside`, clinicaltrials.gov answers
+400 to an empty `pageToken`. "Not given" is no arg and no default; an arg of `""` is a value and goes.
+A paging cursor's key is left out for the first page in the same way, a lookup's slots take the mark
+too, and a multipart field goes with its whole part. Keys are taken out once every slot is filled, each
+with one `&`, so every other byte stays as captured and a repeated key's `query[1]:` still names the
+occurrence it named in the template. Tiers 1 and 2, a host's plan and the registry's replay build the request in one
+place (`buildRequest`), so it holds in all of them; at tier 3 the page makes its own request. The mark
+is refused on a JSON leaf, a header, a path segment, a ref, or a template that names another param or a
+ref: more than the param's own value would go. It is written by hand in the spec: a capture shows a key that was sent, never
+that the site needs it left out. A heal, and learning the op again, keep it for the same param.
+
 Step kinds: `path:<i>` (URL path segment), `query:<key>`, `header:<name>`, `form:<key>`,
 `json:<RFC6901 pointer>` (the current string is parsed as JSON), `b64` (the current string is
 base64 of JSON), `body` (the whole body). A repeated key's later occurrences are `query[1]:<key>`,
@@ -866,10 +885,10 @@ Every response is classified, never by status code alone:
 | `ok` | 2xx, expected content type, extract path present (an empty list there is a search with no results: `data: []`; for an html recipe, its `empty` selector shown on the page, or, with an items selector `<container> <item>`, the container present with no element of the item's tag), no GraphQL `errors` with null `data` or next to a null extract target, no error status in place of the data; any 2xx to a write whose answer does not say it was refused (see Writes) | return |
 | `drift` | 404/410 on a templated API path, GraphQL "PersistedQueryNotFound"/"must be defined", 400 schema errors, extract path missing, a non-empty list there that the `pick` empties (no item has a picked field: a spec may have no learned shape, and `data: []` would read as no results), a picked field the learned shape typed that no item carries now, or none with that type (see below), an html recipe whose items all match with none of their fields found, breaking shape change (compared under the extract path; id-keyed maps are `*`) | heal once (missing data first checks the example args) |
 | `auth` | 401, 400/403/422 with login wording ("Bad Authentication data") or a refused API key ("Invalid Application-ID or API key") or an explicit CSRF failure (token missing/invalid/mismatch, verification failed, InvalidAuthenticityToken; not a page that merely carries a csrf field), a 403 login page, 419, 200 + HTML login page where JSON expected, a sign-in form that embeds a CAPTCHA widget or a vendor script that also rides on ordinary pages (reCAPTCHA on a login page guards the login; an interstitial's own markers still make the page `blocked`), an html/embedded op's page without its data that says "sign in" or shows a sign-in form (a mere Sign-in link, like Google's ServiceLogin button, is not one), a redirect to a login path (followed, or an unfollowed 3xx whose `Location` is one: at tier 3 the page's own request is the hop), `require_login: true`, a trigger that lands on a sign-in page (also when the op's own request was redirected there) | each step at most once per call, at any tier, a retry that still answers `auth` going on to the next step (a changed analytics cookie changes the request without renewing a token); a write only when it certainly did not run, so never at tier 3: re-import a browser-imported session; then refresh the jar's cookies from the profile (Chrome is not started for one whose files hold none of the site's), retrying if that changes the request (a tier-2 page sends the profile's cookies itself, so there only a `cookie:` ref counts: an `x-csrf-token` header); for a read with `session:` refs, one trigger run refreshes them and answers; for a write with them, one trigger run with the write intercepted (as when learning it) refreshes them and the write is sent again; for a read whose only credential is one marked public, with no login on record, a heal re-learns it, as for drift (the site rotated its shared bearer); then diagnostic "run `api-anything login <site>`"; a recovery that failed is held for 10 minutes (Execution ladder) |
-| `rate` | 429; any 4xx or 5xx that carries a Retry-After (a 503 in maintenance, a 403 lockout: the server named its wait, so sooner meets it again; a wall's markers still make it `blocked`, a 2xx with one is its answer); "please wait", "rate limit" | back off, report; no heal; the operation or site cools down (Execution ladder) |
+| `rate` | 429; any 4xx or 5xx that carries a Retry-After (a 503 in maintenance, a 403 lockout: the server named its wait, so sooner meets it again; a wall's markers still make it `blocked`, a 2xx with one is its answer); a failed answer that says "please wait" or "rate limit": JSON or plain text anywhere in it, an HTML page only in what it shows (a script or a hidden part can name rate limiting on any page), and a 404 or 410 page never, since its cookie notice can too: it is not found | back off, report; no heal; the operation or site cools down (Execution ladder) |
 | `blocked` | challenge pages (Cloudflare, Akamai, DataDome, PerimeterX, AWS WAF, Amazon, Imperva, Kasada, Anubis, self-solving JS challenges, reCAPTCHA; an interstitial's title even on a big page, unless the op's html/embedded recipe finds its data there: "Robot check-in: how our robots work"), even at 200. The interstitial's own structure counts at any status; a vendor script that also rides on ordinary pages (AWS WAF's challenge.js, DataDome's tags.js, Imperva's resource script, Kasada's ips.js and `x-kpsdk-*` headers) counts only on a challenge status (202, 403, 405, 429, 503); a bare 403 with no markers; 451 (Unavailable For Legal Reasons: not available from this network or region). A page showing a sign-in form is `auth`, not a wall, when its only challenge marker is one that also rides on ordinary pages (a CAPTCHA widget, a vendor script or header on a challenge status); an interstitial's own structure or title on that page is still a wall; a tier-3 run or a heal's recapture whose trigger fired no matching request and ended on a challenge that did not solve (judged before a sign-in page or a page that is down) | escalate transport tier; then diagnostic `gated`, whose `next` asks for `api-anything login <site> --window`: to clear the challenge in the window, or, for a bare 403 at every tier (no challenge to clear), to see why the site refuses this machine or network. A read's bare 403 first replays the example args once at the same tier: if they answer, the call is `input` (a private or missing entity), with no climb and no heal. A 451 climbs no tier (a browser on the same network gets the same answer): `retry: "no"`, `nextCall` `report`. The site then cools down (Execution ladder) |
 | `input` | 400 with validation error mentioning a param; 404 with the param in the path; a read's 404, empty 2xx or missing data while the example args still answer; a GraphQL not-found; an unknown arg name | return the error to the caller |
-| `error` | a write refused in its 2xx answer (see Writes); a read, signed in or not and in any format (JSON, html, embedded), redirected to the site's cookie-consent step instead of its data (below): `wall: "consent"`, its address in `reason`, a `next` to answer it (`nextCall` `login`, with `mode: "window"` for a public read); a signed-in JSON read (it holds a credential ref, or was learned signed in) redirected off its path to an HTML page of the same site with no sign-in form or challenge: a consent, terms or "verify it's you" step, reported with its address and a `next` to finish it in the browser and run `api-anything login <site>` (`nextCall` `login`; the address is the site's own text, so `next` shows it as it shows a spec's address: no part that spells words, and the origin alone past 200 characters) (a real redirect only: an SPA's shell at the request's own address is drift); a tier-1 answer over the body cap (32 MiB by default, `API_ANYTHING_MAX_BODY_BYTES`; a declared length, the bytes streamed, or a zstd body as it decodes), refused before it is read whole: no tier climbs, `retry: "no"`, `nextCall` `report` (a write's `check_site`); an html read's page of more than 200,000 elements (or closing tags, comments and CDATA sections), refused before it is parsed (not drift: a heal would read the same page; `next` says not to retry and `nextCall` is `report`, a write's `check_site`, as for an answer over the body cap); an event stream that sent an `error` event (its words can make it `auth` or `rate`), one cut at its bound before any event, or whose recipe found nothing in what arrived before the bound (not drift: the data may come later; see Streamed answers); an answer whose reading ran past the read deadline (5 s), with the same `next` and `nextCall`, and args whose test against the op's patterns ran past its own (500 ms), before anything is sent (`nextCall` `report`); anything else (a network error names its cause) | return with details; no heal, nothing stale |
+| `error` | a write refused in its 2xx answer (see Writes); a read, signed in or not and in any format (JSON, html, embedded), redirected to the site's cookie-consent step instead of its data (below): `wall: "consent"`, its address in `reason`, a `next` to answer it (`nextCall` `login`, with `mode: "window"` for a public read); a signed-in JSON read (it holds a credential ref, or was learned signed in) redirected off its path to an HTML page of the same site with no sign-in form or challenge: a consent, terms or "verify it's you" step, reported with its address and a `next` to finish it in the browser and run `api-anything login <site>` (`nextCall` `login`; the address is the site's own text, so `next` shows it as it shows a spec's address: no part that spells words, and the origin alone past 200 characters) (a real redirect only: an SPA's shell at the request's own address is drift); a tier-1 answer over the body cap (32 MiB by default, `API_ANYTHING_MAX_BODY_BYTES`; a declared length, the bytes streamed, or a zstd body as it decodes), refused before it is read whole: no tier climbs, `retry: "no"`, `nextCall` `report` (a write's `check_site`); an html read's page of more than 200,000 elements (or closing tags, comments and CDATA sections), refused before it is parsed (not drift: a heal would read the same page; `next` says not to retry and `nextCall` is `report`, a write's `check_site`, as for an answer over the body cap); an event stream that sent an `error` event (its words can make it `auth` or `rate`), one cut at its bound before any event, or whose recipe found nothing in what arrived before the bound (not drift: the data may come later; see Streamed answers); an answer whose reading ran past the read deadline (5 s), with the same `next` and `nextCall`, and args whose test against the op's patterns ran past its own (500 ms, more on a machine too busy to run it), before anything is sent (`nextCall` `report`); anything else (a network error names its cause) | return with details; no heal, nothing stale |
 
 **A 204/205 is the answer.** A `204` or `205` to a read or a write is `ok`, with `data: []`
 for a list read and `data: null` otherwise
@@ -2072,7 +2091,15 @@ recipes, a 1.2 MiB page of 40,000 elements that is not of the recipe's own shape
 6 MiB page at the element budget under 4 s; on a page of its own shape the slowest are Wikiquote's
 (1.8 s on 3,600 quote lists, 8 s on 8,000) and Hacker News's, whose fields search siblings per item
 (0.3 s on 200 stories, 4 s on 500, where a page has 30). Building a request from a call's args gets 500 ms, since the same patterns are tested again
-wherever the request is rebuilt, and the bundled specs' take half a millisecond at most. Past the limit
+wherever the request is rebuilt, and the bundled specs' take half a millisecond at most. Both limits are wall-clock
+time, and at a load of several times the cores the thread can wait 500 ms for its turn, so good args
+were refused (seen at a load of 40 to 280 on 32 threads, and on GitHub's Windows runners). The args
+limit therefore judges the CPU time the try really got (`withinArgs`: `process.threadCpuUsage`, or the
+process's own where Node has none, 22.13): a stop that came with less than half the limit used is the
+machine's doing, and the work, which changes nothing, runs again from its start, with 2 s and then 5 s to
+wait. A slow pattern spends its CPU and is stopped at 500 ms on a machine with a core free; on one that gives
+the thread next to nothing the three tries end after 7.5 s at most, as a stop, with nothing sent. Reading an answer keeps
+its one try of 5 s. Past the limit
 the call ends as `error` (see the classifier table), never `drift`: a heal would read the same answer.
 A stop skips the `finally` blocks of the work it ends, so only work that leaves nothing half done runs
 under it; the one shared state found, the parser library's attribute pattern, is reset before each
@@ -2091,7 +2118,7 @@ must not load `deadline.ts`, which needs `node:vm`.
 agent hosts do that. A scheduled read needs two things from a call, and they are kept apart, in
 `~/.api-anything/snapshots/<hash>.json`: a **cache entry** (what `maxAgeMs` answers from) and each
 watcher's **baseline** (what `changes` compares with). Each holds an `ok` answer (the extracted
-answer before the call's view, with `nextPage` and `hasMore`). A file's name hashes what it is for:
+answer before the call's view, with `nextPage`, `hasMore` and `total`). A file's name hashes what it is for:
 the site, the op, the args as the request takes them (`requestArgs`: defaults filled, each coerced to
 its param's type and checked, so `1`, `"1.0"` and `"01"` for a number are one; an arg no request can
 carry is refused before any lookup), the session it was answered for, and for a baseline the
@@ -2158,7 +2185,7 @@ default: a plain call writes none.
   option, and a write keeps its `data`. A cached answer compared with a baseline it already is reports
   nothing changed.
 
-A read whose list pages carries `paging: {param, next?}`. `param` is the arg that asks for the
+A read whose list pages carries `paging: {param, next?, total?}`. `param` is the arg that asks for the
 next page. `next` is a path in the whole answer, read before `extract` and `pick` throw the rest
 away (for `embedded`, in the embedded JSON; never for `html`), to the next page's cursor or number.
 A call returns that value as `nextPage`, with `hasMore: true`. When the answer has `null`, `""` or
@@ -2174,6 +2201,14 @@ Without `next` the pages are numbered, and a call says nothing about the next on
 page + 1` while the list is non-empty would be a guess: the last page is non-empty too, and many
 sites answer a page past the end with the last page again, so an agent paging by it might never
 stop. The agent sets the param itself, and `verify` checks that page n+1 is not page n.
+
+`paging.total` is the path to the site's own count of the whole list (`totalResults`, `numFound`,
+`label~of (\d+)`), read as `next` is: from the whole answer or the embedded JSON, `path~regex` included,
+with or without a `next`. A call returns it as `total`, beside `nextPage` and `hasMore`, so 20 items of 734
+are not taken for all. It is a whole number of 0 or more, or its digits as text; anything else there (`"many"`,
+`-1`, `"1,234"`), and a path that finds nothing, sets nothing. An HTML recipe has none: its answer is no
+JSON, and the shared rules refuse the path there as they refuse `next`. A cut answer's `truncated` names the
+count too.
 
 A cursor op is learned from the request that loads page 2 ("Show more"), since page 1's request
 often has no cursor field. `add --paging <param>=<path>` makes that param optional and drops its
@@ -3295,8 +3330,8 @@ independent alternative.
   query params and the fragment do not count, and a template whose fragment is a route (`#/invoices/{id}`)
   is matched on it too. The address is untrusted text, so no regex is made from it: segments are compared
   by string search, in time linear in its length. The args then go through `requestArgs`, the check a
-  call makes, under its deadline (`DEADLINE.args`). A check stopped twice (a busy machine can stop one
-  that is fast) ends its own site's matches and no other's.
+  call makes, under its deadline (`withinArgs`). A check that is stopped
+  ends its own site's matches and no other's.
   - Percent-encoding is decoded once. An encoded slash stays in its value. A plain one ends it, except
     for a param the spec shows takes slashes (named `path`, or an example, default or passing check with
     one), and only when the template has a single such param, so there is one way to read it. Text two

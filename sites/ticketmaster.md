@@ -1,15 +1,21 @@
-Signed-out reads from Ticketmaster's US public search frontend. `q` is the keyword entered into the Artist, Event or Venue box. Results are the first relevance-sorted page, currently up to 20 events. Pagination, distance, date filters, complete venue inventories, and separate event-detail pages are not covered.
+Signed-out reads from Ticketmaster's US site.
 
-`startDate` is the event's UTC timestamp; use `timeZone` to show its local date. Country and state are short codes. `tba` marks an announced date/time limitation; the other status flags describe cancellation, postponement, or rescheduling. These fields are event metadata, not ticket availability or a price quote. Returned URLs can point to partner sites. No returned link is automatically followed. Presale access, queues, seat holds, purchases, and account actions are outside this operation.
-
-No developer API credential is needed for this frontend operation. Ticketmaster's separate developer API was not used.
+- `searchEvents` takes one text: an artist, team, genre or venue, plus a city word to stay near one city (`comedy Chicago` also brings its suburbs). There is no separate city or distance filter.
+- Lists hold 20 events. Ask for `page` 1, 2 and so on until an empty list.
+- `startDate` is UTC: use `timeZone` for the local date, since an evening show in the US falls on the next UTC day. The date filters are local days.
+- Prices, fees and seats are not here: event pages ask for an identity check. `soldOut`, `cancelled`, `postponed`, `rescheduled` and `tba` (time not announced) are the site's flags. Some `url` values lead to partner sellers.
+- `artistId` and `venueId` can be missing for partner events. Buying, queues and presale access are not covered.
 
 ## Maintainer notes
 
-Verified 2026-10-26 UTC, signed out. Source homepage https://www.ticketmaster.com/ exposes a GET search form with action `/search` and input `q`. Actual frontend document captures came from https://www.ticketmaster.com/search?q=Metallica (`cmvp3ht588e9857`) and https://www.ticketmaster.com/search?q=Hamilton (`cmvp3ic7qf98d3e`). The requested document was the captured GET request in both cases. The experimental document helper aborted other requests; this is document evidence, not a fully hydrated GUI check.
+### 2026-12-24, signed out: dates, order, pages, venues, artists
 
-`searchEvents(q)` reads the fulfilled `searchEvents` data in the public document's embedded Next.js Redux state. Two different examples learned with no warnings after correcting the initial CLI match argument. An unseen `q=Eagles` replay succeeded at tier 1. A separate public HTTP document at https://www.ticketmaster.com/search?q=Eagles supplied independently parsed event data and 20 rendered event cards. All 20 IDs and all 13 selected fields matched by ID; visible event names, cities, venues and local dates also matched. Relevance order changed between requests, so this proves identity and meaning, not fixed ordering.
+- `searchEvents` keeps `q` and its fields. New: `startDate`, `endDate`, `sort`, `page` (query params the page itself reads), and ids for the two new lists. For `jazz`, the total went from 4,148 to 381 with a ten-day window; `sort=date` put today first; page 1 shared no event with page 0. `city`, `location`, `lat`/`long`, `latlong` and `geoHash` in the address are ignored.
+- `listVenueEvents` and `listArtistEvents` read the `venueEvents` and `artistEvents` queries in the page's Redux state. `/venue/<id>` and `/artist/<id>` answer without the name slug. A venue page also holds a second `venueEvents` list for the current weekend; the pattern skips it.
+- Held out: `comedy Chicago`, February 2027, by date. The titles, venues and local dates of the first twelve matched the rendered search page, in order.
+- `/api/search/events`, which the page calls for more results, answers 500 to a plain request. An event page answers 401 with an identity check ("Let's Get Your Identity Verified"), so ticket prices were not attempted.
+- The totals (`total`) sit beside the list in the page state, so a list answer cannot carry them.
 
-The browser home started empty; no login or personal browser import occurred. The learner's guest-cookie heuristic initially set `learnedLoggedIn` true. That metadata was corrected to false, followed by a fresh verification and export. `verifySite` with `maxTier: 1` passed the Metallica example and Hamilton/Eagles checks, three passes and zero failed or inconclusive cases. Export retained public examples and reported zero warnings. An exported operation replay from its own initially empty home sent no Cookie header and matched all unseen event IDs and field values. Direct `vetShared` over the export and these notes returned zero errors and warnings. Shared integrated checks remain the parent's responsibility.
+### 2026-10-26, signed out
 
-Ignored receipts, raw responses, captures and isolated homes are under `bench/explore/state/discovery/tickets-r1/`. The default resource gate and owned global browser mutex guarded captures. No site writes were performed.
+`searchEvents(q)` was learned from document captures of Metallica and Hamilton searches. A held-out Eagles replay matched an independent reading of the page: all 20 ids and 13 fields. Relevance order changes between requests.

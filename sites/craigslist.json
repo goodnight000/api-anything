@@ -2,7 +2,7 @@
   "name": "craigslist",
   "displayName": "Craigslist",
   "baseUrl": "https://www.craigslist.org",
-  "description": "Search signed-out public for-sale listings in the San Francisco Bay Area.",
+  "description": "Search signed-out public listings in any Craigslist area and category, and read a listing.",
   "operations": [
     {
       "name": "search",
@@ -52,7 +52,16 @@
             "price": ".price",
             "location": ".location"
           }
-        }
+        },
+        "pick": [
+          "title",
+          "url",
+          "price",
+          "location",
+          "slug=url~/view/d/([^/]+)/",
+          "reference=url~/view/d/[^/]+/(\\w+)"
+        ],
+        "key": "reference"
       },
       "params": [
         {
@@ -81,11 +90,27 @@
           "expect": "result",
           "purpose": "Unseen public query returns violin-related listings."
         }
+      ],
+      "links": [
+        {
+          "from": "slug",
+          "to": {
+            "op": "getListing",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "reference",
+          "to": {
+            "op": "getListing",
+            "arg": "reference"
+          }
+        }
       ]
     },
     {
       "name": "getListing",
-      "description": "Read public item details from a listing linked by the SF Bay Area search.",
+      "description": "Read one public listing from any area: title, price, item attributes (condition, make, size), date posted and image links.",
       "request": {
         "method": "GET",
         "url": "https://www.craigslist.org/view/d/%7Bslug%7D/%7Breference%7D",
@@ -131,9 +156,20 @@
             "price": ".postingtitle .price",
             "locationLabel": ".postingtitletext > span:not([id]):not([class])",
             "attributes": "all:.attrgroup .attr:not(.serial_number)",
-            "images": "all:#thumbs a.thumb@href"
+            "images": "all:#thumbs a.thumb@href",
+            "postId": ".postinginfos .postinginfo",
+            "posted": ".postinginfos time@datetime"
           }
-        }
+        },
+        "pick": [
+          "title",
+          "price",
+          "locationLabel",
+          "attributes",
+          "posted",
+          "postId=postId~(\\d+)",
+          "images"
+        ]
       },
       "params": [
         {
@@ -179,10 +215,10 @@
     },
     {
       "name": "searchArea",
-      "description": "Search public listings by area, category and optional price range.",
+      "description": "Search public listings by area and category, with price, condition, photo, date and sort filters. Up to about 350 listings in one answer; there are no pages.",
       "request": {
         "method": "GET",
-        "url": "https://www.craigslist.org/search/area/%7Barea%7D?cat=%7Bcategory%7D&query=%7Bquery%7D&min_price=%7BminPrice%7D&max_price=%7BmaxPrice%7D",
+        "url": "https://www.craigslist.org/search/area/%7Barea%7D?cat=%7Bcategory%7D&query=%7Bquery%7D&min_price=&max_price=&sort=&condition=&srchType=&hasPic=&postedToday=",
         "headers": {
           "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
           "upgrade-insecure-requests": "1",
@@ -222,11 +258,41 @@
           "at": [
             "query:max_price"
           ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "condition",
+          "at": [
+            "query:condition"
+          ]
+        },
+        {
+          "param": "titlesOnly",
+          "at": [
+            "query:srchType"
+          ]
+        },
+        {
+          "param": "hasImage",
+          "at": [
+            "query:hasPic"
+          ]
+        },
+        {
+          "param": "postedToday",
+          "at": [
+            "query:postedToday"
+          ]
         }
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://www.craigslist.org/search/area/{area}?cat={category}&query={query}&min_price={minPrice}&max_price={maxPrice}"
+        "url": "https://www.craigslist.org/search/area/{area}?cat={category}&query={query}&min_price={minPrice}&max_price={maxPrice}&sort={sort}&condition={condition}&srchType={titlesOnly}&hasPic={hasImage}&postedToday={postedToday}"
       },
       "match": {
         "method": "GET",
@@ -242,8 +308,17 @@
             "title": ".title",
             "url": "a@href",
             "price": ".price"
-          }
-        }
+          },
+          "empty": "ol.cl-static-search-results"
+        },
+        "pick": [
+          "title",
+          "url",
+          "price",
+          "slug=url~/view/d/([^/]+)/",
+          "reference=url~/view/d/[^/]+/(\\w+)"
+        ],
+        "key": "reference"
       },
       "params": [
         {
@@ -280,6 +355,59 @@
           "required": false,
           "description": "Maximum price in dollars; omit for no maximum.",
           "pattern": "[0-9]+"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "order: relevance (the default), date (newest), priceasc (cheapest), pricedsc (dearest)",
+          "enum": [
+            "relevance",
+            "date",
+            "priceasc",
+            "pricedsc"
+          ]
+        },
+        {
+          "name": "condition",
+          "type": "string",
+          "required": false,
+          "description": "10 new, 20 like new, 30 excellent, 40 good, 50 fair, 60 salvage",
+          "enum": [
+            "10",
+            "20",
+            "30",
+            "40",
+            "50",
+            "60"
+          ]
+        },
+        {
+          "name": "titlesOnly",
+          "type": "string",
+          "required": false,
+          "description": "T to match titles only, not descriptions",
+          "enum": [
+            "T"
+          ]
+        },
+        {
+          "name": "hasImage",
+          "type": "string",
+          "required": false,
+          "description": "1 for ads with a photo",
+          "enum": [
+            "1"
+          ]
+        },
+        {
+          "name": "postedToday",
+          "type": "string",
+          "required": false,
+          "description": "1 for ads posted today",
+          "enum": [
+            "1"
+          ]
         }
       ],
       "readOnly": true,
@@ -310,12 +438,41 @@
         },
         {
           "args": {
+            "query": "trek",
+            "area": "boston",
+            "category": "bia",
+            "condition": "20",
+            "hasImage": "1",
+            "titlesOnly": "T",
+            "sort": "priceasc"
+          },
+          "expect": "result",
+          "purpose": "like-new Boston bikes with a photo, cheapest first, matched in the title only"
+        },
+        {
+          "args": {
             "query": "zxqvunlikelyitem983247",
             "area": "chicago",
             "category": "fua"
           },
-          "expect": "input",
+          "expect": "empty",
           "purpose": "An implausible query has no results."
+        }
+      ],
+      "links": [
+        {
+          "from": "slug",
+          "to": {
+            "op": "getListing",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "reference",
+          "to": {
+            "op": "getListing",
+            "arg": "reference"
+          }
         }
       ]
     }

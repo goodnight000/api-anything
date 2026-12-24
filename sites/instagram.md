@@ -1,7 +1,9 @@
 No account is needed.
 
-- Logged out, `getPosts` gives only the first 12 posts. There is no pagination, and posts have no
-  timestamp or like and comment counts.
+- Logged out, `getPosts` gives only the first 12 posts, with no pagination, dates or counts. Pass a post's
+  `node.code` to `getPost` as `code` for its date, likes and comment count.
+- `listComments` gives the 10 to 15 comments the page shows, not all of them. Dates are seconds since 1970 (UTC).
+- `likesHidden` true means the account hides its like count.
 - Post fields are flat dotted keys (`"node.code"`). `node.code` is the shortcode, so the post is
   `instagram.com/p/<code>/`.
 - `profile_pic_url` and `display_uri` are signed CDN URLs that expire (`oe=` parameter).
@@ -45,3 +47,9 @@ fix is to update the regex.
   username, which still answers, and returns `input` in about 1.5 s, with no heal and no browser.
 - Only verified logged out, from a US IP. Heavy use may bring up Instagram's login wall.
   Tier 1 would then return `auth` ("login page instead of content").
+
+### 2026-12-24, logged out: one post and its comments
+
+Added `getPost` and `listComments`, both tier 1 from the JSON in `/p/<code>/` (`xig_polaris_media`). Post
+DgqSvVqn29N returned 1,512,340 likes and 7,103 comments; the page's own description says "2M likes, 7,103 comments". Held out:
+DhUoi6mj21P. Commenters' names are left out on purpose.

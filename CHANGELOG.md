@@ -5,8 +5,26 @@ and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELE
 
 ## Unreleased
 
+### Added
+
+- **78 more sites, and 35 deeper ones: 200 sites and 1,009 operations, from 122 and 374.** Each new site covers a job, not one read: search with filters, open one, and what you decide on. Among them:
+  - Shopping and marketplaces: Best Buy, Newegg, Samsung, Dell, Flipkart, Myntra, eBay sellers, OLX.
+  - Homes and cars: Redfin, Idealista, AutoScout24, AutoTrader.ca, Copart; Rightmove now searches and shows sold prices.
+  - Jobs and companies: Indeed, Wellfound, Y Combinator, Trustpilot; Greenhouse, Lever, Ashby and Workday now cover whole boards.
+  - Money: Stock Analysis, NSE India, Screener.in, FRED, U.S. Treasury, Kalshi, Polymarket, Binance; statements and screeners on Yahoo Finance and Nasdaq.
+  - Research and government: PubMed, Crossref, OpenAlex, FDA, SAM.gov, USAspending, GovInfo, World Bank.
+  - Developers and AI: OSV, NVD, Stack Overflow, Kaggle, OpenRouter, Artificial Analysis, RubyGems, Packagist, NuGet, Maven.
+  - Travel: Agoda, Rome2Rio, Resy, FlightAware, Recreation.gov, Trainline; Google Maps now has reviews, hours, directions and more than 20 results.
+  - Games, sport and media: SofaScore, 365Scores, Chess.com, MyAnimeList, Twitch, Fandom, Telegram, Threads, SoundCloud, Apple Podcasts, Poly Haven.
+
+### Changed
+
+- `booking.searchHotels` returns `rating` and `reviews` as numbers, not text.
+
 ### Fixed
 
+- `clinicaltrials` answers again: the site refused the requests it used. It now has status, phase and place filters.
+- `greenhouse.listJobs` finds the jobs of companies whose board leads to their own careers page (Stripe, Databricks, Airbnb).
 - A call made from inside a browser page no longer fails when the site answers with a redirect while requests in that page are being watched: for a call that sends no cookies, a site whose front page leads to another address, a browser behind `API_ANYTHING_PROXY`, or a call beside a learning run. It ended with "its answer was not seen, so where it leads is unknown", and a redirected write was reported as one that may have run (#406).
 
 ## 0.10.1, 2026-12-23

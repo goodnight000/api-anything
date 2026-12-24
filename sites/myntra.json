@@ -1,0 +1,663 @@
+{
+  "name": "myntra",
+  "displayName": "Myntra",
+  "baseUrl": "https://www.myntra.com",
+  "description": "Myntra India fashion and beauty, signed out: search with brand, colour, size and price filters, product details with price in INR, sizes in stock and seller, and customer reviews.",
+  "operations": [
+    {
+      "name": "searchProducts",
+      "description": "Search Myntra: products with price and MRP (INR), rating, rating count, sizes and colour. The first 50 only: narrow with filters, the price range or sort to reach others.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.myntra.com/%7Bquery%7D?f=%7Bfilters%7D&rf=Price:%7BminPrice%7D.0_%7BmaxPrice%7D.0_%7BminPrice%7D.0%20TO%20%7BmaxPrice%7D.0&sort=%7Bsort%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "query:f"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:rf"
+          ],
+          "template": "Price:{minPrice}.0_{maxPrice}.0_{minPrice}.0 TO {maxPrice}.0"
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:rf"
+          ],
+          "template": "Price:{minPrice}.0_{maxPrice}.0_{minPrice}.0 TO {maxPrice}.0"
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:rf"
+          ],
+          "template": "Price:{minPrice}.0_{maxPrice}.0_{minPrice}.0 TO {maxPrice}.0"
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:rf"
+          ],
+          "template": "Price:{minPrice}.0_{maxPrice}.0_{minPrice}.0 TO {maxPrice}.0"
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.myntra.com/{query}?f={filters}&rf=Price:{minPrice}.0_{maxPrice}.0_{minPrice}.0 TO {maxPrice}.0&sort={sort}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.myntra.com",
+        "path": "/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "searchData.results.products",
+        "pick": [
+          "productId",
+          "title=productName",
+          "brand",
+          "price",
+          "mrp",
+          "discount=discountDisplayLabel",
+          "rating",
+          "ratingCount",
+          "sizes",
+          "colour=primaryColour",
+          "gender",
+          "category",
+          "path=landingPageUrl"
+        ],
+        "embedded": {
+          "regex": "window\\.__myx = (\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "what to look for, as words: running shoes, nike, kurta set",
+          "example": "running shoes"
+        },
+        {
+          "name": "filters",
+          "type": "string",
+          "required": false,
+          "description": "filters from searchFilters, as filter:option. Several options of one filter are joined with a comma, several filters with ::  For example Brand:Puma,Nike::Color:Black",
+          "default": ""
+        },
+        {
+          "name": "minPrice",
+          "type": "number",
+          "required": false,
+          "description": "lowest price in INR",
+          "default": 0,
+          "min": 0
+        },
+        {
+          "name": "maxPrice",
+          "type": "number",
+          "required": false,
+          "description": "highest price in INR",
+          "default": 1000000,
+          "min": 1
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "new (what's new), popularity, discount, price_asc, price_desc, Customer Rating; leave out for recommended",
+          "enum": [
+            "",
+            "new",
+            "popularity",
+            "discount",
+            "price_asc",
+            "price_desc",
+            "Customer Rating"
+          ],
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "productId",
+          "to": {
+            "op": "getProduct",
+            "arg": "productId"
+          }
+        },
+        {
+          "from": "productId",
+          "to": {
+            "op": "getReviews",
+            "arg": "productId"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "query": "running shoes",
+            "filters": "Brand:Puma::Color:Black",
+            "minPrice": 1000,
+            "maxPrice": 3000,
+            "sort": "price_desc"
+          },
+          "expect": "result",
+          "purpose": "black Puma from 1000 to 3000 INR, dearest first"
+        },
+        {
+          "args": {
+            "query": "kurta set",
+            "sort": "Customer Rating"
+          },
+          "expect": "result",
+          "purpose": "another search, best rated first"
+        }
+      ]
+    },
+    {
+      "name": "searchFilters",
+      "description": "The filters Myntra offers for a search (brand, colour, size, fabric and so on): each filter's options and how many products each has, in the same order.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.myntra.com/%7Bquery%7D?f=%7Bfilters%7D&rf=Price:%7BminPrice%7D.0_%7BmaxPrice%7D.0_%7BminPrice%7D.0%20TO%20%7BmaxPrice%7D.0",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "query:f"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:rf"
+          ],
+          "template": "Price:{minPrice}.0_{maxPrice}.0_{minPrice}.0 TO {maxPrice}.0"
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:rf"
+          ],
+          "template": "Price:{minPrice}.0_{maxPrice}.0_{minPrice}.0 TO {maxPrice}.0"
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:rf"
+          ],
+          "template": "Price:{minPrice}.0_{maxPrice}.0_{minPrice}.0 TO {maxPrice}.0"
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:rf"
+          ],
+          "template": "Price:{minPrice}.0_{maxPrice}.0_{minPrice}.0 TO {maxPrice}.0"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.myntra.com/{query}?f={filters}&rf=Price:{minPrice}.0_{maxPrice}.0_{minPrice}.0 TO {maxPrice}.0"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.myntra.com",
+        "path": "/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "searchData.results.filters.primaryFilters",
+        "pick": [
+          "filter=id",
+          "options=filterValues[*].id",
+          "counts=filterValues[*].count"
+        ],
+        "embedded": {
+          "regex": "window\\.__myx = (\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "what to look for, as words: running shoes, nike, kurta set",
+          "example": "running shoes"
+        },
+        {
+          "name": "filters",
+          "type": "string",
+          "required": false,
+          "description": "filters from searchFilters, as filter:option. Several options of one filter are joined with a comma, several filters with ::  For example Brand:Puma,Nike::Color:Black",
+          "default": ""
+        },
+        {
+          "name": "minPrice",
+          "type": "number",
+          "required": false,
+          "description": "lowest price in INR",
+          "default": 0,
+          "min": 0
+        },
+        {
+          "name": "maxPrice",
+          "type": "number",
+          "required": false,
+          "description": "highest price in INR",
+          "default": 1000000,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "running shoes",
+            "filters": "Brand:Puma",
+            "minPrice": 2000,
+            "maxPrice": 5000
+          },
+          "expect": "result",
+          "purpose": "a brand filter leaves other options and counts"
+        }
+      ]
+    },
+    {
+      "name": "countResults",
+      "description": "How many products match a search, and the price and discount bands they fall in with counts.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.myntra.com/%7Bquery%7D?f=%7Bfilters%7D&rf=Price:%7BminPrice%7D.0_%7BmaxPrice%7D.0_%7BminPrice%7D.0%20TO%20%7BmaxPrice%7D.0",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "query:f"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:rf"
+          ],
+          "template": "Price:{minPrice}.0_{maxPrice}.0_{minPrice}.0 TO {maxPrice}.0"
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:rf"
+          ],
+          "template": "Price:{minPrice}.0_{maxPrice}.0_{minPrice}.0 TO {maxPrice}.0"
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:rf"
+          ],
+          "template": "Price:{minPrice}.0_{maxPrice}.0_{minPrice}.0 TO {maxPrice}.0"
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:rf"
+          ],
+          "template": "Price:{minPrice}.0_{maxPrice}.0_{minPrice}.0 TO {maxPrice}.0"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.myntra.com/{query}?f={filters}&rf=Price:{minPrice}.0_{maxPrice}.0_{minPrice}.0 TO {maxPrice}.0"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.myntra.com",
+        "path": "/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "searchData.results",
+        "pick": [
+          "total=totalCount",
+          "bands=filters.rangeFilters[*].filterValues[*].id",
+          "bandCounts=filters.rangeFilters[*].filterValues[*].count"
+        ],
+        "embedded": {
+          "regex": "window\\.__myx = (\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "what to look for, as words: running shoes, nike, kurta set",
+          "example": "running shoes"
+        },
+        {
+          "name": "filters",
+          "type": "string",
+          "required": false,
+          "description": "filters from searchFilters, as filter:option. Several options of one filter are joined with a comma, several filters with ::  For example Brand:Puma,Nike::Color:Black",
+          "default": ""
+        },
+        {
+          "name": "minPrice",
+          "type": "number",
+          "required": false,
+          "description": "lowest price in INR",
+          "default": 0,
+          "min": 0
+        },
+        {
+          "name": "maxPrice",
+          "type": "number",
+          "required": false,
+          "description": "highest price in INR",
+          "default": 1000000,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "running shoes",
+            "filters": "Brand:Puma::Color:Black",
+            "minPrice": 1000,
+            "maxPrice": 3000
+          },
+          "expect": "result",
+          "purpose": "black Puma from 1000 to 3000 INR is a small part of the example's total"
+        }
+      ]
+    },
+    {
+      "name": "getProduct",
+      "description": "One product: price and MRP (INR), each size and whether it is in stock, rating and counts by star, seller, attributes (material, type, warranty), return days and country of origin.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.myntra.com/%7BproductId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "productId",
+          "at": [
+            "path:0"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.myntra.com/{productId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.myntra.com",
+        "path": "/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "pdpData",
+        "pick": [
+          "productId=id",
+          "title=name",
+          "brand=brand.name",
+          "price=price.discounted",
+          "mrp",
+          "outOfStock=flags.outOfStock",
+          "sizes=sizes[*].label",
+          "sizeInStock=sizes[*].available",
+          "rating=ratings.averageRating",
+          "ratingCount=ratings.totalCount",
+          "reviewCount=ratings.reviewInfo.reviewsCount",
+          "ratingBreakdown=ratings.ratingInfo",
+          "seller=selectedSeller.sellerName",
+          "colour=baseColour",
+          "category=analytics.articleType",
+          "gender=analytics.gender",
+          "attributes=articleAttributes",
+          "returnDays=serviceability.returnPeriod",
+          "countryOfOrigin",
+          "path=landingPageUrl"
+        ],
+        "embedded": {
+          "regex": "window\\.__myx = (\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "productId",
+          "type": "string",
+          "required": true,
+          "description": "productId from searchProducts, the number in a product link",
+          "example": "46802735",
+          "pattern": "\\d+",
+          "hint": "a numeric Myntra product id, e.g. 46802735"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "productId",
+          "to": {
+            "op": "getReviews",
+            "arg": "productId"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "productId": "32093862"
+          },
+          "expect": "result",
+          "purpose": "a different product"
+        },
+        {
+          "args": {
+            "productId": "nike-shoes"
+          },
+          "expect": "input",
+          "purpose": "ids are numbers"
+        }
+      ]
+    },
+    {
+      "name": "getReviews",
+      "description": "Written customer reviews of a product, 10 a page: rating, text, date, the size bought and votes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.myntra.com/reviews/%7BproductId%7D?page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "productId",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.myntra.com/reviews/{productId}?page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.myntra.com",
+        "path": "/reviews/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "reviewsData.reviews",
+        "pick": [
+          "rating=userRating",
+          "text=review",
+          "updatedAt",
+          "upvotes",
+          "downvotes",
+          "bought=styleAttribute",
+          "highlights=rnr_pills[*].label"
+        ],
+        "embedded": {
+          "regex": "window\\.__myx = (\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "productId",
+          "type": "string",
+          "required": true,
+          "description": "productId from searchProducts, the number in a product link",
+          "example": "32093862",
+          "pattern": "\\d+",
+          "hint": "a numeric Myntra product id, e.g. 46802735"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "page number, 10 a page",
+          "default": 1,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      },
+      "checks": [
+        {
+          "args": {
+            "productId": "46802735"
+          },
+          "expect": "result",
+          "purpose": "another product's reviews"
+        }
+      ]
+    }
+  ]
+}

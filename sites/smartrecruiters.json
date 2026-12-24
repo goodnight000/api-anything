@@ -2,11 +2,11 @@
   "name": "smartrecruiters",
   "displayName": "SmartRecruiters job boards",
   "baseUrl": "https://careers.smartrecruiters.com",
-  "description": "Public company career pages and job postings hosted by SmartRecruiters.",
+  "description": "Jobs of companies that hire through SmartRecruiters: search a company's whole board by word, place, department and date, with counts, and read one job in full.",
   "operations": [
     {
       "name": "listJobs",
-      "description": "List the postings present in the initial company career page.",
+      "description": "The jobs a company's SmartRecruiters career page shows first, not all of them: use searchJobs for the whole board.",
       "request": {
         "method": "GET",
         "url": "https://careers.smartrecruiters.com/%7Bcompany%7D",
@@ -171,6 +171,521 @@
           },
           "expect": "result",
           "purpose": "A second public company and posting."
+        }
+      ]
+    },
+    {
+      "name": "searchJobs",
+      "description": "Search all open jobs of a company on SmartRecruiters by word, country, city, department and date, with place, department, level and posting date, newest first.",
+      "links": [
+        {
+          "from": "jobId",
+          "to": {
+            "op": "getJobDetails",
+            "arg": "jobId"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartrecruiters.com/v1/companies/%7Bcompany%7D/postings?limit=%7Blimit%7D&offset=%7Boffset%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "country",
+          "at": [
+            "query:country"
+          ]
+        },
+        {
+          "param": "city",
+          "at": [
+            "query:city"
+          ]
+        },
+        {
+          "param": "department",
+          "at": [
+            "query:department"
+          ]
+        },
+        {
+          "param": "releasedAfter",
+          "at": [
+            "query:releasedAfter"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://careers.smartrecruiters.com/{company}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.smartrecruiters.com",
+        "path": "/v1/companies/*/postings"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "content",
+        "pick": [
+          "jobId=id",
+          "title=name",
+          "location=location.fullLocation",
+          "city=location.city",
+          "country=location.country",
+          "remote=location.remote",
+          "hybrid=location.hybrid",
+          "department=department.label",
+          "function=function.label",
+          "employmentType=typeOfEmployment.label",
+          "experienceLevel=experienceLevel.label",
+          "releasedDate",
+          "reference=refNumber",
+          "company=company.name"
+        ]
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The company name in careers.smartrecruiters.com/<company>; upper and lower case do not matter.",
+          "example": "BoschGroup",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "q",
+          "type": "string",
+          "required": false,
+          "description": "Words to look for in the job."
+        },
+        {
+          "name": "country",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter country code in lower case (ie, gb, us).",
+          "pattern": "[a-z]{2}",
+          "hint": "a two-letter lower-case country code, such as gb"
+        },
+        {
+          "name": "city",
+          "type": "string",
+          "required": false,
+          "description": "City name as the jobs spell it (Dublin)."
+        },
+        {
+          "name": "department",
+          "type": "string",
+          "required": false,
+          "description": "Only this department: an id from listDepartments.",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "releasedAfter",
+          "type": "string",
+          "required": false,
+          "description": "Only jobs published after this moment, as 2026-12-10T00:00:00.000Z.",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z",
+          "hint": "a UTC time such as 2026-12-10T00:00:00.000Z"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Jobs per answer, 1 to 100.",
+          "default": 50,
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "How many jobs to skip: add limit for the next page.",
+          "default": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "Version1",
+            "q": "engineer",
+            "country": "ie",
+            "city": "Dublin",
+            "releasedAfter": "2026-06-01T00:00:00.000Z",
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "A second company with a word, place and date: each leaves out jobs of its board."
+        },
+        {
+          "args": {
+            "company": "Version1",
+            "department": "8178911",
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "One department only."
+        },
+        {
+          "args": {
+            "company": "Version1",
+            "q": "zzqqnosuchjob"
+          },
+          "expect": "empty",
+          "purpose": "A word no job holds."
+        },
+        {
+          "args": {
+            "company": "zzqqnotacompany"
+          },
+          "expect": "empty",
+          "purpose": "An unknown company answers no jobs, not an error."
+        }
+      ],
+      "paging": {
+        "param": "offset"
+      }
+    },
+    {
+      "name": "countJobs",
+      "description": "How many open jobs a company has on SmartRecruiters, in all or for the same filters as searchJobs.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartrecruiters.com/v1/companies/%7Bcompany%7D/postings?limit=1",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "country",
+          "at": [
+            "query:country"
+          ]
+        },
+        {
+          "param": "city",
+          "at": [
+            "query:city"
+          ]
+        },
+        {
+          "param": "department",
+          "at": [
+            "query:department"
+          ]
+        },
+        {
+          "param": "releasedAfter",
+          "at": [
+            "query:releasedAfter"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://careers.smartrecruiters.com/{company}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.smartrecruiters.com",
+        "path": "/v1/companies/*/postings"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "pick": [
+          "total=totalFound"
+        ]
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The company name in careers.smartrecruiters.com/<company>; upper and lower case do not matter.",
+          "example": "BoschGroup",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "q",
+          "type": "string",
+          "required": false,
+          "description": "Words to look for in the job."
+        },
+        {
+          "name": "country",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter country code in lower case (ie, gb, us).",
+          "pattern": "[a-z]{2}",
+          "hint": "a two-letter lower-case country code, such as gb"
+        },
+        {
+          "name": "city",
+          "type": "string",
+          "required": false,
+          "description": "City name as the jobs spell it (Dublin)."
+        },
+        {
+          "name": "department",
+          "type": "string",
+          "required": false,
+          "description": "Only this department: an id from listDepartments.",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "releasedAfter",
+          "type": "string",
+          "required": false,
+          "description": "Only jobs published after this moment, as 2026-12-10T00:00:00.000Z.",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z",
+          "hint": "a UTC time such as 2026-12-10T00:00:00.000Z"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "Version1",
+            "country": "ie"
+          },
+          "expect": "result",
+          "purpose": "A second company, one country."
+        }
+      ]
+    },
+    {
+      "name": "getJobDetails",
+      "description": "One SmartRecruiters job in full: posting date, place, department, level, employment type, and the company, job, qualifications and additional texts, with the apply link.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartrecruiters.com/v1/companies/%7Bcompany%7D/postings/%7BjobId%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "jobId",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://jobs.smartrecruiters.com/{company}/{jobId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.smartrecruiters.com",
+        "path": "/v1/companies/*/postings/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "pick": [
+          "jobId=id",
+          "title=name",
+          "company=company.name",
+          "location=location.fullLocation",
+          "remote=location.remote",
+          "hybrid=location.hybrid",
+          "department=department.label",
+          "function=function.label",
+          "employmentType=typeOfEmployment.label",
+          "experienceLevel=experienceLevel.label",
+          "releasedDate",
+          "reference=refNumber",
+          "companyDescription=jobAd.sections.companyDescription.text",
+          "description=jobAd.sections.jobDescription.text",
+          "qualifications=jobAd.sections.qualifications.text",
+          "additional=jobAd.sections.additionalInformation.text",
+          "url=postingUrl",
+          "applyUrl"
+        ]
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The company name in careers.smartrecruiters.com/<company>; upper and lower case do not matter.",
+          "example": "Version1",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "jobId",
+          "type": "string",
+          "required": true,
+          "description": "The numeric job id from searchJobs, or the start of the last part of a job link.",
+          "example": "744000154491789",
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "Xplor",
+            "jobId": "744000155454339"
+          },
+          "expect": "result",
+          "purpose": "A second company."
+        },
+        {
+          "args": {
+            "company": "Version1",
+            "jobId": "1"
+          },
+          "expect": "input",
+          "purpose": "A job that does not exist."
+        }
+      ]
+    },
+    {
+      "name": "listDepartments",
+      "description": "A company's departments on SmartRecruiters, with the id searchJobs filters by. Archived ones have no new jobs.",
+      "links": [
+        {
+          "from": "departmentId",
+          "to": {
+            "op": "searchJobs",
+            "arg": "department"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartrecruiters.com/v1/companies/%7Bcompany%7D/departments",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://careers.smartrecruiters.com/{company}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.smartrecruiters.com",
+        "path": "/v1/companies/*/departments"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "content",
+        "pick": [
+          "departmentId=id",
+          "name=label",
+          "archived"
+        ]
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The company name in careers.smartrecruiters.com/<company>; upper and lower case do not matter.",
+          "example": "Version1",
+          "pattern": "[A-Za-z0-9_-]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "Experian"
+          },
+          "expect": "result",
+          "purpose": "A second company."
         }
       ]
     }

@@ -1,10 +1,11 @@
-# TradingView public stock discovery and metadata
+No account is needed. The screener and comparison take tickers with a colon (`NASDAQ:PEP`), `getInstrument` with a dash (`NASDAQ-PEP`).
 
-Use the exchange-prefixed path identifier shown in a TradingView overview URL, such as NASDAQ-AAPL. Validated on NASDAQ-listed common stocks only. The returned instrument uses a colon, such as NASDAQ:AAPL. No account is needed.
-
-Currency describes the instrument's quoted currency, not a returned price. timeZone is instrument metadata, not a retrieval or trade timestamp. The operation returns no prices, recommendations or articles. ISIN can be absent for instruments outside the validated stock examples. Data comes from the overview document, without a fully hydrated GUI.
-
-listSectorInstruments accepts a U.S. sector slug shown in TradingView navigation, such as electronic-technology, technology-services or health-technology. It returns the first server-rendered stock rows in document order, up to 100 in the checked pages. This is a partial discovery list, without pagination or a complete-sector guarantee. Pass a returned instrument identifier to getInstrument; only NASDAQ common stocks have been validated for that detail operation. Other exchanges in the list have not. Document order can change; no hydrated sort or real-time ranking is promised.
+- `price` is in `currency`; `marketCap`, `revenueTtm` and `epsTtm` are in `statementCurrency`. With market `global`, and in `compareStocks`, those are converted to U.S. dollars; in a country's market they are in that country's currency. Never divide one kind by the other: use `pe` and the other ratios.
+- `...Percent` fields are percents. Trailing figures cover the twelve months up to `lastFiscalPeriodEndSeconds` (seconds since 1970). `dataDelay` `delayed_streaming_900` means the price is 15 minutes late. No time of the price is given. `analystRating` runs from 1 (strong buy) to 5.
+- `compareStocks` leaves out a ticker it does not know, for example with the wrong exchange (`NYSE:PEP`): count the rows.
+- `screenStocks`: call `countStocks` with the same filter for the total. A country's market lists one share once per exchange and includes preferred shares; add {"left":"is_primary","operation":"equal","right":true} for one row per company.
+- Fields for `filter` and `sortBy`: market_cap_basic, close, change, volume, price_earnings_ttm, price_sales_current, enterprise_value_ebitda_ttm, total_revenue_yoy_growth_ttm, earnings_per_share_diluted_yoy_growth_ttm, gross_margin_ttm, operating_margin_ttm, net_margin_ttm, return_on_equity_fq, debt_to_equity_fq, dividends_yield_current, sector, RSI, Perf.Y, Perf.YTD.
+- `listSectorInstruments` gives the first rows of a U.S. sector page, up to 100.
 
 ## Maintainer notes
 
@@ -15,3 +16,9 @@ The source is https://www.tradingview.com/symbols/{instrument}/ and the instrume
 Exact exported bytes, initially empty-home tier-1 reuse and verifySite with maxTier 1, control audits and vetShared results are recorded in docs/research/discovery/finance-qualification-r4.md and its ignored evidence directory. Only AAPL, MSFT and NVDA were checked. No price, session-status or live-market guarantee is made.
 
 2026-10-28 UTC depth qualification, signed out. listSectorInstruments uses actual exact-GET frontend captures of the U.S. electronic-technology and technology-services sector pages, selected document request 1. A separate health-technology sector is held out from learning. The recipe reads the selectable-rows table and its two symbol links, omitting prices, ratings and other financial columns. Sector slugs are grounded in actual navigation. First-call empty-home proof, independent Python HTMLParser row-by-row comparison, unchanged NASDAQ detail handoff, all-case tier-1 verification, exact export hashes and retained artifact manifest are in docs/research/discovery/tradingview-depth-qualified-r1.md. These are SSR document reads; other requests were aborted, and the hydrated GUI and market availability remain untested. This is not an official TradingView feed.
+
+### 2026-12-24, signed out, tier 1
+
+Added screenStocks, countStocks, compareStocks and getNews. The first three POST a query to scanner.tradingview.com, the screener's own backend; it only reads. Compared with values not used for learning: PepsiCo's price, P/E and trailing revenue agree with Yahoo Finance; TCS's price equals NSE's.
+
+An unknown column answers null and no error. `symbol-search.tradingview.com` answers 403, so there is no symbol search here.

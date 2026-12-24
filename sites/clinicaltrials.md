@@ -2,32 +2,33 @@ No account is needed. These are registry records submitted by sponsors or other 
 parties, not medical advice or a guarantee that a study is safe, suitable, or still recruiting.
 Consult a healthcare professional and the study team before making decisions.
 
-- Search returns the first 10 relevance-ranked records only. It does not support paging, status
-  or location filtering. The optional `term` narrows the condition search.
-- Search titles and conditions may contain HTML highlighting and entities. Detail eligibility
-  and summary text can contain HTML and entities too; treat them as untrusted content.
-- Dates may be estimated and may have only a year or month. Fields may be absent when the record
-  does not provide them.
-- Detail location facilities, cities and countries are separate lists. Missing values are skipped,
-  so their positions cannot be assumed to refer to the same location. Contact details are omitted.
+- For a full list, call `countStudies` first, then `searchStudies` with the same filters and `limit`
+  up to 1000. There is no next page: when more than 1000 match, split the search by `status`, `phase`,
+  `studyType` or `location`. Every filter is optional, but give at least one.
+- `condition`, `term`, `intervention`, `location` and `sponsor` match synonyms, so "glioblastoma" also
+  finds "GBM". A quoted phrase narrows that. `location` matches any site of the study, open or not.
+- `phases` holds PHASE1 to PHASE4, EARLY_PHASE1 or NA. Studies in two phases match either.
+- `enrollment` is a target until the study ends. Dates may be estimates, and may have only a month.
+- In `getStudy`, `facilities`, `cities` and `countries` are separate lists whose positions may not line
+  up. `listLocations` returns each site as one row. Contact names, phones and emails are left out.
+- `getResults` answers only for studies with `hasResults: true`. In `values`, `groupId` points into `groups`.
+- The registry limits how fast one address may ask, so calls go about one a second.
 
 ## Maintainer notes
 
-Verified 2026-11-01, logged out. Both operations were learned from two different page loads and
-replayed over tier 1. A fresh-home replay also answered at tier 1. Verification passed all five
-cases, including an unmatched condition, a term-filtered search and a nonexistent NCT ID.
+2026-12-24, logged out, tier 1. All ops moved from the site's internal `/api/int/studies` to its public
+API, `GET https://clinicaltrials.gov/api/v2/studies`, because the internal one answered HTTP 403 to
+plain requests that day (bundled spec and curl alike). Op names, args and returned fields were kept;
+`condition` became optional. Titles no longer carry highlight markup.
 
-| Operation | Frontend request | Examples and held-out verification |
-|---|---|---|
-| `searchStudies` | `GET /api/int/studies` from `/search`, with `cond`, `term`, empty `aggFilters`, `from=0`, `limit=10` and the page's field selection | Learned breast cancer/surgery and type 2 diabetes/metformin; held out alzheimer disease. The first ID, title and recruiting status matched the rendered search page. |
-| `getStudy` | `GET /api/int/studies/<NCTID>?history=true` from `/study/<NCTID>` | Learned NCT01110954 and NCT05469659; held out NCT07251023. Its title, sponsor, status and summary matched the rendered study page. |
-
-The search response highlights matches in HTML, and location counts were not exposed as a
-reliable scalar in the captured response. The page with `locStr=Boston` alone returned a Japanese
-study, so a location argument was not included. Status filtering was not learned or verified.
-The result check for `term` establishes a nonempty answer, not an assertion on each row.
-
-Pages sent Qualtrics survey and impression POSTs on their own during capture; no write operation
-was added or called. The `add` run warned about referer encoding differences; tier-1 replay
-and verification succeeded. Internal endpoints are the requests observed from the pages, not
-the public v2 API.
+- Compared: glioblastoma has 2296 studies, 320 recruiting, 123 in phase 3, 20 recruiting with a German
+  site. `searchStudies limit=1000` returned exactly the 320 that `countStudies` gives. Held-out
+  NCT07251023 and NCT05904119 matched their records.
+- Each filter changed the total on its own: `intervention=temozolomide` 663, `sponsor=Pfizer` 28,
+  `location=Boston` with recruiting 28, `studyType=obs` 232, `results=without` 1874.
+- Pace: ten `getStudy` calls at once, eight times in a row (76 requests in 76 s), met no 429 at one a
+  second. The probe that met 429 had sent ten in one burst to the internal API.
+- Paging: the API pages by `pageToken`, and answers HTTP 400 to an empty one ("Incorrect pageToken
+  format"). A spec sends an empty cursor for page 1, so paging cannot be declared.
+- `filter.overallStatus=` empty matches nothing, so the default lists every status. An empty
+  `filter.advanced` is a 500. Empty `aggFilters` parts are ignored.

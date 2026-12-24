@@ -1,0 +1,1378 @@
+{
+  "name": "fandom",
+  "displayName": "Fandom",
+  "baseUrl": "https://www.fandom.com",
+  "description": "Fandom's fan wikis (games, films, series, anime, books): find a wiki, search pages on one wiki or all, and read pages, infoboxes and categories of the Star Wars, One Piece, Marvel and Minecraft wikis.",
+  "operations": [
+    {
+      "name": "searchWikis",
+      "description": "Find a wiki by topic: id, name, language, address, topic hub, pages and images. The id is searchPages' wikiId.",
+      "request": {
+        "method": "GET",
+        "url": "https://services.fandom.com/unified-search/community-search?query=%7Bq%7D&lang=en&limit=10&page=0",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:query"
+          ]
+        },
+        {
+          "param": "lang",
+          "at": [
+            "query:lang"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://community.fandom.com/wiki/Special:SearchCommunity?query={q}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "services.fandom.com",
+        "path": "/unified-search/community-search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "id",
+          "name",
+          "language",
+          "description",
+          "url",
+          "hub",
+          "pageCount",
+          "imageCount"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Topic, such as a game, series or film",
+          "example": "minecraft"
+        },
+        {
+          "name": "lang",
+          "type": "string",
+          "required": false,
+          "description": "Wiki language, ISO 639-1",
+          "default": "en",
+          "pattern": "[a-z]{2}(?:-[a-z]{2})?",
+          "hint": "such as en or pt-br"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return",
+          "default": 10,
+          "min": 1,
+          "max": 50
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 0",
+          "default": 0,
+          "min": 0,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "zelda",
+            "lang": "es",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Another topic, Spanish-language wikis only."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "searchPages",
+            "arg": "wikiId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchPages",
+      "description": "Search one wiki's pages by words: title, snippet, page id, wiki name, wiki id and address.",
+      "request": {
+        "method": "GET",
+        "url": "https://services.fandom.com/unified-search/page-search?query=%7Bq%7D&wikiId=%7BwikiId%7D&lang=en&namespace=0&limit=10&page=0",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:query"
+          ]
+        },
+        {
+          "param": "wikiId",
+          "at": [
+            "query:wikiId"
+          ]
+        },
+        {
+          "param": "lang",
+          "at": [
+            "query:lang"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://community.fandom.com/wiki/Special:Search?query={q}&scope=cross-wiki"
+      },
+      "match": {
+        "method": "GET",
+        "host": "services.fandom.com",
+        "path": "/unified-search/page-search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "title",
+          "snippet=content",
+          "wiki=sitename",
+          "wikiId",
+          "pageId",
+          "hub",
+          "url"
+        ],
+        "key": "url"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Words to search for",
+          "example": "creeper"
+        },
+        {
+          "name": "wikiId",
+          "type": "string",
+          "required": true,
+          "description": "The wiki's id, from searchWikis",
+          "example": "2294461",
+          "pattern": "\\d+",
+          "hint": "a numeric wiki id"
+        },
+        {
+          "name": "lang",
+          "type": "string",
+          "required": false,
+          "description": "Language, ISO 639-1",
+          "default": "en",
+          "pattern": "[a-z]{2}(?:-[a-z]{2})?",
+          "hint": "such as en or pt-br"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return",
+          "default": 10,
+          "min": 1,
+          "max": 50
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 0",
+          "default": 0,
+          "min": 0,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "ahsoka",
+            "wikiId": "147",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Another wiki: Wookieepedia."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "searchAllWikis",
+      "description": "Search pages by words across every wiki, when it is not known which wiki covers the subject: title, snippet, page id, wiki name, wiki id and address.",
+      "request": {
+        "method": "GET",
+        "url": "https://services.fandom.com/unified-search/page-search?query=%7Bq%7D&lang=en&namespace=0&limit=10&page=0",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:query"
+          ]
+        },
+        {
+          "param": "lang",
+          "at": [
+            "query:lang"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://community.fandom.com/wiki/Special:Search?query={q}&scope=cross-wiki"
+      },
+      "match": {
+        "method": "GET",
+        "host": "services.fandom.com",
+        "path": "/unified-search/page-search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "title",
+          "snippet=content",
+          "wiki=sitename",
+          "wikiId",
+          "pageId",
+          "hub",
+          "url"
+        ],
+        "key": "url"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Words to search for",
+          "example": "creeper"
+        },
+        {
+          "name": "lang",
+          "type": "string",
+          "required": false,
+          "description": "Language, ISO 639-1",
+          "default": "en",
+          "pattern": "[a-z]{2}(?:-[a-z]{2})?",
+          "hint": "such as en or pt-br"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return",
+          "default": 10,
+          "min": 1,
+          "max": 50
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 0",
+          "default": 0,
+          "min": 0,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "lightsaber",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Other words."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "wikiId",
+          "to": {
+            "op": "searchPages",
+            "arg": "wikiId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "starwarsPage",
+      "description": "Read Wookieepedia, the Star Wars wiki (starwars.fandom.com): one section of a page as wikitext. Section 0 is the opening with its infobox; the higher numbers follow the page's headings in order.",
+      "request": {
+        "method": "GET",
+        "url": "https://starwars.fandom.com/api.php?format=json&formatversion=2&action=parse&redirects=1&prop=wikitext&page=%7Btitle%7D&section=0",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "title",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "section",
+          "at": [
+            "query:section"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://starwars.fandom.com/api.php?format=json&formatversion=2&action=parse&redirects=1&prop=wikitext&page={title}&section={section}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "starwars.fandom.com",
+        "path": "/api.php"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "parse",
+        "pick": [
+          "title",
+          "pageId=pageid",
+          "text=wikitext"
+        ]
+      },
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Page title as Wookieepedia, the Star Wars wiki spells it, from searchPages or starwarsCategory; redirects are followed",
+          "example": "Ahsoka Tano"
+        },
+        {
+          "name": "section",
+          "type": "string",
+          "required": false,
+          "description": "Section number, 0 for the opening",
+          "default": "0",
+          "pattern": "\\d{1,3}",
+          "hint": "a section number such as 0 or 3"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "title": "Lightsaber",
+            "section": "1"
+          },
+          "expect": "result",
+          "purpose": "Another page, its first section."
+        },
+        {
+          "args": {
+            "title": "Zzqqxjv no such page"
+          },
+          "expect": "input",
+          "purpose": "A page the wiki does not have."
+        }
+      ]
+    },
+    {
+      "name": "starwarsInfobox",
+      "description": "Read Wookieepedia, the Star Wars wiki (starwars.fandom.com): the facts in a page's infobox as the labels and values the wiki lists, with the page's address, last edit and categories. Values can hold the wiki's HTML.",
+      "request": {
+        "method": "GET",
+        "url": "https://starwars.fandom.com/api.php?format=json&formatversion=2&action=query&redirects=1&prop=pageprops%7Cinfo%7Ccategories&ppprop=infoboxes&inprop=url&cllimit=100&clshow=!hidden&titles=%7Btitle%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "title",
+          "at": [
+            "query:titles"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://starwars.fandom.com/api.php?format=json&formatversion=2&action=query&redirects=1&prop=pageprops%7Cinfo%7Ccategories&ppprop=infoboxes&inprop=url&cllimit=100&clshow=!hidden&titles={title}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "starwars.fandom.com",
+        "path": "/api.php"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "query.pages[0]",
+        "pick": [
+          "title",
+          "missing",
+          "url=fullurl",
+          "lastEdited=touched",
+          "categories=categories[*].title",
+          "infobox=pageprops.infoboxes[*].data[*].data"
+        ]
+      },
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Page title as Wookieepedia, the Star Wars wiki spells it, from searchPages or starwarsCategory; redirects are followed",
+          "example": "Ahsoka Tano"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "title": "Lightsaber"
+          },
+          "expect": "result",
+          "purpose": "Another page."
+        }
+      ]
+    },
+    {
+      "name": "starwarsCategory",
+      "description": "List a category of Wookieepedia, the Star Wars wiki (starwars.fandom.com), 100 a page: page titles, with subcategories and files marked by their prefix. Pass nextPage as cursor for the rest.",
+      "request": {
+        "method": "GET",
+        "url": "https://starwars.fandom.com/api.php?format=json&formatversion=2&action=query&list=categorymembers&cmlimit=100&cmtitle=Category%3A%7Bcategory%7D&cmcontinue=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "category",
+          "at": [
+            "query:cmtitle"
+          ],
+          "template": "Category:{category}"
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:cmcontinue"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://starwars.fandom.com/api.php?format=json&formatversion=2&action=query&list=categorymembers&cmlimit=100&cmtitle=Category%3A{category}&cmcontinue={cursor}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "starwars.fandom.com",
+        "path": "/api.php"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "query.categorymembers",
+        "pick": [
+          "title",
+          "pageId=pageid",
+          "namespace=ns"
+        ],
+        "key": "pageId"
+      },
+      "params": [
+        {
+          "name": "category",
+          "type": "string",
+          "required": true,
+          "description": "Category name without the Category: prefix, from starwarsInfobox's categories",
+          "example": "Jedi Masters of the Jedi Order"
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "Next page's cursor: the last call's nextPage",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "category": "Lightsabers"
+          },
+          "expect": "result",
+          "purpose": "Another category."
+        },
+        {
+          "args": {
+            "category": "Zzqqxjv no such category"
+          },
+          "expect": "empty",
+          "purpose": "A category with no pages."
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "continue.cmcontinue"
+      },
+      "links": [
+        {
+          "from": "title",
+          "to": {
+            "op": "starwarsPage",
+            "arg": "title"
+          }
+        },
+        {
+          "from": "title",
+          "to": {
+            "op": "starwarsInfobox",
+            "arg": "title"
+          }
+        }
+      ]
+    },
+    {
+      "name": "onepiecePage",
+      "description": "Read the One Piece wiki (onepiece.fandom.com): one section of a page as wikitext. Section 0 is the opening with its infobox; the higher numbers follow the page's headings in order.",
+      "request": {
+        "method": "GET",
+        "url": "https://onepiece.fandom.com/api.php?format=json&formatversion=2&action=parse&redirects=1&prop=wikitext&page=%7Btitle%7D&section=0",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "title",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "section",
+          "at": [
+            "query:section"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://onepiece.fandom.com/api.php?format=json&formatversion=2&action=parse&redirects=1&prop=wikitext&page={title}&section={section}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "onepiece.fandom.com",
+        "path": "/api.php"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "parse",
+        "pick": [
+          "title",
+          "pageId=pageid",
+          "text=wikitext"
+        ]
+      },
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Page title as the One Piece wiki spells it, from searchPages or onepieceCategory; redirects are followed",
+          "example": "Roronoa Zoro"
+        },
+        {
+          "name": "section",
+          "type": "string",
+          "required": false,
+          "description": "Section number, 0 for the opening",
+          "default": "0",
+          "pattern": "\\d{1,3}",
+          "hint": "a section number such as 0 or 3"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "title": "Nami",
+            "section": "1"
+          },
+          "expect": "result",
+          "purpose": "Another page, its first section."
+        },
+        {
+          "args": {
+            "title": "Zzqqxjv no such page"
+          },
+          "expect": "input",
+          "purpose": "A page the wiki does not have."
+        }
+      ]
+    },
+    {
+      "name": "onepieceInfobox",
+      "description": "Read the One Piece wiki (onepiece.fandom.com): the facts in a page's infobox as the labels and values the wiki lists, with the page's address, last edit and categories. Values can hold the wiki's HTML.",
+      "request": {
+        "method": "GET",
+        "url": "https://onepiece.fandom.com/api.php?format=json&formatversion=2&action=query&redirects=1&prop=pageprops%7Cinfo%7Ccategories&ppprop=infoboxes&inprop=url&cllimit=100&clshow=!hidden&titles=%7Btitle%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "title",
+          "at": [
+            "query:titles"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://onepiece.fandom.com/api.php?format=json&formatversion=2&action=query&redirects=1&prop=pageprops%7Cinfo%7Ccategories&ppprop=infoboxes&inprop=url&cllimit=100&clshow=!hidden&titles={title}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "onepiece.fandom.com",
+        "path": "/api.php"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "query.pages[0]",
+        "pick": [
+          "title",
+          "missing",
+          "url=fullurl",
+          "lastEdited=touched",
+          "categories=categories[*].title",
+          "infobox=pageprops.infoboxes[*].data[*].data"
+        ]
+      },
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Page title as the One Piece wiki spells it, from searchPages or onepieceCategory; redirects are followed",
+          "example": "Roronoa Zoro"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "title": "Nami"
+          },
+          "expect": "result",
+          "purpose": "Another page."
+        }
+      ]
+    },
+    {
+      "name": "onepieceCategory",
+      "description": "List a category of the One Piece wiki (onepiece.fandom.com), 100 a page: page titles, with subcategories and files marked by their prefix. Pass nextPage as cursor for the rest.",
+      "request": {
+        "method": "GET",
+        "url": "https://onepiece.fandom.com/api.php?format=json&formatversion=2&action=query&list=categorymembers&cmlimit=100&cmtitle=Category%3A%7Bcategory%7D&cmcontinue=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "category",
+          "at": [
+            "query:cmtitle"
+          ],
+          "template": "Category:{category}"
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:cmcontinue"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://onepiece.fandom.com/api.php?format=json&formatversion=2&action=query&list=categorymembers&cmlimit=100&cmtitle=Category%3A{category}&cmcontinue={cursor}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "onepiece.fandom.com",
+        "path": "/api.php"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "query.categorymembers",
+        "pick": [
+          "title",
+          "pageId=pageid",
+          "namespace=ns"
+        ],
+        "key": "pageId"
+      },
+      "params": [
+        {
+          "name": "category",
+          "type": "string",
+          "required": true,
+          "description": "Category name without the Category: prefix, from onepieceInfobox's categories",
+          "example": "Male Characters"
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "Next page's cursor: the last call's nextPage",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "category": "Swordsmen"
+          },
+          "expect": "result",
+          "purpose": "Another category."
+        },
+        {
+          "args": {
+            "category": "Zzqqxjv no such category"
+          },
+          "expect": "empty",
+          "purpose": "A category with no pages."
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "continue.cmcontinue"
+      },
+      "links": [
+        {
+          "from": "title",
+          "to": {
+            "op": "onepiecePage",
+            "arg": "title"
+          }
+        },
+        {
+          "from": "title",
+          "to": {
+            "op": "onepieceInfobox",
+            "arg": "title"
+          }
+        }
+      ]
+    },
+    {
+      "name": "marvelPage",
+      "description": "Read the Marvel Database (marvel.fandom.com): one section of a page as wikitext. Most Marvel pages are a single template, so section 0 is the whole page.",
+      "request": {
+        "method": "GET",
+        "url": "https://marvel.fandom.com/api.php?format=json&formatversion=2&action=parse&redirects=1&prop=wikitext&page=%7Btitle%7D&section=0",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "title",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "section",
+          "at": [
+            "query:section"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://marvel.fandom.com/api.php?format=json&formatversion=2&action=parse&redirects=1&prop=wikitext&page={title}&section={section}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "marvel.fandom.com",
+        "path": "/api.php"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "parse",
+        "pick": [
+          "title",
+          "pageId=pageid",
+          "text=wikitext"
+        ]
+      },
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Page title as the Marvel Database spells it, from searchPages or marvelCategory; redirects are followed",
+          "example": "Peter Parker (Earth-616)"
+        },
+        {
+          "name": "section",
+          "type": "string",
+          "required": false,
+          "description": "Section number, 0 for the opening",
+          "default": "0",
+          "pattern": "\\d{1,3}",
+          "hint": "a section number such as 0 or 3"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "title": "Anthony Stark (Earth-616)",
+            "section": "0"
+          },
+          "expect": "result",
+          "purpose": "Another page."
+        },
+        {
+          "args": {
+            "title": "Zzqqxjv no such page"
+          },
+          "expect": "input",
+          "purpose": "A page the wiki does not have."
+        }
+      ]
+    },
+    {
+      "name": "marvelInfobox",
+      "description": "Read the Marvel Database (marvel.fandom.com): the facts in a page's infobox as the labels and values the wiki lists, with the page's address, last edit and categories. Values can hold the wiki's HTML.",
+      "request": {
+        "method": "GET",
+        "url": "https://marvel.fandom.com/api.php?format=json&formatversion=2&action=query&redirects=1&prop=pageprops%7Cinfo%7Ccategories&ppprop=infoboxes&inprop=url&cllimit=100&clshow=!hidden&titles=%7Btitle%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "title",
+          "at": [
+            "query:titles"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://marvel.fandom.com/api.php?format=json&formatversion=2&action=query&redirects=1&prop=pageprops%7Cinfo%7Ccategories&ppprop=infoboxes&inprop=url&cllimit=100&clshow=!hidden&titles={title}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "marvel.fandom.com",
+        "path": "/api.php"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "query.pages[0]",
+        "pick": [
+          "title",
+          "missing",
+          "url=fullurl",
+          "lastEdited=touched",
+          "categories=categories[*].title",
+          "infobox=pageprops.infoboxes[*].data[*].data"
+        ]
+      },
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Page title as the Marvel Database spells it, from searchPages or marvelCategory; redirects are followed",
+          "example": "Peter Parker (Earth-616)"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "title": "Anthony Stark (Earth-616)"
+          },
+          "expect": "result",
+          "purpose": "Another page."
+        }
+      ]
+    },
+    {
+      "name": "marvelCategory",
+      "description": "List a category of the Marvel Database (marvel.fandom.com), 100 a page: page titles, with subcategories and files marked by their prefix. Pass nextPage as cursor for the rest.",
+      "request": {
+        "method": "GET",
+        "url": "https://marvel.fandom.com/api.php?format=json&formatversion=2&action=query&list=categorymembers&cmlimit=100&cmtitle=Category%3A%7Bcategory%7D&cmcontinue=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "category",
+          "at": [
+            "query:cmtitle"
+          ],
+          "template": "Category:{category}"
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:cmcontinue"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://marvel.fandom.com/api.php?format=json&formatversion=2&action=query&list=categorymembers&cmlimit=100&cmtitle=Category%3A{category}&cmcontinue={cursor}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "marvel.fandom.com",
+        "path": "/api.php"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "query.categorymembers",
+        "pick": [
+          "title",
+          "pageId=pageid",
+          "namespace=ns"
+        ],
+        "key": "pageId"
+      },
+      "params": [
+        {
+          "name": "category",
+          "type": "string",
+          "required": true,
+          "description": "Category name without the Category: prefix, from marvelInfobox's categories",
+          "example": "Avengers members"
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "Next page's cursor: the last call's nextPage",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "category": "Weapons"
+          },
+          "expect": "result",
+          "purpose": "Another category."
+        },
+        {
+          "args": {
+            "category": "Zzqqxjv no such category"
+          },
+          "expect": "empty",
+          "purpose": "A category with no pages."
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "continue.cmcontinue"
+      },
+      "links": [
+        {
+          "from": "title",
+          "to": {
+            "op": "marvelPage",
+            "arg": "title"
+          }
+        },
+        {
+          "from": "title",
+          "to": {
+            "op": "marvelInfobox",
+            "arg": "title"
+          }
+        }
+      ]
+    },
+    {
+      "name": "minecraftPage",
+      "description": "Read the Minecraft wiki on Fandom (minecraft.fandom.com): one section of a page as wikitext. Section 0 is the opening with its infobox; the higher numbers follow the page's headings in order.",
+      "request": {
+        "method": "GET",
+        "url": "https://minecraft.fandom.com/api.php?format=json&formatversion=2&action=parse&redirects=1&prop=wikitext&page=%7Btitle%7D&section=0",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "title",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "section",
+          "at": [
+            "query:section"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://minecraft.fandom.com/api.php?format=json&formatversion=2&action=parse&redirects=1&prop=wikitext&page={title}&section={section}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "minecraft.fandom.com",
+        "path": "/api.php"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "parse",
+        "pick": [
+          "title",
+          "pageId=pageid",
+          "text=wikitext"
+        ]
+      },
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Page title as the Minecraft wiki on Fandom spells it, from searchPages or minecraftCategory; redirects are followed",
+          "example": "Creeper"
+        },
+        {
+          "name": "section",
+          "type": "string",
+          "required": false,
+          "description": "Section number, 0 for the opening",
+          "default": "0",
+          "pattern": "\\d{1,3}",
+          "hint": "a section number such as 0 or 3"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "title": "Diamond",
+            "section": "1"
+          },
+          "expect": "result",
+          "purpose": "Another page, its first section."
+        },
+        {
+          "args": {
+            "title": "Zzqqxjv no such page"
+          },
+          "expect": "input",
+          "purpose": "A page the wiki does not have."
+        }
+      ]
+    },
+    {
+      "name": "minecraftInfobox",
+      "description": "Read the Minecraft wiki on Fandom (minecraft.fandom.com): the facts in a page's infobox as the labels and values the wiki lists, with the page's address, last edit and categories. Values can hold the wiki's HTML.",
+      "request": {
+        "method": "GET",
+        "url": "https://minecraft.fandom.com/api.php?format=json&formatversion=2&action=query&redirects=1&prop=pageprops%7Cinfo%7Ccategories&ppprop=infoboxes&inprop=url&cllimit=100&clshow=!hidden&titles=%7Btitle%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "title",
+          "at": [
+            "query:titles"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://minecraft.fandom.com/api.php?format=json&formatversion=2&action=query&redirects=1&prop=pageprops%7Cinfo%7Ccategories&ppprop=infoboxes&inprop=url&cllimit=100&clshow=!hidden&titles={title}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "minecraft.fandom.com",
+        "path": "/api.php"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "query.pages[0]",
+        "pick": [
+          "title",
+          "missing",
+          "url=fullurl",
+          "lastEdited=touched",
+          "categories=categories[*].title",
+          "infobox=pageprops.infoboxes[*].data[*].data"
+        ]
+      },
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Page title as the Minecraft wiki on Fandom spells it, from searchPages or minecraftCategory; redirects are followed",
+          "example": "Creeper"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "title": "Diamond"
+          },
+          "expect": "result",
+          "purpose": "Another page."
+        }
+      ]
+    },
+    {
+      "name": "minecraftCategory",
+      "description": "List a category of the Minecraft wiki on Fandom (minecraft.fandom.com), 100 a page: page titles, with subcategories and files marked by their prefix. Pass nextPage as cursor for the rest.",
+      "request": {
+        "method": "GET",
+        "url": "https://minecraft.fandom.com/api.php?format=json&formatversion=2&action=query&list=categorymembers&cmlimit=100&cmtitle=Category%3A%7Bcategory%7D&cmcontinue=",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "category",
+          "at": [
+            "query:cmtitle"
+          ],
+          "template": "Category:{category}"
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:cmcontinue"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://minecraft.fandom.com/api.php?format=json&formatversion=2&action=query&list=categorymembers&cmlimit=100&cmtitle=Category%3A{category}&cmcontinue={cursor}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "minecraft.fandom.com",
+        "path": "/api.php"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "query.categorymembers",
+        "pick": [
+          "title",
+          "pageId=pageid",
+          "namespace=ns"
+        ],
+        "key": "pageId"
+      },
+      "params": [
+        {
+          "name": "category",
+          "type": "string",
+          "required": true,
+          "description": "Category name without the Category: prefix, from minecraftInfobox's categories",
+          "example": "Blocks"
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "Next page's cursor: the last call's nextPage",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "category": "Hostile mobs"
+          },
+          "expect": "result",
+          "purpose": "Another category."
+        },
+        {
+          "args": {
+            "category": "Zzqqxjv no such category"
+          },
+          "expect": "empty",
+          "purpose": "A category with no pages."
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "continue.cmcontinue"
+      },
+      "links": [
+        {
+          "from": "title",
+          "to": {
+            "op": "minecraftPage",
+            "arg": "title"
+          }
+        },
+        {
+          "from": "title",
+          "to": {
+            "op": "minecraftInfobox",
+            "arg": "title"
+          }
+        }
+      ]
+    }
+  ]
+}

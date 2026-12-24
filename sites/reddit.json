@@ -2,14 +2,17 @@
   "name": "reddit",
   "displayName": "Reddit",
   "baseUrl": "https://www.reddit.com",
-  "description": "Reddit, logged out: site-wide post search and sorted subreddit feeds, read from the pages reddit.com serves. Reddit challenges plain HTTP from many networks, so a first call can take the browser tier.",
+  "description": "Reddit, logged out: search posts, comments and subreddits by age and order, page through feeds, read a post with its comments, and a subreddit's rules. Reddit challenges plain HTTP from many networks, so a first call can take the browser tier.",
+  "pace": {
+    "minIntervalMs": 3000
+  },
   "operations": [
     {
       "name": "search",
-      "description": "Search Reddit posts site-wide (reddit.com/search): the first page of matching posts, about 7, with subreddit, votes, comments and when each was posted.",
+      "description": "Search Reddit posts site-wide by words, order and age: about 7 posts with subreddit, votes, comment count, date and link. searchMore continues the list.",
       "request": {
         "method": "GET",
-        "url": "https://www.reddit.com/search/?q=%7Bquery%7D",
+        "url": "https://www.reddit.com/search/?q=%7Bquery%7D&type=posts&sort=%7Bsort%7D&t=%7Bt%7D",
         "headers": {
           "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
           "accept-language": "en-US,en;q=0.9",
@@ -31,11 +34,23 @@
           "at": [
             "query:q"
           ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "t",
+          "at": [
+            "query:t"
+          ]
         }
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://www.reddit.com/search/?q={query}"
+        "url": "https://www.reddit.com/search/?q={query}&type=posts&sort={sort}&t={t}"
       },
       "match": {
         "method": "GET",
@@ -45,6 +60,17 @@
       "response": {
         "format": "html",
         "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "title",
+          "subreddit",
+          "votes",
+          "comments",
+          "posted",
+          "url",
+          "postId=id~/comments/([^/]+)/",
+          "sub=id~/r/([^/]+)/",
+          "slug=id~/comments/[^/]+/([^/?]+)"
+        ],
         "html": {
           "items": "search-telemetry-tracker[view-events=\"search/view/post\"]",
           "fields": {
@@ -53,7 +79,8 @@
             "votes": "[data-testid=\"search-counter-row\"] > span:first-child faceplate-number@number",
             "comments": "[data-testid=\"search-counter-row\"] > span:last-child faceplate-number@number",
             "posted": "faceplate-timeago@ts",
-            "url": "a[data-testid=\"post-title\"]@href"
+            "url": "a[data-testid=\"post-title\"]@href",
+            "id": "a[data-testid=\"post-title\"]@href"
           }
         }
       },
@@ -62,8 +89,39 @@
           "name": "query",
           "type": "string",
           "required": true,
-          "description": "Search text, as typed into reddit.com/search.",
+          "description": "Search text, as typed into reddit.com/search. Quotes keep words together.",
           "example": "linux kernel"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order: relevance (default), hot, top, new or comments (most commented).",
+          "default": "relevance",
+          "example": "new",
+          "enum": [
+            "relevance",
+            "hot",
+            "top",
+            "new",
+            "comments"
+          ]
+        },
+        {
+          "name": "t",
+          "type": "string",
+          "required": false,
+          "description": "Only posts from the last hour, day, week, month or year; all (default) for any time.",
+          "default": "all",
+          "example": "month",
+          "enum": [
+            "hour",
+            "day",
+            "week",
+            "month",
+            "year",
+            "all"
+          ]
         }
       ],
       "readOnly": true,
@@ -74,7 +132,54 @@
           "args": {
             "query": "rust async"
           },
-          "expect": "result"
+          "expect": "result",
+          "purpose": "The defaults"
+        },
+        {
+          "args": {
+            "query": "linux kernel",
+            "sort": "top",
+            "t": "year"
+          },
+          "expect": "result",
+          "purpose": "Another order and age"
+        }
+      ],
+      "links": [
+        {
+          "from": "postId",
+          "to": {
+            "op": "getPost",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "getPost",
+            "arg": "sub"
+          }
+        },
+        {
+          "from": "slug",
+          "to": {
+            "op": "getPost",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "postId",
+          "to": {
+            "op": "listComments",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "listComments",
+            "arg": "sub"
+          }
         }
       ]
     },
@@ -119,6 +224,20 @@
       "response": {
         "format": "html",
         "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "title",
+          "subreddit",
+          "author",
+          "score",
+          "comments",
+          "url",
+          "permalink",
+          "posted",
+          "id",
+          "postId=id~^t3_(.+)$",
+          "sub=subreddit~^r/(.+)$",
+          "slug=permalink~/comments/[^/]+/([^/?]+)"
+        ],
         "html": {
           "items": "shreddit-post",
           "fields": {
@@ -152,6 +271,43 @@
             "sub": "sqlite"
           },
           "expect": "result"
+        }
+      ],
+      "links": [
+        {
+          "from": "postId",
+          "to": {
+            "op": "getPost",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "getPost",
+            "arg": "sub"
+          }
+        },
+        {
+          "from": "slug",
+          "to": {
+            "op": "getPost",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "postId",
+          "to": {
+            "op": "listComments",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "listComments",
+            "arg": "sub"
+          }
         }
       ]
     },
@@ -208,6 +364,20 @@
       "response": {
         "format": "html",
         "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "title",
+          "subreddit",
+          "author",
+          "score",
+          "comments",
+          "url",
+          "permalink",
+          "posted",
+          "id",
+          "postId=id~^t3_(.+)$",
+          "sub=subreddit~^r/(.+)$",
+          "slug=permalink~/comments/[^/]+/([^/?]+)"
+        ],
         "html": {
           "items": "shreddit-post",
           "fields": {
@@ -274,6 +444,1293 @@
           },
           "expect": "result",
           "purpose": "Held-out rising feed"
+        }
+      ],
+      "links": [
+        {
+          "from": "postId",
+          "to": {
+            "op": "getPost",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "getPost",
+            "arg": "sub"
+          }
+        },
+        {
+          "from": "slug",
+          "to": {
+            "op": "getPost",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "postId",
+          "to": {
+            "op": "listComments",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "listComments",
+            "arg": "sub"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchMore",
+      "description": "Continue a search: the posts after the first offset ones, about 7 a page, with the same query, sort and t as search.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.reddit.com/svc/shreddit/search/?q=%7Bquery%7D&type=posts&sort=%7Bsort%7D&t=%7Bt%7D&cursor=eyJjYW5kaWRhdGVzX3JldHVybmVkIjoie1wic2VjdGlvbl8yX3BpcGVsaW5lXzhfZHluYW1pY18xX3Bvc3Rfc2VhcmNoXCI6XCI3XCJ9IiwiZXhwZXJpZW5jZV9zZWxlY3Rpb24iOiJwb3N0c192MiIsImV4cGVyaWVuY2VfdmVyc2lvbiI6ImRlc2t0b3AiLCJzZWN0aW9uXzJfcGlwZWxpbmVfOF9keW5hbWljXzFfcG9zdF9zZWFyY2giOiI3In0%3D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "t",
+          "at": [
+            "query:t"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:cursor",
+            "b64",
+            "json:/section_2_pipeline_8_dynamic_1_post_search"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.reddit.com/svc/shreddit/search/?q={query}&type=posts&sort={sort}&t={t}&cursor=eyJjYW5kaWRhdGVzX3JldHVybmVkIjoie1wic2VjdGlvbl8yX3BpcGVsaW5lXzhfZHluYW1pY18xX3Bvc3Rfc2VhcmNoXCI6XCI3XCJ9IiwiZXhwZXJpZW5jZV9zZWxlY3Rpb24iOiJwb3N0c192MiIsImV4cGVyaWVuY2VfdmVyc2lvbiI6ImRlc2t0b3AiLCJzZWN0aW9uXzJfcGlwZWxpbmVfOF9keW5hbWljXzFfcG9zdF9zZWFyY2giOiI3In0%3D"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.reddit.com",
+        "path": "/svc/shreddit/search/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "title",
+          "subreddit",
+          "votes",
+          "comments",
+          "posted",
+          "url",
+          "postId=id~/comments/([^/]+)/",
+          "sub=id~/r/([^/]+)/",
+          "slug=id~/comments/[^/]+/([^/?]+)"
+        ],
+        "html": {
+          "items": "search-telemetry-tracker[view-events=\"search/view/post\"]",
+          "fields": {
+            "title": "a[data-testid=\"post-title\"]@aria-label",
+            "subreddit": "faceplate-hovercard[data-id=\"community-hover-card\"]@label",
+            "votes": "[data-testid=\"search-counter-row\"] > span:first-child faceplate-number@number",
+            "comments": "[data-testid=\"search-counter-row\"] > span:last-child faceplate-number@number",
+            "posted": "faceplate-timeago@ts",
+            "url": "a[data-testid=\"post-title\"]@href",
+            "id": "a[data-testid=\"post-title\"]@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Search text, as typed into reddit.com/search. Quotes keep words together.",
+          "example": "linux kernel"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order: relevance (default), hot, top, new or comments (most commented).",
+          "default": "relevance",
+          "example": "new",
+          "enum": [
+            "relevance",
+            "hot",
+            "top",
+            "new",
+            "comments"
+          ]
+        },
+        {
+          "name": "t",
+          "type": "string",
+          "required": false,
+          "description": "Only posts from the last hour, day, week, month or year; all (default) for any time.",
+          "default": "all",
+          "example": "month",
+          "enum": [
+            "hour",
+            "day",
+            "week",
+            "month",
+            "year",
+            "all"
+          ]
+        },
+        {
+          "name": "offset",
+          "type": "string",
+          "required": false,
+          "description": "How many posts to skip: 7 for the second page, 14 for the third.",
+          "default": "7",
+          "example": "7",
+          "pattern": "[0-9]+",
+          "hint": "7, 14, 21 and so on"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "linux kernel",
+            "sort": "new",
+            "t": "month",
+            "offset": "14"
+          },
+          "expect": "result",
+          "purpose": "The third page"
+        }
+      ],
+      "links": [
+        {
+          "from": "postId",
+          "to": {
+            "op": "getPost",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "getPost",
+            "arg": "sub"
+          }
+        },
+        {
+          "from": "slug",
+          "to": {
+            "op": "getPost",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "postId",
+          "to": {
+            "op": "listComments",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "listComments",
+            "arg": "sub"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchSubreddit",
+      "description": "Search posts inside one subreddit by words, order and age, with the same fields as search.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.reddit.com/r/%7Bsub%7D/search/?q=%7Bquery%7D&type=posts&sort=%7Bsort%7D&t=%7Bt%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "sub",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "t",
+          "at": [
+            "query:t"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.reddit.com/r/{sub}/search/?q={query}&type=posts&sort={sort}&t={t}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.reddit.com",
+        "path": "/r/*/search/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "title",
+          "subreddit",
+          "votes",
+          "comments",
+          "posted",
+          "url",
+          "postId=id~/comments/([^/]+)/",
+          "sub=id~/r/([^/]+)/",
+          "slug=id~/comments/[^/]+/([^/?]+)"
+        ],
+        "html": {
+          "items": "search-telemetry-tracker[view-events=\"search/view/post\"]",
+          "fields": {
+            "title": "a[data-testid=\"post-title\"]@aria-label",
+            "subreddit": "faceplate-hovercard[data-id=\"community-hover-card\"]@label",
+            "votes": "[data-testid=\"search-counter-row\"] > span:first-child faceplate-number@number",
+            "comments": "[data-testid=\"search-counter-row\"] > span:last-child faceplate-number@number",
+            "posted": "faceplate-timeago@ts",
+            "url": "a[data-testid=\"post-title\"]@href",
+            "id": "a[data-testid=\"post-title\"]@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "sub",
+          "type": "string",
+          "required": true,
+          "description": "Subreddit name without the r/ prefix.",
+          "example": "programming",
+          "pattern": "[A-Za-z0-9_]{2,21}",
+          "hint": "a subreddit name without r/, e.g. programming"
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Search text, as typed into reddit.com/search. Quotes keep words together.",
+          "example": "rust"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order: relevance (default), hot, top, new or comments (most commented).",
+          "default": "relevance",
+          "example": "top",
+          "enum": [
+            "relevance",
+            "hot",
+            "top",
+            "new",
+            "comments"
+          ]
+        },
+        {
+          "name": "t",
+          "type": "string",
+          "required": false,
+          "description": "Only posts from the last hour, day, week, month or year; all (default) for any time.",
+          "default": "all",
+          "example": "year",
+          "enum": [
+            "hour",
+            "day",
+            "week",
+            "month",
+            "year",
+            "all"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "sub": "selfhosted",
+            "query": "backup",
+            "sort": "new"
+          },
+          "expect": "result",
+          "purpose": "Another subreddit and order"
+        }
+      ],
+      "links": [
+        {
+          "from": "postId",
+          "to": {
+            "op": "getPost",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "getPost",
+            "arg": "sub"
+          }
+        },
+        {
+          "from": "slug",
+          "to": {
+            "op": "getPost",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "postId",
+          "to": {
+            "op": "listComments",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "listComments",
+            "arg": "sub"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchComments",
+      "description": "Search what people wrote in comments across Reddit: the comment's text, votes, date and link, with the post it is under. Up to 10 results; sort new gives the latest, and Reddit has no age filter here.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.reddit.com/search/?q=%7Bquery%7D&type=comments&sort=%7Bsort%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.reddit.com/search/?q={query}&type=comments&sort={sort}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.reddit.com",
+        "path": "/search/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "text",
+          "votes",
+          "posted",
+          "url",
+          "subreddit",
+          "postTitle",
+          "postVotes",
+          "postComments",
+          "postId=url~/comments/([^/]+)/",
+          "sub=url~/r/([^/]+)/",
+          "slug=url~/comments/[^/]+/([^/?]+)"
+        ],
+        "html": {
+          "items": "search-telemetry-tracker[view-events=\"search/view/comment\"]",
+          "fields": {
+            "text": "[id^=\"comment-content-\"]",
+            "votes": "[data-testid=\"search-comment-content\"] p > span > faceplate-number@number",
+            "posted": "[data-testid=\"search-comment-content\"] faceplate-timeago@ts",
+            "url": "a[aria-labelledby^=\"comment-content-\"]@href",
+            "subreddit": "faceplate-hovercard[data-id=\"community-hover-card\"]@label",
+            "postTitle": "h2",
+            "postVotes": "[data-testid=\"search-counter-row\"] > span:first-child faceplate-number@number",
+            "postComments": "[data-testid=\"search-counter-row\"] > span:last-child faceplate-number@number"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Search text, as typed into reddit.com/search. Quotes keep words together.",
+          "example": "zed editor"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order: relevance (default), top or new.",
+          "default": "relevance",
+          "example": "new",
+          "enum": [
+            "relevance",
+            "top",
+            "new"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "obsidian sync",
+            "sort": "top"
+          },
+          "expect": "result",
+          "purpose": "Another query and order"
+        }
+      ],
+      "links": [
+        {
+          "from": "postId",
+          "to": {
+            "op": "getPost",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "getPost",
+            "arg": "sub"
+          }
+        },
+        {
+          "from": "slug",
+          "to": {
+            "op": "getPost",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "postId",
+          "to": {
+            "op": "listComments",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "listComments",
+            "arg": "sub"
+          }
+        }
+      ]
+    },
+    {
+      "name": "findSubreddits",
+      "description": "Find subreddits by topic: name, description, weekly visitors and weekly contributions. 10 results.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.reddit.com/search/?q=%7Bquery%7D&type=communities",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.reddit.com/search/?q={query}&type=communities"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.reddit.com",
+        "path": "/search/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "name",
+          "description",
+          "weeklyVisitors",
+          "weeklyContributions",
+          "url",
+          "sub=url~/r/([^/]+)/"
+        ],
+        "html": {
+          "items": "search-telemetry-tracker[view-events=\"search/view/subreddit\"]",
+          "fields": {
+            "name": "[data-testid=\"search-community-title\"]",
+            "description": "[data-testid=\"search-subreddit-desc-text\"]",
+            "weeklyVisitors": "div > span:first-child > faceplate-number@number",
+            "weeklyContributions": "div > span:last-child > faceplate-number@number",
+            "url": "a[href^=\"/r/\"]@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Topic or name.",
+          "example": "3d printing"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "home espresso"
+          },
+          "expect": "result",
+          "purpose": "Another topic"
+        }
+      ],
+      "links": [
+        {
+          "from": "sub",
+          "to": {
+            "op": "getSubreddit",
+            "arg": "sub"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "listPosts",
+            "arg": "sub"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "listRules",
+            "arg": "sub"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listMorePosts",
+      "description": "Page through a subreddit's feed: about 24 posts after a given post, with the same fields as listPosts. Pass the id of the last post you have.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.reddit.com/svc/shreddit/community-more-posts/%7Bsort%7D/?t=%7Bt%7D&name=%7Bsub%7D&feedLength=25&after=%7Bafter%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "sort",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "t",
+          "at": [
+            "query:t"
+          ]
+        },
+        {
+          "param": "sub",
+          "at": [
+            "query:name"
+          ]
+        },
+        {
+          "param": "after",
+          "at": [
+            "query:after"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.reddit.com/svc/shreddit/community-more-posts/{sort}/?t={t}&name={sub}&feedLength=25&after={after}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.reddit.com",
+        "path": "/svc/shreddit/community-more-posts/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "title",
+          "subreddit",
+          "author",
+          "score",
+          "comments",
+          "url",
+          "permalink",
+          "posted",
+          "id",
+          "postId=id~^t3_(.+)$",
+          "sub=subreddit~^r/(.+)$",
+          "slug=permalink~/comments/[^/]+/([^/?]+)"
+        ],
+        "html": {
+          "items": "shreddit-post",
+          "fields": {
+            "title": "@post-title",
+            "subreddit": "@subreddit-prefixed-name",
+            "author": "@author",
+            "score": "@score",
+            "comments": "@comment-count",
+            "url": "@content-href",
+            "permalink": "@permalink",
+            "posted": "@created-timestamp",
+            "id": "@id"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "sub",
+          "type": "string",
+          "required": true,
+          "description": "Subreddit name without the r/ prefix.",
+          "example": "programming",
+          "pattern": "[A-Za-z0-9_]{2,21}",
+          "hint": "a subreddit name without r/, e.g. programming"
+        },
+        {
+          "name": "after",
+          "type": "string",
+          "required": true,
+          "description": "Full id of the last post you have (id in listPosts, starting t3_).",
+          "example": "t3_1yqjtlk",
+          "pattern": "t3_[a-z0-9]+",
+          "hint": "a post id with its t3_ prefix"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Feed order: hot, new, top or rising. Use the one the post came from. Default hot.",
+          "default": "hot",
+          "example": "new",
+          "enum": [
+            "hot",
+            "new",
+            "top",
+            "rising"
+          ]
+        },
+        {
+          "name": "t",
+          "type": "string",
+          "required": false,
+          "description": "Time range for top (default day); Reddit ignores it for other sorts.",
+          "default": "day",
+          "example": "week",
+          "enum": [
+            "hour",
+            "day",
+            "week",
+            "month",
+            "year",
+            "all"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "sub": "programming",
+            "after": "t3_1yndzwk",
+            "sort": "top",
+            "t": "week"
+          },
+          "expect": "result",
+          "purpose": "Another feed and position"
+        }
+      ],
+      "links": [
+        {
+          "from": "postId",
+          "to": {
+            "op": "getPost",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "getPost",
+            "arg": "sub"
+          }
+        },
+        {
+          "from": "slug",
+          "to": {
+            "op": "getPost",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "postId",
+          "to": {
+            "op": "listComments",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "listComments",
+            "arg": "sub"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getPost",
+      "description": "One post: title, text, score, share of upvotes, comment count, flair, date and the page it links to.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.reddit.com/r/%7Bsub%7D/comments/%7BpostId%7D/%7Bslug%7D/",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "sub",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "postId",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "slug",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.reddit.com/r/{sub}/comments/{postId}/{slug}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.reddit.com",
+        "path": "/r/*/comments/*/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "title",
+          "subreddit",
+          "author",
+          "score",
+          "comments",
+          "url",
+          "permalink",
+          "posted",
+          "id",
+          "postId=id~^t3_(.+)$",
+          "sub=subreddit~^r/(.+)$",
+          "slug=permalink~/comments/[^/]+/([^/?]+)",
+          "type",
+          "upvoteRatio",
+          "flair",
+          "text"
+        ],
+        "html": {
+          "items": "shreddit-post",
+          "fields": {
+            "title": "@post-title",
+            "subreddit": "@subreddit-prefixed-name",
+            "author": "@author",
+            "score": "@score",
+            "comments": "@comment-count",
+            "url": "@content-href",
+            "permalink": "@permalink",
+            "posted": "@created-timestamp",
+            "id": "@id",
+            "type": "@post-type",
+            "upvoteRatio": "@upvote-ratio",
+            "flair": "shreddit-post-flair",
+            "text": "[slot=\"text-body\"]"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "sub",
+          "type": "string",
+          "required": true,
+          "description": "Subreddit name without the r/ prefix.",
+          "example": "programming",
+          "pattern": "[A-Za-z0-9_]{2,21}",
+          "hint": "a subreddit name without r/, e.g. programming"
+        },
+        {
+          "name": "postId",
+          "type": "string",
+          "required": true,
+          "description": "Post id without t3_: postId from a list, or the part after /comments/ in a link.",
+          "example": "1yqjtlk",
+          "pattern": "[a-z0-9]+",
+          "hint": "the part after /comments/ in a post link"
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "required": true,
+          "description": "The words after the post id in its link; slug in a list. Reddit answers only the exact one.",
+          "example": "git_2980_released",
+          "pattern": "[^/?#]+",
+          "hint": "the last part of the post link, e.g. git_2980_released"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "sub": "IAmA",
+            "postId": "z1c9z",
+            "slug": "i_am_barack_obama_president_of_the_united_states"
+          },
+          "expect": "result",
+          "purpose": "A text post in another subreddit"
+        }
+      ],
+      "links": [
+        {
+          "from": "postId",
+          "to": {
+            "op": "listComments",
+            "arg": "postId"
+          }
+        },
+        {
+          "from": "sub",
+          "to": {
+            "op": "listComments",
+            "arg": "sub"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listComments",
+      "description": "The comments under one post: text, score, depth, parent and date, about 25 top threads and replies in the order asked for.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.reddit.com/svc/shreddit/comments/r/%7Bsub%7D/%7BpostId%7D?render-mode=partial&sort=%7Bsort%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "sub",
+          "at": [
+            "path:4"
+          ]
+        },
+        {
+          "param": "postId",
+          "at": [
+            "path:5"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.reddit.com/svc/shreddit/comments/r/{sub}/{postId}?render-mode=partial&sort={sort}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.reddit.com",
+        "path": "/svc/shreddit/comments/r/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "id",
+          "text",
+          "score",
+          "depth",
+          "parentId",
+          "posted",
+          "url"
+        ],
+        "html": {
+          "items": "shreddit-comment",
+          "fields": {
+            "id": "@thingid",
+            "text": "[slot=\"comment\"]",
+            "score": "@score",
+            "depth": "@depth",
+            "parentId": "@parentid",
+            "posted": "@created",
+            "url": "@permalink"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "sub",
+          "type": "string",
+          "required": true,
+          "description": "Subreddit name without the r/ prefix.",
+          "example": "programming",
+          "pattern": "[A-Za-z0-9_]{2,21}",
+          "hint": "a subreddit name without r/, e.g. programming"
+        },
+        {
+          "name": "postId",
+          "type": "string",
+          "required": true,
+          "description": "Post id without t3_: postId from a list, or the part after /comments/ in a link.",
+          "example": "1yqjtlk",
+          "pattern": "[a-z0-9]+",
+          "hint": "the part after /comments/ in a post link"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order: confidence (default, Reddit's Best), top, new, controversial, old or qa.",
+          "default": "confidence",
+          "example": "top",
+          "enum": [
+            "confidence",
+            "top",
+            "new",
+            "controversial",
+            "old",
+            "qa"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "sub": "programming",
+            "postId": "1yqjtlk",
+            "sort": "new"
+          },
+          "expect": "result",
+          "purpose": "sort changes the order"
+        },
+        {
+          "args": {
+            "sub": "IAmA",
+            "postId": "z1c9z"
+          },
+          "expect": "result",
+          "purpose": "Another post"
+        }
+      ]
+    },
+    {
+      "name": "getSubreddit",
+      "description": "About one subreddit: title, description, when it was created, weekly visitors and weekly contributions.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.reddit.com/r/%7Bsub%7D/about/",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "sub",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.reddit.com/r/{sub}/about/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.reddit.com",
+        "path": "/r/*/about/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "shreddit-subreddit-header",
+          "fields": {
+            "name": "@prefixed-name",
+            "title": "@display-name",
+            "description": "@description",
+            "created": "faceplate-timeago@ts",
+            "weeklyVisitors": "@weekly-active-users",
+            "weeklyContributions": "@weekly-contributions",
+            "id": "@subreddit-id"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "sub",
+          "type": "string",
+          "required": true,
+          "description": "Subreddit name without the r/ prefix.",
+          "example": "programming",
+          "pattern": "[A-Za-z0-9_]{2,21}",
+          "hint": "a subreddit name without r/, e.g. programming"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "sub": "selfhosted"
+          },
+          "expect": "result",
+          "purpose": "Another subreddit"
+        }
+      ]
+    },
+    {
+      "name": "listRules",
+      "description": "A subreddit's rules in order, with each rule's text: what to read before posting there.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.reddit.com/r/%7Bsub%7D/about/",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "sub",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.reddit.com/r/{sub}/about/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.reddit.com",
+        "path": "/r/*/about/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "faceplate-expandable-section-helper details:has([id^=\"rule-\"])",
+          "fields": {
+            "rule": "summary h2",
+            "text": "[id^=\"rule-\"]"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "sub",
+          "type": "string",
+          "required": true,
+          "description": "Subreddit name without the r/ prefix.",
+          "example": "programming",
+          "pattern": "[A-Za-z0-9_]{2,21}",
+          "hint": "a subreddit name without r/, e.g. programming"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "sub": "selfhosted"
+          },
+          "expect": "result",
+          "purpose": "Another subreddit"
         }
       ]
     }

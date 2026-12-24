@@ -1,0 +1,642 @@
+{
+  "name": "makerworld",
+  "displayName": "MakerWorld",
+  "baseUrl": "https://makerworld.com",
+  "pace": {
+    "minIntervalMs": 1500
+  },
+  "description": "3D models to print on MakerWorld (Bambu Lab): search and rank by downloads, likes, trend or date, with a model's details, ready print profiles (time, weight, printer) and ratings.",
+  "operations": [
+    {
+      "name": "searchModels",
+      "description": "Search 3D models by words, by age and category: id, title, likes, downloads, prints, comments, date, designer, license and tags.",
+      "request": {
+        "method": "GET",
+        "url": "https://makerworld.com/api/v1/search-service/select/design2?keyword=%7Bq%7D&orderBy=score&designCreateSince=&categories=&limit=20&offset=0",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:keyword"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:orderBy"
+          ]
+        },
+        {
+          "param": "days",
+          "at": [
+            "query:designCreateSince"
+          ]
+        },
+        {
+          "param": "categoryId",
+          "at": [
+            "query:categories"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://makerworld.com/en"
+      },
+      "match": {
+        "method": "GET",
+        "host": "makerworld.com",
+        "path": "/api/v1/search-service/select/design2"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "hits",
+        "pick": [
+          "id",
+          "title",
+          "slug",
+          "likes=likeCount",
+          "downloads=downloadCount",
+          "prints=printCount",
+          "collected=collectionCount",
+          "comments=commentCount",
+          "published=createTime",
+          "designer=designCreator.name",
+          "designerHandle=designCreator.handle",
+          "license",
+          "exclusive=isExclusive",
+          "staffPick=isStaffPicked",
+          "aiGenerated=isAIGC",
+          "partsNeeded=bomsNeeded",
+          "tags"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Words to search for",
+          "example": "headphone stand"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "score is relevance, hotScore trend, newUploads newest first",
+          "default": "score",
+          "enum": [
+            "score",
+            "hotScore",
+            "downloadCount",
+            "likeCount",
+            "newUploads"
+          ]
+        },
+        {
+          "name": "days",
+          "type": "string",
+          "required": false,
+          "description": "Only models published in the last this many days; leave out for all",
+          "default": "",
+          "pattern": "\\d{0,4}",
+          "hint": "a number of days"
+        },
+        {
+          "name": "categoryId",
+          "type": "string",
+          "required": false,
+          "description": "Category id, from getModel's categoryIds; leave out for all",
+          "default": "",
+          "pattern": "\\d{0,6}",
+          "hint": "a numeric category id"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return",
+          "default": 20,
+          "min": 1,
+          "max": 50
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Rows to skip, for the next page",
+          "default": 0,
+          "min": 0,
+          "max": 5000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "headphone stand",
+            "sort": "downloadCount",
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "Most downloaded first: another order."
+        },
+        {
+          "args": {
+            "q": "benchy",
+            "days": "30",
+            "sort": "likeCount",
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "The last month only."
+        },
+        {
+          "args": {
+            "q": "headphone stand",
+            "categoryId": "400",
+            "offset": 5,
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "One category, a later page."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getModel",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "printProfiles",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "getRatings",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "topModels",
+      "description": "Models ranked without words: trending, most downloaded, most liked or newest, of all time or the last days. The same fields as searchModels.",
+      "request": {
+        "method": "GET",
+        "url": "https://makerworld.com/api/v1/search-service/select/design2?orderBy=hotScore&designCreateSince=&limit=20&offset=0",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "sort",
+          "at": [
+            "query:orderBy"
+          ]
+        },
+        {
+          "param": "days",
+          "at": [
+            "query:designCreateSince"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://makerworld.com/en"
+      },
+      "match": {
+        "method": "GET",
+        "host": "makerworld.com",
+        "path": "/api/v1/search-service/select/design2"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "hits",
+        "pick": [
+          "id",
+          "title",
+          "slug",
+          "likes=likeCount",
+          "downloads=downloadCount",
+          "prints=printCount",
+          "collected=collectionCount",
+          "comments=commentCount",
+          "published=createTime",
+          "designer=designCreator.name",
+          "designerHandle=designCreator.handle",
+          "license",
+          "exclusive=isExclusive",
+          "staffPick=isStaffPicked",
+          "aiGenerated=isAIGC",
+          "partsNeeded=bomsNeeded",
+          "tags"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "hotScore is trend, newUploads newest first",
+          "example": "hotScore",
+          "default": "hotScore",
+          "enum": [
+            "hotScore",
+            "downloadCount",
+            "likeCount",
+            "newUploads"
+          ]
+        },
+        {
+          "name": "days",
+          "type": "string",
+          "required": false,
+          "description": "Only models published in the last this many days; leave out for all",
+          "default": "",
+          "pattern": "\\d{0,4}",
+          "hint": "a number of days"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return",
+          "default": 20,
+          "min": 1,
+          "max": 50
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Rows to skip, for the next page",
+          "default": 0,
+          "min": 0,
+          "max": 5000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "sort": "downloadCount",
+            "days": "30",
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "The last month's most downloaded."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getModel",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "printProfiles",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "getRatings",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getModel",
+      "description": "One model: title, summary (HTML), likes, downloads, prints, comments, dates, designer, license, categories, tags, whether it is paid, and the models it is based on.",
+      "request": {
+        "method": "GET",
+        "url": "https://makerworld.com/api/v1/design-service/design/%7Bid%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://makerworld.com/en"
+      },
+      "match": {
+        "method": "GET",
+        "host": "makerworld.com",
+        "path": "/api/v1/design-service/design/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "id",
+          "title",
+          "slug",
+          "likes=likeCount",
+          "downloads=downloadCount",
+          "prints=printCount",
+          "collected=collectionCount",
+          "comments=commentCount",
+          "published=createTime",
+          "updated=updateTime",
+          "designer=designCreator.name",
+          "designerHandle=designCreator.handle",
+          "license",
+          "categoryIds=categories[*].id",
+          "categories=categories[*].name",
+          "tags",
+          "paid=paidSetting.isPaid",
+          "exclusive=isExclusive",
+          "official=isOfficial",
+          "staffPick=isStaffPicked",
+          "aiGenerated=isAIGC",
+          "basedOn=originals[*].link",
+          "cover=coverUrl",
+          "summary"
+        ]
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "Model id: a result's id, or the number in makerworld.com/en/models/<id>-<slug>",
+          "example": "40146",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric model id such as 40146"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "1087279"
+          },
+          "expect": "result",
+          "purpose": "Another model."
+        },
+        {
+          "args": {
+            "id": "999999999"
+          },
+          "expect": "input",
+          "purpose": "A model MakerWorld does not have."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "printProfiles",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "getRatings",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "printProfiles",
+      "description": "A model's ready print profiles: title (often with time and material), estimated time in seconds, filament weight in grams, plates, whether it needs the AMS colour changer, printer, prints and rating.",
+      "request": {
+        "method": "GET",
+        "url": "https://makerworld.com/api/v1/design-service/design/%7Bid%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://makerworld.com/en"
+      },
+      "match": {
+        "method": "GET",
+        "host": "makerworld.com",
+        "path": "/api/v1/design-service/design/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "instances",
+        "pick": [
+          "id",
+          "title",
+          "seconds=prediction",
+          "weightGrams=weight",
+          "materials=materialCnt",
+          "needsAms=needAms",
+          "printer=extention.modelInfo.compatibility.devProductName",
+          "nozzle=extention.modelInfo.compatibility.nozzleDiameter",
+          "prints=printCount",
+          "downloads=downloadCount",
+          "ratingTotal=ratingScoreTotal",
+          "ratings=ratingCount",
+          "score",
+          "designer=instanceCreator.name",
+          "published=createTime"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "Model id: a result's id, or the number in makerworld.com/en/models/<id>-<slug>",
+          "example": "40146",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric model id such as 40146"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "1087279"
+          },
+          "expect": "result",
+          "purpose": "Another model."
+        }
+      ]
+    },
+    {
+      "name": "getRatings",
+      "description": "Ratings and comments of people who printed a model: score out of 5, text, date, whether the print succeeded, and the reasons given for a low score.",
+      "request": {
+        "method": "GET",
+        "url": "https://makerworld.com/api/v1/comment-service/commentandrating?designId=%7Bid%7D&limit=20&offset=0&msgId=0&msgType=0",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "query:designId"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://makerworld.com/en"
+      },
+      "match": {
+        "method": "GET",
+        "host": "makerworld.com",
+        "path": "/api/v1/comment-service/commentandrating"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "hits",
+        "pick": [
+          "id=ratingItem.id",
+          "score=ratingItem.score",
+          "text=ratingItem.content",
+          "date=ratingItem.createTime",
+          "succeeded=ratingItem.successPrinted",
+          "problems=ratingItem.lowScoreDetails",
+          "profile=ratingItem.instanceId",
+          "comment=comment.content",
+          "commentDate=comment.createTime"
+        ]
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "Model id: a result's id, or the number in makerworld.com/en/models/<id>-<slug>",
+          "example": "40146",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric model id such as 40146"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return",
+          "default": 20,
+          "min": 1,
+          "max": 50
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Rows to skip, for the next page",
+          "default": 0,
+          "min": 0,
+          "max": 5000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "1087279",
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "Another model's ratings."
+        }
+      ]
+    }
+  ]
+}

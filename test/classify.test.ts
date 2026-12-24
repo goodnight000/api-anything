@@ -193,6 +193,41 @@ test("rate: 429 and rate-limit wording on errors", () => {
   assert.equal(cls(op(), json(420, { message: "Rate limit exceeded" })), "rate");
 });
 
+test("rate: a failed page is a limit only when what it shows says so, and a page that is not found never is", () => {
+  const listing = op({
+    request: { method: "GET", url: "https://x.com/properties/1", headers: {} },
+    slots: [{ param: "screen_name", at: ["path:1"] }],
+    response: { format: "html", html: { items: "h1", fields: { title: "" } } },
+  });
+  const notice = "<p>We use cookies for security and rate-limiting.</p>";
+  const script = '<script>window.__CONFIG__={"features":["rate-limiting"]}</script>';
+  const page = (body: string) => `<!doctype html><html><body>${body}</body></html>`;
+  for (const status of [404, 410])
+    for (const body of [script, notice]) {
+      const c = classify(listing, html(status, page(`<h1>This property has gone</h1>${body}`)));
+      assert.deepEqual([c.class, c.reason], ["input", `HTTP ${status}: not found`]);
+    }
+  assert.equal(cls(listing, html(403, page(`<h1>Forbidden</h1>${script}`))), "blocked");
+  assert.equal(cls(listing, html(500, page(`<h1>Error</h1>${script}`))), "error");
+
+  // a page may begin with text, and one too large to read says nothing
+  assert.equal(cls(listing, html(404, `This property has gone ${script}`)), "input");
+  assert.equal(cls(listing, html(503, page(`<p>Down</p>${script}${"<br>".repeat(200_001)}`))), "error");
+
+  const limits: Observed[] = [
+    html(403, page("<h1>Too many requests</h1><p>Try again later.</p>")),
+    html(503, page("<title>Slow down</title>")),
+    html(429, page("<h1>Not found</h1>")),
+    { ...html(404, page("<h1>Not found</h1>")), headers: { "content-type": "text/html", "retry-after": "60" } },
+    json(404, { message: "Too many requests" }),
+    { status: 404, headers: { "content-type": "text/plain" }, body: "Too many requests" },
+    // a framework's default type on a bare message or on JSON makes neither a page
+    html(404, "Too many requests"),
+    html(404, '{"error":"rate limit exceeded"}'),
+  ];
+  for (const r of limits) assert.equal(cls(listing, r), "rate", `${r.status} ${r.body}`);
+});
+
 test("rate: any failure that names its wait in Retry-After; a 2xx with one is still its answer", () => {
   const rows: [Observed, string, number | undefined][] = [
     [json(503, "down for maintenance", { "retry-after": "120" }), "rate", 120_000],

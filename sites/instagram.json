@@ -142,6 +142,167 @@
       "minTier": 1,
       "learnedLoggedIn": false,
       "learnedAt": "2026-09-27T11:05:21.113Z"
+    },
+    {
+      "name": "getPost",
+      "description": "One public post or reel by its code: caption, date, exact like and comment counts, author, place and kind.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.instagram.com/p/%7Bcode%7D/",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "code",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.instagram.com/p/{code}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.instagram.com",
+        "path": "/p/*/"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "if_not_gated_logged_out",
+        "pick": [
+          "code",
+          "author=user.username",
+          "authorName=user.full_name",
+          "caption=caption.text",
+          "posted=taken_at",
+          "likes=like_count",
+          "likesHidden=like_and_view_counts_disabled",
+          "comments=comment_count",
+          "kind=product_type",
+          "place=location.name",
+          "imageText=accessibility_caption",
+          "image=display_uri"
+        ],
+        "embedded": {
+          "regex": "\"xig_polaris_media\":(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "code",
+          "type": "string",
+          "required": true,
+          "description": "Post code: node.code in getPosts, or the part after /p/ or /reel/ in a link.",
+          "example": "DgqSvVqn29N",
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "the part after /p/ in a post link"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "code": "DhUoi6mj21P"
+          },
+          "expect": "result",
+          "purpose": "Another post"
+        }
+      ]
+    },
+    {
+      "name": "listComments",
+      "description": "The comments a signed-out visitor sees under one public post, about 15: text, date and likes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.instagram.com/p/%7Bcode%7D/",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"153\", \"Not_A Brand\";v=\"8\", \"Chromium\";v=\"153\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "code",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.instagram.com/p/{code}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.instagram.com",
+        "path": "/p/*/"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "edges",
+        "pick": [
+          "commentId=node.pk",
+          "text=node.text",
+          "posted=node.created_at",
+          "likes=node.comment_like_count",
+          "replies=node.child_comment_count"
+        ],
+        "embedded": {
+          "regex": "\"comments_connection\":(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "code",
+          "type": "string",
+          "required": true,
+          "description": "Post code: node.code in getPosts, or the part after /p/ or /reel/ in a link.",
+          "example": "DgqSvVqn29N",
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "the part after /p/ in a post link"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "code": "DhUoi6mj21P"
+          },
+          "expect": "result",
+          "purpose": "Another post"
+        }
+      ]
     }
   ]
 }
