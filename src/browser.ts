@@ -793,11 +793,16 @@ export async function forgetAttachedSite(site: string): Promise<void> {
   await ctx.clearCookies({ domain: under(s) });
 }
 
-/** What a call that saw an attached browser go away throws: the reason first, of the same kind. */
-function lost(e: unknown, before: number): unknown {
-  if (losses === before || e instanceof AttachError) return e;
-  const message = `the attached browser (API_ANYTHING_CDP) went away during the call: ${firstLine(e)}`;
-  return e instanceof PageUnreachable ? new PageUnreachable(message) : new Error(message);
+/** `run`, whose failure says so first when an attached browser went away meanwhile, in an error of the same kind. */
+async function notingLoss<T>(run: () => Promise<T>): Promise<T> {
+  const before = losses;
+  try {
+    return await run();
+  } catch (e) {
+    if (losses === before || e instanceof AttachError) throw e;
+    const message = `the attached browser (API_ANYTHING_CDP) went away during the call: ${firstLine(e)}`;
+    throw e instanceof PageUnreachable ? new PageUnreachable(message) : new Error(message);
+  }
 }
 
 /**
@@ -1537,14 +1542,7 @@ function requestBody(req: Request): string | undefined {
 }
 
 /** Load the trigger in the browser and return every exchange it caused, with bodies and cookies. */
-export async function runTrigger(o: TriggerOptions): Promise<CaptureResult> {
-  const before = losses;
-  try {
-    return await trigger(o);
-  } catch (e) {
-    throw lost(e, before);
-  }
-}
+export const runTrigger = (o: TriggerOptions): Promise<CaptureResult> => notingLoss(() => trigger(o));
 
 async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   // before anything is opened: nothing was sent
@@ -2424,12 +2422,7 @@ export async function pageFetch(o: {
    */
   file?: (status: number, contentType: string) => number | undefined;
 }): Promise<PageFetchResult> {
-  const before = losses;
-  try {
-    return await fetchInPage(o);
-  } catch (e) {
-    throw lost(e, before);
-  }
+  return notingLoss(() => fetchInPage(o));
 }
 
 async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetchResult> {
@@ -2715,13 +2708,7 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
  * that context's alone; the browser going away while it is open throws AttachError. `signal` ends the
  * window as Enter does, then closes it (the MCP server's cap): its own pages, nothing else.
  */
-export async function login({
-  url,
-  profileDir,
-  waitForEnter = true,
-  jar,
-  signal,
-}: {
+export async function login(o: {
   url: string;
   profileDir: string;
   waitForEnter?: boolean;
@@ -2730,11 +2717,8 @@ export async function login({
   signal?: AbortSignal;
 }): Promise<{ opened: StoredCookie[]; loaded: StoredCookie[]; closed: StoredCookie[] }> {
   const release = hold();
-  const before = losses;
   try {
-    return await loginWindow(url, profileDir, waitForEnter, jar, signal);
-  } catch (e) {
-    throw lost(e, before);
+    return await notingLoss(() => loginWindow(o));
   } finally {
     release();
   }
@@ -2743,13 +2727,13 @@ export async function login({
 // It does not close itself once a login cookie appears: a site can set its session cookie before a
 // second factor, a consent page or a redirect back from the identity provider is done, and closing
 // then would keep a half-finished sign-in.
-async function loginWindow(
-  url: string,
-  profileDir: string,
-  waitForEnter: boolean,
-  jar?: StoredCookie[],
-  signal?: AbortSignal,
-): Promise<{ opened: StoredCookie[]; loaded: StoredCookie[]; closed: StoredCookie[] }> {
+async function loginWindow({
+  url,
+  profileDir,
+  waitForEnter = true,
+  jar,
+  signal,
+}: Parameters<typeof login>[0]): ReturnType<typeof login> {
   const ctx = await openBrowser({ profileDir, headless: false });
   const own = guests.has(ctx);
   const uncarry = await seed(ctx, url, jar, LOCK_WAIT_MS);
