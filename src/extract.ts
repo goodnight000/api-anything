@@ -223,13 +223,6 @@ const found = (v: unknown, re: RegExp) => {
   return m ? (m[1] ?? m[0]) : undefined;
 };
 
-/** getPath, and with `path~regex` the part of the string there that the regex finds, as pick reads it. */
-export function getPathRegex(obj: unknown, p: string): unknown {
-  const { path, regex } = splitRegex(p);
-  const v = getPath(obj, path);
-  return regex === undefined ? v : found(v, new RegExp(regex));
-}
-
 /**
  * The keys an item of the result can carry, when the recipe names them: the pick's, else the fields
  * of an HTML recipe whose items come back as they are (no extract path reshaping them). Discovery

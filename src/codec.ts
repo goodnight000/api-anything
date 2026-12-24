@@ -157,7 +157,7 @@ export function asText(v: unknown): string {
 
 /* ------------------------------------------------------ percent-encoding */
 
-function decode(raw: string, plusIsSpace: boolean): string {
+export function decode(raw: string, plusIsSpace: boolean): string {
   try {
     return decodeURIComponent(plusIsSpace ? raw.replace(/\+/g, " ") : raw);
   } catch {
