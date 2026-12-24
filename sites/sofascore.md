@@ -11,7 +11,7 @@ No account is needed. Every call runs in the browser, about 1 to 2 seconds each 
 
 ## Maintainer notes
 
-2026-12-24, signed out. www.sofascore.com answers plain HTTP with 403 (Varnish) on every path, API included, whatever the headers. Its pages open normally in Chrome with no challenge, and their own requests to `/api/v1` are answered, so every op is tier 2 (a fetch from the site's page).
+2026-12-24, signed out. www.sofascore.com answers plain HTTP with 403 (Varnish) on the home page and the API paths tried, with and without a browser user agent. Its pages open normally in Chrome with no challenge, and their own requests to `/api/v1` are answered, so every op is tier 2 (a fetch from the site's page).
 
 Compared in Chrome with the page of Arsenal 3-2 Manchester United: goals, cards and substitutions with their minutes, the stadium, and Bruno Fernandes's 9.2. The table and possession (49%), expected goals (1.19 and 2.84) agree with FotMob. Held out: Real Madrid, the NBA on 20 December 2026, Alcaraz.
 
