@@ -27,6 +27,7 @@ import {
 } from "./classify.js";
 import {
   asText,
+  decode,
   escapeTemplate,
   fillTemplate,
   getAt,
@@ -263,7 +264,7 @@ function inertLoad(e: Exchange, site: string | undefined, values: string[]): boo
     return true; // data:, blob:
   }
   if (!site || siteOf(u.hostname) !== site) return true;
-  const query = decodeLoose(u.search, true).toLowerCase();
+  const query = decode(u.search, true).toLowerCase();
   return ASSET_EXT.test(u.pathname) && !values.some((v) => v.length >= 3 && query.includes(v.toLowerCase()));
 }
 
@@ -356,7 +357,7 @@ function sharedOwn(
     const u = new URL(req.url);
     const got = segments(u);
     if (u.origin !== own.origin || got.length !== want.length) return false;
-    if (want.some((w, i) => !anySegment.has(i) && decodeLoose(w, false) !== decodeLoose(got[i]!, false))) return false;
+    if (want.some((w, i) => !anySegment.has(i) && decode(w, false) !== decode(got[i]!, false))) return false;
     if (mediaType(req) !== mediaType(op.request)) return false;
     const notes: WalkNotes = {};
     const leaves = walk(req, notes);
@@ -1145,14 +1146,6 @@ function templatize(text: string, args: Args): string {
   return out;
 }
 
-const decodeLoose = (raw: string, plus: boolean) => {
-  try {
-    return decodeURIComponent(plus ? raw.replace(/\+/g, " ") : raw);
-  } catch {
-    return raw;
-  }
-};
-
 /**
  * Put `{name}` back where an example value sits in a captured page URL: the query value under a key
  * named like the param, else every query value and path segment equal to it (however it was
@@ -1175,10 +1168,10 @@ export function templatizeUrl(url: string, args: Args): string {
     const want = asText(v).toLowerCase();
     if (want.length < 3) continue;
     const hole = `{${k}}`;
-    const valueOf = (p: string) => decodeLoose(p.slice(p.indexOf("=") + 1), true).toLowerCase();
-    const keyOf = (p: string) => decodeLoose(p.slice(0, p.indexOf("=")), true).toLowerCase();
+    const valueOf = (p: string) => decode(p.slice(p.indexOf("=") + 1), true).toLowerCase();
+    const keyOf = (p: string) => decode(p.slice(0, p.indexOf("=")), true).toLowerCase();
     const inQuery = (p: string) => p.includes("=") && valueOf(p) === want;
-    const inPath = (seg: string) => decodeLoose(seg, false).toLowerCase() === want;
+    const inPath = (seg: string) => decode(seg, false).toLowerCase() === want;
     // A query key named like the param is its position (?q= on /r/python/search). Otherwise an equal
     // path segment and query value are both taken (/u/nasa?tab=nasa): which one is the arg is unknown.
     const named = pairs?.some((p) => inQuery(p) && keyOf(p) === k.toLowerCase());

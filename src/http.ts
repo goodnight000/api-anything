@@ -7,6 +7,7 @@ import * as zlib from "node:zlib";
 import type { SendBudget } from "./budget.js";
 import {
   asText,
+  decode,
   fillSlotTemplate,
   type RequestWithFileBody,
   setAt,
@@ -332,14 +333,7 @@ function resolveRef(ref: string, session: Session, url: string): string | undefi
 
 function transform(v: string, t: "strip-quotes" | "url-decode" | undefined): string {
   if (t === "strip-quotes") return v.replace(/^"|"$/g, "");
-  if (t === "url-decode") {
-    try {
-      return decodeURIComponent(v);
-    } catch {
-      return v;
-    }
-  }
-  return v;
+  return t === "url-decode" ? decode(v, false) : v;
 }
 
 /** A slot a cookie or session value fills, whole or as a hole in its template. */

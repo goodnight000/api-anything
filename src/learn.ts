@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import {
   asText,
+  decode,
   type Escape,
   escapeTemplate,
   escapeValue,
@@ -533,15 +534,7 @@ function buildMatch(req: Request, slots: Slot[], value: (seg: string) => boolean
 /** A request that is not the op's, by the same identity: a path segment holding an example value is a wildcard too. */
 export function requestMatch(req: Request, args: Args): Match {
   const values = new Set(Object.values(args).map((v) => asText(v).toLowerCase()));
-  return buildMatch(req, [], (seg) => values.has(decodeLoose(seg).toLowerCase()));
-}
-
-function decodeLoose(s: string): string {
-  try {
-    return decodeURIComponent(s);
-  } catch {
-    return s;
-  }
+  return buildMatch(req, [], (seg) => values.has(decode(seg, false).toLowerCase()));
 }
 
 /* --------------------------------------------------------------- learning */
@@ -1025,14 +1018,8 @@ function liveValues(
   // decoded form, which could not fill a hole.
   for (const { name, value } of cookies) put(value, { ref: `cookie:${name}` });
   for (const { name, value } of cookies) {
-    let decoded = value;
-    try {
-      decoded = decodeURIComponent(value);
-    } catch {
-      /* keep raw */
-    }
     put(value.replace(/^"|"$/g, ""), { ref: `cookie:${name}`, transform: "strip-quotes" });
-    put(decoded, { ref: `cookie:${name}`, transform: "url-decode" });
+    put(decode(value, false), { ref: `cookie:${name}`, transform: "url-decode" });
   }
   // A token the page reads out of a structured cookie and sends by itself. No transform refills a part
   // of a cookie, so it is a session: value, as a storage entry's leaf is: kept in the session, never the spec.
@@ -2194,7 +2181,7 @@ function derivedSlots(
   const match = buildMatch(
     captured,
     found.map((f) => ({ at: f.leaf.at })),
-    (seg) => values.has(decodeLoose(seg).toLowerCase()),
+    (seg) => values.has(decode(seg, false).toLowerCase()),
   );
   const run2 = (input.exchanges2 ?? []).filter((x) => matches(match, x.request));
   const lookups = new Map<number, LearnedLookup | string>();

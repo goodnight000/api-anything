@@ -9,7 +9,7 @@ import { browserAvailable, ProfileInUse } from "./browser.js";
 import { type Proof, recordCases } from "./checks.js";
 import { botWall, consentReason, judge } from "./classify.js";
 import { cleanCall } from "./clean.js";
-import { asText } from "./codec.js";
+import { asText, decode } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { siteOf, slugOf } from "./domain.js";
 import { call, type NextCall } from "./execute.js";
@@ -361,13 +361,6 @@ const HOLE = /^\{(\w+)\}$/;
  * fragment (a hash route is another page of the app); placeholders kept.
  */
 function parts(url: string): [string, string][] | undefined {
-  const dec = (v: string) => {
-    try {
-      return decodeURIComponent(v);
-    } catch {
-      return v;
-    }
-  };
   try {
     const u = new URL(url);
     return [
@@ -375,7 +368,7 @@ function parts(url: string): [string, string][] | undefined {
       ...u.pathname
         .split("/")
         .filter(Boolean)
-        .map((v, i): [string, string] => [`path ${i}`, dec(v)]),
+        .map((v, i): [string, string] => [`path ${i}`, decode(v, false)]),
       ...[...u.searchParams]
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([k, v]): [string, string] => [`query ${k}`, v]),
@@ -384,7 +377,7 @@ function parts(url: string): [string, string][] | undefined {
         .slice(1)
         .split("/")
         .filter(Boolean)
-        .map((v, i): [string, string] => [`hash ${i}`, dec(v)]),
+        .map((v, i): [string, string] => [`hash ${i}`, decode(v, false)]),
     ];
   } catch {
     return undefined;

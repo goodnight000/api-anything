@@ -3,6 +3,7 @@
  * own `trigger.url` templates. Pure: it reads no file and sends nothing. The address is untrusted text:
  * it is compared with a template by plain string search, never made into a regex.
  */
+import { decode } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { siteOf } from "./domain.js";
 import { requestArgs } from "./http.js";
@@ -44,15 +45,9 @@ interface Place {
   search: string;
 }
 
-/** Percent-decoded once; text that does not decode stays as it is. */
-const decode = (text: string) => {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
-};
-const decodeQuery = (text: string) => decode(text.replaceAll("+", " "));
+const decodePath = (text: string) => decode(text, false);
+/** The pluses go first, so text that does not decode still has its spaces, as in URLSearchParams. */
+const decodeQuery = (text: string) => decode(text.replaceAll("+", " "), false);
 
 /** A template's text, its holes read as `fillTemplate` reads them (`{{` and `}}` are braces). */
 function pattern(text: string, read: (literal: string) => string): Pattern {
@@ -77,7 +72,7 @@ const segmentsOf = (path: string) => {
 };
 
 const pageOf = (path: string, query: string | undefined): Page => ({
-  segments: segmentsOf(path).map((s) => pattern(s, decode)),
+  segments: segmentsOf(path).map((s) => pattern(s, decodePath)),
   query: (query ?? "")
     .split("&")
     .filter(Boolean)
@@ -186,7 +181,7 @@ function matchPage(op: Operation, page: Page, at: Place, held: Held): Rank | und
     // a page's address inside the path (web.archive.org/web/*/https://...) keeps its own end
     if (n === segments.length - 1 && whole(p) && URLISH.test(raw))
       raw += `${at.path.endsWith("/") ? "/" : ""}${at.search}`;
-    if (!fits(p, decode(raw), held)) return undefined;
+    if (!fits(p, decodePath(raw), held)) return undefined;
   }
   let queryHeld = 0;
   for (const [key, p] of page.query) {
@@ -330,7 +325,7 @@ export function shownMatch(m: UrlMatch): UrlMatch & { redacted?: string[] } {
 export function shownQuery(query: string, redacted = false): string {
   const u = addressOf(query);
   if (!u) return query;
-  if (redacted || segmentsOf(u.pathname).some((s) => isCredential("", decode(s)) || holdsCredential(decode(s))))
+  if (redacted || segmentsOf(u.pathname).some((s) => isCredential("", decodePath(s)) || holdsCredential(decodePath(s))))
     return u.origin;
   const page = query.trim().split(/[?#]/, 1)[0]!;
   return u.username || u.password ? page.replace(/^([a-z][a-z0-9+.-]*:\/\/)?[^/]*@/i, "$1") : page;

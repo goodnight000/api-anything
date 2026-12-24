@@ -157,6 +157,7 @@ export function asText(v: unknown): string {
 
 /* ------------------------------------------------------ percent-encoding */
 
+/** Percent-decoded once; text that does not decode stays as it is, pluses included. */
 export function decode(raw: string, plusIsSpace: boolean): string {
   try {
     return decodeURIComponent(plusIsSpace ? raw.replace(/\+/g, " ") : raw);
