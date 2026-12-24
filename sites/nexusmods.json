@@ -182,7 +182,8 @@
           "name": "game",
           "type": "string",
           "required": false,
-          "description": "Keep one game: its name in Nexus Mods URLs, from searchGames, such as skyrimspecialedition"
+          "description": "Keep one game: its name in Nexus Mods URLs, from searchGames, such as skyrimspecialedition",
+          "example": "skyrimspecialedition"
         },
         {
           "name": "category",
