@@ -80,6 +80,12 @@ jobs:
         shard: [1, 2, 3, 4, 5]
     name: windows (${{ matrix.shard }}/5)
     steps:
+      # The tests write their homes and Chrome profiles to the temp folder. By default that is on C:, where a new
+      # profile's first page takes about 1 s, and 4 to 7 s beside three others; on the runner's own disk, under 1 s.
+      # npm's cache moves too: smoke:pack is mostly one npm install.
+      - name: Temporary files and npm's cache on the fast disk
+        run: |
+          "DEFAULT_TEMP=$env:TEMP", "TEMP=$env:RUNNER_TEMP", "TMP=$env:RUNNER_TEMP", "npm_config_cache=$env:RUNNER_TEMP\npm-cache" >> $env:GITHUB_ENV
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -90,21 +96,22 @@ jobs:
       # as on Linux
       - run: >-
           node -e "require('playwright-core').chromium.launch({ channel: 'chrome', timeout: 120000 }).then((b) => b.close())"
-      # The tests write their homes and Chrome profiles to the temp folder. By default that is on C:, where a new
-      # profile's first page takes about 1 s, and 4 to 7 s beside three others; on the runner's own disk, under 1 s.
-      # There, four files at once leave the four cores some room; with five or six, waits inside tests ran out.
+      # Four files at once leave the four cores some room; with five or six, waits inside tests ran out.
       - run: >-
           node --import tsx --test --test-reporter=spec --test-concurrency=4 --test-shard=${{ matrix.shard }}/5
           "test/*.test.ts" "test/edge/*.test.ts" "registry/test/*.test.ts"
         env:
           REQUIRE_BROWSER: "1"
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}
       - run: npm run smoke:pack
         if: ${{ !cancelled() && matrix.shard == 1 }}
+      # A user's home can be on another drive than the package, and under a short 8.3 name, as the default temp
+      # folder is here: what copies files from one to the other runs once more there.
+      - name: Files copied between two drives
+        if: ${{ !cancelled() && matrix.shard == 5 }}
+        run: node --import tsx --test --test-reporter=spec test/skill.test.ts test/files.test.ts test/setup.test.ts
         env:
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}
+          TEMP: ${{ env.DEFAULT_TEMP }}
+          TMP: ${{ env.DEFAULT_TEMP }}
 
   python:
     # The Python client in python/: build it, install the wheel in a fresh venv and run the unit tests

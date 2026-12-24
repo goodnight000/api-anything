@@ -126,7 +126,9 @@ async function smokeServe(cli: string, cwd: string, env: NodeJS.ProcessEnv & { A
 }
 
 async function smoke(): Promise<void> {
-  const tmp = mkdtempSync(join(tmpdir(), "aa-pack-"));
+  // A user's folder can hold a space, a `~` (a short Windows name) and a letter that is not ASCII, and import.meta.url
+  // spells all three in another way than the path does.
+  const tmp = mkdtempSync(join(tmpdir(), "aa pack~\u00e9-"));
   try {
     // built first: a lifecycle script's output would land in the JSON pack prints
     npm(["run", "build"], ROOT);
