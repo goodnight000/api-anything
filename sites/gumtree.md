@@ -4,7 +4,8 @@ No account is needed. Prices are asking prices in pounds, without delivery or bu
   `getListingSeller`.
 - Is the seller any good? `getListingSeller` gives the rating out of 5 with its count and how long they have been posting. Many private
   sellers have no rating: the field is then missing.
-- `distance` works only with a place in `location`. Set `searchCategory=for-sale` to leave out jobs, flats and services, and for `condition` to work.
+- `distance` works only with a place in `location`. `search` looks at things for sale. `searchCategory=all` adds jobs, flats and
+  services, but there Gumtree ignores price limits and `condition`: never call such rows "within budget".
 - Rows the site adds from outside your search are left out. `attributes` can hold the condition, the seller type or car details.
 - Calls are spaced several seconds apart. After three or four searches in a short time the site can show a bot check, reported as `drift` with "matched
   nothing": wait a few minutes; the op is not broken.
@@ -17,7 +18,9 @@ description from the same product metadata. All answer at tier 1.
 
 - `search` reads the visible cards. The page's full data is `window.clientData`, percent-encoded JSON in a string, which no recipe can read; it
   holds the total and the posting date of each row, so neither is returned. The heading shows the total ("249 ads for brompton").
-- An empty `search_category` or `page` is a 404, so `all`, `uk` and 1 are defaults. Empty price, distance and condition are neutral.
+- An empty `search_category` or `page` is a 404, so `for-sale`, `uk` and 1 are defaults. Empty price, distance and condition are neutral.
+- Price limits, tried with £50 to £150 on `guitar`: 33 of 33 rows inside with `for-sale`, 33 of 33 with `music-instruments`, and 26 of 31
+  outside with `all` (`thinkpad` £100 to £200 with `all`: 19 of 28 outside). So `all` is not the default.
 - The bot check is HTTP 247 with a 561-byte script page (`rbzns`). It came after 3 to 15 searches and
   cleared by itself in 5 to 15 minutes; listing pages kept answering meanwhile. So `verify` has one search check only: the empty search was
   confirmed by hand and has no check. Nothing was done to get past it.

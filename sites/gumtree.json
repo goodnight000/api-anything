@@ -144,8 +144,8 @@
           "name": "searchCategory",
           "type": "string",
           "required": false,
-          "description": "category slug: all, for-sale, or one from the site such as bicycles, folding-bikes, phones, laptops, sofas, cars",
-          "default": "all",
+          "description": "category slug: for-sale (the default), one from the site such as bicycles, folding-bikes, phones, laptops, sofas, cars, or all for jobs, flats and services too. With all the site ignores price and condition",
+          "default": "for-sale",
           "pattern": "[a-z0-9-]+"
         },
         {
@@ -177,14 +177,14 @@
           "name": "minPrice",
           "type": "string",
           "required": false,
-          "description": "lowest price in pounds",
+          "description": "lowest price in pounds; not with searchCategory all",
           "pattern": "[0-9]+"
         },
         {
           "name": "maxPrice",
           "type": "string",
           "required": false,
-          "description": "highest price in pounds",
+          "description": "highest price in pounds; not with searchCategory all",
           "pattern": "[0-9]+"
         },
         {
