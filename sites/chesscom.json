@@ -1,0 +1,424 @@
+{
+  "name": "chesscom",
+  "displayName": "Chess.com",
+  "baseUrl": "https://www.chess.com",
+  "description": "Public Chess.com data: a player's profile, ratings and records, their games month by month with results and openings, their tournaments, the leaderboards and the daily puzzle.",
+  "operations": [
+    {
+      "name": "getPlayer",
+      "description": "A player's public profile: title, name when shown, followers, country, when they joined, membership and league.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.chess.com/pub/player/%7Busername%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.chess.com/member/{username}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.chess.com",
+        "path": "/pub/player/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "username",
+          "playerId=player_id",
+          "name",
+          "title",
+          "followers",
+          "country=country~/country/(\\w+)$",
+          "joined",
+          "membership=status",
+          "league",
+          "url"
+        ]
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "Chess.com username, as in chess.com/member/<username>, in lower case",
+          "example": "hikaru",
+          "pattern": "[a-z0-9_-]{3,25}",
+          "hint": "a username in lower case"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "username": "magnuscarlsen"
+          },
+          "expect": "result",
+          "purpose": "Another player."
+        },
+        {
+          "args": {
+            "username": "zzqqxjvnosuch"
+          },
+          "expect": "input",
+          "purpose": "A username nobody has."
+        }
+      ]
+    },
+    {
+      "name": "getStats",
+      "description": "A player's ratings: rapid, blitz, bullet and daily, each with the current and best rating, the best's date and the win, loss and draw record; plus FIDE rating, puzzle rating and Puzzle Rush best.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.chess.com/pub/player/%7Busername%7D/stats",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.chess.com/stats/overview/{username}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.chess.com",
+        "path": "/pub/player/*/stats"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "rapid=chess_rapid.last.rating",
+          "rapidBest=chess_rapid.best.rating",
+          "rapidBestDate=chess_rapid.best.date",
+          "rapidRecord=chess_rapid.record",
+          "blitz=chess_blitz.last.rating",
+          "blitzBest=chess_blitz.best.rating",
+          "blitzBestDate=chess_blitz.best.date",
+          "blitzRecord=chess_blitz.record",
+          "bullet=chess_bullet.last.rating",
+          "bulletBest=chess_bullet.best.rating",
+          "bulletBestDate=chess_bullet.best.date",
+          "bulletRecord=chess_bullet.record",
+          "daily=chess_daily.last.rating",
+          "dailyBest=chess_daily.best.rating",
+          "dailyBestDate=chess_daily.best.date",
+          "dailyRecord=chess_daily.record",
+          "fide",
+          "puzzlesHighest=tactics.highest.rating",
+          "puzzleRushBest=puzzle_rush.best"
+        ]
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "Chess.com username, as in chess.com/member/<username>, in lower case",
+          "example": "hikaru",
+          "pattern": "[a-z0-9_-]{3,25}",
+          "hint": "a username in lower case"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "username": "magnuscarlsen"
+          },
+          "expect": "result",
+          "purpose": "Another player."
+        }
+      ]
+    },
+    {
+      "name": "listGames",
+      "description": "A player's finished games in one month, oldest first: address, end time, time class and control, rated or not, both players with rating and result, accuracy when analysed, and the opening's page. An active player has hundreds.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.chess.com/pub/player/%7Busername%7D/games/%7Byear%7D/%7Bmonth%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "year",
+          "at": [
+            "path:4"
+          ]
+        },
+        {
+          "param": "month",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.chess.com/games/archive/{username}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.chess.com",
+        "path": "/pub/player/*/games/*/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "games",
+        "pick": [
+          "url",
+          "endTime=end_time",
+          "timeClass=time_class",
+          "timeControl=time_control",
+          "rated",
+          "rules",
+          "white=white.username",
+          "whiteRating=white.rating",
+          "whiteResult=white.result",
+          "black=black.username",
+          "blackRating=black.rating",
+          "blackResult=black.result",
+          "accuracies",
+          "opening=eco~/openings/(.+)$"
+        ],
+        "key": "url"
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "Chess.com username, as in chess.com/member/<username>, in lower case",
+          "example": "hikaru",
+          "pattern": "[a-z0-9_-]{3,25}",
+          "hint": "a username in lower case"
+        },
+        {
+          "name": "year",
+          "type": "string",
+          "required": true,
+          "description": "Year",
+          "example": "2026",
+          "pattern": "20\\d{2}",
+          "hint": "YYYY"
+        },
+        {
+          "name": "month",
+          "type": "string",
+          "required": true,
+          "description": "Month, two digits",
+          "example": "11",
+          "pattern": "0[1-9]|1[0-2]",
+          "hint": "MM, such as 03"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "username": "magnuscarlsen",
+            "year": "2025",
+            "month": "02"
+          },
+          "expect": "result",
+          "purpose": "Another player and month."
+        },
+        {
+          "args": {
+            "username": "hikaru",
+            "year": "2013",
+            "month": "01"
+          },
+          "expect": "empty",
+          "purpose": "The account did not exist yet: a month the server ignored would return games."
+        }
+      ]
+    },
+    {
+      "name": "listTournaments",
+      "description": "The tournaments a player finished on Chess.com: address, wins, losses, draws, final place, number of players, time class and type.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.chess.com/pub/player/%7Busername%7D/tournaments",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.chess.com/member/{username}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.chess.com",
+        "path": "/pub/player/*/tournaments"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "finished",
+        "pick": [
+          "url",
+          "wins",
+          "losses",
+          "draws",
+          "place=placement",
+          "players=total_players",
+          "timeClass=time_class",
+          "type",
+          "status"
+        ],
+        "key": "url"
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "Chess.com username, as in chess.com/member/<username>, in lower case",
+          "example": "hikaru",
+          "pattern": "[a-z0-9_-]{3,25}",
+          "hint": "a username in lower case"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "username": "magnuscarlsen"
+          },
+          "expect": "result",
+          "purpose": "Another player."
+        }
+      ]
+    },
+    {
+      "name": "leaderboards",
+      "description": "The top 50 of Chess.com's rapid, blitz, bullet, daily and puzzle leaderboards: usernames with the rating at the same index, best first.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.chess.com/pub/leaderboards",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.chess.com/leaderboard/live"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.chess.com",
+        "path": "/pub/leaderboards"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "rapidPlayers=live_rapid[*].username",
+          "rapidRatings=live_rapid[*].score",
+          "blitzPlayers=live_blitz[*].username",
+          "blitzRatings=live_blitz[*].score",
+          "bulletPlayers=live_bullet[*].username",
+          "bulletRatings=live_bullet[*].score",
+          "dailyPlayers=daily[*].username",
+          "dailyRatings=daily[*].score",
+          "puzzlePlayers=tactics[*].username",
+          "puzzleRatings=tactics[*].score"
+        ]
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    },
+    {
+      "name": "dailyPuzzle",
+      "description": "Today's puzzle: title, position (FEN), the solution (in the PGN) and its page.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.chess.com/pub/puzzle",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.chess.com/daily-chess-puzzle"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.chess.com",
+        "path": "/pub/puzzle"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "title",
+          "publishedAt=publish_time",
+          "fen",
+          "pgn",
+          "image",
+          "url"
+        ]
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    }
+  ]
+}

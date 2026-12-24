@@ -2,15 +2,16 @@ No account is needed. Reddit answers plain HTTP from many networks with a JS cha
 caller's first call often goes through the browser tier (about 12 s with Chrome starting, then 1 to
 2 s a call). Later calls start there.
 
-- `search` returns the first page of post results, about 7, ranked by Reddit. `votes` and
-  `comments` are strings of digits. No comments, communities or people results.
-- `hot` returns the posts the subreddit page renders first, usually 3 to 10, with no paging.
-  `url` is the linked page on a link post and the post itself on a text post; `permalink` is
-  relative to reddit.com.
-- `listPosts` returns the first rendered posts in a sorted feed, without paging. `sort` defaults
-  to `hot`; `t` (default `day`) only filters `top`, and Reddit ignores it for the other sorts. Links have the same
-  meaning as in `hot`.
-- A subreddit that is private, banned or misspelled answers `input` (no posts on the page).
+- To find what people say about a product: `searchComments` with `sort=new` and `search` with `t=week`. Put the name in
+  quotes. Matching is loose, so check that the text names it.
+- `search` gives about 7 posts; `searchMore` continues with `offset` 7, 14, ... and the same other args.
+- `listPosts` and `hot` give the first 3 to 10 posts. For more, pass the last post's `id` (`t3_...`) to
+  `listMorePosts` as `after`, with the same `sort` and `t`. `t` only filters `top`. An unknown `after` starts again from the first page.
+- `getPost` needs `sub`, `postId` and `slug`, all returned by the lists. Reddit answers a wrong slug without the post.
+- `listComments` gives the first 25 or so comments, not all of a long thread. `depth` 0 is a top-level comment.
+- After many calls Reddit answers `blocked` (HTTP 403) for a while: stop and wait. Requests are spaced 3 seconds apart.
+- Counts are strings of digits. `url` is the linked page on a link post, and the post itself otherwise.
+- A subreddit that is private, banned or misspelled answers `input`.
 
 ## Maintainer notes
 
@@ -71,3 +72,15 @@ The pages sent analytics requests during loading; capture stopped further POSTs 
 the wait steps began. Reddit loaded reCAPTCHA resources; no CAPTCHA was reported by capture.
 The unchanged spec passed all six `verify reddit` cases. A fresh-home `listPosts`
 call passed at tier 2 after the plain HTTP challenge.
+
+### 2026-12-24, logged out: posts, comments, paging and rules
+
+Added `searchMore`, `searchSubreddit`, `searchComments`, `findSubreddits`, `listMorePosts`, `getPost`,
+`listComments`, `getSubreddit` and `listRules`; `search` gained `sort` and `t`. All read reddit.com's HTML or the
+partials its pages load (`/svc/shreddit/...`), at tier 1 or 2. The comments missing in November come from
+`/svc/shreddit/comments/r/<sub>/<id>`.
+
+Held out: the 2012 Obama AMA (`z1c9z`) for `getPost` and `listComments`, `r/selfhosted` for the subreddit ops.
+`searchMore` at 7 and 14 returned new posts each time. Its cursor is base64 JSON whose post count is the `offset`.
+`t` on a comment search is ignored (`t=week` returned comments from 2024), so `searchComments` has none.
+`/comments/<id>/` with no slug or a wrong one answers a page without the post and moves on by script.

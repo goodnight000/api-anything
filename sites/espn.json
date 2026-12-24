@@ -2,7 +2,7 @@
   "name": "espn",
   "displayName": "ESPN",
   "baseUrl": "https://www.espn.com",
-  "description": "ESPN scores, standings and NBA rosters, logged out.",
+  "description": "Scores, schedules, box scores, standings, injuries, and player profiles, season statistics and game logs from ESPN for the NFL, NBA, MLB, NHL, WNBA and US college sports.",
   "operations": [
     {
       "name": "scoreboard",
@@ -391,6 +391,835 @@
           },
           "expect": "result",
           "purpose": "Warriors roster has players"
+        }
+      ]
+    },
+    {
+      "name": "search",
+      "description": "Find a player or a team by name in any sport ESPN covers: id, name, sport, league, and the player's position and team or the team's abbreviation.",
+      "request": {
+        "method": "GET",
+        "url": "https://site.web.api.espn.com/apis/common/v3/search?query=%7Bq%7D&limit=10&type=player",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:query"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "type",
+          "at": [
+            "query:type"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.espn.com/search/_/q/{q}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "site.web.api.espn.com",
+        "path": "/apis/common/v3/search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "items",
+        "pick": [
+          "id",
+          "name=displayName",
+          "type",
+          "sport",
+          "league",
+          "label",
+          "position=position.displayName",
+          "jersey",
+          "abbreviation",
+          "active=isActive"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Name of a player or team",
+          "example": "mahomes"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "description": "What to look for",
+          "default": "player",
+          "enum": [
+            "player",
+            "team"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return",
+          "default": 10,
+          "min": 1,
+          "max": 50
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "lakers",
+            "type": "team"
+          },
+          "expect": "result",
+          "purpose": "Teams, not players."
+        },
+        {
+          "args": {
+            "q": "zzqqxjv"
+          },
+          "expect": "empty",
+          "purpose": "Nobody has that name."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getPlayer",
+            "arg": "playerId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "playerStats",
+            "arg": "playerId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "playerGameLog",
+            "arg": "playerId"
+          }
+        },
+        {
+          "from": "abbreviation",
+          "to": {
+            "op": "teamSchedule",
+            "arg": "team"
+          }
+        }
+      ]
+    },
+    {
+      "name": "boxScore",
+      "description": "A game's box score: for each team, groups of player lines (starters, bench, passing, batting...). A group's lbls name the columns of each player's stats; ttls, where present, are the team totals.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.espn.com/%7Bleague%7D/boxscore/_/gameId/%7BgameId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "league",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "gameId",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.espn.com/{league}/boxscore/_/gameId/{gameId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.espn.com",
+        "path": "/*/boxscore/_/gameId/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "page.content.gamepackage.bxscr",
+        "pick": [
+          "team=tm.dspNm",
+          "abbrev=tm.abbrev",
+          "home=tm.hm",
+          "groups=stats"
+        ],
+        "embedded": {
+          "regex": "window\\['__espnfitt__'\\]=(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "league",
+          "type": "string",
+          "required": true,
+          "description": "the league as ESPN names it in its URLs",
+          "example": "nba",
+          "enum": [
+            "nfl",
+            "nba",
+            "mlb",
+            "nhl",
+            "wnba",
+            "college-football",
+            "mens-college-basketball",
+            "womens-college-basketball"
+          ]
+        },
+        {
+          "name": "gameId",
+          "type": "string",
+          "required": true,
+          "description": "ESPN game id, from scoreboard or teamResults, of a game that has started",
+          "example": "401909277",
+          "pattern": "\\d+",
+          "hint": "a numeric ESPN game id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "league": "nfl",
+            "gameId": "401772510"
+          },
+          "expect": "result",
+          "purpose": "Another sport: an NFL game."
+        }
+      ]
+    },
+    {
+      "name": "teamResults",
+      "description": "A team's games played this season, oldest first: game id, date (UTC), opponent, home (vs) or away (@), W or L, both scores and the team's record after it.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.espn.com/%7Bleague%7D/team/schedule/_/name/%7Bteam%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "league",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "team",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.espn.com/{league}/team/schedule/_/name/{team}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.espn.com",
+        "path": "/*/team/schedule/_/name/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "page.content.scheduleData.teamSchedule[*].events.post",
+        "pick": [
+          "gameId=time.link~gameId/(\\d+)",
+          "date=date.date",
+          "opponent=opponent.displayName",
+          "opponentAbbrev=opponent.abbrev",
+          "homeAway=opponent.homeAwaySymbol",
+          "neutralSite=opponent.neutralSite",
+          "result=result.winLossSymbol",
+          "teamScore=result.currentTeamScore",
+          "opponentScore=result.opponentTeamScore",
+          "recordAfter=record",
+          "seasonType=seasonType.name"
+        ],
+        "embedded": {
+          "regex": "window\\['__espnfitt__'\\]=(\\{)"
+        },
+        "key": "gameId"
+      },
+      "params": [
+        {
+          "name": "league",
+          "type": "string",
+          "required": true,
+          "description": "the league as ESPN names it in its URLs",
+          "example": "nba",
+          "enum": [
+            "nba",
+            "nfl"
+          ]
+        },
+        {
+          "name": "team",
+          "type": "string",
+          "required": true,
+          "description": "ESPN team URL abbreviation, such as lal, bos, gs or kc: abbreviation from search, in lower case",
+          "example": "lal",
+          "pattern": "[A-Za-z]{2,5}",
+          "hint": "a team abbreviation such as lal"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "league": "nfl",
+            "team": "kc"
+          },
+          "expect": "result",
+          "purpose": "Another league."
+        }
+      ],
+      "links": [
+        {
+          "from": "gameId",
+          "to": {
+            "op": "getGame",
+            "arg": "gameId"
+          }
+        },
+        {
+          "from": "gameId",
+          "to": {
+            "op": "boxScore",
+            "arg": "gameId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "teamSchedule",
+      "description": "A team's games still to play this season, next one first: game id, start (UTC), opponent, home (vs) or away (@), and TV networks.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.espn.com/%7Bleague%7D/team/schedule/_/name/%7Bteam%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "league",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "team",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.espn.com/{league}/team/schedule/_/name/{team}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.espn.com",
+        "path": "/*/team/schedule/_/name/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "page.content.scheduleData.teamSchedule[*].events.pre",
+        "pick": [
+          "gameId=time.link~gameId/(\\d+)",
+          "date=date.date",
+          "opponent=opponent.displayName",
+          "opponentAbbrev=opponent.abbrev",
+          "homeAway=opponent.homeAwaySymbol",
+          "neutralSite=opponent.neutralSite",
+          "timeToBeDecided=time.tbd",
+          "networks=network[*].name",
+          "seasonType=seasonType.name"
+        ],
+        "embedded": {
+          "regex": "window\\['__espnfitt__'\\]=(\\{)"
+        },
+        "key": "gameId"
+      },
+      "params": [
+        {
+          "name": "league",
+          "type": "string",
+          "required": true,
+          "description": "the league as ESPN names it in its URLs",
+          "example": "nba",
+          "enum": [
+            "nba",
+            "nfl"
+          ]
+        },
+        {
+          "name": "team",
+          "type": "string",
+          "required": true,
+          "description": "ESPN team URL abbreviation, such as lal, bos, gs or kc: abbreviation from search, in lower case",
+          "example": "lal",
+          "pattern": "[A-Za-z]{2,5}",
+          "hint": "a team abbreviation such as lal"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "league": "nfl",
+            "team": "kc"
+          },
+          "expect": "result",
+          "purpose": "Another league."
+        }
+      ],
+      "links": [
+        {
+          "from": "gameId",
+          "to": {
+            "op": "getGame",
+            "arg": "gameId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "injuries",
+      "description": "Every injured player of a league now: player, team, position, status (Out, Questionable, Day-To-Day...), body part and kind of injury, expected return and ESPN's comment.",
+      "request": {
+        "method": "GET",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/%7Bsport%7D/%7Bleague%7D/injuries",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "sport",
+          "at": [
+            "path:4"
+          ]
+        },
+        {
+          "param": "league",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.espn.com/{league}/injuries"
+      },
+      "match": {
+        "method": "GET",
+        "host": "site.api.espn.com",
+        "path": "/apis/site/v2/sports/*/*/injuries"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "injuries[*].injuries",
+        "pick": [
+          "player=athlete.displayName",
+          "playerId=athlete.links[0].href~/id/(\\d+)",
+          "team=athlete.team.displayName",
+          "position=athlete.position.abbreviation",
+          "status",
+          "part=details.type",
+          "detail=details.detail",
+          "side=details.side",
+          "expectedReturn=details.returnDate",
+          "updated=date",
+          "comment=shortComment"
+        ]
+      },
+      "params": [
+        {
+          "name": "sport",
+          "type": "string",
+          "required": true,
+          "description": "the league's sport: basketball for nba and wnba, football for nfl, baseball for mlb, hockey for nhl",
+          "example": "basketball",
+          "enum": [
+            "basketball",
+            "football",
+            "baseball",
+            "hockey"
+          ]
+        },
+        {
+          "name": "league",
+          "type": "string",
+          "required": true,
+          "description": "the league as ESPN names it in its URLs",
+          "example": "nba",
+          "enum": [
+            "nfl",
+            "nba",
+            "mlb",
+            "nhl",
+            "wnba"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "sport": "hockey",
+            "league": "nhl"
+          },
+          "expect": "result",
+          "purpose": "Another league."
+        }
+      ],
+      "links": [
+        {
+          "from": "playerId",
+          "to": {
+            "op": "getPlayer",
+            "arg": "playerId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getPlayer",
+      "description": "One player: team, position, number, height and weight, birth date and place, draft, experience, status, this season's headline figures with league rank, and any current injury.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.espn.com/%7Bleague%7D/player/_/id/%7BplayerId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "league",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "playerId",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.espn.com/{league}/player/_/id/{playerId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.espn.com",
+        "path": "/*/player/_/id/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "page.content.player",
+        "pick": [
+          "id=playerId",
+          "name=plyrHdr.ath.dspNm",
+          "team=plyrHdr.ath.tm",
+          "position=plyrHdr.ath.pos",
+          "number=plyrHdr.ath.dspNum",
+          "heightWeight=plyrHdr.ath.htwt",
+          "born=plyrHdr.ath.dob",
+          "birthplace=plyrHdr.ath.brthpl",
+          "draft=plyrHdr.ath.drft",
+          "experience=plyrHdr.ath.exp",
+          "status=plyrHdr.ath.sts",
+          "seasonLabel=plyrHdr.statsBlck.hdr",
+          "seasonStats=plyrHdr.statsBlck.vals",
+          "injuryStatus=prtlCmnApiRsp.athlete.injuries[0].status",
+          "injury=prtlCmnApiRsp.athlete.injuries[0].details",
+          "injuryNote=prtlCmnApiRsp.athlete.injuries[0].longComment"
+        ],
+        "embedded": {
+          "regex": "window\\['__espnfitt__'\\]=(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "league",
+          "type": "string",
+          "required": true,
+          "description": "the league as ESPN names it in its URLs",
+          "example": "nba",
+          "enum": [
+            "nfl",
+            "nba",
+            "mlb",
+            "nhl",
+            "wnba"
+          ]
+        },
+        {
+          "name": "playerId",
+          "type": "string",
+          "required": true,
+          "description": "ESPN player id, from search, boxScore or injuries",
+          "example": "3945274",
+          "pattern": "\\d+",
+          "hint": "a numeric ESPN player id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "league": "nfl",
+            "playerId": "3139477"
+          },
+          "expect": "result",
+          "purpose": "Another league: Patrick Mahomes."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "playerStats",
+            "arg": "playerId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "playerGameLog",
+            "arg": "playerId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "playerStats",
+      "description": "A player's statistics by season, in tables (averages, totals, or passing and rushing): each table's columns, one row per season and team, and the career row.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.espn.com/%7Bleague%7D/player/stats/_/id/%7BplayerId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "league",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "playerId",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.espn.com/{league}/player/stats/_/id/{playerId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.espn.com",
+        "path": "/*/player/stats/_/id/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "page.content.player.stat.tbl",
+        "pick": [
+          "table=ttl",
+          "columns=col",
+          "seasons=row",
+          "career=car"
+        ],
+        "embedded": {
+          "regex": "window\\['__espnfitt__'\\]=(\\{)"
+        },
+        "key": "table"
+      },
+      "params": [
+        {
+          "name": "league",
+          "type": "string",
+          "required": true,
+          "description": "the league as ESPN names it in its URLs",
+          "example": "nba",
+          "enum": [
+            "nfl",
+            "nba",
+            "mlb",
+            "nhl",
+            "wnba"
+          ]
+        },
+        {
+          "name": "playerId",
+          "type": "string",
+          "required": true,
+          "description": "ESPN player id, from search, boxScore or injuries",
+          "example": "3945274",
+          "pattern": "\\d+",
+          "hint": "a numeric ESPN player id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "league": "nfl",
+            "playerId": "3139477"
+          },
+          "expect": "result",
+          "purpose": "Another league: Patrick Mahomes."
+        }
+      ]
+    },
+    {
+      "name": "playerGameLog",
+      "description": "A player's games this season, latest first: for each, id, date (dt), opponent (opp), result (res) and stats, whose columns are in columns and explained in columnNames.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.espn.com/%7Bleague%7D/player/gamelog/_/id/%7BplayerId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "league",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "playerId",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.espn.com/{league}/player/gamelog/_/id/{playerId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.espn.com",
+        "path": "/*/player/gamelog/_/id/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "page.content.player.gmlog",
+        "pick": [
+          "season=groups[0].name",
+          "columns=labels[*].data",
+          "columnNames=labels[*].ttl",
+          "games=groups[*].tbls[*].events"
+        ],
+        "embedded": {
+          "regex": "window\\['__espnfitt__'\\]=(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "league",
+          "type": "string",
+          "required": true,
+          "description": "the league as ESPN names it in its URLs",
+          "example": "nba",
+          "enum": [
+            "nfl",
+            "nba",
+            "mlb",
+            "nhl",
+            "wnba"
+          ]
+        },
+        {
+          "name": "playerId",
+          "type": "string",
+          "required": true,
+          "description": "ESPN player id, from search, boxScore or injuries",
+          "example": "3945274",
+          "pattern": "\\d+",
+          "hint": "a numeric ESPN player id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "league": "nfl",
+            "playerId": "3139477"
+          },
+          "expect": "result",
+          "purpose": "Another league: Patrick Mahomes."
         }
       ]
     }

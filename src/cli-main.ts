@@ -28,7 +28,7 @@ import { parseDuration, sitePace } from "./budget.js";
 import { botWall, consentReason, emptyResults, htmlFinds, loginPath, signInForm } from "./classify.js";
 import { HELP, usage } from "./cli-help.js";
 import { asText } from "./codec.js";
-import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
+import { DeadlineExceeded, withinArgs } from "./deadline.js";
 import { describeOperation } from "./describe.js";
 import type { CallOptions, CallResult, Tier } from "./execute.js";
 import { capOutput, extract, getPath, innerJson, isHtmlType, pick, returnedFields, splitPick } from "./extract.js";
@@ -1115,6 +1115,7 @@ function exported(plan: ExportPlan, r: Partial<CallResult>, fields?: string[]): 
     if (r.truncated) process.stderr.write(`warning: these are not all the rows: ${r.truncated}\n`);
     if (r.hasMore)
       process.stderr.write(`note: this is one page; the site has more, from nextPage ${JSON.stringify(r.nextPage)}\n`);
+    if (r.total !== undefined) process.stderr.write(`note: the site counts ${r.total} in all\n`);
     if (r.trace) process.stderr.write(`trace: ${JSON.stringify(r.trace)}\n`);
     return 0;
   }
@@ -1132,6 +1133,7 @@ function exported(plan: ExportPlan, r: Partial<CallResult>, fields?: string[]): 
     ...(r.truncated ? { truncated: r.truncated } : {}),
     ...(r.nextPage !== undefined ? { nextPage: r.nextPage } : {}),
     ...(r.hasMore !== undefined ? { hasMore: r.hasMore } : {}),
+    ...(r.total !== undefined ? { total: r.total } : {}),
     ...(r.trace ? { trace: r.trace } : {}),
   });
   return 0;
@@ -1357,7 +1359,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     const caller = credentialArgs(args);
     let request: ReturnType<typeof buildRequest>;
     try {
-      request = within(() => buildRequest(op, args, session), DEADLINE.args);
+      request = withinArgs(() => buildRequest(op, args, session));
     } catch (e) {
       if (!(e instanceof DeadlineExceeded))
         throw new Error(redact((e as Error).message, caller, { shortNumbers: true }));

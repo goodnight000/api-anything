@@ -1,0 +1,1115 @@
+{
+  "name": "apple-podcasts",
+  "displayName": "Apple Podcasts",
+  "baseUrl": "https://podcasts.apple.com",
+  "description": "Apple Podcasts, signed out: search shows and episodes, a show's rating, reviews, episodes and related shows, and each country's charts.",
+  "pace": {
+    "minIntervalMs": 3000
+  },
+  "operations": [
+    {
+      "name": "searchShows",
+      "description": "Search podcasts by title, publisher or topic: show id, publisher, episode count, latest release, genres, RSS feed and link. The first results only, up to 200; there is no next page.",
+      "request": {
+        "method": "GET",
+        "url": "https://itunes.apple.com/search?media=podcast&entity=podcast&term=%7Bterm%7D&country=%7Bcountry%7D&limit=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "term",
+          "at": [
+            "query:term"
+          ]
+        },
+        {
+          "param": "country",
+          "at": [
+            "query:country"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://itunes.apple.com/search?media=podcast&entity=podcast&term={term}&country={country}&limit={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "itunes.apple.com",
+        "path": "/search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "text/javascript; charset=utf-8",
+        "extract": "results",
+        "pick": [
+          "showId=collectionId",
+          "name=collectionName",
+          "publisher=artistName",
+          "episodes=trackCount",
+          "latestRelease=releaseDate",
+          "genre=primaryGenreName",
+          "genres",
+          "explicit=collectionExplicitness",
+          "feedUrl",
+          "url=collectionViewUrl",
+          "artwork=artworkUrl600"
+        ]
+      },
+      "params": [
+        {
+          "name": "term",
+          "type": "string",
+          "required": true,
+          "description": "Words to search for.",
+          "example": "space exploration"
+        },
+        {
+          "name": "country",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter storefront; results, charts, ratings and reviews are that country's. Default us.",
+          "default": "us",
+          "example": "us",
+          "pattern": "[a-z]{2}",
+          "hint": "a lower-case two-letter country code, e.g. gb"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 1 to 200. Default 20.",
+          "default": "20",
+          "example": "5",
+          "min": 1,
+          "max": 200,
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "term": "space exploration",
+            "limit": 40
+          },
+          "expect": "result",
+          "purpose": "limit returns more"
+        },
+        {
+          "args": {
+            "term": "cricket",
+            "country": "gb",
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "Another country"
+        },
+        {
+          "args": {
+            "term": "zzqqxxnomatchzz"
+          },
+          "expect": "empty",
+          "purpose": "No such show"
+        }
+      ],
+      "links": [
+        {
+          "from": "showId",
+          "to": {
+            "op": "getShow",
+            "arg": "showId"
+          }
+        },
+        {
+          "from": "showId",
+          "to": {
+            "op": "listEpisodes",
+            "arg": "showId"
+          }
+        },
+        {
+          "from": "showId",
+          "to": {
+            "op": "listReviews",
+            "arg": "showId"
+          }
+        },
+        {
+          "from": "showId",
+          "to": {
+            "op": "listRelatedShows",
+            "arg": "showId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchEpisodes",
+      "description": "Search podcast episodes by words in their title or description, such as a guest, product or topic: show, release date, length, description, audio link. The first results only, up to 200.",
+      "request": {
+        "method": "GET",
+        "url": "https://itunes.apple.com/search?media=podcast&entity=podcastEpisode&term=%7Bterm%7D&country=%7Bcountry%7D&limit=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "term",
+          "at": [
+            "query:term"
+          ]
+        },
+        {
+          "param": "country",
+          "at": [
+            "query:country"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://itunes.apple.com/search?media=podcast&entity=podcastEpisode&term={term}&country={country}&limit={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "itunes.apple.com",
+        "path": "/search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "text/javascript; charset=utf-8",
+        "extract": "results",
+        "pick": [
+          "kind",
+          "episodeId=trackId",
+          "showId=collectionId",
+          "name=trackName",
+          "show=collectionName",
+          "releaseDate",
+          "durationMs=trackTimeMillis",
+          "description",
+          "audioUrl=episodeUrl",
+          "feedUrl",
+          "url=trackViewUrl"
+        ]
+      },
+      "params": [
+        {
+          "name": "term",
+          "type": "string",
+          "required": true,
+          "description": "Words to search for.",
+          "example": "james webb telescope"
+        },
+        {
+          "name": "country",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter storefront; results, charts, ratings and reviews are that country's. Default us.",
+          "default": "us",
+          "example": "us",
+          "pattern": "[a-z]{2}",
+          "hint": "a lower-case two-letter country code, e.g. gb"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 1 to 200. Default 10.",
+          "default": "10",
+          "example": "5",
+          "min": 1,
+          "max": 200,
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "term": "james webb telescope",
+            "country": "gb",
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "Another country"
+        },
+        {
+          "args": {
+            "term": "zzqqxxnomatchzz"
+          },
+          "expect": "empty",
+          "purpose": "No such episode"
+        }
+      ],
+      "links": [
+        {
+          "from": "episodeId",
+          "to": {
+            "op": "getEpisode",
+            "arg": "episodeId"
+          }
+        },
+        {
+          "from": "showId",
+          "to": {
+            "op": "getShow",
+            "arg": "showId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getShow",
+      "description": "One show's page: name, description, genres, average rating and how many ratings it has in that country, and when it was last updated.",
+      "request": {
+        "method": "GET",
+        "url": "https://podcasts.apple.com/%7Bcountry%7D/podcast/id%7BshowId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "country",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "showId",
+          "at": [
+            "path:2"
+          ],
+          "template": "id{showId}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://podcasts.apple.com/{country}/podcast/id{showId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "podcasts.apple.com",
+        "path": "/*/podcast/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "name",
+          "description",
+          "genres=genre",
+          "rating=aggregateRating.ratingValue",
+          "ratingCount=aggregateRating.reviewCount",
+          "updated=dateModified",
+          "url",
+          "artwork=thumbnailUrl"
+        ],
+        "embedded": {
+          "regex": "<script id=schema:show type=\"application/ld\\+json\">\\s*(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "showId",
+          "type": "string",
+          "required": true,
+          "description": "Show id: showId from a search or chart, or the digits after id in the show's link.",
+          "example": "1200361736",
+          "pattern": "[0-9]+",
+          "hint": "the digits after id in a show link, e.g. 1200361736"
+        },
+        {
+          "name": "country",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter storefront; results, charts, ratings and reviews are that country's. Default us.",
+          "default": "us",
+          "example": "us",
+          "pattern": "[a-z]{2}",
+          "hint": "a lower-case two-letter country code, e.g. gb"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "showId": "1200361736",
+            "country": "gb"
+          },
+          "expect": "result",
+          "purpose": "country changes the ratings"
+        },
+        {
+          "args": {
+            "showId": "360084272"
+          },
+          "expect": "result",
+          "purpose": "Another show"
+        }
+      ]
+    },
+    {
+      "name": "listEpisodes",
+      "description": "The newest episodes on a show's page, about 8, subscriber-only ones included: id, title, date, length, summary and whether it is free to play.",
+      "request": {
+        "method": "GET",
+        "url": "https://podcasts.apple.com/%7Bcountry%7D/podcast/id%7BshowId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "country",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "showId",
+          "at": [
+            "path:2"
+          ],
+          "template": "id{showId}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://podcasts.apple.com/{country}/podcast/id{showId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "podcasts.apple.com",
+        "path": "/*/podcast/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "episodeId=adamId",
+          "name=title",
+          "show=showTitle",
+          "releaseDate",
+          "durationSeconds=duration",
+          "summary",
+          "type=episodeType",
+          "season=seasonNumber",
+          "episode=episodeNumber",
+          "free=hasFreeVersion",
+          "explicit=isExplicit"
+        ],
+        "embedded": {
+          "regex": "\"contentType\":\"episode\"[^\\[]*\"items\":(\\[)"
+        }
+      },
+      "params": [
+        {
+          "name": "showId",
+          "type": "string",
+          "required": true,
+          "description": "Show id: showId from a search or chart, or the digits after id in the show's link.",
+          "example": "1200361736",
+          "pattern": "[0-9]+",
+          "hint": "the digits after id in a show link, e.g. 1200361736"
+        },
+        {
+          "name": "country",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter storefront; results, charts, ratings and reviews are that country's. Default us.",
+          "default": "us",
+          "example": "us",
+          "pattern": "[a-z]{2}",
+          "hint": "a lower-case two-letter country code, e.g. gb"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "showId": "1548604447"
+          },
+          "expect": "result",
+          "purpose": "A show with subscriber-only episodes"
+        },
+        {
+          "args": {
+            "showId": "360084272"
+          },
+          "expect": "result",
+          "purpose": "Another show"
+        }
+      ],
+      "links": [
+        {
+          "from": "episodeId",
+          "to": {
+            "op": "getEpisode",
+            "arg": "episodeId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listFreeEpisodes",
+      "description": "A show's newest episodes that are free to play, up to 200, with release date, length, description and audio link. Subscriber-only episodes are left out. The first row is the show itself (kind podcast).",
+      "request": {
+        "method": "GET",
+        "url": "https://itunes.apple.com/lookup?id=%7BshowId%7D&media=podcast&entity=podcastEpisode&country=%7Bcountry%7D&limit=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "showId",
+          "at": [
+            "query:id"
+          ]
+        },
+        {
+          "param": "country",
+          "at": [
+            "query:country"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://itunes.apple.com/lookup?id={showId}&media=podcast&entity=podcastEpisode&country={country}&limit={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "itunes.apple.com",
+        "path": "/lookup"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "text/javascript; charset=utf-8",
+        "extract": "results",
+        "pick": [
+          "kind",
+          "episodeId=trackId",
+          "showId=collectionId",
+          "name=trackName",
+          "show=collectionName",
+          "releaseDate",
+          "durationMs=trackTimeMillis",
+          "description",
+          "audioUrl=episodeUrl",
+          "feedUrl",
+          "url=trackViewUrl"
+        ]
+      },
+      "params": [
+        {
+          "name": "showId",
+          "type": "string",
+          "required": true,
+          "description": "Show id: showId from a search or chart, or the digits after id in the show's link.",
+          "example": "1200361736",
+          "pattern": "[0-9]+",
+          "hint": "the digits after id in a show link, e.g. 1200361736"
+        },
+        {
+          "name": "country",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter storefront; results, charts, ratings and reviews are that country's. Default us.",
+          "default": "us",
+          "example": "us",
+          "pattern": "[a-z]{2}",
+          "hint": "a lower-case two-letter country code, e.g. gb"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 1 to 200. Default 20.",
+          "default": "20",
+          "example": "5",
+          "min": 1,
+          "max": 200,
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "showId": "360084272",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Another show"
+        },
+        {
+          "args": {
+            "showId": "1200361736",
+            "limit": 12
+          },
+          "expect": "result",
+          "purpose": "limit returns more"
+        }
+      ],
+      "links": [
+        {
+          "from": "episodeId",
+          "to": {
+            "op": "getEpisode",
+            "arg": "episodeId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getEpisode",
+      "description": "One episode's page by its id: title, description, publish date, length, genres, and its show with a link.",
+      "request": {
+        "method": "GET",
+        "url": "https://podcasts.apple.com/%7Bcountry%7D/podcast/id1200361736?i=%7BepisodeId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "country",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "episodeId",
+          "at": [
+            "query:i"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://podcasts.apple.com/{country}/podcast/id1200361736?i={episodeId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "podcasts.apple.com",
+        "path": "/*/podcast/id1200361736"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "name",
+          "description",
+          "published=datePublished",
+          "duration",
+          "genres=genre",
+          "publisher=productionCompany",
+          "episodeNumber",
+          "show=partOfSeries.name",
+          "showUrl=partOfSeries.url",
+          "url",
+          "artwork=thumbnailUrl"
+        ],
+        "embedded": {
+          "regex": "<script id=schema:episode type=\"application/ld\\+json\">\\s*(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "episodeId",
+          "type": "string",
+          "required": true,
+          "description": "Episode id, from searchEpisodes, listEpisodes or topEpisodes; the i= value in an episode link.",
+          "example": "1000742459037",
+          "pattern": "[0-9]+",
+          "hint": "the digits after i= in an episode link"
+        },
+        {
+          "name": "country",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter storefront; results, charts, ratings and reviews are that country's. Default us.",
+          "default": "us",
+          "example": "us",
+          "pattern": "[a-z]{2}",
+          "hint": "a lower-case two-letter country code, e.g. gb"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "episodeId": "1000808213649",
+            "country": "gb"
+          },
+          "expect": "result",
+          "purpose": "Another show's episode in another country"
+        }
+      ]
+    },
+    {
+      "name": "listReviews",
+      "description": "The written reviews a show's page displays for one country, about 10: rating out of 5, title, text and date.",
+      "request": {
+        "method": "GET",
+        "url": "https://podcasts.apple.com/%7Bcountry%7D/podcast/id%7BshowId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "country",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "showId",
+          "at": [
+            "path:2"
+          ],
+          "template": "id{showId}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://podcasts.apple.com/{country}/podcast/id{showId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "podcasts.apple.com",
+        "path": "/*/podcast/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "id",
+          "rating",
+          "title",
+          "text=contents",
+          "date"
+        ],
+        "embedded": {
+          "regex": "\"contentType\":\"reviews\"[^\\[]*\"items\":(\\[)"
+        }
+      },
+      "params": [
+        {
+          "name": "showId",
+          "type": "string",
+          "required": true,
+          "description": "Show id: showId from a search or chart, or the digits after id in the show's link.",
+          "example": "1200361736",
+          "pattern": "[0-9]+",
+          "hint": "the digits after id in a show link, e.g. 1200361736"
+        },
+        {
+          "name": "country",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter storefront; results, charts, ratings and reviews are that country's. Default us.",
+          "default": "us",
+          "example": "us",
+          "pattern": "[a-z]{2}",
+          "hint": "a lower-case two-letter country code, e.g. gb"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "showId": "1200361736",
+            "country": "gb"
+          },
+          "expect": "result",
+          "purpose": "country changes the reviews"
+        },
+        {
+          "args": {
+            "showId": "360084272"
+          },
+          "expect": "result",
+          "purpose": "Another show"
+        }
+      ]
+    },
+    {
+      "name": "listRelatedShows",
+      "description": "The \"You Might Also Like\" shows on one show's page: name and link.",
+      "request": {
+        "method": "GET",
+        "url": "https://podcasts.apple.com/%7Bcountry%7D/podcast/id%7BshowId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "country",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "showId",
+          "at": [
+            "path:2"
+          ],
+          "template": "id{showId}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://podcasts.apple.com/{country}/podcast/id{showId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "podcasts.apple.com",
+        "path": "/*/podcast/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "name",
+          "genre",
+          "showId=url~/id([0-9]+)",
+          "url"
+        ],
+        "html": {
+          "items": "[aria-label=\"You Might Also Like\"] li a[href*=\"/podcast/\"]",
+          "fields": {
+            "name": "@aria-label",
+            "genre": "",
+            "url": "@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "showId",
+          "type": "string",
+          "required": true,
+          "description": "Show id: showId from a search or chart, or the digits after id in the show's link.",
+          "example": "1200361736",
+          "pattern": "[0-9]+",
+          "hint": "the digits after id in a show link, e.g. 1200361736"
+        },
+        {
+          "name": "country",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter storefront; results, charts, ratings and reviews are that country's. Default us.",
+          "default": "us",
+          "example": "us",
+          "pattern": "[a-z]{2}",
+          "hint": "a lower-case two-letter country code, e.g. gb"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "showId": "360084272"
+          },
+          "expect": "result",
+          "purpose": "Another show"
+        }
+      ],
+      "links": [
+        {
+          "from": "showId",
+          "to": {
+            "op": "getShow",
+            "arg": "showId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "topShows",
+      "description": "The current top podcasts chart of one country, in rank order.",
+      "request": {
+        "method": "GET",
+        "url": "https://rss.marketingtools.apple.com/api/v2/%7Bcountry%7D/podcasts/%7Bchart%7D/%7Blimit%7D/podcasts.json",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "country",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "chart",
+          "at": [
+            "path:4"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://rss.marketingtools.apple.com/api/v2/{country}/podcasts/{chart}/{limit}/podcasts.json"
+      },
+      "match": {
+        "method": "GET",
+        "host": "rss.marketingtools.apple.com",
+        "path": "/api/v2/*/podcasts/*/*/podcasts.json"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "feed.results",
+        "pick": [
+          "showId=id",
+          "name",
+          "publisher=artistName",
+          "genres",
+          "url",
+          "artwork=artworkUrl100"
+        ]
+      },
+      "params": [
+        {
+          "name": "country",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter storefront; results, charts, ratings and reviews are that country's. Default us.",
+          "default": "us",
+          "example": "us",
+          "pattern": "[a-z]{2}",
+          "hint": "a lower-case two-letter country code, e.g. gb"
+        },
+        {
+          "name": "chart",
+          "type": "string",
+          "required": false,
+          "description": "top (default) or top-subscriber.",
+          "default": "top",
+          "example": "top",
+          "enum": [
+            "top",
+            "top-subscriber"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 1 to 100. Default 25.",
+          "default": "25",
+          "example": "5",
+          "min": 1,
+          "max": 100,
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "country": "gb",
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "Another country"
+        },
+        {
+          "args": {
+            "chart": "top-subscriber",
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "The other chart"
+        }
+      ],
+      "links": [
+        {
+          "from": "showId",
+          "to": {
+            "op": "getShow",
+            "arg": "showId"
+          }
+        },
+        {
+          "from": "showId",
+          "to": {
+            "op": "listEpisodes",
+            "arg": "showId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "topEpisodes",
+      "description": "The current trending podcast episodes of one country, in rank order.",
+      "request": {
+        "method": "GET",
+        "url": "https://rss.marketingtools.apple.com/api/v2/%7Bcountry%7D/podcasts/top/%7Blimit%7D/podcast-episodes.json",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "country",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://rss.marketingtools.apple.com/api/v2/{country}/podcasts/top/{limit}/podcast-episodes.json"
+      },
+      "match": {
+        "method": "GET",
+        "host": "rss.marketingtools.apple.com",
+        "path": "/api/v2/*/podcasts/top/*/podcast-episodes.json"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "feed.results",
+        "pick": [
+          "episodeId=id",
+          "name",
+          "publisher=artistName",
+          "genres",
+          "url",
+          "artwork=artworkUrl100"
+        ]
+      },
+      "params": [
+        {
+          "name": "country",
+          "type": "string",
+          "required": false,
+          "description": "Two-letter storefront; results, charts, ratings and reviews are that country's. Default us.",
+          "default": "us",
+          "example": "us",
+          "pattern": "[a-z]{2}",
+          "hint": "a lower-case two-letter country code, e.g. gb"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 1 to 100. Default 25.",
+          "default": "25",
+          "example": "5",
+          "min": 1,
+          "max": 100,
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "country": "gb",
+            "limit": 5
+          },
+          "expect": "result",
+          "purpose": "Another country"
+        }
+      ],
+      "links": [
+        {
+          "from": "episodeId",
+          "to": {
+            "op": "getEpisode",
+            "arg": "episodeId"
+          }
+        }
+      ]
+    }
+  ]
+}

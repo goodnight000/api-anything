@@ -1,0 +1,767 @@
+{
+  "name": "gutenberg",
+  "displayName": "Project Gutenberg",
+  "baseUrl": "https://www.gutenberg.org",
+  "description": "Find public-domain books by author, subject, bookshelf or popularity, read their records and full text.",
+  "pace": {
+    "minIntervalMs": 2000
+  },
+  "operations": [
+    {
+      "name": "getBook",
+      "description": "Read a book's record: title, author, language, subjects, summary, release date, copyright, downloads and reading level.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.gutenberg.org/ebooks/%7BbookId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "bookId",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.gutenberg.org/ebooks/{bookId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.gutenberg.org",
+        "path": "/ebooks/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "title",
+          "authors",
+          "authorUrls",
+          "language",
+          "subjects",
+          "subjectUrls",
+          "bookshelves",
+          "summary",
+          "readingLevel",
+          "released",
+          "updated",
+          "copyright",
+          "downloadsLast30Days=downloads~([0-9]+)",
+          "files"
+        ],
+        "html": {
+          "items": "html:has(#bibrec)",
+          "fields": {
+            "title": "td[itemprop=headline]",
+            "authors": "all:a[itemprop=creator]",
+            "authorUrls": "all:a[itemprop=creator]@href",
+            "language": "tr[itemprop=inLanguage] > td",
+            "subjects": "all:a[href*=\"/ebooks/subject/\"]",
+            "subjectUrls": "all:a[href*=\"/ebooks/subject/\"]@href",
+            "bookshelves": "all:a.similar-books-tag[href*=\"/ebooks/bookshelf/\"]",
+            "summary": ".summary-text-container .readmore-container",
+            "readingLevel": "tr:has(> th:contains(Reading Level)) > td",
+            "released": "td[itemprop=datePublished]",
+            "updated": "td[itemprop=dateModified]",
+            "copyright": "td[property=\"dcterms:rights\"]",
+            "downloads": "td[itemprop=interactionCount]",
+            "files": "all:a[type][href*=\"/ebooks/\"]@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "bookId",
+          "type": "string",
+          "required": true,
+          "description": "Project Gutenberg book number, such as 2701.",
+          "example": "2701",
+          "pattern": "[0-9]+",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "bookId": "1342"
+          },
+          "expect": "result",
+          "purpose": "Another book."
+        },
+        {
+          "args": {
+            "bookId": "99999999"
+          },
+          "expect": "input",
+          "purpose": "No such book."
+        }
+      ]
+    },
+    {
+      "name": "readBook",
+      "description": "Read a book's whole text with the list of its chapter headings.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.gutenberg.org/cache/epub/%7BbookId%7D/pg%7BbookId%7D-images.html",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "bookId",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "bookId",
+          "at": [
+            "path:3"
+          ],
+          "template": "pg{bookId}-images.html"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.gutenberg.org/cache/epub/{bookId}/pg{bookId}-images.html"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.gutenberg.org",
+        "path": "/cache/epub/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "body",
+          "fields": {
+            "title": "h1",
+            "headings": "all:h2",
+            "text": ""
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "bookId",
+          "type": "string",
+          "required": true,
+          "description": "Project Gutenberg book number, such as 11.",
+          "example": "11",
+          "pattern": "[0-9]+",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "bookId": "99999999"
+          },
+          "expect": "input",
+          "purpose": "No such book."
+        }
+      ]
+    },
+    {
+      "name": "listTopBooks",
+      "description": "List the most downloaded books: the top 100 of yesterday, then of the last 7 days, then of the last 30 days.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.gutenberg.org/browse/scores/top",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.gutenberg.org/browse/scores/top"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.gutenberg.org",
+        "path": "/browse/scores/top"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "bookId=url~/ebooks/([0-9]+)",
+          "book=entry~^(.+) \\([0-9]+\\)$",
+          "downloads=entry~\\(([0-9]+)\\)$"
+        ],
+        "html": {
+          "items": "h2[id^=\"books-last\"] + ol > li",
+          "fields": {
+            "entry": "a",
+            "url": "a@href"
+          }
+        }
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "bookId",
+          "to": {
+            "op": "getBook",
+            "arg": "bookId"
+          }
+        },
+        {
+          "from": "bookId",
+          "to": {
+            "op": "readBook",
+            "arg": "bookId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listBookshelves",
+      "description": "List the reading lists of Project Gutenberg, such as Science Fiction or Children's Literature, with their id.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.gutenberg.org/ebooks/bookshelf/",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.gutenberg.org/ebooks/bookshelf/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.gutenberg.org",
+        "path": "/ebooks/bookshelf/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "shelfId=url~/bookshelf/([0-9]+)",
+          "name"
+        ],
+        "html": {
+          "items": "a[href*=\"/ebooks/bookshelf/\"]:not(.link-reading-lists):not([href$=emmys])",
+          "fields": {
+            "name": "",
+            "url": "@href"
+          }
+        }
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "shelfId",
+          "to": {
+            "op": "listShelfBooks",
+            "arg": "shelfId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listShelfBooks",
+      "description": "List the books on a bookshelf, 25 a page.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.gutenberg.org/ebooks/bookshelf/%7BshelfId%7D?sort_order=%7Bsort%7D&start_index=%7Bstart%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "shelfId",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort_order"
+          ]
+        },
+        {
+          "param": "start",
+          "at": [
+            "query:start_index"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.gutenberg.org/ebooks/bookshelf/{shelfId}?sort_order={sort}&start_index={start}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.gutenberg.org",
+        "path": "/ebooks/bookshelf/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "bookId=url~/ebooks/([0-9]+)",
+          "title",
+          "author",
+          "downloads=downloads~([0-9]+)"
+        ],
+        "html": {
+          "items": "li.booklink",
+          "fields": {
+            "url": "a.link@href",
+            "title": "span.title",
+            "author": "span.subtitle",
+            "downloads": "span.extra"
+          }
+        },
+        "key": "bookId"
+      },
+      "params": [
+        {
+          "name": "shelfId",
+          "type": "string",
+          "required": true,
+          "description": "The shelfId of listBookshelves.",
+          "example": "68",
+          "pattern": "[0-9]+",
+          "hint": "digits"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Most downloaded, by title, or newest release first.",
+          "default": "downloads",
+          "enum": [
+            "downloads",
+            "title",
+            "release_date"
+          ]
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "description": "First book to show: 1, 26, 51 and so on.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100000",
+          "min": 1,
+          "max": 100000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "shelfId": "68",
+            "sort": "title",
+            "start": 26
+          },
+          "expect": "result",
+          "purpose": "Second page by title."
+        }
+      ],
+      "paging": {
+        "param": "start"
+      },
+      "links": [
+        {
+          "from": "bookId",
+          "to": {
+            "op": "getBook",
+            "arg": "bookId"
+          }
+        },
+        {
+          "from": "bookId",
+          "to": {
+            "op": "readBook",
+            "arg": "bookId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listAuthorBooks",
+      "description": "List an author's books, 25 a page.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.gutenberg.org/ebooks/author/%7BauthorId%7D?sort_order=%7Bsort%7D&start_index=%7Bstart%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "authorId",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort_order"
+          ]
+        },
+        {
+          "param": "start",
+          "at": [
+            "query:start_index"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.gutenberg.org/ebooks/author/{authorId}?sort_order={sort}&start_index={start}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.gutenberg.org",
+        "path": "/ebooks/author/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "bookId=url~/ebooks/([0-9]+)",
+          "title",
+          "author",
+          "downloads=downloads~([0-9]+)"
+        ],
+        "html": {
+          "items": "li.booklink",
+          "fields": {
+            "url": "a.link@href",
+            "title": "span.title",
+            "author": "span.subtitle",
+            "downloads": "span.extra"
+          }
+        },
+        "key": "bookId"
+      },
+      "params": [
+        {
+          "name": "authorId",
+          "type": "string",
+          "required": true,
+          "description": "The number in an authorUrls entry of getBook, /ebooks/author/<id>, or an authorId of browseAuthors.",
+          "example": "37",
+          "pattern": "[0-9]+",
+          "hint": "digits"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Most downloaded, by title, or newest release first.",
+          "default": "downloads",
+          "enum": [
+            "downloads",
+            "title",
+            "release_date"
+          ]
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "description": "First book to show: 1, 26, 51 and so on.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100000",
+          "min": 1,
+          "max": 100000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "authorId": "9",
+            "sort": "release_date"
+          },
+          "expect": "result",
+          "purpose": "Newest first."
+        }
+      ],
+      "paging": {
+        "param": "start"
+      },
+      "links": [
+        {
+          "from": "bookId",
+          "to": {
+            "op": "getBook",
+            "arg": "bookId"
+          }
+        },
+        {
+          "from": "bookId",
+          "to": {
+            "op": "readBook",
+            "arg": "bookId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listSubjectBooks",
+      "description": "List the books on a subject, 25 a page.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.gutenberg.org/ebooks/subject/%7BsubjectId%7D?sort_order=%7Bsort%7D&start_index=%7Bstart%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "subjectId",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort_order"
+          ]
+        },
+        {
+          "param": "start",
+          "at": [
+            "query:start_index"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.gutenberg.org/ebooks/subject/{subjectId}?sort_order={sort}&start_index={start}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.gutenberg.org",
+        "path": "/ebooks/subject/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "bookId=url~/ebooks/([0-9]+)",
+          "title",
+          "author",
+          "downloads=downloads~([0-9]+)"
+        ],
+        "html": {
+          "items": "li.booklink",
+          "fields": {
+            "url": "a.link@href",
+            "title": "span.title",
+            "author": "span.subtitle",
+            "downloads": "span.extra"
+          }
+        },
+        "key": "bookId"
+      },
+      "params": [
+        {
+          "name": "subjectId",
+          "type": "string",
+          "required": true,
+          "description": "The number in a subjectUrls entry of getBook, /ebooks/subject/<id>.",
+          "example": "99",
+          "pattern": "[0-9]+",
+          "hint": "digits"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Most downloaded, by title, or newest release first.",
+          "default": "downloads",
+          "enum": [
+            "downloads",
+            "title",
+            "release_date"
+          ]
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "description": "First book to show: 1, 26, 51 and so on.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100000",
+          "min": 1,
+          "max": 100000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "subjectId": "115",
+            "sort": "title"
+          },
+          "expect": "result",
+          "purpose": "Another subject by title."
+        }
+      ],
+      "paging": {
+        "param": "start"
+      },
+      "links": [
+        {
+          "from": "bookId",
+          "to": {
+            "op": "getBook",
+            "arg": "bookId"
+          }
+        },
+        {
+          "from": "bookId",
+          "to": {
+            "op": "readBook",
+            "arg": "bookId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "browseAuthors",
+      "description": "List every author whose name starts with a letter, with their id. The list is long.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.gutenberg.org/browse/authors/%7Bletter%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "letter",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.gutenberg.org/browse/authors/{letter}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.gutenberg.org",
+        "path": "/browse/authors/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "authorId=name~^a([0-9]+)$",
+          "author"
+        ],
+        "html": {
+          "items": "h2:has(> a[id^=a])",
+          "fields": {
+            "author": "",
+            "name": "a@id"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "letter",
+          "type": "string",
+          "required": true,
+          "description": "First letter of the last name, in lower case.",
+          "example": "q",
+          "enum": [
+            "a",
+            "b",
+            "c",
+            "d",
+            "e",
+            "f",
+            "g",
+            "h",
+            "i",
+            "j",
+            "k",
+            "l",
+            "m",
+            "n",
+            "o",
+            "p",
+            "q",
+            "r",
+            "s",
+            "t",
+            "u",
+            "v",
+            "w",
+            "x",
+            "y",
+            "z"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "letter": "x"
+          },
+          "expect": "result",
+          "purpose": "Another letter."
+        }
+      ],
+      "links": [
+        {
+          "from": "authorId",
+          "to": {
+            "op": "listAuthorBooks",
+            "arg": "authorId"
+          }
+        }
+      ]
+    }
+  ]
+}

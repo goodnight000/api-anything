@@ -1,9 +1,12 @@
 <div align="center">
 
+<p>
 <picture>
+  <source media="(max-width: 700px)" srcset="docs/media/hero-phone.svg">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.svg">
-  <img alt="API Anything. Website data in one call, no API key. The address of a Google Maps search for ramen in Vancouver returns 20 places with their ratings and review counts." src="docs/media/hero-light.svg" width="100%">
+  <img alt="API Anything. Website data in one call, no API key. A call to Google Maps for ramen in Vancouver comes back as JSON: KINTON RAMEN ROBSON, rating 4.6, 2,025 reviews. Then the same for Steam, X and IMDb." src="docs/media/hero-light.svg" width="100%">
 </picture>
+</p>
 
 [![npm](https://img.shields.io/npm/v/api-anything?color=cb3837&logo=npm&logoColor=white)](https://www.npmjs.com/package/api-anything)
 [![npm downloads](https://img.shields.io/npm/dw/api-anything?color=cb3837&logo=npm&logoColor=white)](https://www.npmjs.com/package/api-anything)
@@ -11,13 +14,12 @@
 [![CI](https://github.com/goodnight000/api-anything/actions/workflows/ci.yml/badge.svg)](https://github.com/goodnight000/api-anything/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3987e5)](LICENSE)
 
-[Why not curl](#why-not-just-curl-the-page) · [What it does](#what-you-can-do-with-it) · [Connect your agent](#connect-your-agent) · [Sites](#sites-that-work-out-of-the-box) · [Teach it a site](#teach-it-a-new-site) · [Or a browser?](#compared-with-driving-a-browser) · [Safety](#safety) · [Docs](#docs) · [Website](https://apianything.sh)
+[Connect your agent](#connect-your-agent) · [Sites](#sites-that-work-out-of-the-box) · [Teach it a site](#teach-it-a-new-site) · [Or a browser?](#compared-with-driving-a-browser) · [Safety](#safety) · [Docs](#docs) · [Website](https://apianything.sh)
 
 </div>
 
 API Anything learns the requests a website's own pages make, and lets your agent, your terminal or
-your code call them. You get JSON back, usually without opening a browser. Over 120 sites work as
-soon as you install it, and you can teach it more.
+your code call them. You get JSON back, usually without opening a browser.
 
 Try it. You need Node 22.13 or newer, and no account, API key or browser:
 
@@ -28,77 +30,51 @@ npx -y api-anything call 'https://www.google.com/maps/search/ramen+in+vancouver'
 ```text
 {"ok":true,"class":"ok","tier":1,"data":[
   {"name":"KINTON RAMEN ROBSON","rating":4.6,"reviews":2025},
-  {"name":"Ramen Danbo Robson","rating":4.6,"reviews":5957},
-  {"name":"Ichiya Japanese Ramen","rating":4.7,"reviews":578}, ...]}
+  {"name":"Ramen Danbo Robson","rating":4.6,"reviews":5959},
+  {"name":"JINYA Ramen Bar - Vancouver Downtown","rating":4.4,"reviews":5190}, ...]}
 ```
 
 `tier: 1` means plain HTTP, with no browser. If a call fails, the answer says why and what to do next.
 
+## How it works
+
+It finds the one request that brings the data, saves it with a blank in it, and from then on sends only that.
+
+<p>
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/media/how-phone.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/how-dark.svg">
+  <img alt="How it works, on Hacker News search. One: the page sends 16 requests, and one has the data. Two: load it again with another word, and what changed becomes a blank. Three: fill in the blank and send only that request, with no page and no browser. For duckdb it answers: The DuckDB Local UI, 926 points." src="docs/media/how-light.svg" width="100%">
+</picture>
+</p>
+
 ## Why not just curl the page?
 
-Because the page often doesn't have the answer in it. The browser asks for the data afterwards, and that
-is the request API Anything learned. The same addresses on December 23, 2026, with `curl` sending
-Chrome's user agent:
+The page often doesn't have the answer in it. Google Maps sends `curl` 217 KB without one restaurant.
 
-| | What `curl` gets | What this gets |
-|---|---|---|
-| Google Maps, ramen in Vancouver | 217 KB, and not one restaurant in it | 20 places with ratings, 3 KB |
-| NASA's profile on X | 15 KB, an empty shell | bio, followers and post count, 1 KB |
-| Google Flights, SFO to New York | 3.9 MB, with the prices inside scripts | flights with prices, 2 KB |
-| YouTube, a search | 1.5 MB, with the videos inside scripts | 20 videos with view counts, 3 KB |
+<p>
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/media/weight-phone.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/weight-dark.svg">
+  <img alt="What curl gets, and what you get here, as squares to scale. Google Flights: 3.9 MB against 2 KB. YouTube: 1.5 MB against 3 KB. Google Maps: 217 KB against 3 KB. X: 15 KB against 1 KB. Measured December 23, 2026." src="docs/media/weight-light.svg" width="100%">
+</picture>
+</p>
 
-An agent that reads pages pays for every one of those kilobytes. Here it gets only the fields you name.
+[What is in each of those pages](docs/REFERENCE.md#what-curl-gets-from-the-same-address)
 
-## What you can do with it
+## Sites that work out of the box
 
-**Ask your agent things that live on websites.** [Connect it](#connect-your-agent), then ask:
+<p>
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/media/wall-phone.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/wall-dark.svg">
+  <img alt="A moving wall of the bundled sites in thirteen rows: travel, shopping, homes and cars, food, jobs, developers, research, design and 3D, social, news and search, films and music, money and courses, sport and weather. Among them Google Flights, Airbnb, Amazon, Redfin, Indeed, GitHub, PubMed, X, Reddit, YouTube, Netflix and Yahoo Finance." src="docs/media/wall-light.svg" width="100%">
+</picture>
+</p>
 
-> Find a ramen place in Vancouver with at least 4.7 stars, and the cheapest flight there from SFO on April 15.
-
-It picks the calls itself, here `google-maps searchPlaces` and `google-flights search`, and answers from
-their JSON.
-
-**Turn a search into a spreadsheet.** The same 20 places as a CSV file:
-
-```sh
-npx -y api-anything call 'https://www.google.com/maps/search/ramen+in+vancouver' \
-  --fields name,rating,reviews,website --out ramen.csv
-```
-
-**Watch a price.** Run this on a schedule. It remembers its last answer and reports only what is new,
-gone or different:
-
-```sh
-npx -y api-anything call google-flights search origin=SFO destination=NYC date=2027-04-15 \
-  --changes-only --watch april-trip
-```
-
-It works for posts too. This needs no X account:
-
-```sh
-npx -y api-anything call x listUserPosts screen_name=OpenAI --fields id,text --changes-only --watch openai
-```
-
-**Look up many things at once.** One JSON line in, one line out, in order, from different sites:
-
-```sh
-printf '%s\n' \
-  '{"site":"x","op":"getUser","args":{"screen_name":"NASA"}}' \
-  '{"site":"youtube","op":"search","args":{"q":"nasa launch"}}' |
-  npx -y api-anything batch -
-```
-
-**Use it in your code.** The same calls, as a library:
-
-```ts
-import { call } from "api-anything";
-
-const r = await call("google-maps", "searchPlaces", { query: "ramen in vancouver" });
-if (r.ok) console.log(r.data); // [{ name: "KINTON RAMEN ROBSON", rating: 4.6, reviews: 2025, ... }, ...]
-```
-
-It can also write a [typed client](docs/REFERENCE.md) for a site, run as a
-[local HTTP server](docs/SERVE.md) with REST and OpenAPI, and be called from [Python](docs/PYTHON.md).
+These are selected reads of each site, not everything it can do. A few need a browser or your sign-in.
+[Every bundled site and what it answers](docs/REFERENCE.md#bundled-sites) ·
+[The shared catalog](https://api-anything-registry.forth-site.workers.dev), which has more
 
 ## Connect your agent
 
@@ -106,9 +82,12 @@ It can also write a [typed client](docs/REFERENCE.md) for a site, run as a
 npx -y api-anything setup
 ```
 
-Pick your agent, restart it, and ask it something from the list below. Setup knows Claude Code, Codex,
-Cursor, Claude Desktop, Gemini CLI and VS Code, and Hermes with `--agents hermes`. Add `--local-only`
-to never contact the shared catalog.
+Pick your agent, restart it, and ask:
+
+> Find a ramen place in Vancouver with at least 4.7 stars, and the cheapest flight there from SFO on April 15.
+
+Setup knows Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI and VS Code, and Hermes with
+`--agents hermes`.
 
 [![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=api-anything&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImFwaS1hbnl0aGluZyIsIm1jcCJdfQ%3D%3D) [![Install in VS Code](https://img.shields.io/badge/Install%20in-VS%20Code-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect/mcp/install?name=api-anything&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22api-anything%22%2C%22mcp%22%5D%7D)
 
@@ -143,101 +122,98 @@ paths. [Every client's config](docs/CLIENTS.md) · [Agent frameworks](docs/INTEG
 
 </details>
 
-## Sites that work out of the box
+## What you can do with it
 
-| | |
-|---|---|
-| **Travel** | Google Flights, KAYAK, Kiwi.com, Booking, Airbnb, Trip.com, FlixBus, Megabus, Google Maps, OpenStreetMap, Wikivoyage |
-| **Shopping** | Amazon (US, Canada, India), Target, Costco, IKEA, Apple, Nike, Uniqlo, Ulta, Zalando, Vinted, Craigslist, Gumtree |
-| **Food and groceries** | Allrecipes, BBC Good Food, Instacart, Aldi, Waitrose, McDonald's, Domino's (Australia), ChowNow |
-| **Jobs** | Greenhouse, Lever, Ashby, Workable, Workday, SmartRecruiters, LinkedIn, Hays, HeadHunter |
-| **For developers** | GitHub, npm, PyPI, crates.io, Docker Hub, Hugging Face, MDN, docs.rs, pkg.go.dev, Python docs, IETF and RFC Editor |
-| **Research and facts** | arXiv, Wikipedia, Wikidata, ClinicalTrials.gov, CourtListener, Federal Register, Open Library, Internet Archive |
-| **News and social** | Hacker News, Reddit, YouTube, TikTok, X, Bluesky, Mastodon, Instagram, BBC, The Guardian, CNN, NPR, Al Jazeera |
-| **Films, music, books, games** | Netflix, Disney+, IMDb, Rotten Tomatoes, Metacritic, JustWatch, Spotify, MusicBrainz, Goodreads, Steam |
-| **Sports, money, weather** | ESPN, Flashscore, Yahoo Finance, Nasdaq, TradingView, European Central Bank, National Weather Service, USGS earthquakes |
+```sh
+# Turn a search into a spreadsheet
+npx -y api-anything call 'https://www.google.com/maps/search/ramen+in+vancouver' --out ramen.csv
 
-These are selected reads of each site, not everything it can do. A few need a browser or your sign-in.
-[All bundled sites and what each one answers](docs/REFERENCE.md#bundled-sites) ·
-[Search the shared catalog](https://api-anything-registry.forth-site.workers.dev), which has more
+# Run on a schedule, and hear only what is new. No X account needed
+npx -y api-anything call x listUserPosts screen_name=OpenAI --changes-only --watch openai
+```
+
+```ts
+import { call } from "api-anything";
+
+const r = await call("google-maps", "searchPlaces", { query: "ramen in vancouver" });
+if (r.ok) console.log(r.data); // [{ name: "KINTON RAMEN ROBSON", rating: 4.6, reviews: 2025, ... }, ...]
+```
+
+Also: [many calls at once](docs/REFERENCE.md#read-batches-and-stdin) ·
+[typed clients](docs/REFERENCE.md#typed-typescript-clients) · [a local HTTP server](docs/SERVE.md) ·
+[Python](docs/PYTHON.md)
+
+## Compared with driving a browser
+
+<p>
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/media/race-phone.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/race-dark.svg">
+  <img alt="Time to answer the same question, Claude Code with Opus 5.6, median of 5 runs a side, December 23, 2026. Google Maps: 18.2 seconds with a browser, 5.6 with API Anything. Google Flights: 46.7 against 14.3. YouTube: 10.4 against 9.6, a tie." src="docs/media/race-light.svg" width="100%">
+</picture>
+</p>
+
+All answers were right except one: a browser run on Flights that hit the 10-minute limit, after Google
+kept showing it an error. API Anything cost less on Maps ($0.045 against $0.065) and more on Flights
+($0.124 against $0.118) and YouTube ($0.063 against $0.044). It had already learned all three sites. [How this was measured](bench/README.md#december-23-an-agent-with-and-without-a-browser)
+
+A browser agent is the more general tool: it works on a site it has never seen, and can click its way
+through any page. API Anything is for the reads you repeat.
 
 ## Teach it a new site
 
 Give it a page address with a blank in it and three values, two to learn from and one to check itself:
 
 ```sh
-npx -y api-anything learn 'https://lobste.rs/domains/{domain}' \
-  --args domain=github.com --args2 domain=arxiv.org --args3 domain=youtube.com
+npx -y api-anything learn 'https://lobste.rs/t/{tag}' \
+  --args tag=python --args2 tag=rust --args3 tag=security
 ```
 
-It opens the page in a Chromium browser on your machine, sees which request carries the values, and
-saves that request with the blank in it. No language model is involved, and cookies are never saved in what
-it learned. Your agent can do the same with the `learn_site` tool. When a site later changes, a failing
-read is learned again and saved only if it then answers.
+It uses a Chromium browser on your machine and no language model. Your agent can do the same with the
+`learn_site` tool. [Learning, step by step](docs/QUICKSTART.md#learning-an-operation)
 
-If you opt in to sharing, public reads you teach it can go to the shared catalog, where other people's
-installs check them before they go live. [Learning, step by step](docs/QUICKSTART.md#learning-an-operation)
-
-## Compared with driving a browser
-
-A browser agent can use any page, so it is the more general tool. API Anything is for the reads you
-repeat. It asks for the data the page would have asked for, and skips the page.
-
-| | Agent driving a browser | Agent with API Anything |
-|---|---|---|
-| A site it has never seen | Works | Has to learn the read first, which takes two page loads |
-| A read it knows | Opens the page, waits, reads it | One call, usually without a browser |
-| What the agent reads | The page, or what it picks out of it | The fields it asked for |
-| Clicking and typing its way through a site | Yes | Only the steps of something it has learned |
-| Writes | Whatever the page allows | Off until you allow them, and never sent to learn them |
-
-The same three questions, asked of Claude Code (Opus 5.6) with only a browser and then with only API
-Anything, five times each on December 23, 2026:
-
-| | Browser | API Anything |
-|---|---|---|
-| Google Maps: the 5 most reviewed of 20 ramen places | 18 s, 5 of 5 right | **5.6 s**, 5 of 5 right |
-| Google Flights: the cheapest nonstop on each of 5 dates | 47 s, 4 of 5 right | **14 s**, 5 of 5 right |
-| YouTube: the 3 most viewed videos of a search | 10 s, 5 of 5 right | 10 s, 5 of 5 right |
-
-Times are medians. YouTube was no faster, and cost a little more ($0.06 against $0.04). Google often answered
-the browser with "something went wrong", so its Flights runs took from 38 seconds to 10 minutes, where one was
-stopped. [How this was measured](bench/README.md#december-23-an-agent-with-and-without-a-browser)
+<p>
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/media/repair-phone.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/repair-dark.svg">
+  <img alt="When a site changes, a read that worked fails. API Anything learns the request again, and saves it only if it answers." src="docs/media/repair-light.svg" width="100%">
+</picture>
+</p>
 
 ## Sites you are signed in to
-
-`login` copies one site's cookies from the browser you name into a file on your machine, and never
-asks for a password:
 
 ```sh
 npx -y api-anything login linkedin.com
 ```
 
-You can also [use the Chrome you have open](docs/REFERENCE.md#your-own-sign-ins-api_anything_cdp_sessionsuser)
-with its own sign-ins. `api-anything sessions` shows what is stored and what has expired.
+This copies one site's cookies from the browser you name into a file on your machine. It never asks for a
+password. You can also [use the Chrome you have open](docs/REFERENCE.md#your-own-sign-ins-api_anything_cdp_sessionsuser).
 
 ## Safety
 
-- **Calls run on your machine**, over your network and with your sessions. The catalog never sees or
-  relays them.
-- **Your sign-ins stay local.** What it learns refers to cookies by name and never holds their values. The
-  cookie files are encrypted when your system has a key store, and readable only by you otherwise.
-- **Writes are off** until you allow them. A write is never sent to learn it, and a repeat of one the
-  site accepted is refused. One is bundled, starring a GitHub repository.
-- **What leaves your machine:** a catalog search sends your search words or a site's domain. Sharing is a
-  question `setup` asks. With it on, public reads, repairs and anonymous results of calls are sent, never
-  your arguments or the data. `--local-only` turns all of it off.
+<p>
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/media/writes-phone.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/writes-dark.svg">
+  <img alt="The same write, asked for three times. By default it is refused and nothing is sent. When you allow writes it is applied: sent once, then read back. Asked for again it is a duplicate, and nothing is sent." src="docs/media/writes-light.svg" width="100%">
+</picture>
+</p>
 
-[Exactly what is sent](docs/REFERENCE.md#what-leaves-your-machine) ·
-[How sign-ins are stored](docs/REFERENCE.md#logging-in) ·
-[Every write guard](docs/REFERENCE.md#write-guards-in-short)
+- **Writes are off** until you allow them, and one is never sent to learn it.
+  [Every guard](docs/REFERENCE.md#write-guards-in-short)
+- **Calls run on your machine**, over your network. The catalog never sees or relays them.
+- **Your sign-ins stay local.** What it learns names cookies and never holds their values. The cookie
+  files are encrypted when your system has a key store, and readable only by you otherwise.
+  [How they are stored](docs/REFERENCE.md#logging-in)
+- **What leaves your machine:** a catalog search sends your search words or a site's domain. If you say yes
+  to sharing in `setup`, public reads, repairs and anonymous results of calls are sent, never your arguments
+  or the data. `--local-only` turns all of it off. [Exactly what is sent](docs/REFERENCE.md#what-leaves-your-machine)
 
 ## Limits
 
-- It knows only the reads someone taught it.
+- It knows only the reads someone taught it, and one that works for others can fail in your country.
 - Some sites refuse plain HTTP or automated browsers. Reddit does on many networks. The answer then is
   `blocked`, with a next step. It does not solve CAPTCHAs.
-- A read that works for others can fail for you, for example in another country.
 - A repair can fail. Then the call says so, and the read has to be taught again.
 - Read each site's terms. You are responsible for how you use it.
 

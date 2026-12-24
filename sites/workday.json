@@ -1,12 +1,12 @@
 {
   "name": "workday",
-  "displayName": "Workday careers",
+  "displayName": "Workday careers sites",
   "baseUrl": "https://workday.wd5.myworkdayjobs.com",
-  "description": "Public job metadata on Workday’s own employer careers tenant, not other employers using Workday.",
+  "description": "Search the careers sites that companies run on Workday (<company>.wd5.myworkdayjobs.com): open jobs by word, location and category, filter values with counts, and one job in full. One set of operations per Workday data centre: wd1, wd3, wd5, wd12.",
   "operations": [
     {
       "name": "getJob",
-      "description": "Read public job metadata for a job on Workday’s own employer careers tenant.",
+      "description": "Read public job metadata for a job on Workday’s own employer careers site (tenant workday). For any other company use getPosting.",
       "request": {
         "method": "GET",
         "url": "https://workday.wd5.myworkdayjobs.com/wday/cxs/workday/Workday/job/%7Bjob%7D",
@@ -90,6 +90,1562 @@
           },
           "expect": "result",
           "purpose": "Separate public catalog entry for an onsite Stockholm engineering role."
+        }
+      ]
+    },
+    {
+      "name": "searchJobs",
+      "description": "Search the open jobs of a company whose Workday careers address has wd5 in it: 20 a page, with the words, locations or categories you give.",
+      "links": [
+        {
+          "from": "job",
+          "to": {
+            "op": "getPosting",
+            "arg": "job"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://wd5.myworkdaysite.com/wday/cxs/%7Btenant%7D/%7Bsite%7D/jobs",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://wd5.myworkdaysite.com"
+        },
+        "body": "{\"appliedFacets\":{},\"limit\":20,\"offset\":0,\"searchText\":\"\"}"
+      },
+      "slots": [
+        {
+          "param": "tenant",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "site",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "text",
+          "at": [
+            "body",
+            "json:/searchText"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "body",
+            "json:/appliedFacets"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "body",
+            "json:/offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wd5.myworkdaysite.com/recruiting/{tenant}/{site}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "wd5.myworkdaysite.com",
+        "path": "/wday/cxs/*/*/jobs"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "jobPostings",
+        "pick": [
+          "title",
+          "job=externalPath~([^/]+)$",
+          "location=locationsText",
+          "postedOn",
+          "timeType",
+          "remoteType",
+          "endDate=jobPostingEndDateAsText",
+          "path=externalPath",
+          "references=bulletFields"
+        ]
+      },
+      "params": [
+        {
+          "name": "tenant",
+          "type": "string",
+          "required": true,
+          "description": "The company's Workday name: the first word of its careers address, https://<tenant>.wd5.myworkdayjobs.com/<site>.",
+          "example": "nvidia",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "site",
+          "type": "string",
+          "required": true,
+          "description": "The careers site's name in the same address, after the language when there is one (/en-US/<site>). Upper and lower case matter.",
+          "example": "NVIDIAExternalCareerSite",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": false,
+          "description": "Words to search for in the title and the description.",
+          "default": ""
+        },
+        {
+          "name": "filters",
+          "type": "object",
+          "required": false,
+          "default": {},
+          "description": "Filter values to apply, as {\"<parameter>\":[\"<id>\"]}, both from listFilters of the same site."
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "How many jobs to skip: 0, then 20, 40 and so on, up to 1980.",
+          "default": 0,
+          "min": 0,
+          "max": 1980
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "tenant": "target",
+            "site": "targetcareers",
+            "text": "manager",
+            "offset": 20
+          },
+          "expect": "result",
+          "purpose": "A second company, its second page for one word."
+        },
+        {
+          "args": {
+            "tenant": "nvidia",
+            "site": "NVIDIAExternalCareerSite",
+            "text": "zzqqnosuchjobword"
+          },
+          "expect": "empty",
+          "purpose": "A word no job holds."
+        },
+        {
+          "args": {
+            "tenant": "nvidia",
+            "site": "NVIDIAExternalCareerSite",
+            "text": "engineer",
+            "filters": "{\"jobFamilyGroup\":[\"0c40f6bd1d8f10ae43ffcac5bbec7e90\"]}"
+          },
+          "expect": "result",
+          "purpose": "One filter value together with a word: leaves out the jobs of the example that have another value."
+        }
+      ],
+      "paging": {
+        "param": "offset"
+      }
+    },
+    {
+      "name": "listFilters",
+      "description": "How many jobs a wd5 Workday careers site has open, in all or for a search, and the filter values (locations, categories, job types) with their ids and counts.",
+      "request": {
+        "method": "POST",
+        "url": "https://wd5.myworkdaysite.com/wday/cxs/%7Btenant%7D/%7Bsite%7D/jobs",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://wd5.myworkdaysite.com"
+        },
+        "body": "{\"appliedFacets\":{},\"limit\":1,\"offset\":0,\"searchText\":\"\"}"
+      },
+      "slots": [
+        {
+          "param": "tenant",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "site",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "text",
+          "at": [
+            "body",
+            "json:/searchText"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "body",
+            "json:/appliedFacets"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wd5.myworkdaysite.com/recruiting/{tenant}/{site}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "wd5.myworkdaysite.com",
+        "path": "/wday/cxs/*/*/jobs"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "pick": [
+          "total",
+          "filters=facets"
+        ]
+      },
+      "params": [
+        {
+          "name": "tenant",
+          "type": "string",
+          "required": true,
+          "description": "The company's Workday name: the first word of its careers address, https://<tenant>.wd5.myworkdayjobs.com/<site>.",
+          "example": "nvidia",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "site",
+          "type": "string",
+          "required": true,
+          "description": "The careers site's name in the same address, after the language when there is one (/en-US/<site>). Upper and lower case matter.",
+          "example": "NVIDIAExternalCareerSite",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": false,
+          "description": "Count and list filters only for jobs with these words.",
+          "default": ""
+        },
+        {
+          "name": "filters",
+          "type": "object",
+          "required": false,
+          "default": {},
+          "description": "Filter values to apply, as {\"<parameter>\":[\"<id>\"]}, both from listFilters of the same site."
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "tenant": "target",
+            "site": "targetcareers",
+            "text": "manager"
+          },
+          "expect": "result",
+          "purpose": "A second company, narrowed by one word."
+        }
+      ]
+    },
+    {
+      "name": "getPosting",
+      "description": "One job of a wd5 Workday careers site in full: description, locations, posting date, end date, time type, requisition number and link.",
+      "request": {
+        "method": "GET",
+        "url": "https://wd5.myworkdaysite.com/wday/cxs/%7Btenant%7D/%7Bsite%7D/job/%7Bjob%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "tenant",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "site",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "job",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wd5.myworkdaysite.com/recruiting/{tenant}/{site}/details/{job}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "wd5.myworkdaysite.com",
+        "path": "/wday/cxs/*/*/job/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "jobPostingInfo",
+        "pick": [
+          "title",
+          "location",
+          "additionalLocations",
+          "country=country.descriptor",
+          "startDate",
+          "postedOn",
+          "endDate",
+          "timeType",
+          "remoteType",
+          "jobReqId",
+          "description=jobDescription",
+          "url=externalUrl"
+        ]
+      },
+      "params": [
+        {
+          "name": "tenant",
+          "type": "string",
+          "required": true,
+          "description": "The company's Workday name: the first word of its careers address, https://<tenant>.wd5.myworkdayjobs.com/<site>.",
+          "example": "nvidia",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "site",
+          "type": "string",
+          "required": true,
+          "description": "The careers site's name in the same address, after the language when there is one (/en-US/<site>). Upper and lower case matter.",
+          "example": "NVIDIAExternalCareerSite",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "job",
+          "type": "string",
+          "required": true,
+          "description": "The job's name from searchJobs (its job field): the last part of the job's address.",
+          "example": "Senior-Architect---Data-Processing-Systems--Analytics-and-Data-Intelligence_JR2028088-1",
+          "pattern": "[^/?#]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "tenant": "target",
+            "site": "targetcareers",
+            "job": "XMLNAME-4am-Inbound--Stocking---T1352-_R0000484161"
+          },
+          "expect": "result",
+          "purpose": "A second company."
+        },
+        {
+          "args": {
+            "tenant": "nvidia",
+            "site": "NVIDIAExternalCareerSite",
+            "job": "No-Such-Job_ZZQQ000"
+          },
+          "expect": "input",
+          "purpose": "A job that does not exist."
+        }
+      ]
+    },
+    {
+      "name": "searchJobsWd1",
+      "description": "Search the open jobs of a company whose Workday careers address has wd1 in it: 20 a page, with the words, locations or categories you give.",
+      "links": [
+        {
+          "from": "job",
+          "to": {
+            "op": "getPostingWd1",
+            "arg": "job"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://wd1.myworkdaysite.com/wday/cxs/%7Btenant%7D/%7Bsite%7D/jobs",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://wd1.myworkdaysite.com"
+        },
+        "body": "{\"appliedFacets\":{},\"limit\":20,\"offset\":0,\"searchText\":\"\"}"
+      },
+      "slots": [
+        {
+          "param": "tenant",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "site",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "text",
+          "at": [
+            "body",
+            "json:/searchText"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "body",
+            "json:/appliedFacets"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "body",
+            "json:/offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wd1.myworkdaysite.com/recruiting/{tenant}/{site}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "wd1.myworkdaysite.com",
+        "path": "/wday/cxs/*/*/jobs"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "jobPostings",
+        "pick": [
+          "title",
+          "job=externalPath~([^/]+)$",
+          "location=locationsText",
+          "postedOn",
+          "timeType",
+          "remoteType",
+          "endDate=jobPostingEndDateAsText",
+          "path=externalPath",
+          "references=bulletFields"
+        ]
+      },
+      "params": [
+        {
+          "name": "tenant",
+          "type": "string",
+          "required": true,
+          "description": "The company's Workday name: the first word of its careers address, https://<tenant>.wd1.myworkdayjobs.com/<site>.",
+          "example": "mastercard",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "site",
+          "type": "string",
+          "required": true,
+          "description": "The careers site's name in the same address, after the language when there is one (/en-US/<site>). Upper and lower case matter.",
+          "example": "CorporateCareers",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": false,
+          "description": "Words to search for in the title and the description.",
+          "default": ""
+        },
+        {
+          "name": "filters",
+          "type": "object",
+          "required": false,
+          "default": {},
+          "description": "Filter values to apply, as {\"<parameter>\":[\"<id>\"]}, both from listFiltersWd1 of the same site."
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "How many jobs to skip: 0, then 20, 40 and so on, up to 1980.",
+          "default": 0,
+          "min": 0,
+          "max": 1980
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "tenant": "paypal",
+            "site": "jobs",
+            "text": "manager",
+            "offset": 20
+          },
+          "expect": "result",
+          "purpose": "A second company, its second page for one word."
+        },
+        {
+          "args": {
+            "tenant": "mastercard",
+            "site": "CorporateCareers",
+            "text": "zzqqnosuchjobword"
+          },
+          "expect": "empty",
+          "purpose": "A word no job holds."
+        },
+        {
+          "args": {
+            "tenant": "mastercard",
+            "site": "CorporateCareers",
+            "text": "engineer",
+            "filters": "{\"jobFamilyGroup\":[\"189119ebe266100103737c3d6a6e0000\"]}"
+          },
+          "expect": "result",
+          "purpose": "One filter value together with a word: leaves out the jobs of the example that have another value."
+        }
+      ],
+      "paging": {
+        "param": "offset"
+      }
+    },
+    {
+      "name": "listFiltersWd1",
+      "description": "How many jobs a wd1 Workday careers site has open, in all or for a search, and the filter values (locations, categories, job types) with their ids and counts.",
+      "request": {
+        "method": "POST",
+        "url": "https://wd1.myworkdaysite.com/wday/cxs/%7Btenant%7D/%7Bsite%7D/jobs",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://wd1.myworkdaysite.com"
+        },
+        "body": "{\"appliedFacets\":{},\"limit\":1,\"offset\":0,\"searchText\":\"\"}"
+      },
+      "slots": [
+        {
+          "param": "tenant",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "site",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "text",
+          "at": [
+            "body",
+            "json:/searchText"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "body",
+            "json:/appliedFacets"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wd1.myworkdaysite.com/recruiting/{tenant}/{site}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "wd1.myworkdaysite.com",
+        "path": "/wday/cxs/*/*/jobs"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "pick": [
+          "total",
+          "filters=facets"
+        ]
+      },
+      "params": [
+        {
+          "name": "tenant",
+          "type": "string",
+          "required": true,
+          "description": "The company's Workday name: the first word of its careers address, https://<tenant>.wd1.myworkdayjobs.com/<site>.",
+          "example": "mastercard",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "site",
+          "type": "string",
+          "required": true,
+          "description": "The careers site's name in the same address, after the language when there is one (/en-US/<site>). Upper and lower case matter.",
+          "example": "CorporateCareers",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": false,
+          "description": "Count and list filters only for jobs with these words.",
+          "default": ""
+        },
+        {
+          "name": "filters",
+          "type": "object",
+          "required": false,
+          "default": {},
+          "description": "Filter values to apply, as {\"<parameter>\":[\"<id>\"]}, both from listFiltersWd1 of the same site."
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "tenant": "paypal",
+            "site": "jobs",
+            "text": "manager"
+          },
+          "expect": "result",
+          "purpose": "A second company, narrowed by one word."
+        }
+      ]
+    },
+    {
+      "name": "getPostingWd1",
+      "description": "One job of a wd1 Workday careers site in full: description, locations, posting date, end date, time type, requisition number and link.",
+      "request": {
+        "method": "GET",
+        "url": "https://wd1.myworkdaysite.com/wday/cxs/%7Btenant%7D/%7Bsite%7D/job/%7Bjob%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "tenant",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "site",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "job",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wd1.myworkdaysite.com/recruiting/{tenant}/{site}/details/{job}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "wd1.myworkdaysite.com",
+        "path": "/wday/cxs/*/*/job/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "jobPostingInfo",
+        "pick": [
+          "title",
+          "location",
+          "additionalLocations",
+          "country=country.descriptor",
+          "startDate",
+          "postedOn",
+          "endDate",
+          "timeType",
+          "remoteType",
+          "jobReqId",
+          "description=jobDescription",
+          "url=externalUrl"
+        ]
+      },
+      "params": [
+        {
+          "name": "tenant",
+          "type": "string",
+          "required": true,
+          "description": "The company's Workday name: the first word of its careers address, https://<tenant>.wd1.myworkdayjobs.com/<site>.",
+          "example": "mastercard",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "site",
+          "type": "string",
+          "required": true,
+          "description": "The careers site's name in the same address, after the language when there is one (/en-US/<site>). Upper and lower case matter.",
+          "example": "CorporateCareers",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "job",
+          "type": "string",
+          "required": true,
+          "description": "The job's name from searchJobsWd1 (its job field): the last part of the job's address.",
+          "example": "Consultant--Marketing-Services_R-288093-1",
+          "pattern": "[^/?#]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "tenant": "paypal",
+            "site": "jobs",
+            "job": "Credit-Strategy-Manager--Short-Term-Consumer-Credit_R0139478-1"
+          },
+          "expect": "result",
+          "purpose": "A second company."
+        },
+        {
+          "args": {
+            "tenant": "mastercard",
+            "site": "CorporateCareers",
+            "job": "No-Such-Job_ZZQQ000"
+          },
+          "expect": "input",
+          "purpose": "A job that does not exist."
+        }
+      ]
+    },
+    {
+      "name": "searchJobsWd3",
+      "description": "Search the open jobs of a company whose Workday careers address has wd3 in it: 20 a page, with the words, locations or categories you give.",
+      "links": [
+        {
+          "from": "job",
+          "to": {
+            "op": "getPostingWd3",
+            "arg": "job"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://wd3.myworkdaysite.com/wday/cxs/%7Btenant%7D/%7Bsite%7D/jobs",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://wd3.myworkdaysite.com"
+        },
+        "body": "{\"appliedFacets\":{},\"limit\":20,\"offset\":0,\"searchText\":\"\"}"
+      },
+      "slots": [
+        {
+          "param": "tenant",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "site",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "text",
+          "at": [
+            "body",
+            "json:/searchText"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "body",
+            "json:/appliedFacets"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "body",
+            "json:/offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wd3.myworkdaysite.com/recruiting/{tenant}/{site}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "wd3.myworkdaysite.com",
+        "path": "/wday/cxs/*/*/jobs"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "jobPostings",
+        "pick": [
+          "title",
+          "job=externalPath~([^/]+)$",
+          "location=locationsText",
+          "postedOn",
+          "timeType",
+          "remoteType",
+          "endDate=jobPostingEndDateAsText",
+          "path=externalPath",
+          "references=bulletFields"
+        ]
+      },
+      "params": [
+        {
+          "name": "tenant",
+          "type": "string",
+          "required": true,
+          "description": "The company's Workday name: the first word of its careers address, https://<tenant>.wd3.myworkdayjobs.com/<site>.",
+          "example": "astrazeneca",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "site",
+          "type": "string",
+          "required": true,
+          "description": "The careers site's name in the same address, after the language when there is one (/en-US/<site>). Upper and lower case matter.",
+          "example": "Careers",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": false,
+          "description": "Words to search for in the title and the description.",
+          "default": ""
+        },
+        {
+          "name": "filters",
+          "type": "object",
+          "required": false,
+          "default": {},
+          "description": "Filter values to apply, as {\"<parameter>\":[\"<id>\"]}, both from listFiltersWd3 of the same site."
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "How many jobs to skip: 0, then 20, 40 and so on, up to 1980.",
+          "default": 0,
+          "min": 0,
+          "max": 1980
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "tenant": "novartis",
+            "site": "Novartis_Careers",
+            "text": "manager",
+            "offset": 20
+          },
+          "expect": "result",
+          "purpose": "A second company, its second page for one word."
+        },
+        {
+          "args": {
+            "tenant": "astrazeneca",
+            "site": "Careers",
+            "text": "zzqqnosuchjobword"
+          },
+          "expect": "empty",
+          "purpose": "A word no job holds."
+        },
+        {
+          "args": {
+            "tenant": "astrazeneca",
+            "site": "Careers",
+            "text": "manager",
+            "filters": "{\"workerSubType\":[\"b914f96b1779102cb8f0f340cc730907\"]}"
+          },
+          "expect": "result",
+          "purpose": "One filter value together with a word: leaves out the jobs of the example that have another value."
+        }
+      ],
+      "paging": {
+        "param": "offset"
+      }
+    },
+    {
+      "name": "listFiltersWd3",
+      "description": "How many jobs a wd3 Workday careers site has open, in all or for a search, and the filter values (locations, categories, job types) with their ids and counts.",
+      "request": {
+        "method": "POST",
+        "url": "https://wd3.myworkdaysite.com/wday/cxs/%7Btenant%7D/%7Bsite%7D/jobs",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://wd3.myworkdaysite.com"
+        },
+        "body": "{\"appliedFacets\":{},\"limit\":1,\"offset\":0,\"searchText\":\"\"}"
+      },
+      "slots": [
+        {
+          "param": "tenant",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "site",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "text",
+          "at": [
+            "body",
+            "json:/searchText"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "body",
+            "json:/appliedFacets"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wd3.myworkdaysite.com/recruiting/{tenant}/{site}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "wd3.myworkdaysite.com",
+        "path": "/wday/cxs/*/*/jobs"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "pick": [
+          "total",
+          "filters=facets"
+        ]
+      },
+      "params": [
+        {
+          "name": "tenant",
+          "type": "string",
+          "required": true,
+          "description": "The company's Workday name: the first word of its careers address, https://<tenant>.wd3.myworkdayjobs.com/<site>.",
+          "example": "astrazeneca",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "site",
+          "type": "string",
+          "required": true,
+          "description": "The careers site's name in the same address, after the language when there is one (/en-US/<site>). Upper and lower case matter.",
+          "example": "Careers",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": false,
+          "description": "Count and list filters only for jobs with these words.",
+          "default": ""
+        },
+        {
+          "name": "filters",
+          "type": "object",
+          "required": false,
+          "default": {},
+          "description": "Filter values to apply, as {\"<parameter>\":[\"<id>\"]}, both from listFiltersWd3 of the same site."
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "tenant": "novartis",
+            "site": "Novartis_Careers",
+            "text": "manager"
+          },
+          "expect": "result",
+          "purpose": "A second company, narrowed by one word."
+        }
+      ]
+    },
+    {
+      "name": "getPostingWd3",
+      "description": "One job of a wd3 Workday careers site in full: description, locations, posting date, end date, time type, requisition number and link.",
+      "request": {
+        "method": "GET",
+        "url": "https://wd3.myworkdaysite.com/wday/cxs/%7Btenant%7D/%7Bsite%7D/job/%7Bjob%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "tenant",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "site",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "job",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wd3.myworkdaysite.com/recruiting/{tenant}/{site}/details/{job}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "wd3.myworkdaysite.com",
+        "path": "/wday/cxs/*/*/job/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "jobPostingInfo",
+        "pick": [
+          "title",
+          "location",
+          "additionalLocations",
+          "country=country.descriptor",
+          "startDate",
+          "postedOn",
+          "endDate",
+          "timeType",
+          "remoteType",
+          "jobReqId",
+          "description=jobDescription",
+          "url=externalUrl"
+        ]
+      },
+      "params": [
+        {
+          "name": "tenant",
+          "type": "string",
+          "required": true,
+          "description": "The company's Workday name: the first word of its careers address, https://<tenant>.wd3.myworkdayjobs.com/<site>.",
+          "example": "astrazeneca",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "site",
+          "type": "string",
+          "required": true,
+          "description": "The careers site's name in the same address, after the language when there is one (/en-US/<site>). Upper and lower case matter.",
+          "example": "Careers",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "job",
+          "type": "string",
+          "required": true,
+          "description": "The job's name from searchJobsWd3 (its job field): the last part of the job's address.",
+          "example": "MR-GI-_R-259494",
+          "pattern": "[^/?#]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "tenant": "novartis",
+            "site": "Novartis_Careers",
+            "job": "Intern---Digital-Solutions---Data-Stewardship-in-Drug-Product-Development---Schaftenau--Tirol_REQ-10090727-1"
+          },
+          "expect": "result",
+          "purpose": "A second company."
+        },
+        {
+          "args": {
+            "tenant": "astrazeneca",
+            "site": "Careers",
+            "job": "No-Such-Job_ZZQQ000"
+          },
+          "expect": "input",
+          "purpose": "A job that does not exist."
+        }
+      ]
+    },
+    {
+      "name": "searchJobsWd12",
+      "description": "Search the open jobs of a company whose Workday careers address has wd12 in it: 20 a page, with the words, locations or categories you give.",
+      "links": [
+        {
+          "from": "job",
+          "to": {
+            "op": "getPostingWd12",
+            "arg": "job"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "url": "https://wd12.myworkdaysite.com/wday/cxs/%7Btenant%7D/%7Bsite%7D/jobs",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://wd12.myworkdaysite.com"
+        },
+        "body": "{\"appliedFacets\":{},\"limit\":20,\"offset\":0,\"searchText\":\"\"}"
+      },
+      "slots": [
+        {
+          "param": "tenant",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "site",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "text",
+          "at": [
+            "body",
+            "json:/searchText"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "body",
+            "json:/appliedFacets"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "body",
+            "json:/offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wd12.myworkdaysite.com/recruiting/{tenant}/{site}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "wd12.myworkdaysite.com",
+        "path": "/wday/cxs/*/*/jobs"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "jobPostings",
+        "pick": [
+          "title",
+          "job=externalPath~([^/]+)$",
+          "location=locationsText",
+          "postedOn",
+          "timeType",
+          "remoteType",
+          "endDate=jobPostingEndDateAsText",
+          "path=externalPath",
+          "references=bulletFields"
+        ]
+      },
+      "params": [
+        {
+          "name": "tenant",
+          "type": "string",
+          "required": true,
+          "description": "The company's Workday name: the first word of its careers address, https://<tenant>.wd12.myworkdayjobs.com/<site>.",
+          "example": "salesforce",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "site",
+          "type": "string",
+          "required": true,
+          "description": "The careers site's name in the same address, after the language when there is one (/en-US/<site>). Upper and lower case matter.",
+          "example": "External_Career_Site",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": false,
+          "description": "Words to search for in the title and the description.",
+          "default": ""
+        },
+        {
+          "name": "filters",
+          "type": "object",
+          "required": false,
+          "default": {},
+          "description": "Filter values to apply, as {\"<parameter>\":[\"<id>\"]}, both from listFiltersWd12 of the same site."
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "How many jobs to skip: 0, then 20, 40 and so on, up to 1980.",
+          "default": 0,
+          "min": 0,
+          "max": 1980
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "tenant": "capitalone",
+            "site": "Capital_One",
+            "text": "manager",
+            "offset": 20
+          },
+          "expect": "result",
+          "purpose": "A second company, its second page for one word."
+        },
+        {
+          "args": {
+            "tenant": "salesforce",
+            "site": "External_Career_Site",
+            "text": "zzqqnosuchjobword"
+          },
+          "expect": "empty",
+          "purpose": "A word no job holds."
+        },
+        {
+          "args": {
+            "tenant": "salesforce",
+            "site": "External_Career_Site",
+            "text": "engineer",
+            "filters": "{\"CF_-_REC_-_LRV_-_Job_Posting_Anchor_-_Country_from_Job_Posting_Location_Extended\":[\"bc33aa3152ec42d4995f4791a106ed09\"]}"
+          },
+          "expect": "result",
+          "purpose": "One filter value together with a word: leaves out the jobs of the example that have another value."
+        }
+      ],
+      "paging": {
+        "param": "offset"
+      }
+    },
+    {
+      "name": "listFiltersWd12",
+      "description": "How many jobs a wd12 Workday careers site has open, in all or for a search, and the filter values (locations, categories, job types) with their ids and counts.",
+      "request": {
+        "method": "POST",
+        "url": "https://wd12.myworkdaysite.com/wday/cxs/%7Btenant%7D/%7Bsite%7D/jobs",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://wd12.myworkdaysite.com"
+        },
+        "body": "{\"appliedFacets\":{},\"limit\":1,\"offset\":0,\"searchText\":\"\"}"
+      },
+      "slots": [
+        {
+          "param": "tenant",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "site",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "text",
+          "at": [
+            "body",
+            "json:/searchText"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "body",
+            "json:/appliedFacets"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wd12.myworkdaysite.com/recruiting/{tenant}/{site}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "wd12.myworkdaysite.com",
+        "path": "/wday/cxs/*/*/jobs"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "pick": [
+          "total",
+          "filters=facets"
+        ]
+      },
+      "params": [
+        {
+          "name": "tenant",
+          "type": "string",
+          "required": true,
+          "description": "The company's Workday name: the first word of its careers address, https://<tenant>.wd12.myworkdayjobs.com/<site>.",
+          "example": "salesforce",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "site",
+          "type": "string",
+          "required": true,
+          "description": "The careers site's name in the same address, after the language when there is one (/en-US/<site>). Upper and lower case matter.",
+          "example": "External_Career_Site",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": false,
+          "description": "Count and list filters only for jobs with these words.",
+          "default": ""
+        },
+        {
+          "name": "filters",
+          "type": "object",
+          "required": false,
+          "default": {},
+          "description": "Filter values to apply, as {\"<parameter>\":[\"<id>\"]}, both from listFiltersWd12 of the same site."
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "tenant": "capitalone",
+            "site": "Capital_One",
+            "text": "manager"
+          },
+          "expect": "result",
+          "purpose": "A second company, narrowed by one word."
+        }
+      ]
+    },
+    {
+      "name": "getPostingWd12",
+      "description": "One job of a wd12 Workday careers site in full: description, locations, posting date, end date, time type, requisition number and link.",
+      "request": {
+        "method": "GET",
+        "url": "https://wd12.myworkdaysite.com/wday/cxs/%7Btenant%7D/%7Bsite%7D/job/%7Bjob%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "tenant",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "site",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "job",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://wd12.myworkdaysite.com/recruiting/{tenant}/{site}/details/{job}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "wd12.myworkdaysite.com",
+        "path": "/wday/cxs/*/*/job/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "jobPostingInfo",
+        "pick": [
+          "title",
+          "location",
+          "additionalLocations",
+          "country=country.descriptor",
+          "startDate",
+          "postedOn",
+          "endDate",
+          "timeType",
+          "remoteType",
+          "jobReqId",
+          "description=jobDescription",
+          "url=externalUrl"
+        ]
+      },
+      "params": [
+        {
+          "name": "tenant",
+          "type": "string",
+          "required": true,
+          "description": "The company's Workday name: the first word of its careers address, https://<tenant>.wd12.myworkdayjobs.com/<site>.",
+          "example": "salesforce",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "site",
+          "type": "string",
+          "required": true,
+          "description": "The careers site's name in the same address, after the language when there is one (/en-US/<site>). Upper and lower case matter.",
+          "example": "External_Career_Site",
+          "pattern": "[A-Za-z0-9_-]+"
+        },
+        {
+          "name": "job",
+          "type": "string",
+          "required": true,
+          "description": "The job's name from searchJobsWd12 (its job field): the last part of the job's address.",
+          "example": "Senior-Manager--Solution-Builder_JR365339-1",
+          "pattern": "[^/?#]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "tenant": "capitalone",
+            "site": "Capital_One",
+            "job": "Full-Stack-Engineer-4--Enterprise-CI-CD--AWS--Python--Groovy-_R1001453-1"
+          },
+          "expect": "result",
+          "purpose": "A second company."
+        },
+        {
+          "args": {
+            "tenant": "salesforce",
+            "site": "External_Career_Site",
+            "job": "No-Such-Job_ZZQQ000"
+          },
+          "expect": "input",
+          "purpose": "A job that does not exist."
         }
       ]
     }

@@ -2,11 +2,17 @@ No account is needed.
 
 - Dates are `YYYY-MM-DD`, today or later. `adults` defaults to 2, in one room, with no children.
 - A property is named by two parts of its URL, `/hotel/<country>/<hotel>.html`: `searchHotels`
-  returns them as `country` and `hotel`, and `getHotel` and `getRooms` take them.
-- Prices are strings in US dollars (`"$248"`), the total for the whole stay. Taxes the price leaves
-  out are in `getRooms`' `taxes`.
-- `searchHotels` returns the first page only (about 20 to 25 stays), in Booking.com's default order,
-  which includes sponsored stays. `rating` is out of 10 and `reviews` is the review count, as text.
+  returns them as `country` and `hotel`, and the other operations take them.
+- `searchHotels` returns the first 20 stays only, and `sort` and `filters` choose which. To see more,
+  split the search with a price band in `filters` (`price=USD-50-100-1`, then `USD-100-150-1`;
+  the band is per night). Booking.com's default order includes sponsored stays.
+- The price is for the whole stay, not per night. The real total is `priceAmount` + `taxesExtra`
+  (taxes and fees the price leaves out, 0 when it includes them). Both are in `currency`.
+- `discounts` that name "Genius discount" are already in the price but need a free Booking.com
+  sign-in; `priceBeforeDiscount` is the price without any discount.
+- `rating` is out of 10.
+- `getReviews` needs `country`, `hotel` and `hotelId` of the same property. `reviewedAt` is a Unix
+  time in seconds; words matching `text` come back inside `<mark>`.
 - `getRooms` returns one row per rate. `room` is named only on the first rate of each room; the
   rows after it with the same `roomId` are other rates (breakfast, cancellation) for that room.
   `maxPeople` is missing on some properties. Sold-out dates answer `input` (no rates on the page).
@@ -16,6 +22,27 @@ No account is needed.
   challenge there too and climb to a full page load (about 20 s, then about 8 s a call).
 
 ## Maintainer notes
+
+### 2026-12-24, logged out: totals, sort, filters, reviews
+
+- `searchHotels` now reads the page's Apollo state (the `results` array after `SearchResultsPagination`)
+  instead of the cards' HTML. The field names are the same; `rating` and `reviews` are numbers now, not text.
+  New: `hotelId`, numeric price, taxes, currency, price before discount, stars, coordinates.
+- New params `currency` (`selected_currency`), `sort` (`order`) and `filters` (`nflt`), and `currency` on
+  `getRooms`. For Porto, 10 to 13 March 2027, `sort=price` with `ht_id=204;review_score=80` returned hotels
+  scored 8 or more, cheapest first, in EUR. Without a currency the site quotes the caller's own (CAD here).
+- Compared for Lisbon on the same dates: card price CAD 409, struck price CAD 455 and "+CAD 91 taxes and
+  fees" equal `priceAmount`, `priceBeforeDiscount` and `taxesExtra` in the page state.
+- `getReviews` replays the property page's persisted `ReviewList` GraphQL query, a read, whose hash is
+  volatile. `ufi` and the score the page also sends are not needed. Capture stops it as an unknown POST
+  unless `match` names it. The five sort values are the ones the answer's own `sorters` list.
+- `getReviews` sends the page's `x-booking-csrf-token` as a session value. The first call on a new install opens
+  the property page once to get it; without it the server answers 403.
+- Failed: `offset` in the results URL is ignored (the page state says offset 0), and later results come
+  only from a long GraphQL request on "Load more". `/reviewlist.html` is gone (404).
+- The page's total (`nbResultsTotal`) sits beside the list, not in it, so a list answer cannot carry it.
+
+### Earlier
 
 Learned 2026-10-31 with `api-anything capture` and `add`, logged out (never signed in), from the
 pages booking.com serves: `/searchresults.html?ss=...` and `/hotel/<cc>/<slug>.html`, each with an

@@ -4,7 +4,7 @@
  * it is compared with a template by plain string search, never made into a regex.
  */
 import { decode } from "./codec.js";
-import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
+import { DeadlineExceeded, withinArgs } from "./deadline.js";
 import { siteOf } from "./domain.js";
 import { requestArgs } from "./http.js";
 import { credentialArgs, isCredential, REDACTED, URLISH } from "./secrets.js";
@@ -237,7 +237,7 @@ function hostsFor(site: Site, u: URL): string[] {
 function checkedArgs(op: Operation, held: Held): Record<string, unknown> | undefined {
   const given = Object.fromEntries(held.values);
   try {
-    const taken = within(() => requestArgs(op, given), DEADLINE.args);
+    const taken = withinArgs(() => requestArgs(op, given));
     // a number too long for a double stays text: JSON has no bigint, and a call reads the digits
     return Object.fromEntries(Object.entries(given).map(([k, v]) => [k, typeof taken[k] === "bigint" ? v : taken[k]]));
   } catch (e) {
@@ -279,13 +279,8 @@ export function matchUrl(address: string, sites: Iterable<Site>): UrlMatch[] {
       try {
         args = checkedArgs(op, held);
       } catch {
-        // the limit is wall-clock time, which a busy machine can use up too: one more try. A pattern that
-        // is slow again ends its own site's matches, so a site full of them cannot hold the caller.
-        try {
-          args = checkedArgs(op, held);
-        } catch {
-          break;
-        }
+        // a pattern that is slow ends its own site's matches, so a site full of them cannot hold the caller
+        break;
       }
       if (args)
         found.push({

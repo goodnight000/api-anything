@@ -535,7 +535,7 @@ async function names(
     reg.received.some((r) => r.path === "/v1/search?q=shelfari.com&limit=10"),
     "the registry was asked for the domain",
   );
-  assert.equal((await learn("https://www.rubygems.org/search?q={q}")).site, "rubygems-org");
+  assert.equal((await learn("https://www.example.org/search?q={q}")).site, "example-org");
   assert.equal((await learn("https://search.lobste.rs/s?q={q}")).site, "lobste-rs");
   assert.equal(
     (await learn("https://news.ycombinator.com/s?q={q}")).site,

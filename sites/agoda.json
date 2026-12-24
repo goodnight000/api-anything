@@ -1,0 +1,591 @@
+{
+  "name": "agoda",
+  "displayName": "Agoda",
+  "baseUrl": "https://www.agoda.com",
+  "description": "Agoda signed out: hotels in a city with the real total for your dates, what a night costs day by day, and what guests say by topic.",
+  "operations": [
+    {
+      "name": "findCities",
+      "description": "City numbers by name, with the country and how many stays Agoda has there.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.agoda.com/api/cronos/search/GetUnifiedSuggestResult/3/1/1/0/en-us/?searchText=%7Bname%7D&origin=US&cid=-1&pageTypeId=1",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.agoda.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "query:searchText"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.agoda.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.agoda.com",
+        "path": "/api/cronos/search/GetUnifiedSuggestResult/*/*/*/*/*/"
+      },
+      "response": {
+        "format": "json",
+        "extract": "ViewModelList",
+        "pick": [
+          "cityId=CityId",
+          "name=Name",
+          "country=DisplayNames.GeoHierarchyName",
+          "kind=DisplayNames.CategoryName",
+          "stays=NoOfHotels",
+          "objectId=ObjectId"
+        ]
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "City or area name.",
+          "example": "lisbon"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "chiang mai"
+          },
+          "expect": "result",
+          "purpose": "another city"
+        }
+      ]
+    },
+    {
+      "name": "searchHotels",
+      "description": "Hotels and homes in a city for dates and guests, 45 a page: the total for the stay with and without taxes, guest score with review count, stars, area, cancellation and coordinates.",
+      "request": {
+        "method": "POST",
+        "url": "https://www.agoda.com/graphql/search",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://www.agoda.com",
+          "referer": "https://www.agoda.com/search",
+          "ag-language-locale": "en-us"
+        },
+        "body": "{\"operationName\":\"citySearch\",\"variables\":{\"CitySearchRequest\":{\"cityId\":16056,\"searchRequest\":{\"searchCriteria\":{\"isAllowBookOnRequest\":true,\"bookingDate\":\"2026-12-24T21:46:27.863Z\",\"checkInDate\":\"2027-03-10T00:00:00.000Z\",\"localCheckInDate\":\"2027-03-10\",\"los\":3,\"rooms\":1,\"adults\":2,\"children\":0,\"childAges\":[],\"ratePlans\":[],\"featureFlagRequest\":{\"fetchNamesForTealium\":true,\"fiveStarDealOfTheDay\":true,\"isAllowBookOnRequest\":false,\"showUnAvailable\":false,\"showRemainingProperties\":true,\"isMultiHotelSearch\":false,\"enableAgencySupplyForPackages\":true,\"flags\":[],\"enableDealsOfTheDayFilter\":false,\"isEnableSupplierFinancialInfo\":false,\"citySearchIgnoreRoomsCountForNha\":false,\"isFlexibleMultiRoomSearch\":true,\"enableLuxuryHotelTSP\":true},\"isUserLoggedIn\":false,\"currency\":\"USD\",\"travellerType\":\"Couple\",\"isAPSPeek\":false,\"enableOpaqueChannel\":false,\"isEnabledPartnerChannelSelection\":null,\"sorting\":{\"sortField\":\"Ranking\",\"sortOrder\":\"Desc\"},\"requiredBasis\":\"PRPN\",\"requiredPrice\":\"Exclusive\",\"suggestionLimit\":0,\"synchronous\":false,\"supplierPullMetadataRequest\":null,\"isRoomSuggestionRequested\":false,\"isAPORequest\":false,\"hasAPOFilter\":false},\"searchContext\":{\"userId\":\"00000000-0000-0000-0000-000000000000\",\"memberId\":0,\"locale\":\"en-us\",\"cid\":-1,\"origin\":\"US\",\"platform\":1,\"deviceTypeId\":1,\"experiments\":{\"forceByVariant\":null,\"forceByExperiment\":[]},\"isRetry\":false,\"showCMS\":false,\"storeFrontId\":3,\"pageTypeId\":103,\"whiteLabelKey\":null,\"ipAddress\":\"\",\"endpointSearchType\":\"CitySearch\",\"trackSteps\":null,\"searchId\":\"\"},\"matrix\":null,\"matrixGroup\":[],\"filterRequest\":{\"idsFilters\":[],\"rangeFilters\":[],\"textFilters\":[]},\"page\":{\"pageSize\":45,\"pageNumber\":1,\"pageToken\":\"\"},\"apoRequest\":{\"apoPageSize\":10},\"searchHistory\":null,\"searchDetailRequest\":null,\"isTrimmedResponseRequested\":false,\"featuredAgodaHomesRequest\":null,\"featuredLuxuryHotelsRequest\":null,\"highlyRatedAgodaHomesRequest\":null,\"extraAgodaHomesRequest\":null,\"extraHotels\":null,\"rankingRequest\":{\"isNhaKeywordSearch\":false},\"rocketmilesRequestV2\":null,\"featuredPulsePropertiesRequest\":null}},\"ContentSummaryRequest\":{\"context\":{\"rawUserId\":\"00000000-0000-0000-0000-000000000000\",\"memberId\":0,\"userOrigin\":\"US\",\"locale\":\"en-us\",\"forceExperimentsByIdNew\":[],\"apo\":false,\"searchCriteria\":{\"cityId\":16056},\"platform\":{\"id\":1},\"storeFrontId\":3,\"cid\":\"-1\",\"occupancy\":{\"numberOfAdults\":2,\"numberOfChildren\":0,\"travelerType\":0,\"checkIn\":\"2027-03-10T00:00:00.000Z\"},\"deviceTypeId\":1,\"whiteLabelKey\":\"\",\"correlationId\":\"\"},\"summary\":{\"highlightedFeaturesOrderPriority\":null,\"includeHotelCharacter\":true},\"reviews\":{\"commentary\":null,\"demographics\":{\"providerIds\":null,\"filter\":{\"defaultProviderOnly\":true}},\"summaries\":{\"providerIds\":null,\"apo\":true,\"limit\":1,\"travellerType\":0},\"cumulative\":{\"providerIds\":null},\"filters\":null},\"images\":{\"page\":null,\"maxWidth\":0,\"maxHeight\":0,\"imageSizes\":null,\"indexOffset\":null},\"rooms\":{\"images\":null,\"featureLimit\":0,\"filterCriteria\":null,\"includeMissing\":false,\"includeSoldOut\":false,\"includeDmcRoomId\":false,\"soldOutRoomCriteria\":null,\"showRoomSize\":true,\"showRoomFacilities\":true,\"showRoomName\":false},\"nonHotelAccommodation\":true,\"engagement\":true,\"highlights\":{\"maxNumberOfItems\":0,\"images\":{\"imageSizes\":[{\"key\":\"full\",\"size\":{\"width\":0,\"height\":0}}]}},\"personalizedInformation\":true,\"localInformation\":{\"images\":null},\"features\":null,\"rateCategories\":true,\"contentRateCategories\":{\"escapeRateCategories\":{}},\"synopsis\":true},\"PricingSummaryRequest\":{\"cheapestOnly\":true,\"context\":{\"isAllowBookOnRequest\":true,\"abTests\":[],\"clientInfo\":{\"cid\":-1,\"languageId\":1,\"languageUse\":1,\"origin\":\"US\",\"platform\":1,\"searchId\":\"\",\"storefront\":3,\"userId\":\"00000000-0000-0000-0000-000000000000\",\"ipAddress\":\"\",\"attributionInfos\":[]},\"experiment\":[],\"sessionInfo\":{\"isLogin\":false,\"memberId\":0,\"sessionId\":1}},\"isSSR\":true,\"pricing\":{\"bookingDate\":\"2026-12-24T21:46:27.844Z\",\"checkIn\":\"2027-03-10T00:00:00.000Z\",\"checkout\":\"2027-03-13T00:00:00.000Z\",\"localCheckInDate\":\"2027-03-10\",\"localCheckoutDate\":\"2027-03-13\",\"currency\":\"USD\",\"details\":{\"cheapestPriceOnly\":false,\"itemBreakdown\":false,\"priceBreakdown\":false},\"featureFlag\":[\"ClientDiscount\",\"PriceHistory\",\"VipPlatinum\",\"RatePlanPromosCumulative\",\"PromosCumulative\",\"MixAndSave\",\"APSPeek\",\"StackChannelDiscount\",\"AutoApplyPromos\",\"EnableAgencySupplyForPackages\",\"EnableCashback\",\"CreditCardPromotionPeek\",\"EnableCofundedCashback\",\"DispatchGoLocalForInternational\",\"EnableGoToTravelCampaign\",\"EnableCashbackMildlyAggressiveDisplay\",\"EnablePriceTrend\",\"MultipleExtraBeds\"],\"features\":{\"calculateRareRoomBadge\":false,\"crossOutRate\":false,\"isAPSPeek\":false,\"isAllOcc\":false,\"isApsEnabled\":false,\"isIncludeUsdAndLocalCurrency\":false,\"isMSE\":true,\"isRPM2Included\":true,\"maxSuggestions\":0,\"isEnableSupplierFinancialInfo\":false,\"isLoggingAuctionData\":false,\"newRateModel\":false,\"overrideOccupancy\":false,\"filterCheapestRoomEscapesPackage\":false,\"priusId\":0,\"synchronous\":false,\"enableRichContentOffer\":true,\"showCouponAmountInUserCurrency\":false,\"disableEscapesPackage\":false,\"enablePushDayUseRates\":false,\"enableDayUseCor\":false,\"ignoreRoomsCountForNha\":false,\"enableSuggestPriceExclusiveWithFees\":true},\"filters\":{\"cheapestRoomFilters\":[],\"filterAPO\":false,\"ratePlans\":[1],\"secretDealOnly\":false,\"suppliers\":[],\"nosOfBedrooms\":[]},\"includedPriceInfo\":false,\"occupancy\":{\"adults\":2,\"children\":0,\"childAges\":[],\"rooms\":1,\"childrenTypes\":[]},\"supplierPullMetadata\":{\"requiredPrecheckAccuracyLevel\":0},\"mseHotelIds\":[],\"mseClicked\":\"\",\"ppLandingHotelIds\":[],\"searchedHotelIds\":[],\"paymentId\":-1,\"requiredBasis\":\"PRPN\"},\"suggestedPrice\":\"Exclusive\"}},\"query\":\"query citySearch($CitySearchRequest: CitySearchRequest!, $ContentSummaryRequest: ContentSummaryRequest!, $PricingSummaryRequest: PricingRequestParameters) {\\n  citySearch(CitySearchRequest: $CitySearchRequest) {\\n    searchResult { searchInfo { totalFilteredHotels } }\\n    properties(ContentSummaryRequest: $ContentSummaryRequest, PricingSummaryRequest: $PricingSummaryRequest) {\\n      propertyId\\n      content {\\n        informationSummary { displayName propertyType rating propertyLinks { propertyPage } geoInfo { latitude longitude } address { area { name } city { name } } }\\n        reviews { cumulative { reviewCount score } }\\n      }\\n      pricing { isAvailable payment { cancellation { cancellationType freeCancellationDate } } offers { roomOffers { room { availableRooms pricing { currency price { perBook { exclusive { display } inclusive { display } } perRoomPerNight { exclusive { display } } } } } } } }\\n    }\\n  }\\n}\"}"
+      },
+      "slots": [
+        {
+          "param": "cityId",
+          "at": [
+            "body",
+            "json:/variables/CitySearchRequest/cityId"
+          ]
+        },
+        {
+          "param": "cityId",
+          "at": [
+            "body",
+            "json:/variables/ContentSummaryRequest/context/searchCriteria/cityId"
+          ]
+        },
+        {
+          "param": "today",
+          "at": [
+            "body",
+            "json:/variables/CitySearchRequest/searchRequest/searchCriteria/bookingDate"
+          ],
+          "template": "{today}T00:00:00.000Z"
+        },
+        {
+          "param": "today",
+          "at": [
+            "body",
+            "json:/variables/PricingSummaryRequest/pricing/bookingDate"
+          ],
+          "template": "{today}T00:00:00.000Z"
+        },
+        {
+          "param": "checkin",
+          "at": [
+            "body",
+            "json:/variables/CitySearchRequest/searchRequest/searchCriteria/checkInDate"
+          ],
+          "template": "{checkin}T00:00:00.000Z"
+        },
+        {
+          "param": "checkin",
+          "at": [
+            "body",
+            "json:/variables/CitySearchRequest/searchRequest/searchCriteria/localCheckInDate"
+          ]
+        },
+        {
+          "param": "checkin",
+          "at": [
+            "body",
+            "json:/variables/ContentSummaryRequest/context/occupancy/checkIn"
+          ],
+          "template": "{checkin}T00:00:00.000Z"
+        },
+        {
+          "param": "checkin",
+          "at": [
+            "body",
+            "json:/variables/PricingSummaryRequest/pricing/checkIn"
+          ],
+          "template": "{checkin}T00:00:00.000Z"
+        },
+        {
+          "param": "checkin",
+          "at": [
+            "body",
+            "json:/variables/PricingSummaryRequest/pricing/localCheckInDate"
+          ]
+        },
+        {
+          "param": "checkout",
+          "at": [
+            "body",
+            "json:/variables/PricingSummaryRequest/pricing/checkout"
+          ],
+          "template": "{checkout}T00:00:00.000Z"
+        },
+        {
+          "param": "checkout",
+          "at": [
+            "body",
+            "json:/variables/PricingSummaryRequest/pricing/localCheckoutDate"
+          ]
+        },
+        {
+          "param": "nights",
+          "at": [
+            "body",
+            "json:/variables/CitySearchRequest/searchRequest/searchCriteria/los"
+          ]
+        },
+        {
+          "param": "adults",
+          "at": [
+            "body",
+            "json:/variables/CitySearchRequest/searchRequest/searchCriteria/adults"
+          ]
+        },
+        {
+          "param": "adults",
+          "at": [
+            "body",
+            "json:/variables/ContentSummaryRequest/context/occupancy/numberOfAdults"
+          ]
+        },
+        {
+          "param": "adults",
+          "at": [
+            "body",
+            "json:/variables/PricingSummaryRequest/pricing/occupancy/adults"
+          ]
+        },
+        {
+          "param": "currency",
+          "at": [
+            "body",
+            "json:/variables/CitySearchRequest/searchRequest/searchCriteria/currency"
+          ]
+        },
+        {
+          "param": "currency",
+          "at": [
+            "body",
+            "json:/variables/PricingSummaryRequest/pricing/currency"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "body",
+            "json:/variables/CitySearchRequest/searchRequest/searchCriteria/sorting/sortField"
+          ]
+        },
+        {
+          "param": "order",
+          "at": [
+            "body",
+            "json:/variables/CitySearchRequest/searchRequest/searchCriteria/sorting/sortOrder"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "body",
+            "json:/variables/CitySearchRequest/searchRequest/page/pageNumber"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.agoda.com/search?city={cityId}&checkIn={checkin}&checkOut={checkout}&adults={adults}&rooms=1&currency={currency}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "www.agoda.com",
+        "path": "/graphql/search",
+        "operationName": "citySearch"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data.citySearch.properties",
+        "pick": [
+          "hotelId=propertyId",
+          "name=content.informationSummary.displayName",
+          "kind=content.informationSummary.propertyType",
+          "stars=content.informationSummary.rating",
+          "area=content.informationSummary.address.area.name",
+          "score=content.reviews.cumulative.score",
+          "reviews=content.reviews.cumulative.reviewCount",
+          "total=pricing.offers[0].roomOffers[0].room.pricing[0].price.perBook.inclusive.display",
+          "totalBeforeTax=pricing.offers[0].roomOffers[0].room.pricing[0].price.perBook.exclusive.display",
+          "night=pricing.offers[0].roomOffers[0].room.pricing[0].price.perRoomPerNight.exclusive.display",
+          "currency=pricing.offers[0].roomOffers[0].room.pricing[0].currency",
+          "roomsLeft=pricing.offers[0].roomOffers[0].room.availableRooms",
+          "cancellation=pricing.payment.cancellation.cancellationType",
+          "cancelFreeUntil=pricing.payment.cancellation.freeCancellationDate~^(\\d{4}-\\d{2}-\\d{2})",
+          "page=content.informationSummary.propertyLinks.propertyPage",
+          "latitude=content.informationSummary.geoInfo.latitude",
+          "longitude=content.informationSummary.geoInfo.longitude"
+        ]
+      },
+      "params": [
+        {
+          "name": "cityId",
+          "type": "number",
+          "required": true,
+          "description": "City number from findCities.",
+          "example": 16056
+        },
+        {
+          "name": "checkin",
+          "type": "string",
+          "required": true,
+          "description": "Check-in date.",
+          "example": "2027-10-13",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "checkout",
+          "type": "string",
+          "required": true,
+          "description": "Check-out date.",
+          "example": "2027-10-16",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "nights",
+          "type": "number",
+          "required": true,
+          "min": 1,
+          "max": 30,
+          "description": "Nights between the two dates.",
+          "example": 3
+        },
+        {
+          "name": "today",
+          "type": "string",
+          "required": true,
+          "description": "Today's date: Agoda prices a stay by the day it is booked.",
+          "example": "2027-06-01",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "adults",
+          "type": "number",
+          "required": false,
+          "default": 2,
+          "min": 1,
+          "max": 9,
+          "description": "Adults in one room; default 2.",
+          "example": 2
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": false,
+          "default": "USD",
+          "pattern": "^[A-Z]{3}$",
+          "hint": "a three-letter ISO 4217 code",
+          "description": "Currency of the prices; default USD.",
+          "example": "USD"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "default": "Ranking",
+          "enum": [
+            "Ranking",
+            "Price",
+            "StarRating"
+          ],
+          "description": "Ranking (default, Agoda's order), Price or StarRating.",
+          "example": "Ranking"
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "default": "Desc",
+          "enum": [
+            "Desc",
+            "Asc"
+          ],
+          "description": "Desc (default) or Asc: for the cheapest first use Price with Asc.",
+          "example": "Desc"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "min": 1,
+          "max": 100,
+          "description": "Page of 45, from 1; default 1.",
+          "example": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "cityId": 16364,
+            "checkin": "2027-10-13",
+            "checkout": "2027-10-14",
+            "nights": 1,
+            "today": "2027-06-01",
+            "adults": 1,
+            "currency": "EUR",
+            "sort": "Price",
+            "order": "Asc"
+          },
+          "expect": "result",
+          "purpose": "Lisbon, one night, one adult, in EUR, cheapest first"
+        },
+        {
+          "args": {
+            "cityId": 16056,
+            "checkin": "2027-10-13",
+            "checkout": "2027-10-16",
+            "nights": 3,
+            "today": "2027-06-01",
+            "page": 2
+          },
+          "expect": "result",
+          "purpose": "the second 45 have other hotels"
+        }
+      ]
+    },
+    {
+      "name": "listCityRates",
+      "description": "What an average night costs in a city for each check-in day of a range, marked High, Normal or Low, to choose cheaper dates.",
+      "request": {
+        "method": "POST",
+        "url": "https://www.agoda.com/graphql/search",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://www.agoda.com",
+          "referer": "https://www.agoda.com/search",
+          "ag-language-locale": "en-us"
+        },
+        "body": "{\"operationName\":\"priceTrendSearch\",\"variables\":{\"PriceTrendSearchRequest\":{\"cityId\":16056,\"startDate\":\"2027-06-01T00:00:00.000Z\",\"endDate\":\"2027-07-31T00:00:00.000Z\",\"los\":1,\"occ\":2,\"isUserLoggedIn\":false,\"suggestedPrice\":\"Exclusive\",\"searchType\":\"CitySearch\",\"currency\":\"USD\",\"supportedRateChannelIds\":[1]}},\"query\":\"query priceTrendSearch($PriceTrendSearchRequest: PriceTrendSearchRequest!) {\\n  priceTrendSearch(PriceTrendSearchRequest: $PriceTrendSearchRequest) {\\n    PriceTrendSearchDetails {\\n      cityId\\n      prices {\\n        checkIn\\n        price\\n        priceTrendType\\n      }\\n    }\\n  }\\n}\"}"
+      },
+      "slots": [
+        {
+          "param": "cityId",
+          "at": [
+            "body",
+            "json:/variables/PriceTrendSearchRequest/cityId"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "body",
+            "json:/variables/PriceTrendSearchRequest/startDate"
+          ],
+          "template": "{from}T00:00:00.000Z"
+        },
+        {
+          "param": "to",
+          "at": [
+            "body",
+            "json:/variables/PriceTrendSearchRequest/endDate"
+          ],
+          "template": "{to}T00:00:00.000Z"
+        },
+        {
+          "param": "currency",
+          "at": [
+            "body",
+            "json:/variables/PriceTrendSearchRequest/currency"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.agoda.com/search?city={cityId}&checkIn={from}&checkOut={to}&adults=2&rooms=1&currency={currency}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "www.agoda.com",
+        "path": "/graphql/search",
+        "operationName": "priceTrendSearch"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data.priceTrendSearch.PriceTrendSearchDetails.prices",
+        "pick": [
+          "day=checkIn~^(\\d{4}-\\d{2}-\\d{2})",
+          "night=price",
+          "level=priceTrendType"
+        ]
+      },
+      "params": [
+        {
+          "name": "cityId",
+          "type": "number",
+          "required": true,
+          "description": "City number from findCities.",
+          "example": 16056
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": true,
+          "description": "First check-in day.",
+          "example": "2027-03-01",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": true,
+          "description": "Last check-in day.",
+          "example": "2027-03-31",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": false,
+          "default": "USD",
+          "pattern": "^[A-Z]{3}$",
+          "hint": "a three-letter ISO 4217 code",
+          "description": "Currency of the prices; default USD.",
+          "example": "USD"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "cityId": 16364,
+            "from": "2027-04-01",
+            "to": "2027-04-20",
+            "currency": "EUR"
+          },
+          "expect": "result",
+          "purpose": "Lisbon in April, in EUR"
+        }
+      ]
+    },
+    {
+      "name": "getReviewTopics",
+      "description": "What guests say about a hotel by topic (location, service, breakfast, cleanliness, pool): how many mention it and the share who liked or disliked it.",
+      "request": {
+        "method": "POST",
+        "url": "https://www.agoda.com/api/cronos/property/review/HotelReviews",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://www.agoda.com",
+          "referer": "https://www.agoda.com/search",
+          "ag-language-locale": "en-us"
+        },
+        "body": "{\"hotelId\":406828,\"hotelProviderId\":332,\"demographicId\":0,\"pageNo\":1,\"pageSize\":5,\"sorting\":7,\"reviewProviderIds\":[332],\"isReviewPage\":false,\"isCrawlablePage\":true,\"paginationSize\":5}"
+      },
+      "slots": [
+        {
+          "param": "hotelId",
+          "at": [
+            "body",
+            "json:/hotelId"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.agoda.com/patong-heritage-hotel/hotel/phuket-th.html"
+      },
+      "match": {
+        "method": "POST",
+        "host": "www.agoda.com",
+        "path": "/api/cronos/property/review/HotelReviews"
+      },
+      "response": {
+        "format": "json",
+        "extract": "reviewTagsV2.reviewTagsV2",
+        "pick": [
+          "topic=tagName",
+          "mentions=mentionedNumber",
+          "liked=positivePercentage",
+          "disliked=negativePercentage"
+        ]
+      },
+      "params": [
+        {
+          "name": "hotelId",
+          "type": "number",
+          "required": true,
+          "description": "Hotel number from searchHotels.",
+          "example": 406828
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "hotelId": 81914
+          },
+          "expect": "result",
+          "purpose": "another hotel, in Lisbon"
+        }
+      ]
+    }
+  ]
+}

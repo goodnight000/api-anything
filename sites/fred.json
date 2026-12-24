@@ -1,0 +1,320 @@
+{
+  "name": "fred",
+  "displayName": "FRED (St. Louis Fed)",
+  "baseUrl": "https://fred.stlouisfed.org",
+  "description": "U.S. and world economic data from the Federal Reserve Bank of St. Louis: find a series on rates, inflation, jobs or output, read its latest value and its history.",
+  "operations": [
+    {
+      "name": "searchSeries",
+      "description": "Find data series by words, most relevant or popular first, with units, frequency, seasonal adjustment, dates covered and last update.",
+      "request": {
+        "method": "GET",
+        "url": "https://fred.stlouisfed.org/searchresults/?st=%7Bq%7D&ob=%7Border%7D&od=desc&pageID=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:st"
+          ]
+        },
+        {
+          "param": "order",
+          "at": [
+            "query:ob"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:pageID"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://fred.stlouisfed.org/searchresults/?st={q}&ob={order}&od=desc&pageID={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "fred.stlouisfed.org",
+        "path": "/searchresults/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "#search-results-list li.search-list-item",
+          "fields": {
+            "url": "a.series-title@href",
+            "title": "a.series-title",
+            "unitsAndFrequency": ".search-result-meta",
+            "coverage": ".search-result-meta-dates",
+            "description": ".search-series-notes"
+          }
+        },
+        "pick": [
+          "series=url~/series/([^/?]+)",
+          "title",
+          "unitsAndFrequency",
+          "coverage",
+          "description"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "What the data is about.",
+          "example": "unemployment rate"
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "description": "sr for best match, pv for most viewed, lu for latest update.",
+          "default": "sr",
+          "enum": [
+            "sr",
+            "pv",
+            "lu"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 1.",
+          "default": 1,
+          "min": 1,
+          "example": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "mortgage rate",
+            "order": "pv"
+          },
+          "expect": "result",
+          "purpose": "another subject, most viewed first"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "series",
+          "to": {
+            "op": "getSeries",
+            "arg": "series"
+          }
+        },
+        {
+          "from": "series",
+          "to": {
+            "op": "getObservations",
+            "arg": "series"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getSeries",
+      "description": "A series' last five values with their dates, its units, frequency, source, last update, and what it measures.",
+      "request": {
+        "method": "GET",
+        "url": "https://fred.stlouisfed.org/series/%7Bseries%7D",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "series",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://fred.stlouisfed.org/series/{series}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "fred.stlouisfed.org",
+        "path": "/series/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "*:has(> #page-title), #recent-obs tr:has(td:nth-child(2)), div:has(> .updated-text), *:has(> #notes)",
+          "fields": {
+            "title": "#page-title",
+            "date": "td:nth-child(1)",
+            "value": "td:nth-child(2)",
+            "updated": ".updated-text",
+            "about": "#notes"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "series",
+          "type": "string",
+          "required": true,
+          "description": "FRED series ID as searchSeries returns it, in capitals.",
+          "example": "DGS10",
+          "pattern": "[A-Z0-9_]{2,30}",
+          "hint": "a series ID in capitals, such as UNRATE"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "series": "UNRATE"
+          },
+          "expect": "result",
+          "purpose": "a monthly series"
+        },
+        {
+          "args": {
+            "series": "ZZZZNOSUCH"
+          },
+          "expect": "input",
+          "purpose": "no such series"
+        }
+      ]
+    },
+    {
+      "name": "getObservations",
+      "description": "Every value of a series from its start, oldest first, as published or as change from a year ago, and averaged to a coarser frequency when asked.",
+      "request": {
+        "method": "GET",
+        "url": "https://fred.stlouisfed.org/graph/api/series/?obs=true&id=%7Bseries%7D&transformation=%7Bchange%7D&fam=avg",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "series",
+          "at": [
+            "query:id"
+          ]
+        },
+        {
+          "param": "change",
+          "at": [
+            "query:transformation"
+          ]
+        },
+        {
+          "param": "frequency",
+          "at": [
+            "query:fq"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://fred.stlouisfed.org/series/{series}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "fred.stlouisfed.org",
+        "path": "/graph/api/series/"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "title=chart_series[0].title",
+          "units=chart_series[0].series_objects.a.units_short",
+          "seasonalAdjustment=chart_series[0].series_objects.a.season",
+          "nativeFrequency=chart_series[0].series_objects.a.frequency",
+          "frequency=chart_series[0].fq",
+          "from=chart_series[0].min_date",
+          "to=chart_series[0].max_date",
+          "values=observations[0]"
+        ],
+        "shape": {
+          "chart_series": "array",
+          "observations": "array"
+        }
+      },
+      "params": [
+        {
+          "name": "series",
+          "type": "string",
+          "required": true,
+          "description": "FRED series ID as searchSeries returns it, in capitals.",
+          "example": "UNRATE",
+          "pattern": "[A-Z0-9_]{2,30}",
+          "hint": "a series ID in capitals, such as UNRATE"
+        },
+        {
+          "name": "change",
+          "type": "string",
+          "required": false,
+          "description": "lin as published, chg change from the period before, ch1 change from a year ago, pch percent change, pc1 percent change from a year ago.",
+          "default": "lin",
+          "enum": [
+            "lin",
+            "chg",
+            "ch1",
+            "pch",
+            "pc1"
+          ]
+        },
+        {
+          "name": "frequency",
+          "type": "string",
+          "required": false,
+          "description": "Averages to this frequency, which must be coarser than the series' own; without it, the series' own.",
+          "enum": [
+            "Monthly",
+            "Quarterly",
+            "Semiannual",
+            "Annual"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "series": "CPIAUCSL",
+            "change": "pc1",
+            "frequency": "Annual"
+          },
+          "expect": "result",
+          "purpose": "inflation by year"
+        },
+        {
+          "args": {
+            "series": "DGS10",
+            "frequency": "Quarterly"
+          },
+          "expect": "result",
+          "purpose": "a daily series averaged by quarter"
+        }
+      ]
+    }
+  ]
+}

@@ -3,6 +3,42 @@
 Every release is on [npm](https://www.npmjs.com/package/api-anything). Live verification results
 and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md).
 
+## 0.11.0, 2026-12-24
+
+Update to get the deeper versions of sites you already have. An install keeps its own copy of the sites it came with, so Google Maps' reviews and hours, and the repaired Greenhouse and ClinicalTrials.gov, arrive only with this release.
+
+### Added
+
+- **78 more sites, and 35 deeper ones: 200 sites and 1,009 operations, from 122 and 374.** Each new site covers a job, not one read: search with filters, open one, and what you decide on. Among them:
+  - Shopping and marketplaces: Best Buy, Newegg, Samsung, Dell, Flipkart, Myntra, eBay sellers, OLX.
+  - Homes and cars: Redfin, Idealista, AutoScout24, AutoTrader.ca, Copart; Rightmove now searches and shows sold prices.
+  - Jobs and companies: Indeed, Wellfound, Y Combinator, Trustpilot; Greenhouse, Lever, Ashby and Workday now cover whole boards.
+  - Money: Stock Analysis, NSE India, Screener.in, FRED, U.S. Treasury, Kalshi, Polymarket, Binance; statements and screeners on Yahoo Finance and Nasdaq.
+  - Research and government: PubMed, Crossref, OpenAlex, FDA, SAM.gov, USAspending, GovInfo, World Bank.
+  - Developers and AI: OSV, NVD, Stack Overflow, Kaggle, OpenRouter, Artificial Analysis, RubyGems, Packagist, NuGet, Maven.
+  - Travel: Agoda, Rome2Rio, Resy, FlightAware, Recreation.gov, Trainline; Google Maps now has reviews, hours, directions and more than 20 results.
+  - Games, sport and media: SofaScore, 365Scores, Chess.com, MyAnimeList, Twitch, Fandom, Telegram, Threads, SoundCloud, Apple Podcasts, Poly Haven.
+
+- A call returns `total`, how many the site counts in the whole list, for a spec that names it with `paging.total` (#419).
+- A spec can leave a query or form key out of the request when its param is not given: `"omit": true` on the slot (#419).
+- A README that shows what it does, in seven moving pictures (#418).
+
+### Changed
+
+- `booking.searchHotels` returns `rating` and `reviews` as numbers, not text.
+
+### Fixed
+
+- **A long-running server could stop reading web pages until it was restarted**, when a time limit ended while the HTML parser was loading for the first time (#419).
+- A busy computer no longer refuses valid calls with "it took over 500 ms and was stopped" (#419).
+- A page that no longer exists is not taken for a rate limit, which paused the whole site for 3 minutes (#419).
+- Steps such as a click on "Show more" wait for the page's first requests, so learning no longer misses a list's paging on a slow machine (#414, thanks @BalderSKY).
+- A cursor read out of a next-page address is decoded, so page 2 is found (#415, thanks @abhiishek-sharma).
+- `add --har` reads a HAR that also holds a WebSocket (#416, thanks @abhiishek-sharma).
+- Cookies imported from Firefox 142 and later keep their real expiry (#417, thanks @abhiishek-sharma).
+- `clinicaltrials` answers again: the site refused the requests it used. It now has status, phase and place filters.
+- `greenhouse.listJobs` finds the jobs of companies whose board leads to their own careers page (Stripe, Databricks, Airbnb).
+
 ## 0.10.1, 2026-12-23
 
 Update if you read posts from X: `x.getTweet` in earlier versions stopped working on December 23.

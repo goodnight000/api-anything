@@ -1,0 +1,692 @@
+{
+  "name": "soundcloud",
+  "displayName": "SoundCloud",
+  "baseUrl": "https://soundcloud.com",
+  "description": "SoundCloud, signed out: search tracks, find Creative Commons music by what its licence allows, and read a track, an artist and their uploads.",
+  "operations": [
+    {
+      "name": "searchTracks",
+      "description": "Search all tracks on SoundCloud: artist, licence, plays, likes, comments, length, genre, date and link. Most are all-rights-reserved; use searchLicensedTracks for music to reuse.",
+      "request": {
+        "method": "GET",
+        "url": "https://api-v2.soundcloud.com/search/tracks?q=%7Bquery%7D&client_id=&limit=%7Blimit%7D&offset=%7Boffset%7D&linked_partitioning=1",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "origin": "https://soundcloud.com",
+          "referer": "https://soundcloud.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        },
+        {
+          "ref": "session:client_id",
+          "at": [
+            "query:client_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://soundcloud.com/search/sounds?q={query}"
+      },
+      "match": {
+        "host": "api-v2.soundcloud.com",
+        "path": "/search/tracks",
+        "method": "GET"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "collection",
+        "pick": [
+          "trackId=id",
+          "title",
+          "artist=user.username",
+          "artistHandle=user.permalink",
+          "artistId=user.id",
+          "license",
+          "downloadable",
+          "plays=playback_count",
+          "likes=likes_count",
+          "reposts=reposts_count",
+          "comments=comment_count",
+          "durationMs=full_duration",
+          "genre",
+          "tags=tag_list",
+          "posted=display_date",
+          "url=permalink_url",
+          "trackSlug=permalink",
+          "description",
+          "buyUrl=purchase_url"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words to search for: title, artist, genre or mood.",
+          "example": "lofi"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 1 to 50. Default 10.",
+          "default": "10",
+          "example": "5",
+          "min": 1,
+          "max": 50,
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "offset",
+          "type": "string",
+          "required": false,
+          "description": "Next page: the nextPage of the answer before. Default 0.",
+          "default": "0",
+          "example": "0",
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "synthwave",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Another query"
+        },
+        {
+          "args": {
+            "query": "zzqqxxnomatchzzqq"
+          },
+          "expect": "empty",
+          "purpose": "No such track"
+        }
+      ],
+      "paging": {
+        "param": "offset",
+        "next": "next_href~[?&]offset=([^&]*)"
+      },
+      "links": [
+        {
+          "from": "artistHandle",
+          "to": {
+            "op": "getTrack",
+            "arg": "artist"
+          }
+        },
+        {
+          "from": "trackSlug",
+          "to": {
+            "op": "getTrack",
+            "arg": "track"
+          }
+        },
+        {
+          "from": "artistHandle",
+          "to": {
+            "op": "getArtist",
+            "arg": "artist"
+          }
+        },
+        {
+          "from": "artistId",
+          "to": {
+            "op": "listArtistTracks",
+            "arg": "artistId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchLicensedTracks",
+      "description": "Search tracks whose artist released them under a Creative Commons licence that allows sharing, commercial use, or changes for commercial use. Each has its licence, artist and link for the credit.",
+      "request": {
+        "method": "GET",
+        "url": "https://api-v2.soundcloud.com/search/tracks?q=%7Bquery%7D&filter.license=%7Buse%7D&client_id=&limit=%7Blimit%7D&offset=%7Boffset%7D&linked_partitioning=1",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "origin": "https://soundcloud.com",
+          "referer": "https://soundcloud.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "use",
+          "at": [
+            "query:filter.license"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        },
+        {
+          "ref": "session:client_id",
+          "at": [
+            "query:client_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://soundcloud.com/search/sounds?q={query}&filter.license={use}"
+      },
+      "match": {
+        "host": "api-v2.soundcloud.com",
+        "path": "/search/tracks",
+        "method": "GET"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "collection",
+        "pick": [
+          "trackId=id",
+          "title",
+          "artist=user.username",
+          "artistHandle=user.permalink",
+          "artistId=user.id",
+          "license",
+          "downloadable",
+          "plays=playback_count",
+          "likes=likes_count",
+          "reposts=reposts_count",
+          "comments=comment_count",
+          "durationMs=full_duration",
+          "genre",
+          "tags=tag_list",
+          "posted=display_date",
+          "url=permalink_url",
+          "trackSlug=permalink",
+          "description",
+          "buyUrl=purchase_url"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words to search for: title, artist, genre or mood.",
+          "example": "ambient"
+        },
+        {
+          "name": "use",
+          "type": "string",
+          "required": false,
+          "description": "What you need to do: to_share, to_use_commercially or to_modify_commercially (default, the strictest: use in a video counts as a change).",
+          "default": "to_modify_commercially",
+          "example": "to_use_commercially",
+          "enum": [
+            "to_share",
+            "to_use_commercially",
+            "to_modify_commercially"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 1 to 50. Default 10.",
+          "default": "10",
+          "example": "5",
+          "min": 1,
+          "max": 50,
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "offset",
+          "type": "string",
+          "required": false,
+          "description": "Next page: the nextPage of the answer before. Default 0.",
+          "default": "0",
+          "example": "0",
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "lofi",
+            "use": "to_modify_commercially",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Another query and use"
+        },
+        {
+          "args": {
+            "query": "lofi",
+            "use": "to_share",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "The widest filter"
+        }
+      ],
+      "paging": {
+        "param": "offset",
+        "next": "next_href~[?&]offset=([^&]*)"
+      },
+      "links": [
+        {
+          "from": "artistHandle",
+          "to": {
+            "op": "getTrack",
+            "arg": "artist"
+          }
+        },
+        {
+          "from": "trackSlug",
+          "to": {
+            "op": "getTrack",
+            "arg": "track"
+          }
+        },
+        {
+          "from": "artistHandle",
+          "to": {
+            "op": "getArtist",
+            "arg": "artist"
+          }
+        },
+        {
+          "from": "artistId",
+          "to": {
+            "op": "listArtistTracks",
+            "arg": "artistId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getTrack",
+      "description": "One track's page: artist, licence, description, plays, likes, reposts, length, genre, tags, date, label, and whether the artist allows downloads.",
+      "request": {
+        "method": "GET",
+        "url": "https://soundcloud.com/%7Bartist%7D/%7Btrack%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "artist",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "track",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://soundcloud.com/{artist}/{track}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "soundcloud.com",
+        "path": "/*/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "trackId=id",
+          "title",
+          "artist=user.username",
+          "artistHandle=user.permalink",
+          "artistId=user.id",
+          "license",
+          "downloadable",
+          "plays=playback_count",
+          "likes=likes_count",
+          "reposts=reposts_count",
+          "durationMs=full_duration",
+          "genre",
+          "tags=tag_list",
+          "posted=display_date",
+          "url=permalink_url",
+          "trackSlug=permalink",
+          "description",
+          "buyUrl=purchase_url",
+          "label=label_name"
+        ],
+        "embedded": {
+          "regex": "\"hydratable\":\"sound\",\"data\":(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "artist",
+          "type": "string",
+          "required": true,
+          "description": "The artist's handle in their link: soundcloud.com/<artist>.",
+          "example": "nasa",
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "a handle as in soundcloud.com/<artist>"
+        },
+        {
+          "name": "track",
+          "type": "string",
+          "required": true,
+          "description": "The track's name in its link: soundcloud.com/<artist>/<track>.",
+          "example": "houston-we-have-a-podcast-chapea-2-back-on-earth",
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "the last part of the track link"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "artist": "nasa",
+            "track": "episode-187-nasas-newest-wind"
+          },
+          "expect": "result",
+          "purpose": "Another track"
+        }
+      ],
+      "links": [
+        {
+          "from": "artistHandle",
+          "to": {
+            "op": "getArtist",
+            "arg": "artist"
+          }
+        },
+        {
+          "from": "artistId",
+          "to": {
+            "op": "listArtistTracks",
+            "arg": "artistId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getArtist",
+      "description": "One artist, label or podcast by its handle: name, description, followers, number of tracks and playlists, verified mark, and the id listArtistTracks takes.",
+      "request": {
+        "method": "GET",
+        "url": "https://soundcloud.com/%7Bartist%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "artist",
+          "at": [
+            "path:0"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://soundcloud.com/{artist}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "soundcloud.com",
+        "path": "/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "artistId=id",
+          "name=username",
+          "handle=permalink",
+          "description",
+          "followers=followers_count",
+          "tracks=track_count",
+          "playlists=playlist_count",
+          "verified",
+          "country=country_code",
+          "url=permalink_url",
+          "image=avatar_url"
+        ],
+        "embedded": {
+          "regex": "\"hydratable\":\"user\",\"data\":(\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "artist",
+          "type": "string",
+          "required": true,
+          "description": "The artist's handle in their link: soundcloud.com/<artist>.",
+          "example": "nasa",
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "a handle as in soundcloud.com/<artist>"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "artist": "lofi_girl"
+          },
+          "expect": "result",
+          "purpose": "Another artist"
+        },
+        {
+          "args": {
+            "artist": "zzqqxxnouser99887"
+          },
+          "expect": "input",
+          "purpose": "No such artist"
+        }
+      ],
+      "links": [
+        {
+          "from": "artistId",
+          "to": {
+            "op": "listArtistTracks",
+            "arg": "artistId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listArtistTracks",
+      "description": "An artist's uploads, newest first, with plays, licence, length, date and link.",
+      "request": {
+        "method": "GET",
+        "url": "https://api-widget.soundcloud.com/users/%7BartistId%7D/tracks?limit=%7Blimit%7D&offset=%7Boffset%7D&linked_partitioning=1&format=json&client_id=",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "origin": "https://w.soundcloud.com",
+          "referer": "https://w.soundcloud.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "artistId",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        },
+        {
+          "ref": "session:widget_client_id",
+          "at": [
+            "query:client_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/users/{artistId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api-widget.soundcloud.com",
+        "path": "/users/*/tracks"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "collection",
+        "pick": [
+          "trackId=id",
+          "title",
+          "artist=user.username",
+          "artistHandle=user.permalink",
+          "artistId=user.id",
+          "license",
+          "downloadable",
+          "plays=playback_count",
+          "likes=likes_count",
+          "reposts=reposts_count",
+          "comments=comment_count",
+          "durationMs=full_duration",
+          "genre",
+          "tags=tag_list",
+          "posted=display_date",
+          "url=permalink_url",
+          "trackSlug=permalink",
+          "description",
+          "buyUrl=purchase_url"
+        ]
+      },
+      "params": [
+        {
+          "name": "artistId",
+          "type": "string",
+          "required": true,
+          "description": "The artist's numeric id: artistId from a search or getArtist.",
+          "example": "112904040",
+          "pattern": "[0-9]+",
+          "hint": "the artistId of a search or getArtist"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 1 to 50. Default 10.",
+          "default": "10",
+          "example": "5",
+          "min": 1,
+          "max": 50,
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "offset",
+          "type": "string",
+          "required": false,
+          "description": "Next page: the nextPage of the answer before. Default 0.",
+          "default": "0",
+          "example": "0",
+          "pattern": ".+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "artistId": "144868900",
+            "limit": 10
+          },
+          "expect": "result",
+          "purpose": "Another artist"
+        }
+      ],
+      "paging": {
+        "param": "offset",
+        "next": "next_href~[?&]offset=([^&]*)"
+      },
+      "links": [
+        {
+          "from": "artistHandle",
+          "to": {
+            "op": "getTrack",
+            "arg": "artist"
+          }
+        },
+        {
+          "from": "trackSlug",
+          "to": {
+            "op": "getTrack",
+            "arg": "track"
+          }
+        }
+      ]
+    }
+  ]
+}

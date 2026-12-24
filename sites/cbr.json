@@ -1,0 +1,260 @@
+{
+  "name": "cbr",
+  "displayName": "Bank of Russia",
+  "baseUrl": "https://www.cbr.ru",
+  "description": "Official Bank of Russia data: ruble exchange rates for a day, a currency's history, and the key interest rate.",
+  "operations": [
+    {
+      "name": "getRates",
+      "description": "Official ruble rates of about 50 currencies set for a day, with the currency's code, name and the ID its history needs.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.cbr.ru/scripts/XML_daily_eng.asp?date_req=%7Bdate%7D",
+        "headers": {
+          "accept": "application/xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "date",
+          "at": [
+            "query:date_req"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.cbr.ru/eng/currency_base/daily/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.cbr.ru",
+        "path": "/scripts/XML_daily_eng.asp"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "application/xml",
+        "html": {
+          "items": "valute",
+          "fields": {
+            "currencyId": "@ID",
+            "code": "charcode",
+            "name": "name",
+            "units": "nominal",
+            "rubles": "value",
+            "rublesPerUnit": "vunitrate"
+          }
+        },
+        "key": "code"
+      },
+      "params": [
+        {
+          "name": "date",
+          "type": "string",
+          "required": true,
+          "description": "Day, DD/MM/YYYY.",
+          "example": "24/12/2026",
+          "pattern": "\\d{2}/\\d{2}/\\d{4}",
+          "hint": "DD/MM/YYYY"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "date": "10/01/2024"
+          },
+          "expect": "result",
+          "purpose": "an older day"
+        }
+      ],
+      "links": [
+        {
+          "from": "currencyId",
+          "to": {
+            "op": "getRateHistory",
+            "arg": "currencyId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getRateHistory",
+      "description": "Official ruble rate of one currency on each day it was set between two dates, oldest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.cbr.ru/scripts/XML_dynamic.asp?date_req1=%7Bfrom%7D&date_req2=%7Bto%7D&VAL_NM_RQ=%7BcurrencyId%7D",
+        "headers": {
+          "accept": "application/xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "from",
+          "at": [
+            "query:date_req1"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:date_req2"
+          ]
+        },
+        {
+          "param": "currencyId",
+          "at": [
+            "query:VAL_NM_RQ"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.cbr.ru/eng/currency_base/dynamics/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.cbr.ru",
+        "path": "/scripts/XML_dynamic.asp"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "application/xml",
+        "html": {
+          "items": "record",
+          "fields": {
+            "date": "@Date",
+            "units": "nominal",
+            "rubles": "value",
+            "rublesPerUnit": "vunitrate"
+          }
+        },
+        "key": "date"
+      },
+      "params": [
+        {
+          "name": "currencyId",
+          "type": "string",
+          "required": true,
+          "description": "currencyId from getRates: R01235 is the U.S. dollar, R01239 the euro, R01375 the yuan.",
+          "example": "R01235",
+          "pattern": "R\\d{5}[A-Z]?",
+          "hint": "an ID such as R01235"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": true,
+          "description": "First day, DD/MM/YYYY.",
+          "example": "01/12/2026",
+          "pattern": "\\d{2}/\\d{2}/\\d{4}",
+          "hint": "DD/MM/YYYY"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": true,
+          "description": "Last day, DD/MM/YYYY.",
+          "example": "24/12/2026",
+          "pattern": "\\d{2}/\\d{2}/\\d{4}",
+          "hint": "DD/MM/YYYY"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "currencyId": "R01375",
+            "from": "01/02/2025",
+            "to": "28/02/2025"
+          },
+          "expect": "result",
+          "purpose": "the yuan in another month"
+        }
+      ]
+    },
+    {
+      "name": "getKeyRate",
+      "description": "The Bank of Russia key rate in percent a year for each working day between two dates, newest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.cbr.ru/eng/hd_base/KeyRate/?UniDbQuery.Posted=True&UniDbQuery.From=%7Bfrom%7D&UniDbQuery.To=%7Bto%7D",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "from",
+          "at": [
+            "query:UniDbQuery.From"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:UniDbQuery.To"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.cbr.ru/eng/hd_base/KeyRate/?UniDbQuery.Posted=True&UniDbQuery.From={from}&UniDbQuery.To={to}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.cbr.ru",
+        "path": "/eng/hd_base/KeyRate/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "table.data tr:has(td)",
+          "fields": {
+            "date": "td:nth-child(1)",
+            "ratePercent": "td:nth-child(2)"
+          }
+        },
+        "key": "date"
+      },
+      "params": [
+        {
+          "name": "from",
+          "type": "string",
+          "required": true,
+          "description": "First day, DD.MM.YYYY.",
+          "example": "01.12.2026",
+          "pattern": "\\d{2}\\.\\d{2}\\.\\d{4}",
+          "hint": "DD.MM.YYYY"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": true,
+          "description": "Last day, DD.MM.YYYY.",
+          "example": "24.12.2026",
+          "pattern": "\\d{2}\\.\\d{2}\\.\\d{4}",
+          "hint": "DD.MM.YYYY"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "from": "01.10.2024",
+            "to": "31.10.2024"
+          },
+          "expect": "result",
+          "purpose": "a month in which the rate changed"
+        }
+      ]
+    }
+  ]
+}

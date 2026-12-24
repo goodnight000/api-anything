@@ -1,0 +1,578 @@
+{
+  "name": "worldbank",
+  "displayName": "World Bank Open Data",
+  "baseUrl": "https://www.worldbank.org",
+  "description": "Get development indicators by country and year, find indicator codes by topic, and search World Bank reports.",
+  "operations": [
+    {
+      "name": "getIndicator",
+      "description": "Get an indicator's yearly values for one or more countries, latest year first.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.worldbank.org/v2/country/%7Bcountries%7D/indicator/%7Bindicator%7D?format=json&date=%7Bfrom%7D:%7Bto%7D&per_page=%7Blimit%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "countries",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "indicator",
+          "at": [
+            "path:4"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:date"
+          ],
+          "template": "{from}:{to}"
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:per_page"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.worldbank.org/v2/country/{countries}/indicator/{indicator}?format=json&date={from}:{to}&per_page={limit}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.worldbank.org",
+        "path": "/v2/country/*/indicator/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "[1]",
+        "pick": [
+          "country=country.value",
+          "countryCode=countryiso3code",
+          "year=date",
+          "value",
+          "indicator=indicator.value"
+        ],
+        "shape": {
+          "[][].date": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "countries",
+          "type": "string",
+          "required": true,
+          "description": "Two- or three-letter country codes joined with ;, a region or income group code such as EUU or LIC, or all.",
+          "example": "BRA;IND",
+          "pattern": "[A-Za-z0-9;]+",
+          "hint": "codes such as BRA;IND, or all"
+        },
+        {
+          "name": "indicator",
+          "type": "string",
+          "required": true,
+          "description": "Indicator code from listIndicators, such as NY.GDP.MKTP.CD (GDP), SP.POP.TOTL (population) or FP.CPI.TOTL.ZG (inflation).",
+          "example": "NY.GDP.MKTP.CD",
+          "pattern": "[A-Za-z0-9._]+",
+          "hint": "a code such as NY.GDP.MKTP.CD"
+        },
+        {
+          "name": "from",
+          "type": "number",
+          "required": false,
+          "description": "First year.",
+          "example": 1960,
+          "default": 1960,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1960 to 2100",
+          "min": 1960,
+          "max": 2100
+        },
+        {
+          "name": "to",
+          "type": "number",
+          "required": false,
+          "description": "Last year.",
+          "example": 2100,
+          "default": 2100,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1960 to 2100",
+          "min": 1960,
+          "max": 2100
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Values per page, from 1 to 1000.",
+          "example": 20,
+          "default": 200,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of values.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "countries": "DEU",
+            "indicator": "SP.POP.TOTL",
+            "from": 2015,
+            "to": 2020,
+            "limit": 3,
+            "page": 2
+          },
+          "expect": "result",
+          "purpose": "Every argument at once: three years a page, second page."
+        },
+        {
+          "args": {
+            "countries": "BRA",
+            "indicator": "NOPE.NOPE"
+          },
+          "expect": "input",
+          "purpose": "No such indicator."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "latestValues",
+      "description": "Get the latest value of an indicator that is not empty, for one, several or all countries.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.worldbank.org/v2/country/%7Bcountries%7D/indicator/%7Bindicator%7D?format=json&mrnev=1&per_page=400",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "countries",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "indicator",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.worldbank.org/v2/country/{countries}/indicator/{indicator}?format=json&mrnev=1&per_page=400"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.worldbank.org",
+        "path": "/v2/country/*/indicator/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "[1]",
+        "pick": [
+          "country=country.value",
+          "countryCode=countryiso3code",
+          "year=date",
+          "value",
+          "indicator=indicator.value"
+        ],
+        "shape": {
+          "[][].date": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "countries",
+          "type": "string",
+          "required": true,
+          "description": "Two- or three-letter country codes joined with ;, a region or income group code such as EUU or LIC, or all.",
+          "example": "all",
+          "pattern": "[A-Za-z0-9;]+",
+          "hint": "codes such as BRA;IND, or all"
+        },
+        {
+          "name": "indicator",
+          "type": "string",
+          "required": true,
+          "description": "Indicator code from listIndicators, such as NY.GDP.MKTP.CD (GDP), SP.POP.TOTL (population) or FP.CPI.TOTL.ZG (inflation).",
+          "example": "NY.GDP.MKTP.CD",
+          "pattern": "[A-Za-z0-9._]+",
+          "hint": "a code such as NY.GDP.MKTP.CD"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "countries": "BRA;IND",
+            "indicator": "SP.POP.TOTL"
+          },
+          "expect": "result",
+          "purpose": "Two countries."
+        }
+      ]
+    },
+    {
+      "name": "listIndicators",
+      "description": "List the indicators of a topic with code, name and definition.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.worldbank.org/v2/topic/%7Btopic%7D/indicator?format=json&source=2&per_page=%7Blimit%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "topic",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:per_page"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.worldbank.org/v2/topic/{topic}/indicator?format=json&source=2&per_page={limit}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.worldbank.org",
+        "path": "/v2/topic/*/indicator"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "[1]",
+        "pick": [
+          "indicator=id",
+          "name",
+          "definition=sourceNote",
+          "source=sourceOrganization"
+        ],
+        "key": "indicator",
+        "shape": {
+          "[][].id": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "topic",
+          "type": "string",
+          "required": true,
+          "description": "1 agriculture, 2 aid, 3 economy, 4 education, 5 energy, 6 environment, 7 financial sector, 8 health, 9 infrastructure, 10 labor, 11 poverty, 12 private sector, 13 public sector, 14 science, 15 social development, 16 urban, 17 gender, 19 climate change, 20 external debt, 21 trade.",
+          "example": "8",
+          "enum": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10",
+            "11",
+            "12",
+            "13",
+            "14",
+            "15",
+            "16",
+            "17",
+            "18",
+            "19",
+            "20",
+            "21"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Indicators per page, from 1 to 1000.",
+          "example": 50,
+          "default": 50,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of indicators.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "topic": "21",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Another topic."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "indicator",
+          "to": {
+            "op": "getIndicator",
+            "arg": "indicator"
+          }
+        },
+        {
+          "from": "indicator",
+          "to": {
+            "op": "latestValues",
+            "arg": "indicator"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listCountries",
+      "description": "List countries, regions and income groups with their codes, region, income level and capital.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.worldbank.org/v2/country?format=json&per_page=400",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.worldbank.org/v2/country?format=json&per_page=400"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.worldbank.org",
+        "path": "/v2/country"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "[1]",
+        "pick": [
+          "countryCode=id",
+          "code2=iso2Code",
+          "name",
+          "region=region.value",
+          "incomeLevel=incomeLevel.value",
+          "lending=lendingType.value",
+          "capital=capitalCity"
+        ],
+        "key": "countryCode"
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "countryCode",
+          "to": {
+            "op": "getIndicator",
+            "arg": "countries"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchDocuments",
+      "description": "Search World Bank reports, working papers and project documents, newest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://search.worldbank.org/api/v2/wds?format=json&qterm=%7Bquery%7D&strdate=%7Bfrom%7D&enddate=%7Bto%7D&srt=docdt&order=desc&rows=%7Blimit%7D&os=%7Bstart%7D&fl=docdt,display_title,pdfurl,count,docty,abstracts,lang",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:qterm"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:strdate"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:enddate"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:rows"
+          ]
+        },
+        {
+          "param": "start",
+          "at": [
+            "query:os"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://search.worldbank.org/api/v2/wds?format=json&qterm={query}&strdate={from}&enddate={to}&srt=docdt&order=desc&rows={limit}&os={start}&fl=docdt,display_title,pdfurl,count,docty,abstracts,lang"
+      },
+      "match": {
+        "method": "GET",
+        "host": "search.worldbank.org",
+        "path": "/api/v2/wds"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "total",
+          "documents"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words of the document.",
+          "example": "groundwater irrigation",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First document date.",
+          "default": "1940-01-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last document date.",
+          "default": "2099-12-31",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Documents per page, from 1 to 100.",
+          "example": 20,
+          "default": 20,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "description": "How many to skip: add limit to it for the next page.",
+          "example": 0,
+          "default": 0,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 0 to 100000",
+          "min": 0,
+          "max": 100000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "climate",
+            "from": "2020-01-01",
+            "to": "2020-12-31",
+            "limit": 2,
+            "start": 2
+          },
+          "expect": "result",
+          "purpose": "Every argument at once."
+        }
+      ],
+      "paging": {
+        "param": "start"
+      }
+    }
+  ]
+}

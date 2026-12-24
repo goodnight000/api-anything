@@ -682,6 +682,29 @@ export function setAt(req: Request, steps: Step[], value: unknown): Request {
   return layer.put(setNested(layer.value, rest, value));
 }
 
+/** `req` without these query or form keys (steps as in a slot's `at`); every other byte of it stays. */
+export function withoutKeys(req: Request, steps: Step[]): Request {
+  const keys = (kind: string) => steps.map(parseStep).filter(([k]) => k === kind);
+  const drop = (raw: string, kind: string) => {
+    const pairs = parsePairs(raw);
+    const gone = new Set(keys(kind).map(([, key, n]) => nthPair(pairs, key, n)));
+    return raw
+      .split("&")
+      .filter((_, i) => !gone.has(i))
+      .join("&");
+  };
+  const u = splitUrl(req.url);
+  if (keys("query").length && u.query)
+    req = { ...req, url: joinUrl({ ...u, query: drop(u.query, "query") || undefined }) };
+  if (!keys("form").length || !req.body) return req;
+  const parts = multipartParts(req);
+  if (!parts) return { ...req, body: drop(req.body, "form") };
+  const gone = new Set(keys("form").map(([, name, n]) => parts.filter((p) => p.name === name)[n]));
+  let body = req.body;
+  for (const p of parts.reverse()) if (gone.has(p)) body = body.slice(0, p.delimiter) + body.slice(p.nextDelimiter);
+  return { ...req, body };
+}
+
 /**
  * Replace `{name}` for names present in vars; anything else (e.g. minified GraphQL `{id}`) stays.
  * `{{` and `}}` are literal braces, so a learned template can hold text like `{name}` verbatim.

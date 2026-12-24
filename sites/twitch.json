@@ -1,0 +1,971 @@
+{
+  "name": "twitch",
+  "displayName": "Twitch",
+  "baseUrl": "https://www.twitch.tv",
+  "description": "Public Twitch data without an account: live streams overall and by category, top categories, category and channel search, a channel's live status, followers and schedule, its past broadcasts and top clips.",
+  "operations": [
+    {
+      "name": "searchChannels",
+      "description": "Find channels by name: login, display name, followers, and when live the stream's title, category and viewers.",
+      "request": {
+        "method": "POST",
+        "url": "https://gql.twitch.tv/gql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "client-id": "kimne78kx3ncx6brgo4mv6wki5h1ko"
+        },
+        "body": "{\"operationName\":\"SearchChannels\",\"query\":\"query SearchChannels($q: String!, $first: Int) { searchUsers(userQuery: $q, first: $first) { edges { node { id login displayName description followers { totalCount } roles { isPartner } stream { title viewersCount createdAt game { name } } } } } }\",\"variables\":{\"q\":\"{q}\",\"first\":10}}"
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "body",
+            "json:/variables/q"
+          ]
+        },
+        {
+          "param": "first",
+          "at": [
+            "body",
+            "json:/variables/first"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.twitch.tv/search?term={q}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "gql.twitch.tv",
+        "path": "/gql",
+        "operationName": "SearchChannels"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.searchUsers.edges",
+        "pick": [
+          "id=node.id",
+          "login=node.login",
+          "channel=node.displayName",
+          "description=node.description",
+          "followers=node.followers.totalCount",
+          "partner=node.roles.isPartner",
+          "liveTitle=node.stream.title",
+          "liveViewers=node.stream.viewersCount",
+          "liveCategory=node.stream.game.name",
+          "liveSince=node.stream.createdAt"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Channel name or part of it",
+          "example": "chess"
+        },
+        {
+          "name": "first",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 100 at most (Twitch gives signed-out callers no second page)",
+          "default": 10,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "client-id"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "speedrun",
+            "first": 3
+          },
+          "expect": "result",
+          "purpose": "Other words, and fewer results."
+        }
+      ],
+      "links": [
+        {
+          "from": "login",
+          "to": {
+            "op": "getChannel",
+            "arg": "login"
+          }
+        },
+        {
+          "from": "login",
+          "to": {
+            "op": "channelVideos",
+            "arg": "login"
+          }
+        },
+        {
+          "from": "login",
+          "to": {
+            "op": "channelClips",
+            "arg": "login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchCategories",
+      "description": "Find categories (games) by name: id, name, slug and current viewers. Several games can share a name: the one with the viewers is the one people stream.",
+      "request": {
+        "method": "POST",
+        "url": "https://gql.twitch.tv/gql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "client-id": "kimne78kx3ncx6brgo4mv6wki5h1ko"
+        },
+        "body": "{\"operationName\":\"SearchCategories\",\"query\":\"query SearchCategories($q: String!, $first: Int) { searchCategories(query: $q, first: $first) { edges { node { id name slug viewersCount broadcastersCount } } } }\",\"variables\":{\"q\":\"{q}\",\"first\":20}}"
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "body",
+            "json:/variables/q"
+          ]
+        },
+        {
+          "param": "first",
+          "at": [
+            "body",
+            "json:/variables/first"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.twitch.tv/search?term={q}&type=categories"
+      },
+      "match": {
+        "method": "POST",
+        "host": "gql.twitch.tv",
+        "path": "/gql",
+        "operationName": "SearchCategories"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.searchCategories.edges",
+        "pick": [
+          "id=node.id",
+          "name=node.name",
+          "slug=node.slug",
+          "viewers=node.viewersCount",
+          "channels=node.broadcastersCount"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Category name or part of it",
+          "example": "zelda"
+        },
+        {
+          "name": "first",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 100 at most (Twitch gives signed-out callers no second page)",
+          "default": 20,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "client-id"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "minecraft",
+            "first": 5
+          },
+          "expect": "result",
+          "purpose": "Other words."
+        }
+      ],
+      "links": [
+        {
+          "from": "name",
+          "to": {
+            "op": "getCategory",
+            "arg": "name"
+          }
+        },
+        {
+          "from": "name",
+          "to": {
+            "op": "categoryStreams",
+            "arg": "name"
+          }
+        }
+      ]
+    },
+    {
+      "name": "topCategories",
+      "description": "What people watch now: categories by current viewers, with live channels, tags and slug.",
+      "request": {
+        "method": "POST",
+        "url": "https://gql.twitch.tv/gql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "client-id": "kimne78kx3ncx6brgo4mv6wki5h1ko"
+        },
+        "body": "{\"operationName\":\"TopCategories\",\"query\":\"query TopCategories($first: Int) { games(first: $first) { edges { node { id name slug viewersCount broadcastersCount tags(tagType: CONTENT) { localizedName } } } } }\",\"variables\":{\"first\":30}}"
+      },
+      "slots": [
+        {
+          "param": "first",
+          "at": [
+            "body",
+            "json:/variables/first"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.twitch.tv/directory"
+      },
+      "match": {
+        "method": "POST",
+        "host": "gql.twitch.tv",
+        "path": "/gql",
+        "operationName": "TopCategories"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.games.edges",
+        "pick": [
+          "id=node.id",
+          "name=node.name",
+          "slug=node.slug",
+          "viewers=node.viewersCount",
+          "channels=node.broadcastersCount",
+          "tags=node.tags[*].localizedName"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "first",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 100 at most (Twitch gives signed-out callers no second page)",
+          "default": 30,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "client-id"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "name",
+          "to": {
+            "op": "getCategory",
+            "arg": "name"
+          }
+        },
+        {
+          "from": "name",
+          "to": {
+            "op": "categoryStreams",
+            "arg": "name"
+          }
+        }
+      ]
+    },
+    {
+      "name": "topStreams",
+      "description": "The most watched live streams on Twitch now, in one language or all: title, viewers, category, start, tags and channel.",
+      "request": {
+        "method": "POST",
+        "url": "https://gql.twitch.tv/gql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "client-id": "kimne78kx3ncx6brgo4mv6wki5h1ko"
+        },
+        "body": "{\"operationName\":\"TopStreams\",\"query\":\"query TopStreams($first: Int, $lang: [Language!]) { streams(first: $first, options: { sort: VIEWER_COUNT, broadcasterLanguages: $lang }) { edges { node { id title viewersCount createdAt language tags: freeformTags { name } broadcaster { login displayName } game { name } } } } }\",\"variables\":{\"first\":30,\"lang\":null}}"
+      },
+      "slots": [
+        {
+          "param": "first",
+          "at": [
+            "body",
+            "json:/variables/first"
+          ]
+        },
+        {
+          "param": "language",
+          "at": [
+            "body",
+            "json:/variables/lang"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.twitch.tv/directory/all"
+      },
+      "match": {
+        "method": "POST",
+        "host": "gql.twitch.tv",
+        "path": "/gql",
+        "operationName": "TopStreams"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.streams.edges",
+        "pick": [
+          "title=node.title",
+          "viewers=node.viewersCount",
+          "startedAt=node.createdAt",
+          "language=node.language",
+          "tags=node.tags[*].name",
+          "login=node.broadcaster.login",
+          "channel=node.broadcaster.displayName",
+          "category=node.game.name"
+        ],
+        "key": "login"
+      },
+      "params": [
+        {
+          "name": "first",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 100 at most (Twitch gives signed-out callers no second page)",
+          "default": 30,
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "language",
+          "type": "string",
+          "required": false,
+          "description": "Broadcaster language as an ISO 639-1 code in capitals, such as EN, DE, ES, JA",
+          "pattern": "[A-Z]{2}",
+          "hint": "two capital letters such as EN"
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "client-id"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "language": "ES",
+            "first": 5
+          },
+          "expect": "result",
+          "purpose": "Spanish-language channels only."
+        }
+      ],
+      "links": [
+        {
+          "from": "login",
+          "to": {
+            "op": "getChannel",
+            "arg": "login"
+          }
+        },
+        {
+          "from": "login",
+          "to": {
+            "op": "channelVideos",
+            "arg": "login"
+          }
+        },
+        {
+          "from": "login",
+          "to": {
+            "op": "channelClips",
+            "arg": "login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getCategory",
+      "description": "One category by its exact name: description, release date, current viewers and live channels, followers, and this week's most watched clips.",
+      "request": {
+        "method": "POST",
+        "url": "https://gql.twitch.tv/gql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "client-id": "kimne78kx3ncx6brgo4mv6wki5h1ko"
+        },
+        "body": "{\"operationName\":\"GetCategory\",\"query\":\"query GetCategory($name: String!) { game(name: $name) { id name slug description originalReleaseDate viewersCount broadcastersCount followersCount tags(tagType: CONTENT) { localizedName } clips(first: 10, criteria: { period: LAST_WEEK }) { edges { node { title viewCount durationSeconds createdAt url broadcaster { login } } } } } }\",\"variables\":{\"name\":\"{name}\"}}"
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "body",
+            "json:/variables/name"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.twitch.tv/directory"
+      },
+      "match": {
+        "method": "POST",
+        "host": "gql.twitch.tv",
+        "path": "/gql",
+        "operationName": "GetCategory"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.game",
+        "pick": [
+          "id",
+          "name",
+          "slug",
+          "description",
+          "released=originalReleaseDate",
+          "viewers=viewersCount",
+          "channels=broadcastersCount",
+          "followers=followersCount",
+          "tags=tags[*].localizedName",
+          "topClips=clips.edges[*].node"
+        ]
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Category name exactly as Twitch spells it, from topCategories or searchCategories",
+          "example": "Chess"
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "client-id"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "Minecraft"
+          },
+          "expect": "result",
+          "purpose": "Another category."
+        },
+        {
+          "args": {
+            "name": "Zzqqxjv No Such Game"
+          },
+          "expect": "empty",
+          "purpose": "A name Twitch has no category for."
+        }
+      ]
+    },
+    {
+      "name": "categoryStreams",
+      "description": "Live streams in one category, most watched first, in one language or all: title, viewers, start, language, tags and channel.",
+      "request": {
+        "method": "POST",
+        "url": "https://gql.twitch.tv/gql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "client-id": "kimne78kx3ncx6brgo4mv6wki5h1ko"
+        },
+        "body": "{\"operationName\":\"CategoryStreams\",\"query\":\"query CategoryStreams($name: String!, $first: Int, $lang: [Language!]) { game(name: $name) { streams(first: $first, options: { sort: VIEWER_COUNT, broadcasterLanguages: $lang }) { edges { node { id title viewersCount createdAt language tags: freeformTags { name } broadcaster { login displayName } } } } } }\",\"variables\":{\"name\":\"{name}\",\"first\":30,\"lang\":null}}"
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "body",
+            "json:/variables/name"
+          ]
+        },
+        {
+          "param": "first",
+          "at": [
+            "body",
+            "json:/variables/first"
+          ]
+        },
+        {
+          "param": "language",
+          "at": [
+            "body",
+            "json:/variables/lang"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.twitch.tv/directory"
+      },
+      "match": {
+        "method": "POST",
+        "host": "gql.twitch.tv",
+        "path": "/gql",
+        "operationName": "CategoryStreams"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.game.streams.edges",
+        "pick": [
+          "title=node.title",
+          "viewers=node.viewersCount",
+          "startedAt=node.createdAt",
+          "language=node.language",
+          "tags=node.tags[*].name",
+          "login=node.broadcaster.login",
+          "channel=node.broadcaster.displayName"
+        ],
+        "key": "login"
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Category name exactly as Twitch spells it, from topCategories or searchCategories",
+          "example": "Chess"
+        },
+        {
+          "name": "first",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 100 at most (Twitch gives signed-out callers no second page)",
+          "default": 30,
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "language",
+          "type": "string",
+          "required": false,
+          "description": "Broadcaster language as an ISO 639-1 code in capitals, such as EN, DE, ES, JA",
+          "pattern": "[A-Z]{2}",
+          "hint": "two capital letters such as EN"
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "client-id"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "Just Chatting",
+            "language": "DE",
+            "first": 5
+          },
+          "expect": "result",
+          "purpose": "Another category, German-language channels only."
+        }
+      ],
+      "links": [
+        {
+          "from": "login",
+          "to": {
+            "op": "getChannel",
+            "arg": "login"
+          }
+        },
+        {
+          "from": "login",
+          "to": {
+            "op": "channelVideos",
+            "arg": "login"
+          }
+        },
+        {
+          "from": "login",
+          "to": {
+            "op": "channelClips",
+            "arg": "login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getChannel",
+      "description": "One channel: description, followers, partner status, links it lists, whether it is live now (title, category, viewers, start), its last broadcast and its schedule.",
+      "request": {
+        "method": "POST",
+        "url": "https://gql.twitch.tv/gql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "client-id": "kimne78kx3ncx6brgo4mv6wki5h1ko"
+        },
+        "body": "{\"operationName\":\"GetChannel\",\"query\":\"query GetChannel($login: String!) { user(login: $login) { id login displayName description createdAt followers { totalCount } roles { isPartner isAffiliate } stream { title viewersCount createdAt language game { name } } lastBroadcast { startedAt title game { name } } channel { socialMedias { title url } schedule { segments { startAt endAt title categories { name } } } } } }\",\"variables\":{\"login\":\"{login}\"}}"
+      },
+      "slots": [
+        {
+          "param": "login",
+          "at": [
+            "body",
+            "json:/variables/login"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.twitch.tv/{login}/about"
+      },
+      "match": {
+        "method": "POST",
+        "host": "gql.twitch.tv",
+        "path": "/gql",
+        "operationName": "GetChannel"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.user",
+        "pick": [
+          "id",
+          "login",
+          "channel=displayName",
+          "description",
+          "createdAt",
+          "followers=followers.totalCount",
+          "partner=roles.isPartner",
+          "affiliate=roles.isAffiliate",
+          "live=stream",
+          "lastBroadcast",
+          "links=channel.socialMedias",
+          "schedule=channel.schedule.segments"
+        ]
+      },
+      "params": [
+        {
+          "name": "login",
+          "type": "string",
+          "required": true,
+          "description": "Channel login, as in twitch.tv/<login>",
+          "example": "chess",
+          "pattern": "[A-Za-z0-9_]{2,25}",
+          "hint": "letters, digits and _"
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "client-id"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "login": "gamesdonequick"
+          },
+          "expect": "result",
+          "purpose": "Another channel."
+        },
+        {
+          "args": {
+            "login": "zzqqxjv_nosuchchannel"
+          },
+          "expect": "empty",
+          "purpose": "A channel Twitch does not have."
+        }
+      ],
+      "links": [
+        {
+          "from": "login",
+          "to": {
+            "op": "channelVideos",
+            "arg": "login"
+          }
+        },
+        {
+          "from": "login",
+          "to": {
+            "op": "channelClips",
+            "arg": "login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "channelVideos",
+      "description": "A channel's videos, newest or most viewed first: past broadcasts, highlights or uploads, with title, date, length, views, category and id (watch at twitch.tv/videos/<id>).",
+      "request": {
+        "method": "POST",
+        "url": "https://gql.twitch.tv/gql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "client-id": "kimne78kx3ncx6brgo4mv6wki5h1ko"
+        },
+        "body": "{\"operationName\":\"ChannelVideos\",\"query\":\"query ChannelVideos($login: String!, $first: Int, $sort: VideoSort, $type: BroadcastType) { user(login: $login) { videos(first: $first, sort: $sort, type: $type) { edges { node { id title publishedAt lengthSeconds viewCount broadcastType game { name } } } } } }\",\"variables\":{\"login\":\"{login}\",\"first\":20,\"sort\":\"TIME\",\"type\":null}}"
+      },
+      "slots": [
+        {
+          "param": "login",
+          "at": [
+            "body",
+            "json:/variables/login"
+          ]
+        },
+        {
+          "param": "first",
+          "at": [
+            "body",
+            "json:/variables/first"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "body",
+            "json:/variables/sort"
+          ]
+        },
+        {
+          "param": "type",
+          "at": [
+            "body",
+            "json:/variables/type"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.twitch.tv/{login}/videos"
+      },
+      "match": {
+        "method": "POST",
+        "host": "gql.twitch.tv",
+        "path": "/gql",
+        "operationName": "ChannelVideos"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.user.videos.edges",
+        "pick": [
+          "id=node.id",
+          "title=node.title",
+          "publishedAt=node.publishedAt",
+          "lengthSeconds=node.lengthSeconds",
+          "views=node.viewCount",
+          "kind=node.broadcastType",
+          "category=node.game.name"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "login",
+          "type": "string",
+          "required": true,
+          "description": "Channel login, as in twitch.tv/<login>",
+          "example": "chess",
+          "pattern": "[A-Za-z0-9_]{2,25}",
+          "hint": "letters, digits and _"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "TIME for newest first, VIEWS for most viewed first",
+          "default": "TIME",
+          "enum": [
+            "TIME",
+            "VIEWS"
+          ]
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "description": "Kind of video; leave out for all",
+          "enum": [
+            "ARCHIVE",
+            "HIGHLIGHT",
+            "UPLOAD"
+          ]
+        },
+        {
+          "name": "first",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 100 at most (Twitch gives signed-out callers no second page)",
+          "default": 20,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "client-id"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "login": "gamesdonequick",
+            "sort": "VIEWS",
+            "type": "HIGHLIGHT",
+            "first": 5
+          },
+          "expect": "result",
+          "purpose": "Another channel's most viewed highlights."
+        }
+      ]
+    },
+    {
+      "name": "channelClips",
+      "description": "A channel's most watched clips of the last day, week, month or all time: title, views, length, date, category and link.",
+      "request": {
+        "method": "POST",
+        "url": "https://gql.twitch.tv/gql",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "client-id": "kimne78kx3ncx6brgo4mv6wki5h1ko"
+        },
+        "body": "{\"operationName\":\"ChannelClips\",\"query\":\"query ChannelClips($login: String!, $first: Int, $period: ClipsPeriod) { user(login: $login) { clips(first: $first, criteria: { period: $period }) { edges { node { slug title viewCount durationSeconds createdAt url game { name } } } } } }\",\"variables\":{\"login\":\"{login}\",\"first\":20,\"period\":\"ALL_TIME\"}}"
+      },
+      "slots": [
+        {
+          "param": "login",
+          "at": [
+            "body",
+            "json:/variables/login"
+          ]
+        },
+        {
+          "param": "first",
+          "at": [
+            "body",
+            "json:/variables/first"
+          ]
+        },
+        {
+          "param": "period",
+          "at": [
+            "body",
+            "json:/variables/period"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.twitch.tv/{login}/clips"
+      },
+      "match": {
+        "method": "POST",
+        "host": "gql.twitch.tv",
+        "path": "/gql",
+        "operationName": "ChannelClips"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.user.clips.edges",
+        "pick": [
+          "slug=node.slug",
+          "title=node.title",
+          "views=node.viewCount",
+          "lengthSeconds=node.durationSeconds",
+          "createdAt=node.createdAt",
+          "category=node.game.name",
+          "url=node.url"
+        ],
+        "key": "slug"
+      },
+      "params": [
+        {
+          "name": "login",
+          "type": "string",
+          "required": true,
+          "description": "Channel login, as in twitch.tv/<login>",
+          "example": "chess",
+          "pattern": "[A-Za-z0-9_]{2,25}",
+          "hint": "letters, digits and _"
+        },
+        {
+          "name": "period",
+          "type": "string",
+          "required": false,
+          "description": "How far back",
+          "default": "ALL_TIME",
+          "enum": [
+            "LAST_DAY",
+            "LAST_WEEK",
+            "LAST_MONTH",
+            "ALL_TIME"
+          ]
+        },
+        {
+          "name": "first",
+          "type": "number",
+          "required": false,
+          "description": "How many to return, 100 at most (Twitch gives signed-out callers no second page)",
+          "default": 20,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "client-id"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "login": "gamesdonequick",
+            "period": "LAST_MONTH",
+            "first": 5
+          },
+          "expect": "result",
+          "purpose": "Another channel, the last month only."
+        }
+      ]
+    }
+  ]
+}

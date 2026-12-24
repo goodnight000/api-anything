@@ -43,6 +43,7 @@ export interface AnswerLimits {
   truncated?: string;
   nextPage?: string | number;
   hasMore?: boolean;
+  total?: number;
 }
 
 export const RESULT_TTL_MS = 15 * 60_000;
@@ -324,7 +325,14 @@ export function getResult(
           class: "input",
           reason: "an item offset requires a list; use format json for character offsets",
         };
-      return { ok: true, class: "ok", ...cursor(id, slice(value, opts), opts) };
+      // the site's own next page is not a slice's to give: it would skip what is still kept here
+      const total = found.limits?.total;
+      return {
+        ok: true,
+        class: "ok",
+        ...cursor(id, slice(value, opts), opts),
+        ...(total !== undefined ? { total } : {}),
+      };
     });
   } catch {
     return { ok: false, class: "error", reason: "could not read the local result store" };

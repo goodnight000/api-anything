@@ -2,7 +2,7 @@
   "name": "nasdaq",
   "displayName": "Nasdaq",
   "baseUrl": "https://www.nasdaq.com",
-  "description": "Public stock listing identity from observed Nasdaq frontend requests.",
+  "description": "U.S. stocks on Nasdaq's site: quotes, statements, EPS forecasts and surprises, price targets, dividends, price history, a screener, and earnings, dividend and IPO calendars.",
   "operations": [
     {
       "name": "getStockInfo",
@@ -82,6 +82,1315 @@
           },
           "expect": "result",
           "purpose": "Public NVDA instrument has a different identity from the Apple example."
+        }
+      ]
+    },
+    {
+      "name": "searchSymbols",
+      "description": "Find U.S.-listed stocks, funds and indexes by name or ticker.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.nasdaq.com/api/autocomplete/slookup/10?search=%7Bq%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "origin": "https://www.nasdaq.com",
+          "referer": "https://www.nasdaq.com/",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:search"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nasdaq.com/market-activity/stocks"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.nasdaq.com",
+        "path": "/api/autocomplete/slookup/10"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "symbol",
+          "name",
+          "type=asset",
+          "exchange",
+          "sector=industry",
+          "region"
+        ],
+        "shape": {
+          "data[].symbol": "string",
+          "data[].name": "string"
+        },
+        "key": "symbol"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Company name or ticker.",
+          "example": "coca"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "micron"
+          },
+          "expect": "result",
+          "purpose": "another company"
+        },
+        {
+          "args": {
+            "q": "zzqqxxnomatch"
+          },
+          "expect": "empty",
+          "purpose": "nothing has this name"
+        }
+      ],
+      "links": [
+        {
+          "from": "symbol",
+          "to": {
+            "op": "getQuote",
+            "arg": "symbol"
+          }
+        },
+        {
+          "from": "symbol",
+          "to": {
+            "op": "getFinancials",
+            "arg": "symbol"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getQuote",
+      "description": "A stock's last sale in U.S. dollars with its time, change, bid, ask, volume, ranges and market status.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.nasdaq.com/api/quote/%7Bsymbol%7D/info?assetclass=stocks",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "origin": "https://www.nasdaq.com",
+          "referer": "https://www.nasdaq.com/",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nasdaq.com/market-activity/stocks/{symbol}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.nasdaq.com",
+        "path": "/api/quote/*/info"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "symbol",
+          "companyName",
+          "exchange",
+          "marketStatus",
+          "lastSale=primaryData.lastSalePrice",
+          "netChange=primaryData.netChange",
+          "percentChange=primaryData.percentageChange",
+          "asOf=primaryData.lastTradeTimestamp",
+          "isRealTime=primaryData.isRealTime",
+          "bid=primaryData.bidPrice",
+          "ask=primaryData.askPrice",
+          "volume=primaryData.volume",
+          "closePrice=secondaryData.lastSalePrice",
+          "closeChange=secondaryData.netChange",
+          "closePercentChange=secondaryData.percentageChange",
+          "closeAsOf=secondaryData.lastTradeTimestamp",
+          "dayRange=keyStats.dayrange.value",
+          "yearRange=keyStats.fiftyTwoWeekHighLow.value"
+        ],
+        "shape": {
+          "data.symbol": "string",
+          "data.primaryData": "object"
+        },
+        "failureWhen": [
+          {
+            "path": "status.rCode",
+            "op": "ne",
+            "value": 200
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "U.S. stock ticker in capitals, as searchSymbols returns it.",
+          "example": "KO",
+          "pattern": "[A-Z][A-Z0-9.^/-]{0,14}",
+          "hint": "an uppercase ticker such as KO"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "MU"
+          },
+          "expect": "result",
+          "purpose": "another stock"
+        }
+      ]
+    },
+    {
+      "name": "getFinancials",
+      "description": "Four years or four quarters of income statement, balance sheet, cash flow and ratios, with period end dates.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.nasdaq.com/api/company/%7Bsymbol%7D/financials?frequency=%7Bfrequency%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "origin": "https://www.nasdaq.com",
+          "referer": "https://www.nasdaq.com/",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "frequency",
+          "at": [
+            "query:frequency"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nasdaq.com/market-activity/stocks/{symbol}/financials"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.nasdaq.com",
+        "path": "/api/company/*/financials"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "symbol",
+          "periods=incomeStatementTable.headers",
+          "incomeStatement=incomeStatementTable.rows",
+          "balanceSheet=balanceSheetTable.rows",
+          "cashFlow=cashFlowTable.rows",
+          "ratios=financialRatiosTable.rows"
+        ],
+        "shape": {
+          "data.incomeStatementTable": "object"
+        },
+        "failureWhen": [
+          {
+            "path": "status.rCode",
+            "op": "ne",
+            "value": 200
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "U.S. stock ticker in capitals, as searchSymbols returns it.",
+          "example": "KO",
+          "pattern": "[A-Z][A-Z0-9.^/-]{0,14}",
+          "hint": "an uppercase ticker such as KO"
+        },
+        {
+          "name": "frequency",
+          "type": "string",
+          "required": false,
+          "description": "1 for years, 2 for quarters.",
+          "default": "1",
+          "enum": [
+            "1",
+            "2"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "MU",
+            "frequency": "2"
+          },
+          "expect": "result",
+          "purpose": "another company, quarters"
+        }
+      ]
+    },
+    {
+      "name": "getEarningsHistory",
+      "description": "Reported EPS against the consensus forecast for the last four quarters, with report dates.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.nasdaq.com/api/company/%7Bsymbol%7D/earnings-surprise",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "origin": "https://www.nasdaq.com",
+          "referer": "https://www.nasdaq.com/",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nasdaq.com/market-activity/stocks/{symbol}/earnings"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.nasdaq.com",
+        "path": "/api/company/*/earnings-surprise"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data.earningsSurpriseTable.rows",
+        "pick": [
+          "quarterEnd=fiscalQtrEnd",
+          "dateReported",
+          "eps",
+          "consensus=consensusForecast",
+          "surprisePercent=percentageSurprise"
+        ],
+        "shape": {
+          "data.earningsSurpriseTable.rows[].fiscalQtrEnd": "string"
+        },
+        "failureWhen": [
+          {
+            "path": "status.rCode",
+            "op": "ne",
+            "value": 200
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "U.S. stock ticker in capitals, as searchSymbols returns it.",
+          "example": "KO",
+          "pattern": "[A-Z][A-Z0-9.^/-]{0,14}",
+          "hint": "an uppercase ticker such as KO"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "MU"
+          },
+          "expect": "result",
+          "purpose": "another company"
+        }
+      ]
+    },
+    {
+      "name": "getEarningsForecast",
+      "description": "Consensus, high and low EPS forecasts for the coming quarters and years, with the number of estimates and recent revisions.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.nasdaq.com/api/analyst/%7Bsymbol%7D/earnings-forecast",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "origin": "https://www.nasdaq.com",
+          "referer": "https://www.nasdaq.com/",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nasdaq.com/market-activity/stocks/{symbol}/earnings"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.nasdaq.com",
+        "path": "/api/analyst/*/earnings-forecast"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "symbol",
+          "quarters=quarterlyForecast.rows",
+          "years=yearlyForecast.rows"
+        ],
+        "shape": {
+          "data.quarterlyForecast": "object"
+        },
+        "failureWhen": [
+          {
+            "path": "status.rCode",
+            "op": "ne",
+            "value": 200
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "U.S. stock ticker in capitals, as searchSymbols returns it.",
+          "example": "KO",
+          "pattern": "[A-Z][A-Z0-9.^/-]{0,14}",
+          "hint": "an uppercase ticker such as KO"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "MU"
+          },
+          "expect": "result",
+          "purpose": "another company"
+        }
+      ]
+    },
+    {
+      "name": "getPriceTarget",
+      "description": "Analysts' average, high and low price targets in U.S. dollars and how many say buy, hold or sell.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.nasdaq.com/api/analyst/%7Bsymbol%7D/targetprice",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "origin": "https://www.nasdaq.com",
+          "referer": "https://www.nasdaq.com/",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nasdaq.com/market-activity/stocks/{symbol}/analyst-research"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.nasdaq.com",
+        "path": "/api/analyst/*/targetprice"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "symbol",
+          "average=consensusOverview.priceTarget",
+          "low=consensusOverview.lowPriceTarget",
+          "high=consensusOverview.highPriceTarget",
+          "buy=consensusOverview.buy",
+          "hold=consensusOverview.hold",
+          "sell=consensusOverview.sell"
+        ],
+        "shape": {
+          "data.consensusOverview": "object"
+        },
+        "failureWhen": [
+          {
+            "path": "status.rCode",
+            "op": "ne",
+            "value": 200
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "U.S. stock ticker in capitals, as searchSymbols returns it.",
+          "example": "KO",
+          "pattern": "[A-Z][A-Z0-9.^/-]{0,14}",
+          "hint": "an uppercase ticker such as KO"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "MU"
+          },
+          "expect": "result",
+          "purpose": "another company"
+        }
+      ]
+    },
+    {
+      "name": "getDividendHistory",
+      "description": "A stock's yield, annual dividend and every past payment with ex-date, record date and pay date.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.nasdaq.com/api/quote/%7Bsymbol%7D/dividends?assetclass=stocks",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "origin": "https://www.nasdaq.com",
+          "referer": "https://www.nasdaq.com/",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nasdaq.com/market-activity/stocks/{symbol}/dividend-history"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.nasdaq.com",
+        "path": "/api/quote/*/dividends"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "yield",
+          "annualDividend=annualizedDividend",
+          "exDividendDate",
+          "payoutRatio",
+          "payments=dividends.rows"
+        ],
+        "shape": {
+          "data.dividends": "object"
+        },
+        "failureWhen": [
+          {
+            "path": "status.rCode",
+            "op": "ne",
+            "value": 200
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "U.S. stock ticker in capitals, as searchSymbols returns it.",
+          "example": "KO",
+          "pattern": "[A-Z][A-Z0-9.^/-]{0,14}",
+          "hint": "an uppercase ticker such as KO"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "MSFT"
+          },
+          "expect": "result",
+          "purpose": "another payer"
+        }
+      ]
+    },
+    {
+      "name": "getPriceHistory",
+      "description": "Daily close, open, high, low and volume in U.S. dollars between two dates, newest first, with the number of days found.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.nasdaq.com/api/quote/%7Bsymbol%7D/historical?assetclass=stocks&fromdate=%7Bfrom%7D&todate=%7Bto%7D&limit=%7Blimit%7D&offset=%7Boffset%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "origin": "https://www.nasdaq.com",
+          "referer": "https://www.nasdaq.com/",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:fromdate"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:todate"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nasdaq.com/market-activity/stocks/{symbol}/historical"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.nasdaq.com",
+        "path": "/api/quote/*/historical"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "total=totalRecords",
+          "rows=tradesTable.rows"
+        ],
+        "shape": {
+          "data.tradesTable": "object"
+        },
+        "failureWhen": [
+          {
+            "path": "status.rCode",
+            "op": "ne",
+            "value": 200
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "U.S. stock ticker in capitals, as searchSymbols returns it.",
+          "example": "KO",
+          "pattern": "[A-Z][A-Z0-9.^/-]{0,14}",
+          "hint": "an uppercase ticker such as KO"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": true,
+          "description": "First day, YYYY-MM-DD.",
+          "example": "2026-11-02",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": true,
+          "description": "Last day, YYYY-MM-DD.",
+          "example": "2026-12-18",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Days per page.",
+          "default": 60,
+          "min": 1,
+          "max": 5000
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Days to skip.",
+          "default": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "MSFT",
+            "from": "2025-03-03",
+            "to": "2025-03-31",
+            "limit": 5,
+            "offset": 5
+          },
+          "expect": "result",
+          "purpose": "an older month, second page of five"
+        }
+      ]
+    },
+    {
+      "name": "getOptionChain",
+      "description": "Calls and puts of a stock by expiry and strike: last, bid, ask, volume and open interest, with the share price they are quoted against.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.nasdaq.com/api/quote/%7Bsymbol%7D/option-chain?assetclass=stocks&limit=%7Blimit%7D&money=%7Bmoney%7D&type=all",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "origin": "https://www.nasdaq.com",
+          "referer": "https://www.nasdaq.com/",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "symbol",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:fromdate"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:todate"
+          ]
+        },
+        {
+          "param": "money",
+          "at": [
+            "query:money"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nasdaq.com/market-activity/stocks/{symbol}/option-chain"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.nasdaq.com",
+        "path": "/api/quote/*/option-chain"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "total=totalRecord",
+          "underlying=lastTrade",
+          "rows=table.rows"
+        ],
+        "shape": {
+          "data.table": "object"
+        },
+        "failureWhen": [
+          {
+            "path": "status.rCode",
+            "op": "ne",
+            "value": 200
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "symbol",
+          "type": "string",
+          "required": true,
+          "description": "U.S. stock ticker in capitals, as searchSymbols returns it.",
+          "example": "KO",
+          "pattern": "[A-Z][A-Z0-9.^/-]{0,14}",
+          "hint": "an uppercase ticker such as KO"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First expiry day, YYYY-MM-DD; without it, the nearest expiries.",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last expiry day, YYYY-MM-DD.",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "money",
+          "type": "string",
+          "required": false,
+          "description": "Strikes near, in or out of the money, or all.",
+          "default": "at",
+          "enum": [
+            "at",
+            "in",
+            "out",
+            "all"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Rows to return.",
+          "default": 60,
+          "min": 1,
+          "max": 1000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "symbol": "MSFT",
+            "from": "2027-06-01",
+            "to": "2027-06-30",
+            "money": "out",
+            "limit": 10
+          },
+          "expect": "result",
+          "purpose": "another stock, one month of expiries, out of the money"
+        }
+      ]
+    },
+    {
+      "name": "getEarningsCalendar",
+      "description": "Companies reporting earnings on a day: time, quarter, EPS forecast, number of estimates, market cap, and the result once reported.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.nasdaq.com/api/calendar/earnings?date=%7Bdate%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "origin": "https://www.nasdaq.com",
+          "referer": "https://www.nasdaq.com/",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "date",
+          "at": [
+            "query:date"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nasdaq.com/market-activity/earnings"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.nasdaq.com",
+        "path": "/api/calendar/earnings"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data.rows",
+        "pick": [
+          "symbol",
+          "name",
+          "time",
+          "quarterEnd=fiscalQuarterEnding",
+          "epsForecast",
+          "estimates=noOfEsts",
+          "eps",
+          "surprisePercent=surprise",
+          "lastYearEps=lastYearEPS",
+          "lastYearReportDate=lastYearRptDt",
+          "marketCap"
+        ],
+        "key": "symbol",
+        "failureWhen": [
+          {
+            "path": "status.rCode",
+            "op": "ne",
+            "value": 200
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "date",
+          "type": "string",
+          "required": true,
+          "description": "Day, YYYY-MM-DD.",
+          "example": "2026-12-22",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "date": "2026-10-27"
+          },
+          "expect": "result",
+          "purpose": "a busy past day"
+        },
+        {
+          "args": {
+            "date": "2026-12-26"
+          },
+          "expect": "empty",
+          "purpose": "a Saturday"
+        }
+      ],
+      "links": [
+        {
+          "from": "symbol",
+          "to": {
+            "op": "getQuote",
+            "arg": "symbol"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getDividendCalendar",
+      "description": "Stocks and funds that go ex-dividend on a day, with amount per share in U.S. dollars and payment date.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.nasdaq.com/api/calendar/dividends?date=%7Bdate%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "origin": "https://www.nasdaq.com",
+          "referer": "https://www.nasdaq.com/",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "date",
+          "at": [
+            "query:date"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nasdaq.com/market-activity/dividends"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.nasdaq.com",
+        "path": "/api/calendar/dividends"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data.calendar.rows",
+        "pick": [
+          "symbol",
+          "name=companyName",
+          "exDividendDate=dividend_Ex_Date",
+          "dividend=dividend_Rate",
+          "annualDividend=indicated_Annual_Dividend",
+          "recordDate=record_Date",
+          "paymentDate=payment_Date",
+          "announced=announcement_Date"
+        ],
+        "key": "symbol",
+        "failureWhen": [
+          {
+            "path": "status.rCode",
+            "op": "ne",
+            "value": 200
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "date",
+          "type": "string",
+          "required": true,
+          "description": "Ex-dividend day, YYYY-MM-DD.",
+          "example": "2026-12-22",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "date": "2026-12-01"
+          },
+          "expect": "result",
+          "purpose": "another day"
+        },
+        {
+          "args": {
+            "date": "2026-12-26"
+          },
+          "expect": "empty",
+          "purpose": "a Saturday"
+        }
+      ]
+    },
+    {
+      "name": "getIpoCalendar",
+      "description": "Initial public offerings of a month: priced, upcoming, filed and withdrawn, with price, shares and offer amount.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.nasdaq.com/api/ipo/calendar?date=%7Bmonth%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "origin": "https://www.nasdaq.com",
+          "referer": "https://www.nasdaq.com/",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "month",
+          "at": [
+            "query:date"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nasdaq.com/market-activity/ipos"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.nasdaq.com",
+        "path": "/api/ipo/calendar"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "priced=priced.rows",
+          "upcoming=upcoming.upcomingTable.rows",
+          "filed=filed.rows",
+          "withdrawn=withdrawn.rows"
+        ],
+        "shape": {
+          "data.priced": "object"
+        },
+        "failureWhen": [
+          {
+            "path": "status.rCode",
+            "op": "ne",
+            "value": 200
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "month",
+          "type": "string",
+          "required": true,
+          "description": "Month, YYYY-MM.",
+          "example": "2026-12",
+          "pattern": "\\d{4}-\\d{2}",
+          "hint": "YYYY-MM"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "month": "2026-10"
+          },
+          "expect": "result",
+          "purpose": "another month"
+        }
+      ]
+    },
+    {
+      "name": "screenStocks",
+      "description": "U.S.-listed stocks by sector, market cap, country, exchange or analyst rating, largest first, with last sale and the number of matches.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=%7Blimit%7D&offset=%7Boffset%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "origin": "https://www.nasdaq.com",
+          "referer": "https://www.nasdaq.com/",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        },
+        {
+          "param": "sector",
+          "at": [
+            "query:sector"
+          ]
+        },
+        {
+          "param": "marketCap",
+          "at": [
+            "query:marketcap"
+          ]
+        },
+        {
+          "param": "country",
+          "at": [
+            "query:country"
+          ]
+        },
+        {
+          "param": "exchange",
+          "at": [
+            "query:exchange"
+          ]
+        },
+        {
+          "param": "rating",
+          "at": [
+            "query:recommendation"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.nasdaq.com/market-activity/stocks/screener"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.nasdaq.com",
+        "path": "/api/screener/stocks"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "total=totalrecords",
+          "asOf=asof",
+          "rows=table.rows"
+        ],
+        "shape": {
+          "data.table": "object"
+        },
+        "failureWhen": [
+          {
+            "path": "status.rCode",
+            "op": "ne",
+            "value": 200
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Stocks per page.",
+          "default": 25,
+          "min": 1,
+          "max": 500
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "Stocks to skip.",
+          "default": 0,
+          "min": 0
+        },
+        {
+          "name": "sector",
+          "type": "string",
+          "required": false,
+          "description": "Sector.",
+          "enum": [
+            "technology",
+            "telecommunications",
+            "health_care",
+            "finance",
+            "real_estate",
+            "consumer_discretionary",
+            "consumer_staples",
+            "industrials",
+            "basic_materials",
+            "energy",
+            "utilities"
+          ]
+        },
+        {
+          "name": "marketCap",
+          "type": "string",
+          "required": false,
+          "description": "Size: mega over $200B, large $10B-200B, mid $2B-10B, small $300M-2B, micro $50M-300M, nano under $50M.",
+          "enum": [
+            "mega",
+            "large",
+            "mid",
+            "small",
+            "micro",
+            "nano"
+          ]
+        },
+        {
+          "name": "country",
+          "type": "string",
+          "required": false,
+          "description": "Country of the company, such as united_states, india or china.",
+          "pattern": "[a-z_]+",
+          "hint": "a country in lower case with underscores"
+        },
+        {
+          "name": "exchange",
+          "type": "string",
+          "required": false,
+          "description": "Listing exchange.",
+          "enum": [
+            "nasdaq",
+            "nyse",
+            "amex"
+          ]
+        },
+        {
+          "name": "rating",
+          "type": "string",
+          "required": false,
+          "description": "Analyst consensus.",
+          "enum": [
+            "strong_buy",
+            "buy",
+            "hold",
+            "sell",
+            "strong_sell"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "sector": "energy",
+            "marketCap": "large",
+            "country": "canada",
+            "exchange": "nyse",
+            "rating": "buy",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "every filter at once"
+        },
+        {
+          "args": {
+            "limit": 3,
+            "offset": 3
+          },
+          "expect": "result",
+          "purpose": "a later page"
         }
       ]
     }

@@ -1,0 +1,785 @@
+{
+  "name": "samsung",
+  "displayName": "Samsung",
+  "baseUrl": "https://www.samsung.com",
+  "description": "Samsung's own stores by country, signed out: list phones, TVs, tablets, watches and appliances with filters, compare models by price, stock, rating and review count, full specifications and customer reviews.",
+  "operations": [
+    {
+      "name": "listProducts",
+      "description": "Products in one category of a country's Samsung store, 12 at a time: name, price and currency, stock, rating and review count of the first model, and the codes of every colour and size.",
+      "request": {
+        "method": "GET",
+        "url": "https://searchapi.samsung.com/v6/front/b2c/product/finder/newhybris?type=%7Btype%7D&siteCode=%7Bcountry%7D&start=%7Bstart%7D&num=12&sort=%7Bsort%7D&filter1=%7Bfilter%7D&onlyFilterInfoYN=N&keySummaryYN=N",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.samsung.com/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-site",
+          "origin": "https://www.samsung.com"
+        }
+      },
+      "slots": [
+        {
+          "param": "type",
+          "at": [
+            "query:type"
+          ]
+        },
+        {
+          "param": "country",
+          "at": [
+            "query:siteCode"
+          ]
+        },
+        {
+          "param": "start",
+          "at": [
+            "query:start"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "filter",
+          "at": [
+            "query:filter1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://searchapi.samsung.com/v6/front/b2c/product/finder/newhybris?type={type}&siteCode={country}&start={start}&num=12&sort={sort}&filter1={filter}&onlyFilterInfoYN=N&keySummaryYN=N"
+      },
+      "match": {
+        "method": "GET",
+        "host": "searchapi.samsung.com",
+        "path": "/v6/front/b2c/product/finder/newhybris"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "response.resultData.productList",
+        "pick": [
+          "title=fmyMarketingName",
+          "range=categorySubTypeEngName",
+          "modelCode=modelList[0].modelCode",
+          "price=modelList[0].promotionPrice",
+          "listPrice=modelList[0].price",
+          "currency=modelList[0].priceCurrency",
+          "stock=modelList[0].stockStatusText",
+          "rating=modelList[0].ratings",
+          "reviewCount=modelList[0].reviewCount",
+          "highlights=modelList[0].usp",
+          "modelCodes=modelList[*].modelCode",
+          "path=modelList[0].originPdpUrl",
+          "section=modelList[0].originPdpUrl~^/[^/]+/([^/]+)/",
+          "family=modelList[0].originPdpUrl~^/[^/]+/[^/]+/([^/]+)/",
+          "slug=modelList[0].originPdpUrl~^/[^/]+/[^/]+/[^/]+/([^/]+)/$"
+        ]
+      },
+      "params": [
+        {
+          "name": "country",
+          "type": "string",
+          "required": true,
+          "description": "Samsung's site code, as in samsung.com/uk/: us, uk, de, fr, es, it, in, ca, au",
+          "example": "uk",
+          "pattern": "[a-z]{2}(_[a-z]{2})?",
+          "hint": "the site's own code, e.g. uk or us"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "category code: 01010000 smartphones, 01020000 tablets, 01030000 watches, 01040000 earbuds, 01050000 phone accessories, 03010000 laptops, 04010000 TVs, 05010000 speakers and soundbars, 07010000 monitors, 08010000 washers and dryers, 08030000 fridges, 08080000 cooking, 08090000 dishwashers, 09010000 memory and storage",
+          "example": "01010000",
+          "pattern": "\\d{8}",
+          "hint": "8 digits, e.g. 01010000 for smartphones"
+        },
+        {
+          "name": "filter",
+          "type": "string",
+          "required": false,
+          "description": "a filter code from listFilters",
+          "default": ""
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "recommended or newest",
+          "default": "recommended",
+          "enum": [
+            "recommended",
+            "newest"
+          ]
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "description": "position of the first product: 1, 13, 25",
+          "default": 1,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "start"
+      },
+      "links": [
+        {
+          "from": "section",
+          "to": {
+            "op": "getSpecs",
+            "arg": "section"
+          }
+        },
+        {
+          "from": "family",
+          "to": {
+            "op": "getSpecs",
+            "arg": "family"
+          }
+        },
+        {
+          "from": "slug",
+          "to": {
+            "op": "getSpecs",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "section",
+          "to": {
+            "op": "getReviews",
+            "arg": "section"
+          }
+        },
+        {
+          "from": "family",
+          "to": {
+            "op": "getReviews",
+            "arg": "family"
+          }
+        },
+        {
+          "from": "slug",
+          "to": {
+            "op": "getReviews",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "modelCode",
+          "to": {
+            "op": "getModels",
+            "arg": "modelCodes"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "country": "us",
+            "type": "01010000",
+            "sort": "newest",
+            "start": 13
+          },
+          "expect": "result",
+          "purpose": "newest US phones"
+        },
+        {
+          "args": {
+            "country": "uk",
+            "type": "01010000",
+            "filter": "04i01"
+          },
+          "expect": "result",
+          "purpose": "one range only"
+        }
+      ]
+    },
+    {
+      "name": "listFilters",
+      "description": "The filters of a category (range, storage, screen size, price): each option's name and code.",
+      "request": {
+        "method": "GET",
+        "url": "https://searchapi.samsung.com/v6/front/b2c/product/finder/newhybris?type=%7Btype%7D&siteCode=%7Bcountry%7D&start=1&num=1&sort=recommended&onlyFilterInfoYN=Y&keySummaryYN=N",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.samsung.com/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-site",
+          "origin": "https://www.samsung.com"
+        }
+      },
+      "slots": [
+        {
+          "param": "type",
+          "at": [
+            "query:type"
+          ]
+        },
+        {
+          "param": "country",
+          "at": [
+            "query:siteCode"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://searchapi.samsung.com/v6/front/b2c/product/finder/newhybris?type={type}&siteCode={country}&start=1&num=1&sort=recommended&onlyFilterInfoYN=Y&keySummaryYN=N"
+      },
+      "match": {
+        "method": "GET",
+        "host": "searchapi.samsung.com",
+        "path": "/v6/front/b2c/product/finder/newhybris"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "response.resultData.navGroups",
+        "pick": [
+          "filter=categoryFilterName",
+          "options=productFinderFilter[*].filterLocalName",
+          "codes=productFinderFilter[*].filterSearchCode"
+        ]
+      },
+      "params": [
+        {
+          "name": "country",
+          "type": "string",
+          "required": true,
+          "description": "Samsung's site code, as in samsung.com/uk/: us, uk, de, fr, es, it, in, ca, au",
+          "example": "uk",
+          "pattern": "[a-z]{2}(_[a-z]{2})?",
+          "hint": "the site's own code, e.g. uk or us"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "category code: 01010000 smartphones, 01020000 tablets, 01030000 watches, 01040000 earbuds, 01050000 phone accessories, 03010000 laptops, 04010000 TVs, 05010000 speakers and soundbars, 07010000 monitors, 08010000 washers and dryers, 08030000 fridges, 08080000 cooking, 08090000 dishwashers, 09010000 memory and storage",
+          "example": "01010000",
+          "pattern": "\\d{8}",
+          "hint": "8 digits, e.g. 01010000 for smartphones"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "country": "us",
+            "type": "04010000"
+          },
+          "expect": "result",
+          "purpose": "TVs in the US"
+        }
+      ]
+    },
+    {
+      "name": "countProducts",
+      "description": "How many products a category has, with a filter if given.",
+      "request": {
+        "method": "GET",
+        "url": "https://searchapi.samsung.com/v6/front/b2c/product/finder/newhybris?type=%7Btype%7D&siteCode=%7Bcountry%7D&start=1&num=1&sort=recommended&filter1=%7Bfilter%7D&onlyFilterInfoYN=N&keySummaryYN=N",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.samsung.com/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-site",
+          "origin": "https://www.samsung.com"
+        }
+      },
+      "slots": [
+        {
+          "param": "type",
+          "at": [
+            "query:type"
+          ]
+        },
+        {
+          "param": "country",
+          "at": [
+            "query:siteCode"
+          ]
+        },
+        {
+          "param": "filter",
+          "at": [
+            "query:filter1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://searchapi.samsung.com/v6/front/b2c/product/finder/newhybris?type={type}&siteCode={country}&start=1&num=1&sort=recommended&filter1={filter}&onlyFilterInfoYN=N&keySummaryYN=N"
+      },
+      "match": {
+        "method": "GET",
+        "host": "searchapi.samsung.com",
+        "path": "/v6/front/b2c/product/finder/newhybris"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "response.resultData.common",
+        "pick": [
+          "total=totalRecord",
+          "country=siteCode"
+        ]
+      },
+      "params": [
+        {
+          "name": "country",
+          "type": "string",
+          "required": true,
+          "description": "Samsung's site code, as in samsung.com/uk/: us, uk, de, fr, es, it, in, ca, au",
+          "example": "uk",
+          "pattern": "[a-z]{2}(_[a-z]{2})?",
+          "hint": "the site's own code, e.g. uk or us"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "category code: 01010000 smartphones, 01020000 tablets, 01030000 watches, 01040000 earbuds, 01050000 phone accessories, 03010000 laptops, 04010000 TVs, 05010000 speakers and soundbars, 07010000 monitors, 08010000 washers and dryers, 08030000 fridges, 08080000 cooking, 08090000 dishwashers, 09010000 memory and storage",
+          "example": "01010000",
+          "pattern": "\\d{8}",
+          "hint": "8 digits, e.g. 01010000 for smartphones"
+        },
+        {
+          "name": "filter",
+          "type": "string",
+          "required": false,
+          "description": "a filter code from listFilters",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "country": "uk",
+            "type": "01010000",
+            "filter": "04i01"
+          },
+          "expect": "result",
+          "purpose": "one range is a part of the example's total"
+        }
+      ]
+    },
+    {
+      "name": "getModels",
+      "description": "Price and currency, stock, rating and review count of one or more exact models (colour and size) in a country.",
+      "request": {
+        "method": "GET",
+        "url": "https://searchapi.samsung.com/v6/front/b2c/product/card/detail/newhybris?siteCode=%7Bcountry%7D&modelList=%7BmodelCodes%7D&onlyRequestSkuYN=Y&keySummaryYN=N&specYN=N&commonCodeYN=N&saleSkuYN=N",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.samsung.com/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-site",
+          "origin": "https://www.samsung.com"
+        }
+      },
+      "slots": [
+        {
+          "param": "country",
+          "at": [
+            "query:siteCode"
+          ]
+        },
+        {
+          "param": "modelCodes",
+          "at": [
+            "query:modelList"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://searchapi.samsung.com/v6/front/b2c/product/card/detail/newhybris?siteCode={country}&modelList={modelCodes}&onlyRequestSkuYN=Y&keySummaryYN=N&specYN=N&commonCodeYN=N&saleSkuYN=N"
+      },
+      "match": {
+        "method": "GET",
+        "host": "searchapi.samsung.com",
+        "path": "/v6/front/b2c/product/card/detail/newhybris"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "response.resultData.productList[*].modelList",
+        "pick": [
+          "modelCode",
+          "title=displayName",
+          "options=fmyChipList[*].fmyChipLocalName",
+          "price=promotionPrice",
+          "listPrice=price",
+          "currency=priceCurrency",
+          "stock=stockStatusText",
+          "rating=ratings",
+          "reviewCount",
+          "path=originPdpUrl",
+          "section=originPdpUrl~^/[^/]+/([^/]+)/",
+          "family=originPdpUrl~^/[^/]+/[^/]+/([^/]+)/",
+          "slug=originPdpUrl~^/[^/]+/[^/]+/[^/]+/([^/]+)/$"
+        ]
+      },
+      "params": [
+        {
+          "name": "country",
+          "type": "string",
+          "required": true,
+          "description": "Samsung's site code, as in samsung.com/uk/: us, uk, de, fr, es, it, in, ca, au",
+          "example": "uk",
+          "pattern": "[a-z]{2}(_[a-z]{2})?",
+          "hint": "the site's own code, e.g. uk or us"
+        },
+        {
+          "name": "modelCodes",
+          "type": "string",
+          "required": true,
+          "description": "model codes from listProducts, joined with commas",
+          "example": "SM-S741BLGDEUB,SM-S948BZVGEUB",
+          "pattern": "[A-Z0-9][A-Z0-9/,-]*",
+          "hint": "capital letters, digits and dashes, e.g. SM-S741BLGDEUB"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "section",
+          "to": {
+            "op": "getSpecs",
+            "arg": "section"
+          }
+        },
+        {
+          "from": "family",
+          "to": {
+            "op": "getSpecs",
+            "arg": "family"
+          }
+        },
+        {
+          "from": "slug",
+          "to": {
+            "op": "getSpecs",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "section",
+          "to": {
+            "op": "getReviews",
+            "arg": "section"
+          }
+        },
+        {
+          "from": "family",
+          "to": {
+            "op": "getReviews",
+            "arg": "family"
+          }
+        },
+        {
+          "from": "slug",
+          "to": {
+            "op": "getReviews",
+            "arg": "slug"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "country": "us",
+            "modelCodes": "SM-F976UZKAXAA"
+          },
+          "expect": "result",
+          "purpose": "a US model"
+        }
+      ]
+    },
+    {
+      "name": "getSpecs",
+      "description": "One model's full specification table: name and value of every row.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.samsung.com/%7Bcountry%7D/%7Bsection%7D/%7Bfamily%7D/%7Bslug%7D/",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "country",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "section",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "family",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "slug",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.samsung.com/{country}/{section}/{family}/{slug}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.samsung.com",
+        "path": "/*/*/*/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html;charset=utf-8",
+        "html": {
+          "items": ".pdd32-product-spec__content-item",
+          "fields": {
+            "name": ".pdd32-product-spec__content-item-title",
+            "value": ".pdd32-product-spec__content-item-desc"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "country",
+          "type": "string",
+          "required": true,
+          "description": "Samsung's site code, as in samsung.com/uk/: us, uk, de, fr, es, it, in, ca, au",
+          "example": "uk",
+          "pattern": "[a-z]{2}(_[a-z]{2})?",
+          "hint": "the site's own code, e.g. uk or us"
+        },
+        {
+          "name": "section",
+          "type": "string",
+          "required": true,
+          "description": "section from listProducts or getModels, the first part of the product's path",
+          "example": "smartphones"
+        },
+        {
+          "name": "family",
+          "type": "string",
+          "required": true,
+          "description": "family from the same row, the second part of the path",
+          "example": "galaxy-s"
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "required": true,
+          "description": "slug from the same row, the last part of the path",
+          "example": "galaxy-s26-fe-pistachio-128gb-sm-s741blgdeub"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "country": "uk",
+            "section": "tvs",
+            "family": "micro-rgb",
+            "slug": "r95h-65-inch-4k-smart-tv-mre65r95hatxxu"
+          },
+          "expect": "result",
+          "purpose": "a TV"
+        },
+        {
+          "args": {
+            "country": "de",
+            "section": "smartphones",
+            "family": "galaxy-s",
+            "slug": "galaxy-s26-fe-pistachio-128gb-sm-s741blgdeub"
+          },
+          "expect": "result",
+          "purpose": "the German store"
+        }
+      ]
+    },
+    {
+      "name": "getReviews",
+      "description": "Customer reviews on a model's page (up to about 50): rating, title, text and date. getModels has the overall rating and count.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.samsung.com/%7Bcountry%7D/%7Bsection%7D/%7Bfamily%7D/%7Bslug%7D/",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "country",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "section",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "family",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "slug",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.samsung.com/{country}/{section}/{family}/{slug}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.samsung.com",
+        "path": "/*/*/*/*/"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html;charset=utf-8",
+        "extract": "review",
+        "pick": [
+          "rating=reviewRating.ratingValue",
+          "title=headline",
+          "text=reviewBody",
+          "date=datePublished"
+        ],
+        "embedded": {
+          "regex": "(\\{\"@type\":\"Product\",\"review\":\\[)"
+        }
+      },
+      "params": [
+        {
+          "name": "country",
+          "type": "string",
+          "required": true,
+          "description": "Samsung's site code, as in samsung.com/uk/: us, uk, de, fr, es, it, in, ca, au",
+          "example": "uk",
+          "pattern": "[a-z]{2}(_[a-z]{2})?",
+          "hint": "the site's own code, e.g. uk or us"
+        },
+        {
+          "name": "section",
+          "type": "string",
+          "required": true,
+          "description": "section from listProducts or getModels, the first part of the product's path",
+          "example": "smartphones"
+        },
+        {
+          "name": "family",
+          "type": "string",
+          "required": true,
+          "description": "family from the same row, the second part of the path",
+          "example": "galaxy-s"
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "required": true,
+          "description": "slug from the same row, the last part of the path",
+          "example": "galaxy-s26-fe-pistachio-128gb-sm-s741blgdeub"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "country": "uk",
+            "section": "tvs",
+            "family": "micro-rgb",
+            "slug": "r95h-65-inch-4k-smart-tv-mre65r95hatxxu"
+          },
+          "expect": "result",
+          "purpose": "a TV"
+        }
+      ]
+    }
+  ]
+}

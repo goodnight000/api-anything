@@ -202,7 +202,7 @@ describe("the CLI", () => {
       const bodies: Record<string, unknown> = {
         "/hostile": HOSTILE,
         "/big": BIG,
-        "/paged": { items: [{ id: 1 }], next: "p2" },
+        "/paged": { items: [{ id: 1 }], next: "p2", count: 61 },
         "/two": { a: [{ x: 1 }], b: [{ y: 2 }] },
       };
       if (!(path in bodies)) res.writeHead(500, { "content-type": "text/plain" }).end("broken");
@@ -226,7 +226,7 @@ describe("the CLI", () => {
               params: [{ name: "after", required: false }],
               slots: [{ param: "after", at: ["query:after"] }],
               request: { method: "GET", url: `${url}/paged?after=`, headers: {} },
-              paging: { param: "after", next: "next" },
+              paging: { param: "after", next: "next", total: "count" },
             },
           ),
           op("two"),
@@ -347,10 +347,11 @@ describe("the CLI", () => {
 
   test("a page of a longer list says so: in the summary, or on stderr beside the rows", async () => {
     const r = JSON.parse((await call("paged", "--out", join(OUT, "paged.tsv"))).stdout);
-    assert.deepEqual([r.rows, r.nextPage, r.hasMore], [1, "p2", true]);
+    assert.deepEqual([r.rows, r.nextPage, r.hasMore, r.total], [1, "p2", true, 61]);
     const shown = await call("paged", "--format", "tsv");
     assert.equal(shown.stdout, "id\n1\n");
     assert.match(shown.stderr, /one page.*"p2"/);
+    assert.match(shown.stderr, /the site counts 61 in all/);
   });
 
   test("rows that are not clear, a write, and flags that are not about rows are refused", async () => {

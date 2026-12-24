@@ -2,7 +2,7 @@
   "name": "greenhouse",
   "displayName": "Greenhouse job boards",
   "baseUrl": "https://job-boards.greenhouse.io",
-  "description": "Public Greenhouse-hosted company job boards and job descriptions.",
+  "description": "Open jobs of any company that hires through Greenhouse, including those that show them on their own careers page: search by word, department or office, with posting dates, full descriptions and pay ranges.",
   "operations": [
     {
       "name": "getJob",
@@ -93,15 +93,14 @@
       ]
     },
     {
-      "name": "listJobs",
-      "description": "List one page of a company’s open Greenhouse-hosted jobs.",
+      "name": "getJobDetails",
+      "description": "One Greenhouse job in full: title, location, description, posting date, application deadline and pay ranges when the company publishes them.",
       "request": {
         "method": "GET",
-        "url": "https://job-boards.greenhouse.io/%7Bcompany%7D?page=%7Bpage%7D",
+        "url": "https://job-boards.greenhouse.io/embed/job_app?for=%7Bcompany%7D&token=%7BjobId%7D",
         "headers": {
-          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
           "accept-language": "en-US,en;q=0.9",
-          "priority": "u=0, i",
           "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
           "sec-ch-ua-mobile": "?0",
           "sec-ch-ua-platform": "\"macOS\"",
@@ -117,36 +116,40 @@
         {
           "param": "company",
           "at": [
-            "path:0"
+            "query:for"
           ]
         },
         {
-          "param": "page",
+          "param": "jobId",
           "at": [
-            "query:page"
+            "query:token"
           ]
         }
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://job-boards.greenhouse.io/{company}?page={page}"
+        "url": "https://job-boards.greenhouse.io/embed/job_app?for={company}&token={jobId}"
       },
       "match": {
         "method": "GET",
         "host": "job-boards.greenhouse.io",
-        "path": "/*"
+        "path": "/embed/job_app"
       },
       "response": {
         "format": "embedded",
         "contentType": "text/html; charset=utf-8",
-        "extract": "state.loaderData[\"routes/$url_token\"].jobPosts.data",
+        "extract": "state.loaderData[\"routes/embed.job_app\"].jobPost",
         "pick": [
-          "jobId=id",
           "title",
-          "department=department.name",
-          "location",
-          "url=absolute_url",
-          "updatedAt=updated_at"
+          "location=job_post_location",
+          "description=content",
+          "introduction",
+          "conclusion",
+          "publishedAt=published_at",
+          "payRanges=pay_ranges",
+          "applicationDeadline=application_deadline",
+          "company=company_name",
+          "url=public_url"
         ],
         "embedded": {
           "regex": "window\\.__remixContext\\s*=\\s*([[{])"
@@ -157,18 +160,18 @@
           "name": "company",
           "type": "string",
           "required": true,
-          "description": "The board slug from job-boards.greenhouse.io/<company>.",
+          "description": "The board name: the last part of job-boards.greenhouse.io/<company>, or the for= value on a company's own careers page (stripe, airbnb, figma, anthropic).",
           "example": "anthropic",
-          "pattern": "[A-Za-z0-9_-]+"
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "the Greenhouse board name, such as stripe or anthropic"
         },
         {
-          "name": "page",
+          "name": "jobId",
           "type": "string",
-          "required": false,
-          "description": "One-based board page number, default 1.",
-          "example": "1",
-          "default": "1",
-          "pattern": "[1-9][0-9]*"
+          "required": true,
+          "description": "The numeric job id from listJobs or listAllJobs, or the gh_jid= value of a careers page link.",
+          "example": "4020350008",
+          "pattern": "[0-9]+"
         }
       ],
       "readOnly": true,
@@ -177,24 +180,612 @@
       "checks": [
         {
           "args": {
-            "company": "anthropic",
-            "page": "2"
+            "company": "stripe",
+            "jobId": "5416444"
           },
           "expect": "result",
-          "purpose": "A second company and later page."
+          "purpose": "A company whose board redirects to its own careers page."
         },
         {
           "args": {
-            "company": "zzqqnotacompany",
-            "page": "1"
+            "company": "stripe",
+            "jobId": "1"
           },
           "expect": "input",
-          "purpose": "A nonexistent public board."
+          "purpose": "A job that does not exist or has closed."
+        }
+      ]
+    },
+    {
+      "name": "listJobs",
+      "description": "One page (50) of a company's open jobs, also when the company shows them on its own careers page; narrow by word, department or office.",
+      "links": [
+        {
+          "from": "jobId",
+          "to": {
+            "op": "getJob",
+            "arg": "jobId"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://job-boards.greenhouse.io/embed/job_board?for=%7Bcompany%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "query:for"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "keyword",
+          "at": [
+            "query:keyword"
+          ]
+        },
+        {
+          "param": "departmentId",
+          "at": [
+            "query:departments[]"
+          ]
+        },
+        {
+          "param": "officeId",
+          "at": [
+            "query:offices[]"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://job-boards.greenhouse.io/embed/job_board?for={company}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "job-boards.greenhouse.io",
+        "path": "/embed/job_board"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "state.loaderData[\"routes/embed.job_board\"].jobPosts.data",
+        "pick": [
+          "jobId=id",
+          "title",
+          "department=department.name",
+          "departmentId=department.id",
+          "location",
+          "url=absolute_url",
+          "publishedAt=published_at",
+          "updatedAt=updated_at",
+          "requisitionId=requisition_id"
+        ],
+        "embedded": {
+          "regex": "window\\.__remixContext\\s*=\\s*([[{])"
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The board name: the last part of job-boards.greenhouse.io/<company>, or the for= value on a company's own careers page (stripe, airbnb, figma, anthropic).",
+          "example": "anthropic",
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "the Greenhouse board name, such as stripe or anthropic"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "One-based page number, default 1. A page has up to 50 jobs; countJobs says how many pages there are.",
+          "example": "1",
+          "default": "1",
+          "pattern": "[1-9][0-9]*"
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "description": "Words the board's own search box looks for, in the title and the text of a job."
+        },
+        {
+          "name": "departmentId",
+          "type": "string",
+          "required": false,
+          "description": "Only this department: an id from listDepartments.",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "officeId",
+          "type": "string",
+          "required": false,
+          "description": "Only this office or region: an id from listOffices.",
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "stripe",
+            "page": "2"
+          },
+          "expect": "result",
+          "purpose": "A later page of a company whose board redirects to its own careers page."
+        },
+        {
+          "args": {
+            "company": "stripe",
+            "keyword": "counsel",
+            "departmentId": "78722",
+            "officeId": "673"
+          },
+          "expect": "result",
+          "purpose": "Every filter set: each one leaves out jobs of the unfiltered board."
+        },
+        {
+          "args": {
+            "company": "stripe",
+            "keyword": "zzqqnosuchjob"
+          },
+          "expect": "empty",
+          "purpose": "A word no job holds."
+        },
+        {
+          "args": {
+            "company": "zzqqnotacompany"
+          },
+          "expect": "input",
+          "purpose": "A board that does not exist."
         }
       ],
       "paging": {
         "param": "page"
       }
+    },
+    {
+      "name": "countJobs",
+      "description": "How many open jobs a company has on Greenhouse, in all or for one word, department or office, and how many listJobs pages they fill.",
+      "request": {
+        "method": "GET",
+        "url": "https://job-boards.greenhouse.io/embed/job_board?for=%7Bcompany%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "query:for"
+          ]
+        },
+        {
+          "param": "keyword",
+          "at": [
+            "query:keyword"
+          ]
+        },
+        {
+          "param": "departmentId",
+          "at": [
+            "query:departments[]"
+          ]
+        },
+        {
+          "param": "officeId",
+          "at": [
+            "query:offices[]"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://job-boards.greenhouse.io/embed/job_board?for={company}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "job-boards.greenhouse.io",
+        "path": "/embed/job_board"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "state.loaderData[\"routes/embed.job_board\"].jobPosts",
+        "pick": [
+          "total",
+          "totalPages=total_pages"
+        ],
+        "embedded": {
+          "regex": "window\\.__remixContext\\s*=\\s*([[{])"
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The board name: the last part of job-boards.greenhouse.io/<company>, or the for= value on a company's own careers page (stripe, airbnb, figma, anthropic).",
+          "example": "stripe",
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "the Greenhouse board name, such as stripe or anthropic"
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "description": "Words the board's own search box looks for, in the title and the text of a job."
+        },
+        {
+          "name": "departmentId",
+          "type": "string",
+          "required": false,
+          "description": "Only this department: an id from listDepartments.",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "officeId",
+          "type": "string",
+          "required": false,
+          "description": "Only this office or region: an id from listOffices.",
+          "pattern": "[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "airbnb",
+            "keyword": "engineer"
+          },
+          "expect": "result",
+          "purpose": "A second company, narrowed by a word."
+        },
+        {
+          "args": {
+            "company": "zzqqnotacompany"
+          },
+          "expect": "input",
+          "purpose": "A board that does not exist."
+        }
+      ]
+    },
+    {
+      "name": "listAllJobs",
+      "description": "Every open job of a company in one answer, with its posting date; keep only those posted between two dates.",
+      "links": [
+        {
+          "from": "jobId",
+          "to": {
+            "op": "getJob",
+            "arg": "jobId"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://boards-api.greenhouse.io/v1/boards/%7Bcompany%7D/jobs",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://boards-api.greenhouse.io/v1/boards/{company}/jobs"
+      },
+      "match": {
+        "method": "GET",
+        "host": "boards-api.greenhouse.io",
+        "path": "/v1/boards/*/jobs"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "jobs",
+        "pick": [
+          "jobId=id",
+          "title",
+          "location=location.name",
+          "publishedAt=first_published~^(\\d{4}-\\d{2}-\\d{2})",
+          "updatedAt=updated_at",
+          "applicationDeadline=application_deadline",
+          "requisitionId=requisition_id",
+          "company=company_name",
+          "url=absolute_url"
+        ],
+        "range": {
+          "field": "publishedAt",
+          "from": "postedFrom",
+          "to": "postedTo"
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The board name: the last part of job-boards.greenhouse.io/<company>, or the for= value on a company's own careers page (stripe, airbnb, figma, anthropic).",
+          "example": "figma",
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "the Greenhouse board name, such as stripe or anthropic"
+        },
+        {
+          "name": "postedFrom",
+          "type": "string",
+          "required": false,
+          "description": "Leave out jobs first published before this date (YYYY-MM-DD).",
+          "default": "2000-01-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "postedTo",
+          "type": "string",
+          "required": false,
+          "description": "Leave out jobs first published after this date (YYYY-MM-DD).",
+          "default": "2099-12-31",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "a date as YYYY-MM-DD"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "databricks",
+            "postedFrom": "2026-01-01",
+            "postedTo": "2026-11-30"
+          },
+          "expect": "result",
+          "purpose": "Leaves out jobs posted in December 2026 and before 2026."
+        },
+        {
+          "args": {
+            "company": "figma",
+            "postedFrom": "2001-01-01",
+            "postedTo": "2001-01-02"
+          },
+          "expect": "empty",
+          "purpose": "No job is that old."
+        },
+        {
+          "args": {
+            "company": "zzqqnotacompany"
+          },
+          "expect": "input",
+          "purpose": "A board that does not exist."
+        }
+      ]
+    },
+    {
+      "name": "listDepartments",
+      "description": "A company's departments that have open jobs, with the id listJobs filters by.",
+      "links": [
+        {
+          "from": "departmentId",
+          "to": {
+            "op": "listJobs",
+            "arg": "departmentId"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://job-boards.greenhouse.io/embed/job_board?for=%7Bcompany%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "query:for"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://job-boards.greenhouse.io/embed/job_board?for={company}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "job-boards.greenhouse.io",
+        "path": "/embed/job_board"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "state.loaderData[\"routes/embed.job_board\"].departments",
+        "pick": [
+          "departmentId=id",
+          "name"
+        ],
+        "embedded": {
+          "regex": "window\\.__remixContext\\s*=\\s*([[{])"
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The board name: the last part of job-boards.greenhouse.io/<company>, or the for= value on a company's own careers page (stripe, airbnb, figma, anthropic).",
+          "example": "stripe",
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "the Greenhouse board name, such as stripe or anthropic"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "anthropic"
+          },
+          "expect": "result",
+          "purpose": "A second company."
+        },
+        {
+          "args": {
+            "company": "zzqqnotacompany"
+          },
+          "expect": "input",
+          "purpose": "A board that does not exist."
+        }
+      ]
+    },
+    {
+      "name": "listOffices",
+      "description": "A company's offices and regions as a tree, with the id listJobs filters by.",
+      "links": [
+        {
+          "from": "officeId",
+          "to": {
+            "op": "listJobs",
+            "arg": "officeId"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://job-boards.greenhouse.io/embed/job_board?for=%7Bcompany%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "query:for"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://job-boards.greenhouse.io/embed/job_board?for={company}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "job-boards.greenhouse.io",
+        "path": "/embed/job_board"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "state.loaderData[\"routes/embed.job_board\"].offices",
+        "pick": [
+          "officeId=id",
+          "name",
+          "children"
+        ],
+        "embedded": {
+          "regex": "window\\.__remixContext\\s*=\\s*([[{])"
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "The board name: the last part of job-boards.greenhouse.io/<company>, or the for= value on a company's own careers page (stripe, airbnb, figma, anthropic).",
+          "example": "stripe",
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "the Greenhouse board name, such as stripe or anthropic"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "anthropic"
+          },
+          "expect": "result",
+          "purpose": "A second company, whose offices have no regions."
+        },
+        {
+          "args": {
+            "company": "zzqqnotacompany"
+          },
+          "expect": "input",
+          "purpose": "A board that does not exist."
+        }
+      ]
     }
   ]
 }

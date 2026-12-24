@@ -1,0 +1,808 @@
+{
+  "name": "newegg",
+  "displayName": "Newegg",
+  "baseUrl": "https://www.newegg.com",
+  "description": "Newegg US, signed out: search computer parts and electronics with filters, compare specs, prices in USD, stock, marketplace sellers' offers and customer reviews.",
+  "operations": [
+    {
+      "name": "searchProducts",
+      "description": "Search Newegg: products with price (USD), stock, rating, review count and seller, up to 36 a page. Narrow with filterIds (from searchFilters) and priceRange.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.newegg.com/p/pl?d=%7Bquery%7D&N=%7BfilterIds%7D&LeftPriceRange=%7BpriceRange%7D&Order=%7Bsort%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:d"
+          ]
+        },
+        {
+          "param": "filterIds",
+          "at": [
+            "query:N"
+          ]
+        },
+        {
+          "param": "priceRange",
+          "at": [
+            "query:LeftPriceRange"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:Order"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.newegg.com/p/pl?d={query}&N={filterIds}&LeftPriceRange={priceRange}&Order={sort}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.newegg.com",
+        "path": "/p/pl"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "Products",
+        "pick": [
+          "itemNumber=ItemCell.Item",
+          "title=ItemCell.Description.Title",
+          "brand=ItemCell.ItemManufactory.Manufactory",
+          "model=ItemCell.Model",
+          "price=ItemCell.FinalPrice",
+          "listPrice=ItemCell.UnitCost",
+          "shipping=ItemCell.ShippingCharge",
+          "inStock=ItemCell.Instock",
+          "rating=ItemCell.Review.RatingOneDecimal",
+          "reviewCount=ItemCell.Review.HumanRating",
+          "seller=ItemCell.Seller.SellerName",
+          "itemGroupId=ItemCell.ItemGroupID"
+        ],
+        "embedded": {
+          "regex": "window\\.__initialState__ = (\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "rtx 5070"
+        },
+        {
+          "name": "filterIds",
+          "type": "string",
+          "required": false,
+          "description": "filter ids from searchFilters, space separated: 50001312 is MSI, 8000 is sold by Newegg",
+          "pattern": "|\\d[\\d ]*",
+          "hint": "ids from searchFilters separated by spaces, e.g. 50001312 8000",
+          "default": ""
+        },
+        {
+          "name": "priceRange",
+          "type": "string",
+          "required": false,
+          "description": "lowest and highest price in USD with a space between: 600 900",
+          "pattern": "|\\d+ \\d+",
+          "hint": "two whole numbers with a space, e.g. 600 900",
+          "default": ""
+        },
+        {
+          "name": "sort",
+          "type": "number",
+          "required": false,
+          "description": "0 featured, 1 lowest price, 2 highest price, 3 best selling, 4 best rating, 5 most reviews",
+          "default": 0,
+          "enum": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "page number, up to 36 products a page",
+          "default": 1,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "itemNumber",
+          "to": {
+            "op": "getProduct",
+            "arg": "itemNumber"
+          }
+        },
+        {
+          "from": "itemNumber",
+          "to": {
+            "op": "listOffers",
+            "arg": "itemNumber"
+          }
+        },
+        {
+          "from": "itemNumber",
+          "to": {
+            "op": "getReviews",
+            "arg": "itemNumber"
+          }
+        },
+        {
+          "from": "itemGroupId",
+          "to": {
+            "op": "getReviews",
+            "arg": "itemGroupId"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "query": "rtx 5070",
+            "filterIds": "50001312",
+            "priceRange": "600 1000",
+            "sort": 1
+          },
+          "expect": "result",
+          "purpose": "MSI only, 600-1000 USD, cheapest first, page 1 of a narrower list than the example"
+        },
+        {
+          "args": {
+            "query": "nvme ssd",
+            "page": 2,
+            "sort": 4
+          },
+          "expect": "result",
+          "purpose": "a second page of another query"
+        },
+        {
+          "args": {
+            "query": "rtx 5070",
+            "priceRange": "cheap"
+          },
+          "expect": "input",
+          "purpose": "a price range needs two numbers"
+        }
+      ]
+    },
+    {
+      "name": "searchFilters",
+      "description": "The filters Newegg offers for a search (brand, sold by, specs such as memory size): each filter's options and, in the same order, their ids for filterIds.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.newegg.com/p/pl?d=%7Bquery%7D&N=%7BfilterIds%7D&LeftPriceRange=%7BpriceRange%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:d"
+          ]
+        },
+        {
+          "param": "filterIds",
+          "at": [
+            "query:N"
+          ]
+        },
+        {
+          "param": "priceRange",
+          "at": [
+            "query:LeftPriceRange"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.newegg.com/p/pl?d={query}&N={filterIds}&LeftPriceRange={priceRange}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.newegg.com",
+        "path": "/p/pl"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "PropertyList",
+        "pick": [
+          "filter=Name",
+          "options=Children[*].Name",
+          "ids=Children[*].NValue"
+        ],
+        "embedded": {
+          "regex": "window\\.__initialState__ = (\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "rtx 5070"
+        },
+        {
+          "name": "filterIds",
+          "type": "string",
+          "required": false,
+          "description": "filter ids from searchFilters, space separated: 50001312 is MSI, 8000 is sold by Newegg",
+          "pattern": "|\\d[\\d ]*",
+          "hint": "ids from searchFilters separated by spaces, e.g. 50001312 8000",
+          "default": ""
+        },
+        {
+          "name": "priceRange",
+          "type": "string",
+          "required": false,
+          "description": "lowest and highest price in USD with a space between: 600 900",
+          "pattern": "|\\d+ \\d+",
+          "hint": "two whole numbers with a space, e.g. 600 900",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "ryzen",
+            "priceRange": "100 300"
+          },
+          "expect": "result",
+          "purpose": "another category offers other filters"
+        }
+      ]
+    },
+    {
+      "name": "countResults",
+      "description": "How many products match a search, and the categories they fall in with their ids (usable in filterIds).",
+      "request": {
+        "method": "GET",
+        "url": "https://www.newegg.com/p/pl?d=%7Bquery%7D&N=%7BfilterIds%7D&LeftPriceRange=%7BpriceRange%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:d"
+          ]
+        },
+        {
+          "param": "filterIds",
+          "at": [
+            "query:N"
+          ]
+        },
+        {
+          "param": "priceRange",
+          "at": [
+            "query:LeftPriceRange"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.newegg.com/p/pl?d={query}&N={filterIds}&LeftPriceRange={priceRange}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.newegg.com",
+        "path": "/p/pl"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "total=TotalItemCount",
+          "categories=NavigationList[*].Children[*].Name",
+          "categoryIds=NavigationList[*].Children[*].NValue"
+        ],
+        "embedded": {
+          "regex": "window\\.__initialState__ = (\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "rtx 5070"
+        },
+        {
+          "name": "filterIds",
+          "type": "string",
+          "required": false,
+          "description": "filter ids from searchFilters, space separated: 50001312 is MSI, 8000 is sold by Newegg",
+          "pattern": "|\\d[\\d ]*",
+          "hint": "ids from searchFilters separated by spaces, e.g. 50001312 8000",
+          "default": ""
+        },
+        {
+          "name": "priceRange",
+          "type": "string",
+          "required": false,
+          "description": "lowest and highest price in USD with a space between: 600 900",
+          "pattern": "|\\d+ \\d+",
+          "hint": "two whole numbers with a space, e.g. 600 900",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "rtx 5070",
+            "filterIds": "50001312 8000",
+            "priceRange": "600 1000"
+          },
+          "expect": "result",
+          "purpose": "MSI and sold by Newegg leave fewer than the example's total"
+        }
+      ]
+    },
+    {
+      "name": "getProduct",
+      "description": "One product: price (USD), 30-day low, stock and quantity, rating and count, seller, and its spec table as Key/Value pairs.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.newegg.com/p/%7BitemNumber%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "itemNumber",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.newegg.com/p/{itemNumber}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.newegg.com",
+        "path": "/p/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "ItemDetail",
+        "pick": [
+          "itemNumber=Item",
+          "title=Description.Title",
+          "brand=ItemManufactory.Manufactory",
+          "model=Model",
+          "upc=UPCCode",
+          "price=FinalPrice",
+          "listPrice=UnitCost",
+          "lowestPrice30Days=LowestPrice30Days",
+          "shipping=ShippingCharge",
+          "inStock=Instock",
+          "quantityAvailable=Qty",
+          "limitPerCustomer=LimitQuantity",
+          "rating=Review.RatingOneDecimal",
+          "reviewCount=Review.HumanRating",
+          "seller=Seller.SellerName",
+          "shipsFrom=ShipFromCountryName",
+          "category=Subcategory.SubcategoryDescription",
+          "highlights=Description.BulletDescription",
+          "itemGroupId=ItemGroupID",
+          "specs=DetailSpecificationObject.Groups[*].Properties"
+        ],
+        "embedded": {
+          "regex": "window\\.__initialState__ = (\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "itemNumber",
+          "type": "string",
+          "required": true,
+          "description": "Newegg item number: itemNumber from searchProducts (14-137-931, 9SIA..., 1FT-000M-00474) or the code after /p/ in a product link (N82E16814137931)",
+          "example": "14-137-931",
+          "pattern": "[A-Za-z0-9-]{5,30}",
+          "hint": "a Newegg item number, e.g. 14-137-931"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "itemNumber",
+          "to": {
+            "op": "listOffers",
+            "arg": "itemNumber"
+          }
+        },
+        {
+          "from": "itemNumber",
+          "to": {
+            "op": "getReviews",
+            "arg": "itemNumber"
+          }
+        },
+        {
+          "from": "itemGroupId",
+          "to": {
+            "op": "getReviews",
+            "arg": "itemGroupId"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "itemNumber": "14-932-768"
+          },
+          "expect": "result",
+          "purpose": "a different maker's card"
+        },
+        {
+          "args": {
+            "itemNumber": "N82E16800000000"
+          },
+          "expect": "input",
+          "purpose": "no such item"
+        }
+      ]
+    },
+    {
+      "name": "listOffers",
+      "description": "Every seller's offer for one product, Newegg first: unitPrice and instantSavings (USD), shipping, stock, seller rating and where it ships from.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.newegg.com/product/api/MoreBuyingOptions?ParentItem=%7BitemNumber%7D&TabType=0&SortBy=0&FilterBy=&PageNum=1&PageSize=50",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.newegg.com/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-origin"
+        }
+      },
+      "slots": [
+        {
+          "param": "itemNumber",
+          "at": [
+            "query:ParentItem"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.newegg.com/p/{itemNumber}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.newegg.com",
+        "path": "/product/api/MoreBuyingOptions"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "ItemInfo",
+        "pick": [
+          "itemNumber=Item",
+          "unitPrice=UnitCost",
+          "instantSavings=InstantRebateAmount",
+          "shipping=ShippingCharge",
+          "inStock=Instock",
+          "seller=Seller.SellerName",
+          "sellerRating=Seller.SellerRatingOneDecimal",
+          "sellerReviewCount=Seller.SellerReviewCount",
+          "shipsFrom=ShipFromCountryName",
+          "refurbished=Feature.IsRefurbished",
+          "openBox=Feature.IsOpenBoxed"
+        ]
+      },
+      "params": [
+        {
+          "name": "itemNumber",
+          "type": "string",
+          "required": true,
+          "description": "Newegg item number: itemNumber from searchProducts (14-137-931, 9SIA..., 1FT-000M-00474) or the code after /p/ in a product link (N82E16814137931)",
+          "example": "14-137-931",
+          "pattern": "[A-Za-z0-9-]{5,30}",
+          "hint": "a Newegg item number, e.g. 14-137-931"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "itemNumber": "14-932-768"
+          },
+          "expect": "result",
+          "purpose": "a different product has other sellers"
+        }
+      ]
+    },
+    {
+      "name": "getReviews",
+      "description": "Written customer reviews, 25 a page: rating, title, date, pros, cons, comments and helpful votes. Sort them or keep one star rating.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.newegg.com/product/api/ProductReview?reviewRequestStr=%7B%22IsGetSummary%22%3Atrue%2C%22IsGetTopReview%22%3Afalse%2C%22IsGetItemProperty%22%3Atrue%2C%22IsGetAllReviewCategory%22%3Afalse%2C%22IsSearchWithoutStatistics%22%3Afalse%2C%22IsGetFilterCount%22%3Afalse%2C%22IsGetFeatures%22%3Atrue%2C%22SearchProperty%22%3A%7B%22CombineGroup%22%3A3%2C%22FilterDate%22%3A0%2C%22IsB2BExclusiveReviews%22%3Afalse%2C%22IsBestCritialReview%22%3Afalse%2C%22IsBestFavorableReview%22%3Afalse%2C%22IsItemMarkOnly%22%3Afalse%2C%22IsProductReviewSearch%22%3Atrue%2C%22IsPurchaserReviewOnly%22%3Afalse%2C%22IsResponsiveSite%22%3Afalse%2C%22IsSmartPhone%22%3Afalse%2C%22IsVendorResponse%22%3Afalse%2C%22IsVideoReviewOnly%22%3Afalse%2C%22ItemGroupId%22%3A208725559%2C%22ItemNumber%22%3A%2214-137-931%22%2C%22NeweggItemNumber%22%3A%22%22%2C%22PageIndex%22%3A1%2C%22PerPageItemCount%22%3A25%2C%22RatingReviewDisplayType%22%3A0%2C%22ReviewTimeFilterType%22%3A0%2C%22RatingType%22%3A-1%2C%22ReviewType%22%3A3%2C%22SearchKeywords%22%3A%22%22%2C%22SearchLanguage%22%3A%22%22%2C%22SellerId%22%3A%22%22%2C%22SortOrderType%22%3A1%2C%22SubCategoryId%22%3A%2248%22%2C%22TransNumber%22%3A0%2C%22WithImage%22%3Afalse%2C%22HotKeyword%22%3A%22%22%7D%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.newegg.com/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-origin"
+        }
+      },
+      "slots": [
+        {
+          "param": "itemNumber",
+          "at": [
+            "query:reviewRequestStr",
+            "json:/SearchProperty/ItemNumber"
+          ]
+        },
+        {
+          "param": "itemNumber",
+          "at": [
+            "query:reviewRequestStr",
+            "json:/SearchProperty/NeweggItemNumber"
+          ]
+        },
+        {
+          "param": "itemGroupId",
+          "at": [
+            "query:reviewRequestStr",
+            "json:/SearchProperty/ItemGroupId"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:reviewRequestStr",
+            "json:/SearchProperty/SortOrderType"
+          ]
+        },
+        {
+          "param": "rating",
+          "at": [
+            "query:reviewRequestStr",
+            "json:/SearchProperty/RatingType"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:reviewRequestStr",
+            "json:/SearchProperty/PageIndex"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.newegg.com/p/{itemNumber}",
+        "steps": [
+          {
+            "action": "wait",
+            "ms": 2500
+          },
+          {
+            "action": "click",
+            "selector": ".tab-nav[data-nav=Reviews]"
+          },
+          {
+            "action": "wait",
+            "ms": 2500
+          }
+        ]
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.newegg.com",
+        "path": "/product/api/ProductReview"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "SearchResult.CustomerReviewList",
+        "pick": [
+          "title=Title",
+          "rating=Rating",
+          "date=InDate",
+          "pros=Pros",
+          "cons=Cons",
+          "comments=Comments",
+          "verifiedOwner=HasPurchased",
+          "helpfulVotes=TotalConsented",
+          "votes=TotalVoting",
+          "itemNumber=Item",
+          "itemTitle=ItemDescription"
+        ]
+      },
+      "params": [
+        {
+          "name": "itemNumber",
+          "type": "string",
+          "required": true,
+          "description": "Newegg item number: itemNumber from searchProducts (14-137-931, 9SIA..., 1FT-000M-00474) or the code after /p/ in a product link (N82E16814137931)",
+          "example": "14-137-931",
+          "pattern": "[A-Za-z0-9-]{5,30}",
+          "hint": "a Newegg item number, e.g. 14-137-931"
+        },
+        {
+          "name": "itemGroupId",
+          "type": "number",
+          "required": true,
+          "description": "itemGroupId from getProduct or searchProducts: the product family, whose reviews the product page shows. 0 returns the reviews of this exact item only",
+          "example": 208725559,
+          "min": 0
+        },
+        {
+          "name": "sort",
+          "type": "number",
+          "required": false,
+          "description": "1 most helpful, 0 newest, 2 highest rated, 3 lowest rated, 5 longest owned",
+          "default": 1,
+          "enum": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "5"
+          ]
+        },
+        {
+          "name": "rating",
+          "type": "number",
+          "required": false,
+          "description": "only reviews with this many eggs (stars), 1 to 5; -1 is all",
+          "default": -1,
+          "enum": [
+            "-1",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "page number, 25 reviews a page",
+          "default": 1,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      },
+      "checks": [
+        {
+          "args": {
+            "itemNumber": "14-932-768",
+            "itemGroupId": 0,
+            "sort": 0,
+            "rating": 5
+          },
+          "expect": "result",
+          "purpose": "one item only, newest first, five stars"
+        },
+        {
+          "args": {
+            "itemNumber": "14-137-931",
+            "itemGroupId": 0,
+            "sort": 3
+          },
+          "expect": "result",
+          "purpose": "group 0 of another item"
+        },
+        {
+          "args": {
+            "itemNumber": "9SIA2W0MA03919",
+            "itemGroupId": 0
+          },
+          "expect": "empty",
+          "purpose": "a marketplace listing with no reviews"
+        }
+      ]
+    }
+  ]
+}

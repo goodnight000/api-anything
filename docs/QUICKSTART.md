@@ -128,8 +128,8 @@ When the pick is wrong, call it again with the result's `captures` (no browser) 
 `pickRequest` or a recipe.
 
 ```sh
-api-anything learn 'https://lobste.rs/domains/{domain}' \
-  --args domain=github.com --args2 domain=arxiv.org --args3 domain=youtube.com
+api-anything learn 'https://lobste.rs/t/{tag}' \
+  --args tag=python --args2 tag=rust --args3 tag=security
 ```
 
 For a site that needs more than one page load per value, tell an agent with a shell what you want
