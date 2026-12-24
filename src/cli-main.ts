@@ -1866,33 +1866,17 @@ async function cmdContext({ pos, v }: Parsed): Promise<number> {
       `--budget must be an integer from 200 to 4000, got "${v.budget}"`,
       "api-anything context book ratings --budget 1600",
     );
-  const { contextOf } = await import("./context.js");
+  const { contextOf, contextSaid, contextTop } = await import("./context.js");
   const c = contextOf(query, {
     ...(budget !== undefined ? { budget } : {}),
     ...(v.site ? { site: v.site } : {}),
   });
-  const top = c.sites[0];
-  const op = top?.ops.find((x) => x.named) ?? top?.ops[0];
-  // The graph counts directly named ops before the budget trims the list, so a site-only question
-  // does not start recommending a single op just because that op survived rendering.
-  const namedCount = top ? (top.namedOpCount ?? (top.ops.some((x) => x.named) ? 1 : 0)) : 0;
-  const siteOnly = !!top && !!top.named && namedCount === 0 && (top.opCount ?? top.ops.length) > 1;
+  const { top, op, siteOnly } = contextTop(c);
   const also = c.also.length ? " The also list holds other sites that may fit better." : "";
   out({
     ok: true,
     query,
-    text: c.text,
-    sites: c.sites,
-    also: c.also,
-    ...(c.truncated ? { truncated: "budget" } : {}),
-    stats: {
-      nodes: c.stats.nodes,
-      edges: c.stats.edges,
-      loadMs: c.stats.loadMs,
-      queryMs: c.stats.queryMs,
-      cached: c.stats.cached,
-      chars: c.chars,
-    },
+    ...contextSaid(c),
     next: !top
       ? "nothing on this machine matched: api-anything search asks the shared catalog, or api-anything learn learns the page"
       : siteOnly

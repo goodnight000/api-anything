@@ -16,7 +16,7 @@ import { AttachError, attached, userSessions } from "./attach.js";
 import { idleWork } from "./background.js";
 import { BATCH_CONCURRENCY, BatchItemSchema, callReads } from "./batch.js";
 import { closeBrowser, keepBrowserWarm, ProfileInUse } from "./browser.js";
-import { type ContextAnswer, contextOf } from "./context.js";
+import { type ContextAnswer, contextOf, contextSaid, contextTop } from "./context.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { describeOperation, inputSchema } from "./describe.js";
 import { type CallOptions, call, type NextCall } from "./execute.js";
@@ -541,17 +541,12 @@ function readsAt(query: string, site?: string) {
 
 /** The `find_context` answer, shared with the offline benchmark so it measures the real MCP payload. */
 export function findContextReply(c: ContextAnswer, query: string, at?: ReturnType<typeof readsAt>): Reply {
-  const top = c.sites[0];
-  const op = top?.ops.find((x) => x.named) ?? top?.ops[0];
+  const { top, op, siteOnly: named } = contextTop(c);
   const needs = op ? op.args.filter((a) => a.required).map((a) => a.name) : [];
   const args = Object.fromEntries(needs.map((n) => [n, "<value>"]));
   const tool = op?.write ? "call_write_operation" : "call_operation";
-  // The graph counts directly named ops before the text budget trims the list: a site-only question
-  // stays site-only even when only one operation survives rendering.
-  const namedCount = top ? (top.namedOpCount ?? (top.ops.some((x) => x.named) ? 1 : 0)) : 0;
   // an address names a page, never a write to send: with no read of that page the ops are the agent's to list
-  const pageOnly = !at && !!op?.write && !!addressOf(query);
-  const siteOnly = !!top && ((!!top.named && namedCount === 0 && (top.opCount ?? top.ops.length) > 1) || pageOnly);
+  const siteOnly = named || (!at && !!op?.write && !!addressOf(query));
   const also = c.also.length ? "; the also list is other sites that may fit better" : "";
   const next = !top
     ? "nothing in this machine's catalog matched: call find_sites with the same query to ask the shared catalog, or learn_site the page."
@@ -562,18 +557,7 @@ export function findContextReply(c: ContextAnswer, query: string, at?: ReturnTyp
     ok: true,
     query: shownQuery(query, at?.redacted),
     ...(at ? { candidates: at.candidates } : {}),
-    text: c.text,
-    sites: c.sites,
-    also: c.also,
-    ...(c.truncated ? { truncated: "budget" } : {}),
-    stats: {
-      nodes: c.stats.nodes,
-      edges: c.stats.edges,
-      loadMs: c.stats.loadMs,
-      queryMs: c.stats.queryMs,
-      cached: c.stats.cached,
-      chars: c.chars,
-    },
+    ...contextSaid(c),
     next: at?.next ?? next,
     // A write is named in `next`, with its warning, and never as a step to run: a ranked guess must
     // not be one tool call away from changing something on the site.
