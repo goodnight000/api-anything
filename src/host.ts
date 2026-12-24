@@ -7,7 +7,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { closeIdleBrowser } from "./browser.js";
-import { setAt, templateRefs } from "./codec.js";
+import { setAt, slotRefs } from "./codec.js";
 import { describeOperation, type OperationDescription } from "./describe.js";
 import { siteOf } from "./domain.js";
 import {
@@ -362,7 +362,7 @@ function previewSession(op: Operation, effective: Session, stored: Session, bare
   } catch {
     return shown; // buildRequest reports the URL
   }
-  const refs = op.slots.flatMap((s) => [...(s.ref ? [s.ref] : []), ...(s.template ? templateRefs(s.template) : [])]);
+  const refs = op.slots.flatMap(slotRefs);
   const named = (kind: string) =>
     new Set(refs.flatMap((ref) => (ref.startsWith(`${kind}:`) ? [ref.slice(kind.length + 1)] : [])));
   const absent = tier === 3 ? [...named("session")].filter((name) => !Object.hasOwn(stored.values, name)) : [];

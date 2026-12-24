@@ -1,6 +1,6 @@
 /** Classify every response, never by status code alone. See DESIGN.md "Failure classifier". */
 import type { HTMLElement } from "node-html-parser";
-import { BodyTooDeep, decode, templateRefs } from "./codec.js";
+import { BodyTooDeep, decode, holdsRef } from "./codec.js";
 import { outputOf } from "./describe.js";
 import { siteOf } from "./domain.js";
 import {
@@ -669,9 +669,7 @@ export function consentPage(asked: string, landed: string, page: Observed): bool
 }
 
 /** The op holds a credential or was learned signed in: a page it is sent to instead is the account's to finish. */
-export const signedInRead = (op: Operation) =>
-  op.learnedLoggedIn === true ||
-  op.slots.some((s) => !!s.ref || (s.template !== undefined && templateRefs(s.template).length > 0));
+export const signedInRead = (op: Operation) => op.learnedLoggedIn === true || op.slots.some(holdsRef);
 
 /** A path as the learned shape keys it: `a[0].b` and `a[*].b` -> `a[].b`, `a["x.y"]` -> `a.x.y`. */
 export const shapeKey = (path: string) =>

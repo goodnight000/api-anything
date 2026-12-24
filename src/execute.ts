@@ -17,7 +17,7 @@ import {
 import { BudgetSpent, limited, PaceConfigError, type SendBudget, sitePace } from "./budget.js";
 import { type Changes, capChanges, changesOf } from "./changes.js";
 import { type Class, judge, signedInRead } from "./classify.js";
-import { asText, fillTemplate, templateRefs } from "./codec.js";
+import { asText, fillTemplate, holdsRef, slotRefs } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { getPath, isEmpty, MAX_PAGE_ELEMENTS, withinRange } from "./extract.js";
 import { answersFile, type FileData, fileCap, hideName, isFileRead, tierTwoOnly } from "./files.js";
@@ -48,7 +48,6 @@ import {
   buildRequest,
   carriesSessionRefs,
   exampleArgs,
-  holdsRef,
   MAX_BODY_BYTES,
   nextHop,
   pace,
@@ -358,10 +357,7 @@ const SERVER_TRANSIENT_RETRIES = 2;
  * follow-up, with nothing to tell the two apart: never proof.
  */
 /** A session value (a bearer, a page-issued token) goes into the request, whole or inside a template. */
-const holdsSessionValue = (op: Operation) =>
-  op.slots.some(
-    (s) => s.ref?.startsWith("session:") || templateRefs(s.template ?? "").some((r) => r.startsWith("session:")),
-  );
+const holdsSessionValue = (op: Operation) => op.slots.flatMap(slotRefs).some((r) => r.startsWith("session:"));
 
 const notRun = (a?: Attempt) => a?.status !== undefined && NOT_EXECUTED.has(a.status) && !a.redirected && a.tier !== 3;
 

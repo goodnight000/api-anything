@@ -16,6 +16,7 @@ import {
   multipartFileFields,
   type Step,
   setAt,
+  slotRefs,
   templateRefs,
   type WalkNotes,
   walk,
@@ -1332,7 +1333,7 @@ function sentWhole(refs: Refs, held: Set<string>): void {
     }
     refs.slots = refs.slots.filter((s) => !inside(whole, s));
   }
-  const used = new Set(refs.slots.flatMap((s) => [s.ref, ...templateRefs(s.template ?? "")]));
+  const used = new Set(refs.slots.flatMap(slotRefs));
   for (const name of Object.keys(refs.sessionValues)) if (!used.has(`session:${name}`)) delete refs.sessionValues[name];
 }
 
@@ -1890,7 +1891,7 @@ export function asGenerated(
     ...t.slots.filter((s) => !gens.has(key(s.at))),
     ...places.map((at) => ({ gen: "uuid" as const, at })),
   ];
-  const used = new Set(slots.flatMap((s) => [s.ref, ...templateRefs(s.template ?? "")]));
+  const used = new Set(slots.flatMap(slotRefs));
   for (const name of Object.keys(sessionValues)) if (!used.has(`session:${name}`)) delete sessionValues[name];
   return {
     request: places.reduce((r, at) => setAt(r, at, ""), t.request),
@@ -2118,10 +2119,7 @@ function learnLookup(
   }
   const op = l.operation;
   if (op.minTier > 1) return "changes between the runs without an arg change (a nonce)";
-  const held = op.slots.find(
-    (s) =>
-      s.gen || s.ref?.startsWith("session:") || templateRefs(s.template ?? "").some((r) => r.startsWith("session:")),
-  );
+  const held = op.slots.find((s) => s.gen || slotRefs(s).some((r) => r.startsWith("session:")));
   if (held) return `needs ${held.gen ? "a value the page makes" : "a stored session value"} at ${held.at.join(" > ")}`;
   return {
     from: { request: op.request, slots: op.slots.map(({ gen: _g, from: _f, path: _p, ...s }) => s) },

@@ -696,6 +696,15 @@ export function fillTemplate(template: string, vars: Record<string, unknown>): s
 export const templateRefs = (template: string): string[] =>
   [...template.matchAll(/\{\{|\}\}|\{((?:cookie|session):[^{}]+)\}/g)].flatMap((m) => (m[1] ? [m[1]] : []));
 
+/** What a slot (an op's or its lookup's) takes from the session: the ref that fills its whole leaf, then its template's. */
+export const slotRefs = (s: { ref?: string; template?: string }): string[] => [
+  ...(s.ref ? [s.ref] : []),
+  ...templateRefs(s.template ?? ""),
+];
+
+/** A slot a cookie or session value fills, whole or as a hole in its template. */
+export const holdsRef = (s: { ref?: string; template?: string }) => slotRefs(s).length > 0;
+
 /** Literal text as a template: every brace doubled. */
 export const escapeTemplate = (text: string) => text.replace(/[{}]/g, (c) => c + c);
 

@@ -9,9 +9,11 @@ import {
   asText,
   decode,
   fillSlotTemplate,
+  holdsRef,
   type RequestWithFileBody,
   setAt,
   setFileSlots,
+  slotRefs,
   templateRefs,
   walk,
 } from "./codec.js";
@@ -336,13 +338,6 @@ function transform(v: string, t: "strip-quotes" | "url-decode" | undefined): str
   return t === "url-decode" ? decode(v, false) : v;
 }
 
-/** A slot a cookie or session value fills, whole or as a hole in its template. */
-export const holdsRef = (s: Operation["slots"][number]) =>
-  !!s.ref || (s.template !== undefined && templateRefs(s.template).length > 0);
-
-const slotRefs = (op: Pick<Operation, "slots">) =>
-  op.slots.flatMap((s) => [...(s.ref ? [s.ref] : []), ...templateRefs(s.template ?? "")]);
-
 /**
  * The cookies `buildRequest` puts into `op`'s request through a `cookie:` ref, each with its value.
  * One can be a host-only cookie of another host of the site (`cookieValue`), which the request's
@@ -350,7 +345,8 @@ const slotRefs = (op: Pick<Operation, "slots">) =>
  */
 export function filledCookies(op: Pick<Operation, "request" | "slots">, session: Session): [string, string][] {
   const names = new Set(
-    slotRefs(op)
+    op.slots
+      .flatMap(slotRefs)
       .filter((r) => r.startsWith("cookie:"))
       .map((r) => r.slice("cookie:".length)),
   );
@@ -362,7 +358,7 @@ export function filledCookies(op: Pick<Operation, "request" | "slots">, session:
 
 /** The names of the stored, non-empty session values `buildRequest` puts into `op`'s request. */
 export function filledValues(op: Pick<Operation, "request" | "slots">, session: Session): string[] {
-  const refs = slotRefs(op);
+  const refs = op.slots.flatMap(slotRefs);
   const filled = (ref: string) => {
     try {
       return !!resolveRef(ref, session, op.request.url);

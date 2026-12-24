@@ -6,7 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { asText, templateRefs } from "./codec.js";
+import { asText, slotRefs } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { type CallOptions, type CallResult, call } from "./execute.js";
 import { isEmpty } from "./extract.js";
@@ -306,12 +306,7 @@ function preflight(site: Site, op: Operation, s: Session | undefined, readback: 
   const session = s ?? { cookies: [], values: {} };
   const problems: string[] = [];
   const nexts: string[] = [];
-  const refs = new Set(
-    op.slots.flatMap((sl) => [
-      ...(sl.ref ? [sl.ref] : []),
-      ...(sl.template !== undefined ? templateRefs(sl.template) : []),
-    ]),
-  );
+  const refs = new Set(op.slots.flatMap(slotRefs));
   const host = new URL(op.request.url).hostname.toLowerCase();
   for (const ref of refs) {
     const key = ref.slice(ref.indexOf(":") + 1);
