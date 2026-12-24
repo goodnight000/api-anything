@@ -2,8 +2,845 @@
   "name": "uniqlo",
   "displayName": "UNIQLO Denmark",
   "baseUrl": "https://www.uniqlo.com/dk/en",
-  "description": "Signed-out Denmark English product metadata; excludes prices, inventory and variant selection.",
+  "description": "UNIQLO US, signed out: search clothes with gender, colour, size and price filters, price in USD, rating, stock by colour and size, and customer reviews. Also product metadata from the Denmark store.",
   "operations": [
+    {
+      "name": "searchProducts",
+      "description": "Search UNIQLO's US store: products with price and list price (USD), rating and rating count, colours and sizes, 20 at a time.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.uniqlo.com/us/api/commerce/v5/en/products?q=%7Bquery%7D&path=%7Bgender%7D&priceRanges=%7BpriceRange%7D&sort=%7Bsort%7D&offset=%7Boffset%7D&limit=20&httpFailure=true",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.uniqlo.com/us/en/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-origin",
+          "x-fr-clientid": "uq.us.web-spa"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "gender",
+          "at": [
+            "query:path"
+          ]
+        },
+        {
+          "param": "priceRange",
+          "at": [
+            "query:priceRanges"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.uniqlo.com/us/api/commerce/v5/en/products?q={query}&path={gender}&priceRanges={priceRange}&sort={sort}&offset={offset}&limit=20&httpFailure=true"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.uniqlo.com",
+        "path": "/us/api/commerce/v5/en/products"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "result.items",
+        "pick": [
+          "productId",
+          "priceGroup",
+          "title=name",
+          "price=prices.base.value",
+          "price=prices.promo.value",
+          "listPrice=prices.base.value",
+          "currency=prices.base.currency.code",
+          "rating=rating.average",
+          "ratingCount=rating.count",
+          "gender=genderName",
+          "colors=colors[*].name",
+          "sizes=sizes[*].name",
+          "offers=representative.flags.priceFlags[*].name"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "jacket"
+        },
+        {
+          "name": "gender",
+          "type": "string",
+          "required": false,
+          "description": "22210 women, 22211 men, 22212 kids, 22213 baby",
+          "enum": [
+            "",
+            "22210",
+            "22211",
+            "22212",
+            "22213"
+          ],
+          "default": ""
+        },
+        {
+          "name": "priceRange",
+          "type": "string",
+          "required": false,
+          "description": "lowest and highest price in USD with a dash: 20-50",
+          "default": "0-10000",
+          "pattern": "\\d+-\\d+",
+          "hint": "two whole numbers with a dash, e.g. 20-50"
+        },
+        {
+          "name": "sort",
+          "type": "number",
+          "required": false,
+          "description": "1 newest, 2 lowest price, 3 highest price, 4 best rated; 0 is the site's own order",
+          "default": 0,
+          "enum": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4"
+          ]
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "how many products to skip: 0, 20, 40",
+          "default": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "offset"
+      },
+      "links": [
+        {
+          "from": "productId",
+          "to": {
+            "op": "getDetails",
+            "arg": "productId"
+          }
+        },
+        {
+          "from": "priceGroup",
+          "to": {
+            "op": "getDetails",
+            "arg": "priceGroup"
+          }
+        },
+        {
+          "from": "productId",
+          "to": {
+            "op": "getStock",
+            "arg": "productId"
+          }
+        },
+        {
+          "from": "priceGroup",
+          "to": {
+            "op": "getStock",
+            "arg": "priceGroup"
+          }
+        },
+        {
+          "from": "productId",
+          "to": {
+            "op": "getReviews",
+            "arg": "productId"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "query": "jacket",
+            "gender": "22211",
+            "priceRange": "20-50",
+            "sort": 2
+          },
+          "expect": "result",
+          "purpose": "men's, 20 to 50 USD, cheapest first"
+        },
+        {
+          "args": {
+            "query": "sweater",
+            "offset": 20,
+            "sort": 4
+          },
+          "expect": "result",
+          "purpose": "second page of another search"
+        },
+        {
+          "args": {
+            "query": "xqzvplkw"
+          },
+          "expect": "empty",
+          "purpose": "no such product"
+        }
+      ]
+    },
+    {
+      "name": "searchInColorAndSize",
+      "description": "Search UNIQLO's US store for products that come in given colours and sizes: the same fields as searchProducts, 20 at a time.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.uniqlo.com/us/api/commerce/v5/en/products?q=%7Bquery%7D&path=%7Bgender%7D&priceRanges=%7BpriceRange%7D&colorCodes=%7Bcolors%7D&sizeCodes=%7Bsizes%7D&sort=%7Bsort%7D&offset=%7Boffset%7D&limit=20&httpFailure=true",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.uniqlo.com/us/en/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-origin",
+          "x-fr-clientid": "uq.us.web-spa"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "gender",
+          "at": [
+            "query:path"
+          ]
+        },
+        {
+          "param": "priceRange",
+          "at": [
+            "query:priceRanges"
+          ]
+        },
+        {
+          "param": "colors",
+          "at": [
+            "query:colorCodes"
+          ]
+        },
+        {
+          "param": "sizes",
+          "at": [
+            "query:sizeCodes"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.uniqlo.com/us/api/commerce/v5/en/products?q={query}&path={gender}&priceRanges={priceRange}&colorCodes={colors}&sizeCodes={sizes}&sort={sort}&offset={offset}&limit=20&httpFailure=true"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.uniqlo.com",
+        "path": "/us/api/commerce/v5/en/products"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "result.items",
+        "pick": [
+          "productId",
+          "priceGroup",
+          "title=name",
+          "price=prices.base.value",
+          "price=prices.promo.value",
+          "listPrice=prices.base.value",
+          "currency=prices.base.currency.code",
+          "rating=rating.average",
+          "ratingCount=rating.count",
+          "gender=genderName",
+          "colors=colors[*].name",
+          "sizes=sizes[*].name",
+          "offers=representative.flags.priceFlags[*].name"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "jacket"
+        },
+        {
+          "name": "colors",
+          "type": "string",
+          "required": true,
+          "description": "colour codes from searchFilters, joined with a comma: COL09 is black",
+          "example": "COL09"
+        },
+        {
+          "name": "sizes",
+          "type": "string",
+          "required": true,
+          "description": "size codes from searchFilters, joined with a comma: SMA004 is M",
+          "example": "SMA004"
+        },
+        {
+          "name": "gender",
+          "type": "string",
+          "required": false,
+          "description": "22210 women, 22211 men, 22212 kids, 22213 baby",
+          "enum": [
+            "",
+            "22210",
+            "22211",
+            "22212",
+            "22213"
+          ],
+          "default": ""
+        },
+        {
+          "name": "priceRange",
+          "type": "string",
+          "required": false,
+          "description": "lowest and highest price in USD with a dash: 20-50",
+          "default": "0-10000",
+          "pattern": "\\d+-\\d+",
+          "hint": "two whole numbers with a dash, e.g. 20-50"
+        },
+        {
+          "name": "sort",
+          "type": "number",
+          "required": false,
+          "description": "1 newest, 2 lowest price, 3 highest price, 4 best rated; 0 is the site's own order",
+          "default": 0,
+          "enum": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4"
+          ]
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "how many products to skip: 0, 20, 40",
+          "default": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "offset"
+      },
+      "links": [
+        {
+          "from": "productId",
+          "to": {
+            "op": "getDetails",
+            "arg": "productId"
+          }
+        },
+        {
+          "from": "priceGroup",
+          "to": {
+            "op": "getDetails",
+            "arg": "priceGroup"
+          }
+        },
+        {
+          "from": "productId",
+          "to": {
+            "op": "getStock",
+            "arg": "productId"
+          }
+        },
+        {
+          "from": "priceGroup",
+          "to": {
+            "op": "getStock",
+            "arg": "priceGroup"
+          }
+        },
+        {
+          "from": "productId",
+          "to": {
+            "op": "getReviews",
+            "arg": "productId"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "query": "shirt",
+            "colors": "COL00,COL69",
+            "sizes": "SMA003",
+            "gender": "22211",
+            "priceRange": "0-60"
+          },
+          "expect": "result",
+          "purpose": "white or navy in S, men's, up to 60 USD"
+        }
+      ]
+    },
+    {
+      "name": "searchFilters",
+      "description": "The filters UNIQLO offers for a search: colours, sizes and offers with their codes, price bands and rating bands with counts, and how many products match.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.uniqlo.com/us/api/commerce/v5/en/products?q=%7Bquery%7D&path=%7Bgender%7D&priceRanges=%7BpriceRange%7D&offset=0&limit=1&httpFailure=true",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.uniqlo.com/us/en/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-origin",
+          "x-fr-clientid": "uq.us.web-spa"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "gender",
+          "at": [
+            "query:path"
+          ]
+        },
+        {
+          "param": "priceRange",
+          "at": [
+            "query:priceRanges"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.uniqlo.com/us/api/commerce/v5/en/products?q={query}&path={gender}&priceRanges={priceRange}&offset=0&limit=1&httpFailure=true"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.uniqlo.com",
+        "path": "/us/api/commerce/v5/en/products"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "result",
+        "pick": [
+          "total=pagination.total",
+          "colorCodes=aggregations.colors[*].code",
+          "colorNames=aggregations.colors[*].name",
+          "sizeCodes=aggregations.sizes[*].code",
+          "sizeNames=aggregations.sizes[*].name",
+          "offerCodes=aggregations.flags[*].code",
+          "offerNames=aggregations.flags[*].name",
+          "priceBands=aggregations.prices",
+          "ratingBands=aggregations.ratings"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "jacket"
+        },
+        {
+          "name": "gender",
+          "type": "string",
+          "required": false,
+          "description": "22210 women, 22211 men, 22212 kids, 22213 baby",
+          "enum": [
+            "",
+            "22210",
+            "22211",
+            "22212",
+            "22213"
+          ],
+          "default": ""
+        },
+        {
+          "name": "priceRange",
+          "type": "string",
+          "required": false,
+          "description": "lowest and highest price in USD with a dash: 20-50",
+          "default": "0-10000",
+          "pattern": "\\d+-\\d+",
+          "hint": "two whole numbers with a dash, e.g. 20-50"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "jacket",
+            "gender": "22211",
+            "priceRange": "20-50"
+          },
+          "expect": "result",
+          "purpose": "men's 20 to 50 USD is a part of the example's total"
+        }
+      ]
+    },
+    {
+      "name": "getDetails",
+      "description": "One product in the US store: price and list price (USD), rating and counts by star, colours, sizes, material, care and description.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.uniqlo.com/us/api/commerce/v5/en/products/%7BproductId%7D/price-groups/%7BpriceGroup%7D/details?includeModelSize=false&httpFailure=true",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.uniqlo.com/us/en/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-origin",
+          "x-fr-clientid": "uq.us.web-spa"
+        }
+      },
+      "slots": [
+        {
+          "param": "productId",
+          "at": [
+            "path:6"
+          ]
+        },
+        {
+          "param": "priceGroup",
+          "at": [
+            "path:8"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.uniqlo.com/us/api/commerce/v5/en/products/{productId}/price-groups/{priceGroup}/details?includeModelSize=false&httpFailure=true"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.uniqlo.com",
+        "path": "/us/api/commerce/v5/en/products/*/price-groups/*/details"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "result",
+        "pick": [
+          "productId",
+          "title=name",
+          "price=prices.base.value",
+          "price=prices.promo.value",
+          "listPrice=prices.base.value",
+          "currency=prices.base.currency.code",
+          "rating=rating.average",
+          "ratingCount=rating.count",
+          "ratingBreakdown=rating.rateCount",
+          "gender=genderName",
+          "colors=colors[*].name",
+          "colorCodes=colors[*].displayCode",
+          "sizes=sizes[*].name",
+          "sizeCodes=sizes[*].displayCode",
+          "composition",
+          "care=washingInformation",
+          "description=longDescription"
+        ]
+      },
+      "params": [
+        {
+          "name": "productId",
+          "type": "string",
+          "required": true,
+          "description": "productId from searchProducts, as in a US product link",
+          "example": "E478579-000",
+          "pattern": "[EF]?\\d{6}-\\d{3}",
+          "hint": "e.g. E478579-000"
+        },
+        {
+          "name": "priceGroup",
+          "type": "string",
+          "required": true,
+          "description": "priceGroup from the same searchProducts row, the last part of a product link",
+          "example": "00",
+          "pattern": "\\d{2}",
+          "hint": "two digits, e.g. 00"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "productId": "E487326-000",
+            "priceGroup": "00"
+          },
+          "expect": "result",
+          "purpose": "another product"
+        }
+      ]
+    },
+    {
+      "name": "getStock",
+      "description": "Stock of every colour and size of a product: variants, colorCodes and sizeCodes line up, and stock is keyed by variant. getDetails names the codes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.uniqlo.com/us/api/commerce/v5/en/products/%7BproductId%7D/price-groups/%7BpriceGroup%7D/l2s?withPrices=false&withStocks=true&includePreviousPrice=false&httpFailure=true",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.uniqlo.com/us/en/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-origin",
+          "x-fr-clientid": "uq.us.web-spa"
+        }
+      },
+      "slots": [
+        {
+          "param": "productId",
+          "at": [
+            "path:6"
+          ]
+        },
+        {
+          "param": "priceGroup",
+          "at": [
+            "path:8"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.uniqlo.com/us/api/commerce/v5/en/products/{productId}/price-groups/{priceGroup}/l2s?withPrices=false&withStocks=true&includePreviousPrice=false&httpFailure=true"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.uniqlo.com",
+        "path": "/us/api/commerce/v5/en/products/*/price-groups/*/l2s"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "result",
+        "pick": [
+          "variants=l2s[*].l2Id",
+          "colorCodes=l2s[*].color.displayCode",
+          "sizeCodes=l2s[*].size.displayCode",
+          "stock=stocks"
+        ]
+      },
+      "params": [
+        {
+          "name": "productId",
+          "type": "string",
+          "required": true,
+          "description": "productId from searchProducts, as in a US product link",
+          "example": "E478579-000",
+          "pattern": "[EF]?\\d{6}-\\d{3}",
+          "hint": "e.g. E478579-000"
+        },
+        {
+          "name": "priceGroup",
+          "type": "string",
+          "required": true,
+          "description": "priceGroup from the same searchProducts row, the last part of a product link",
+          "example": "00",
+          "pattern": "\\d{2}",
+          "hint": "two digits, e.g. 00"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "productId": "E487326-000",
+            "priceGroup": "00"
+          },
+          "expect": "result",
+          "purpose": "another product"
+        }
+      ]
+    },
+    {
+      "name": "getReviews",
+      "description": "Customer reviews of a product, 20 at a time: rating, title, text, date, the size and colour bought, and how it fits.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.uniqlo.com/us/api/commerce/v5/en/products/%7BproductId%7D/reviews?limit=20&offset=%7Boffset%7D&sort=%7Bsort%7D&httpFailure=true",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "referer": "https://www.uniqlo.com/us/en/",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-origin",
+          "x-fr-clientid": "uq.us.web-spa"
+        }
+      },
+      "slots": [
+        {
+          "param": "productId",
+          "at": [
+            "path:6"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.uniqlo.com/us/api/commerce/v5/en/products/{productId}/reviews?limit=20&offset={offset}&sort={sort}&httpFailure=true"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.uniqlo.com",
+        "path": "/us/api/commerce/v5/en/products/*/reviews"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "result.reviews",
+        "pick": [
+          "rating=rate",
+          "title",
+          "text=comment",
+          "date=createDate",
+          "size=purchasedSize",
+          "color=purchasedColorName",
+          "fit",
+          "helpfulVotes=helpfulCount"
+        ]
+      },
+      "params": [
+        {
+          "name": "productId",
+          "type": "string",
+          "required": true,
+          "description": "productId from searchProducts, as in a US product link",
+          "example": "E478579-000",
+          "pattern": "[EF]?\\d{6}-\\d{3}",
+          "hint": "e.g. E478579-000"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "submission_time (newest) or helpfulness",
+          "default": "submission_time",
+          "enum": [
+            "submission_time",
+            "helpfulness"
+          ]
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "how many reviews to skip: 0, 20, 40",
+          "default": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "offset"
+      },
+      "checks": [
+        {
+          "args": {
+            "productId": "E487326-000",
+            "sort": "helpfulness"
+          },
+          "expect": "result",
+          "purpose": "another product, most helpful first"
+        }
+      ]
+    },
     {
       "name": "getProduct",
       "description": "Read public Denmark English product identity, fabric composition and care metadata from the product document.",

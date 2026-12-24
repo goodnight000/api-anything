@@ -4,6 +4,8 @@
  */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -96,6 +98,77 @@ describe("runTrigger on awkward pages", { skip: noChrome }, () => {
         profileDir: prof,
       });
       assert.ok(r.exchanges.some((e) => e.request.url.endsWith("/api/search?q=kittens")));
+    });
+
+    test("steps wait for the page's first request: a delayed cursor is set before Show more", async () => {
+      const after: string[] = [];
+      const server = createServer((req, res) => {
+        const u = new URL(req.url ?? "/", "http://127.0.0.1");
+        if (u.pathname === "/") {
+          res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><ul id="posts"></ul>
+            <button id="more">Show more</button><script>
+              let after = "";
+              const load = () => fetch("/api/posts?after=" + encodeURIComponent(after))
+                .then((r) => r.json())
+                .then((v) => { after = v.next || ""; });
+              load();
+              document.getElementById("more").onclick = load;
+            </script>`);
+          return;
+        }
+        if (u.pathname === "/api/posts") {
+          const cursor = u.searchParams.get("after") ?? "";
+          after.push(cursor);
+          const body = cursor ? { next: "" } : { next: "page2" };
+          const send = () => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
+          if (cursor) send();
+          else setTimeout(send, 800);
+          return;
+        }
+        res.writeHead(404).end();
+      });
+      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      try {
+        const r = await runTrigger({
+          url: `${base}/`,
+          steps: [{ action: "click", selector: "#more" }],
+          profileDir: prof,
+        });
+        assert.deepEqual(after, ["", "page2"], JSON.stringify(r));
+      } finally {
+        server.closeAllConnections();
+        server.close();
+      }
+    });
+
+    test("the last step's debounced request is captured on a page quiet since before it", async () => {
+      const server = createServer((req, res) => {
+        if (req.url === "/")
+          return void res
+            .writeHead(200, { "content-type": "text/html" })
+            .end(`<!doctype html><input id="q"><script>fetch("/api/config");let t;document.getElementById("q").oninput =
+              (e) => { clearTimeout(t); t = setTimeout(() => fetch("/api/search?q=" + e.target.value), 450); };</script>`);
+        res.writeHead(200, { "content-type": "application/json" }).end("{}");
+      });
+      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+      try {
+        const r = await runTrigger({
+          url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+          steps: [
+            { action: "wait", ms: 600 },
+            { action: "fill", selector: "#q", value: "kittens" },
+          ],
+          profileDir: prof,
+        });
+        assert.ok(
+          r.exchanges.some((e) => e.request.url.endsWith("/api/search?q=kittens")),
+          JSON.stringify(r.exchanges.map((e) => e.request.url)),
+        );
+      } finally {
+        server.closeAllConnections();
+        server.close();
+      }
     });
 
     test("clicking a download link does not break the capture", async () => {

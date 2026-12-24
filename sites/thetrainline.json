@@ -1,0 +1,242 @@
+{
+  "name": "thetrainline",
+  "displayName": "Trainline",
+  "baseUrl": "https://www.thetrainline.com",
+  "description": "Train routes in Britain and Europe: how long a route takes, how many trains a day, first and last departure, operators, sample departures, fares-from and practical questions.",
+  "operations": [
+    {
+      "name": "getRoute",
+      "description": "A train route in short: fastest and average time, trains a day, how many are direct, first and last departure, operators, and the distance.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.thetrainline.com/en/train-times/%7Borigin%7D-to-%7Bdestination%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "origin",
+          "at": [
+            "path:2"
+          ],
+          "template": "{origin}-to-{destination}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.thetrainline.com/en/train-times/{origin}-to-{destination}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.thetrainline.com",
+        "path": "/en/train-times/*"
+      },
+      "response": {
+        "format": "embedded",
+        "embedded": {
+          "regex": "\"summary\":(\\{)\"slowestTime\""
+        },
+        "pick": [
+          "fastest=fastestTime~^PT(.+)$",
+          "average=averageTime~^PT(.+)$",
+          "trainsPerDay=trainsCount",
+          "directPerDay=directTrainsCount",
+          "fewestChanges=minChangeCount",
+          "firstDeparture",
+          "lastDeparture",
+          "sleeper=sleepersAvailable",
+          "distance",
+          "operators=carriers[*].name"
+        ]
+      },
+      "params": [
+        {
+          "name": "origin",
+          "type": "string",
+          "required": true,
+          "description": "From: city or station as in a Trainline address.",
+          "example": "paris",
+          "pattern": "^[a-z0-9-]+$",
+          "hint": "lower-case words joined by hyphens: paris, milan, london-st-pancras-intl"
+        },
+        {
+          "name": "destination",
+          "type": "string",
+          "required": true,
+          "description": "To, in the same form.",
+          "example": "lyon",
+          "pattern": "^[a-z0-9-]+$",
+          "hint": "lower-case words joined by hyphens: paris, milan, london-st-pancras-intl"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "origin": "london",
+            "destination": "edinburgh"
+          },
+          "expect": "result",
+          "purpose": "another route, inside Britain"
+        }
+      ]
+    },
+    {
+      "name": "listDepartures",
+      "description": "Sample departures of a route on the day the page shows (within a week): departure, arrival, duration and changes, in local time.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.thetrainline.com/en/train-times/%7Borigin%7D-to-%7Bdestination%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "origin",
+          "at": [
+            "path:2"
+          ],
+          "template": "{origin}-to-{destination}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.thetrainline.com/en/train-times/{origin}-to-{destination}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.thetrainline.com",
+        "path": "/en/train-times/*"
+      },
+      "response": {
+        "format": "embedded",
+        "embedded": {
+          "regex": "\"timetableInfo\":(\\{)"
+        },
+        "extract": "journeys",
+        "pick": [
+          "departs=departureTime",
+          "arrives=arrivalTime",
+          "duration=duration~^PT(.+)$",
+          "changes=numberOfChanges"
+        ]
+      },
+      "params": [
+        {
+          "name": "origin",
+          "type": "string",
+          "required": true,
+          "description": "From: city or station as in a Trainline address.",
+          "example": "paris",
+          "pattern": "^[a-z0-9-]+$",
+          "hint": "lower-case words joined by hyphens: paris, milan, london-st-pancras-intl"
+        },
+        {
+          "name": "destination",
+          "type": "string",
+          "required": true,
+          "description": "To, in the same form.",
+          "example": "lyon",
+          "pattern": "^[a-z0-9-]+$",
+          "hint": "lower-case words joined by hyphens: paris, milan, london-st-pancras-intl"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "origin": "london",
+            "destination": "edinburgh"
+          },
+          "expect": "result",
+          "purpose": "another route, inside Britain"
+        }
+      ]
+    },
+    {
+      "name": "listRouteQuestions",
+      "description": "What Trainline answers about a route: cheapest ticket, when to buy, distance, first and last train, luggage, stations.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.thetrainline.com/en/train-times/%7Borigin%7D-to-%7Bdestination%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "origin",
+          "at": [
+            "path:2"
+          ],
+          "template": "{origin}-to-{destination}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.thetrainline.com/en/train-times/{origin}-to-{destination}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.thetrainline.com",
+        "path": "/en/train-times/*"
+      },
+      "response": {
+        "format": "embedded",
+        "embedded": {
+          "regex": "application/ld\\+json\">(\\{\"@context\":\"https?://schema\\.org\",\"@type\":\"FAQPage\")"
+        },
+        "extract": "mainEntity",
+        "pick": [
+          "question=name",
+          "answer=acceptedAnswer.text"
+        ]
+      },
+      "params": [
+        {
+          "name": "origin",
+          "type": "string",
+          "required": true,
+          "description": "From: city or station as in a Trainline address.",
+          "example": "paris",
+          "pattern": "^[a-z0-9-]+$",
+          "hint": "lower-case words joined by hyphens: paris, milan, london-st-pancras-intl"
+        },
+        {
+          "name": "destination",
+          "type": "string",
+          "required": true,
+          "description": "To, in the same form.",
+          "example": "lyon",
+          "pattern": "^[a-z0-9-]+$",
+          "hint": "lower-case words joined by hyphens: paris, milan, london-st-pancras-intl"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "origin": "london",
+            "destination": "edinburgh"
+          },
+          "expect": "result",
+          "purpose": "another route, inside Britain"
+        }
+      ]
+    }
+  ]
+}

@@ -144,7 +144,8 @@ export const HELP: Readonly<Record<string, string>> = {
   Calls an operation: {ok, class, data, tier, healed?, heal?, ms, next?}; a failure also says retry
   (safe, after_wait, after_fix, no), retryAfterMs and nextCall, and a write says write (not_sent,
   not_applied, accepted, may_have_applied, applied: its readback found it). A paged read says
-  nextPage (pass it as the op's paging param) and hasMore. A call that healed the op says how and
+  nextPage (pass it as the op's paging param) and hasMore, and total when its spec has paging.total:
+  how many the site counts in the whole list. A call that healed the op says how and
   what changed in its request in heal (undo: api-anything revert <site> <op>). --dry prints the
   request with credentials redacted.
   --json -         read the args object from stdin (at most 4 MiB); k=v args override its keys

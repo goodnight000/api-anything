@@ -1,0 +1,420 @@
+{
+  "name": "rubygems",
+  "displayName": "RubyGems",
+  "baseUrl": "https://rubygems.org",
+  "description": "Ruby gems: search, latest version, licences, release history, dependencies of any version, downloads and reverse dependencies.",
+  "operations": [
+    {
+      "name": "searchGems",
+      "description": "Search gems by name or words, 30 a page.",
+      "request": {
+        "method": "GET",
+        "url": "https://rubygems.org/api/v1/search.json?query=%7Bq%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:query"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://rubygems.org/search?query={q}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "rubygems.org",
+        "path": "/api/v1/search.json"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "name",
+          "version",
+          "downloads",
+          "info",
+          "licenses",
+          "updated=version_created_at",
+          "homepage=homepage_uri",
+          "source=source_code_uri"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Words or a gem name.",
+          "example": "sidekiq"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 1.",
+          "example": 1,
+          "default": 1,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "zzqqxnomatchzz"
+          },
+          "expect": "empty",
+          "purpose": "Words nothing matches."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "name",
+          "to": {
+            "op": "getGem",
+            "arg": "name"
+          }
+        },
+        {
+          "from": "name",
+          "to": {
+            "op": "listVersions",
+            "arg": "name"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getGem",
+      "description": "A gem's latest version: licences, downloads, release date, runtime dependencies and project links.",
+      "request": {
+        "method": "GET",
+        "url": "https://rubygems.org/api/v1/gems/%7Bname%7D.json",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "path:3"
+          ],
+          "template": "{name}.json"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://rubygems.org/gems/{name}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "rubygems.org",
+        "path": "/api/v1/gems/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "name",
+          "version",
+          "released=version_created_at",
+          "downloads",
+          "versionDownloads=version_downloads",
+          "licenses",
+          "info",
+          "authors",
+          "dependencies=dependencies.runtime",
+          "homepage=homepage_uri",
+          "source=source_code_uri",
+          "changelog=changelog_uri"
+        ]
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Gem name, exact.",
+          "example": "rails",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._-]*",
+          "hint": "a gem name such as rails"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "sidekiq"
+          },
+          "expect": "result",
+          "purpose": "Another gem."
+        },
+        {
+          "args": {
+            "name": "zzqq-nope"
+          },
+          "expect": "input",
+          "purpose": "A gem that does not exist."
+        }
+      ],
+      "links": [
+        {
+          "from": "name",
+          "to": {
+            "op": "listVersions",
+            "arg": "name"
+          }
+        },
+        {
+          "from": "name",
+          "to": {
+            "op": "listReverseDependencies",
+            "arg": "name"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getVersion",
+      "description": "One published version of a gem: licences, date, dependencies, Ruby requirement and downloads.",
+      "request": {
+        "method": "GET",
+        "url": "https://rubygems.org/api/v2/rubygems/%7Bname%7D/versions/%7Bversion%7D.json",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "version",
+          "at": [
+            "path:5"
+          ],
+          "template": "{version}.json"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://rubygems.org/gems/{name}/versions/{version}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "rubygems.org",
+        "path": "/api/v2/rubygems/*/versions/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "name",
+          "version",
+          "released=version_created_at",
+          "licenses",
+          "rubyVersion=ruby_version",
+          "prerelease",
+          "yanked",
+          "downloads=version_downloads",
+          "dependencies=dependencies.runtime",
+          "developmentDependencies=dependencies.development",
+          "changelog=changelog_uri"
+        ]
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Gem name, exact.",
+          "example": "rails",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._-]*",
+          "hint": "a gem name such as rails"
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "required": true,
+          "description": "Exact published version.",
+          "example": "6.1.0",
+          "pattern": "[0-9][0-9A-Za-z.]*",
+          "hint": "a version such as 6.1.0"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "nokogiri",
+            "version": "1.15.0"
+          },
+          "expect": "result",
+          "purpose": "Another gem and version."
+        },
+        {
+          "args": {
+            "name": "rails",
+            "version": "0.0.99"
+          },
+          "expect": "input",
+          "purpose": "A version never published."
+        }
+      ]
+    },
+    {
+      "name": "listVersions",
+      "description": "A gem's published versions, newest first, with dates, licences and downloads. Yanked versions are left out.",
+      "request": {
+        "method": "GET",
+        "url": "https://rubygems.org/api/v1/versions/%7Bname%7D.json",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "path:3"
+          ],
+          "template": "{name}.json"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://rubygems.org/gems/{name}/versions"
+      },
+      "match": {
+        "method": "GET",
+        "host": "rubygems.org",
+        "path": "/api/v1/versions/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "version=number",
+          "platform",
+          "released=created_at",
+          "prerelease",
+          "licenses",
+          "rubyVersion=ruby_version",
+          "downloads=downloads_count"
+        ]
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Gem name, exact.",
+          "example": "rails",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._-]*",
+          "hint": "a gem name such as rails"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "sidekiq"
+          },
+          "expect": "result",
+          "purpose": "Another gem."
+        }
+      ],
+      "links": [
+        {
+          "from": "version",
+          "to": {
+            "op": "getVersion",
+            "arg": "version"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listReverseDependencies",
+      "description": "Names of the gems that depend on a gem.",
+      "request": {
+        "method": "GET",
+        "url": "https://rubygems.org/api/v1/gems/%7Bname%7D/reverse_dependencies.json",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://rubygems.org/gems/{name}/reverse_dependencies"
+      },
+      "match": {
+        "method": "GET",
+        "host": "rubygems.org",
+        "path": "/api/v1/gems/*/reverse_dependencies.json"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json"
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Gem name, exact.",
+          "example": "rails",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._-]*",
+          "hint": "a gem name such as rails"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "sidekiq"
+          },
+          "expect": "result",
+          "purpose": "Another gem."
+        }
+      ]
+    }
+  ]
+}

@@ -33,7 +33,20 @@ const SlotFields = z.object({
   transform: z.enum(["strip-quotes", "url-decode"]).optional(),
   /** with a template: how the value is escaped inside the leaf (see codec.ts Escape) */
   escape: z.enum(["url", "json"]).optional(),
+  /** leave the whole query or form key out of the request when the param is not given; without it the key goes empty or as stored */
+  omit: z.literal(true).optional(),
 });
+
+/** `omit` takes a whole `key=value` out, so the key must be one param's own: another's value there would go with it. */
+export const mayOmit = (s: { param?: string; at: string[]; template?: string }): boolean =>
+  s.param !== undefined &&
+  s.at.length === 1 &&
+  /^(query|form)(\[\d+\])?:/.test(s.at[0]!) &&
+  [...(s.template ?? "").matchAll(/\{\{|\}\}|\{([^{}]+)\}/g)].every((m) => !m[1] || m[1] === s.param);
+const omitRule = [
+  (s: Parameters<typeof mayOmit>[0] & { omit?: true }) => !s.omit || mayOmit(s),
+  "omit is for one param's whole query or form key",
+] as const;
 
 /** A derived slot's lookup: the earlier request of the page that answers with the value, filled from the op's params. */
 export const LookupSchema = z.object({
@@ -45,7 +58,7 @@ export const LookupSchema = z.object({
         (s) =>
           (s.param !== undefined) !== (s.ref !== undefined) && (s.ref === undefined || s.ref.startsWith("cookie:")),
         "a lookup's slot is a param or a cookie: ref",
-      ),
+      ).refine(...omitRule),
     )
     .default([]),
 });
@@ -70,7 +83,8 @@ export const SlotSchema = SlotFields.extend({
   .refine(
     (s) => s.from === undefined || (s.template === undefined && s.transform === undefined && s.escape === undefined),
     "a derived slot fills its whole leaf: no template, transform or escape",
-  );
+  )
+  .refine(...omitRule);
 
 export const VolatileSchema = z.object({
   at: z.array(Step).min(1),
@@ -284,6 +298,15 @@ export const PagingSchema = z.object({
     .refine(
       (p) => !p.includes("~") || validRegex(p.slice(p.indexOf("~") + 1)),
       "the regex after ~ in next must be valid",
+    )
+    .optional(),
+  /** path in the whole answer, read as `next` is, to the site's count of the whole list: a call returns it as `total` */
+  total: z
+    .string()
+    .min(1)
+    .refine(
+      (p) => !p.includes("~") || validRegex(p.slice(p.indexOf("~") + 1)),
+      "the regex after ~ in total must be valid",
     )
     .optional(),
 });

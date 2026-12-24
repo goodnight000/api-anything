@@ -1,0 +1,598 @@
+{
+  "name": "crossref",
+  "displayName": "Crossref",
+  "baseUrl": "https://www.crossref.org",
+  "description": "Search metadata of 160 million scholarly works, resolve DOIs, list references, and find corrections and retractions.",
+  "operations": [
+    {
+      "name": "searchWorks",
+      "description": "Search the metadata of scholarly works of every field by title, author, journal or any words, with date and type filters.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.crossref.org/works?query=%7Bquery%7D&filter=from-pub-date:%7Bfrom%7D,until-pub-date:%7Bto%7D,%7Bfilter%7D&sort=%7Bsort%7D&order=desc&rows=%7Blimit%7D&cursor=%7Bcursor%7D&select=DOI,title,author,container-title,published,type,publisher,is-referenced-by-count,references-count,volume,issue,page,abstract,ISSN,update-to,updated-by,URL",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:query"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:filter"
+          ],
+          "template": "from-pub-date:{from},until-pub-date:{to},{filter}"
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:rows"
+          ]
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "query:cursor"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.crossref.org/works?query={query}&filter=from-pub-date:{from},until-pub-date:{to},{filter}&sort={sort}&order=desc&rows={limit}&cursor={cursor}&select=DOI,title,author,container-title,published,type,publisher,is-referenced-by-count,references-count,volume,issue,page,abstract,ISSN,update-to,updated-by,URL"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.crossref.org",
+        "path": "/works"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "message.items",
+        "pick": [
+          "doi=DOI",
+          "title=title[0]",
+          "authors=author[*].family",
+          "groupAuthors=author[*].name",
+          "journal=container-title[0]",
+          "published=published.date-parts[0]",
+          "type",
+          "publisher",
+          "citedByCount=is-referenced-by-count",
+          "referenceCount=references-count",
+          "volume",
+          "issue",
+          "pages=page",
+          "abstract",
+          "issn=ISSN",
+          "updates=update-to",
+          "updatedBy=updated-by",
+          "url=URL"
+        ],
+        "key": "doi",
+        "shape": {
+          "message.items[].DOI": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words from the title, author names, journal or abstract.",
+          "example": "glioblastoma",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First publication date: YYYY, YYYY-MM or YYYY-MM-DD.",
+          "default": "1000",
+          "pattern": "\\d{4}(?:-\\d{2}(?:-\\d{2})?)?",
+          "hint": "YYYY, YYYY-MM or YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last publication date, in the same form.",
+          "default": "2100",
+          "pattern": "\\d{4}(?:-\\d{2}(?:-\\d{2})?)?",
+          "hint": "YYYY, YYYY-MM or YYYY-MM-DD"
+        },
+        {
+          "name": "filter",
+          "type": "string",
+          "required": false,
+          "description": "More Crossref filters, joined with commas, such as type:journal-article,has-abstract:true or issn:0028-0836. Repeating a filter means either value.",
+          "default": "",
+          "pattern": "[a-z][a-z.-]*:[^\\x00-\\x1f]*|",
+          "hint": "name:value pairs joined with commas"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "relevance, or largest or newest first by is-referenced-by-count, published, or references-count.",
+          "default": "relevance",
+          "enum": [
+            "relevance",
+            "is-referenced-by-count",
+            "published",
+            "references-count"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Works per page, from 1 to 1000.",
+          "example": 20,
+          "default": 20,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "description": "nextPage of the previous answer. Leave it out for the first page.",
+          "default": "*",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "the nextPage value"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "semaglutide obesity",
+            "from": "2021",
+            "to": "2022-06",
+            "filter": "type:journal-article,has-abstract:true",
+            "sort": "is-referenced-by-count",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Every filter at once: journal articles with abstracts, most cited first."
+        },
+        {
+          "args": {
+            "query": "zzqqxxwvnothing"
+          },
+          "expect": "empty",
+          "purpose": "Words in no work."
+        }
+      ],
+      "paging": {
+        "param": "cursor",
+        "next": "message.next-cursor"
+      },
+      "links": [
+        {
+          "from": "doi",
+          "to": {
+            "op": "getWork",
+            "arg": "doi"
+          }
+        },
+        {
+          "from": "doi",
+          "to": {
+            "op": "listReferences",
+            "arg": "doi"
+          }
+        }
+      ]
+    },
+    {
+      "name": "countWorks",
+      "description": "Total number of works that match the same query and filters as searchWorks.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.crossref.org/works?query=%7Bquery%7D&filter=from-pub-date:%7Bfrom%7D,until-pub-date:%7Bto%7D,%7Bfilter%7D&rows=0",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:query"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:filter"
+          ],
+          "template": "from-pub-date:{from},until-pub-date:{to},{filter}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.crossref.org/works?query={query}&filter=from-pub-date:{from},until-pub-date:{to},{filter}&rows=0"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.crossref.org",
+        "path": "/works"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "message",
+        "pick": [
+          "total=total-results"
+        ],
+        "shape": {
+          "message.total-results": "number"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words from the title, author names, journal or abstract.",
+          "example": "glioblastoma",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First publication date: YYYY, YYYY-MM or YYYY-MM-DD.",
+          "default": "1000",
+          "pattern": "\\d{4}(?:-\\d{2}(?:-\\d{2})?)?",
+          "hint": "YYYY, YYYY-MM or YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last publication date, in the same form.",
+          "default": "2100",
+          "pattern": "\\d{4}(?:-\\d{2}(?:-\\d{2})?)?",
+          "hint": "YYYY, YYYY-MM or YYYY-MM-DD"
+        },
+        {
+          "name": "filter",
+          "type": "string",
+          "required": false,
+          "description": "More Crossref filters, joined with commas, such as type:journal-article,has-abstract:true or issn:0028-0836. Repeating a filter means either value.",
+          "default": "",
+          "pattern": "[a-z][a-z.-]*:[^\\x00-\\x1f]*|",
+          "hint": "name:value pairs joined with commas"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "semaglutide obesity",
+            "from": "2021",
+            "to": "2022-06",
+            "filter": "type:journal-article,has-abstract:true"
+          },
+          "expect": "result",
+          "purpose": "Filters lower the count."
+        }
+      ]
+    },
+    {
+      "name": "getWork",
+      "description": "Read a work by DOI: bibliographic data, funders, licenses, citation count, abstract when deposited, and corrections or retractions.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.crossref.org/works/%7Bdoi%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "doi",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.crossref.org/works/{doi}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.crossref.org",
+        "path": "/works/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "message",
+        "pick": [
+          "doi=DOI",
+          "title=title[0]",
+          "authors=author[*].family",
+          "groupAuthors=author[*].name",
+          "journal=container-title[0]",
+          "published=published.date-parts[0]",
+          "type",
+          "publisher",
+          "citedByCount=is-referenced-by-count",
+          "referenceCount=references-count",
+          "volume",
+          "issue",
+          "pages=page",
+          "abstract",
+          "issn=ISSN",
+          "updates=update-to",
+          "updatedBy=updated-by",
+          "url=URL",
+          "funders=funder[*].name",
+          "licenses=license[*].URL",
+          "relations=relation",
+          "subtitle=subtitle[0]",
+          "language"
+        ],
+        "shape": {
+          "message.DOI": "string",
+          "message.title": "array"
+        }
+      },
+      "params": [
+        {
+          "name": "doi",
+          "type": "string",
+          "required": true,
+          "description": "Digital Object Identifier, such as 10.1038/s41586-020-2649-2.",
+          "example": "10.1038/s41586-020-2649-2",
+          "pattern": "10\\.[0-9.]+/[^\\s]+",
+          "hint": "a DOI that starts with 10., without https://doi.org/"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "doi": "10.1016/s0140-6736(97)11096-0"
+          },
+          "expect": "result",
+          "purpose": "A retracted work names its updates."
+        },
+        {
+          "args": {
+            "doi": "10.9999/nope"
+          },
+          "expect": "input",
+          "purpose": "A DOI Crossref does not hold."
+        }
+      ]
+    },
+    {
+      "name": "listReferences",
+      "description": "List the references a work deposited, with their DOIs where Crossref matched one.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.crossref.org/works/%7Bdoi%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "doi",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.crossref.org/works/{doi}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.crossref.org",
+        "path": "/works/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "message.reference",
+        "pick": [
+          "doi=DOI",
+          "citation=unstructured",
+          "title=article-title",
+          "volumeTitle=volume-title",
+          "author",
+          "journal=journal-title",
+          "year",
+          "volume",
+          "firstPage=first-page"
+        ]
+      },
+      "params": [
+        {
+          "name": "doi",
+          "type": "string",
+          "required": true,
+          "description": "Digital Object Identifier, such as 10.1038/s41586-020-2649-2.",
+          "example": "10.1038/s41586-020-2649-2",
+          "pattern": "10\\.[0-9.]+/[^\\s]+",
+          "hint": "a DOI that starts with 10., without https://doi.org/"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "doi": "10.1056/nejmoa2032183"
+          },
+          "expect": "result",
+          "purpose": "Another work."
+        }
+      ],
+      "links": [
+        {
+          "from": "doi",
+          "to": {
+            "op": "getWork",
+            "arg": "doi"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listUpdates",
+      "description": "List the notices that correct, retract or withdraw a work, including Retraction Watch entries.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.crossref.org/works?filter=updates:%7Bdoi%7D&rows=50&select=DOI,title,published,update-to,publisher",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "doi",
+          "at": [
+            "query:filter"
+          ],
+          "template": "updates:{doi}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.crossref.org/works?filter=updates:{doi}&rows=50&select=DOI,title,published,update-to,publisher"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.crossref.org",
+        "path": "/works"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "message.items",
+        "pick": [
+          "doi=DOI",
+          "title=title[0]",
+          "published=published.date-parts[0]",
+          "updates=update-to"
+        ]
+      },
+      "params": [
+        {
+          "name": "doi",
+          "type": "string",
+          "required": true,
+          "description": "Digital Object Identifier, such as 10.1038/s41586-020-2649-2.",
+          "example": "10.1016/s0140-6736(97)11096-0",
+          "pattern": "10\\.[0-9.]+/[^\\s]+",
+          "hint": "a DOI that starts with 10., without https://doi.org/"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "doi": "10.1056/nejmoa2032183"
+          },
+          "expect": "empty",
+          "purpose": "A work with no notice."
+        }
+      ]
+    },
+    {
+      "name": "searchJournals",
+      "description": "Find journals by title, with ISSN, publisher and number of works.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.crossref.org/journals?query=%7Bquery%7D&rows=20",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:query"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.crossref.org/journals?query={query}&rows=20"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.crossref.org",
+        "path": "/journals"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "message.items",
+        "pick": [
+          "title",
+          "issn=ISSN",
+          "publisher",
+          "works=counts.total-dois"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words of the journal title.",
+          "example": "nature medicine",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "zzqqxxwvnothing"
+          },
+          "expect": "empty",
+          "purpose": "No such journal."
+        }
+      ]
+    }
+  ]
+}

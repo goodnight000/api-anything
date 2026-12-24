@@ -1,0 +1,815 @@
+{
+  "name": "pumpfun",
+  "displayName": "pump.fun",
+  "baseUrl": "https://pump.fun",
+  "description": "Coins launched on pump.fun and other Solana launchpads: search, trending, new and nearly graduated boards, price candles, trades and holder concentration.",
+  "operations": [
+    {
+      "name": "searchCoins",
+      "description": "Find coins by name, symbol or mint address, with market cap in U.S. dollars, liquidity, all-time high and launch time.",
+      "request": {
+        "method": "GET",
+        "url": "https://frontend-api-v3.pump.fun/coins/search-v2?searchTerm=%7Bq%7D&limit=%7Blimit%7D&offset=%7Boffset%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:searchTerm"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "order",
+          "at": [
+            "query:order"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://pump.fun/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "frontend-api-v3.pump.fun",
+        "path": "/coins/search-v2"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "mint",
+          "chain=chain_id",
+          "name",
+          "symbol",
+          "description",
+          "marketCapUsd=market_cap_usd",
+          "liquidityUsd=canonical_pool_liquidity_usd",
+          "allTimeHighMarketCapUsd=ath_market_cap",
+          "allTimeHighAtMs=ath_market_cap_timestamp",
+          "graduated=complete",
+          "verified",
+          "createdAtMs=created_timestamp",
+          "lastTradeAtMs=last_trade_timestamp",
+          "asOfMs=marked_timestamp",
+          "protocol",
+          "website",
+          "twitter",
+          "telegram"
+        ],
+        "key": "mint"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Coin name, symbol or mint address.",
+          "example": "cat"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Coins per page, up to 100.",
+          "default": 25,
+          "min": 1,
+          "max": 100,
+          "example": 10
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "How many coins to skip: add limit for each page.",
+          "default": 0,
+          "min": 0,
+          "example": 0
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order by market cap, launch time or last trade; without it, by relevance.",
+          "enum": [
+            "market_cap",
+            "created_timestamp",
+            "last_trade_timestamp"
+          ]
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "description": "Direction of sort.",
+          "enum": [
+            "DESC",
+            "ASC"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "dog",
+            "limit": 5,
+            "offset": 5,
+            "sort": "created_timestamp",
+            "order": "DESC"
+          },
+          "expect": "result",
+          "purpose": "another term, newest first, second page"
+        },
+        {
+          "args": {
+            "q": "zzqqxxnomatchzzqq"
+          },
+          "expect": "empty",
+          "purpose": "nothing has this name"
+        }
+      ],
+      "links": [
+        {
+          "from": "mint",
+          "to": {
+            "op": "getCandles",
+            "arg": "mint"
+          }
+        },
+        {
+          "from": "mint",
+          "to": {
+            "op": "getHolders",
+            "arg": "mint"
+          }
+        },
+        {
+          "from": "mint",
+          "to": {
+            "op": "getTrades",
+            "arg": "mint"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listTrending",
+      "description": "The coins trending on Solana over the last 1, 4, 12 or 24 hours, with price, volume, holders and how concentrated they are.",
+      "request": {
+        "method": "GET",
+        "url": "https://frontend-api-v3.pump.fun/coins/boards/trending?window=%7Bwindow%7D&score_version=v4&chains=solana%3A5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp&limit=%7Blimit%7D&offset=%7Boffset%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "window",
+          "at": [
+            "query:window"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://pump.fun/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "frontend-api-v3.pump.fun",
+        "path": "/coins/boards/trending"
+      },
+      "response": {
+        "format": "json",
+        "extract": "coins",
+        "pick": [
+          "mint",
+          "name",
+          "symbol",
+          "priceUsd=price_usd",
+          "marketCapUsd=usd_market_cap",
+          "volume24hUsd=volume_24h_usd",
+          "allTimeHighMarketCapUsd=ath_market_cap",
+          "holders=holder_count",
+          "top10ShareBps=top10_share_bps",
+          "creatorShareBps=dev_share_bps",
+          "sniperShareBps=sniper_share_bps",
+          "bundlerShareBps=bundler_share_bps",
+          "buys24h=buys_24h",
+          "sells24h=sells_24h",
+          "graduated=complete",
+          "launchpad",
+          "createdAtMs=created_timestamp",
+          "website",
+          "twitter"
+        ],
+        "shape": {
+          "coins[].mint": "string",
+          "coins[].usd_market_cap": "number"
+        },
+        "key": "mint"
+      },
+      "params": [
+        {
+          "name": "window",
+          "type": "string",
+          "required": false,
+          "description": "Period the ranking looks at.",
+          "default": "1h",
+          "enum": [
+            "1h",
+            "4h",
+            "12h",
+            "24h"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Coins per page, up to 100.",
+          "default": 25,
+          "min": 1,
+          "max": 100,
+          "example": 10
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "How many coins to skip: add limit for each page.",
+          "default": 0,
+          "min": 0,
+          "example": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "window": "24h",
+            "limit": 3,
+            "offset": 3
+          },
+          "expect": "result",
+          "purpose": "another window, a smaller, later page"
+        }
+      ],
+      "links": [
+        {
+          "from": "mint",
+          "to": {
+            "op": "getCandles",
+            "arg": "mint"
+          }
+        },
+        {
+          "from": "mint",
+          "to": {
+            "op": "getHolders",
+            "arg": "mint"
+          }
+        },
+        {
+          "from": "mint",
+          "to": {
+            "op": "getTrades",
+            "arg": "mint"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listNew",
+      "description": "The newest coins on Solana launchpads, latest launch first.",
+      "request": {
+        "method": "GET",
+        "url": "https://frontend-api-v3.pump.fun/coins/boards/new?chains=solana%3A5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp&limit=%7Blimit%7D&offset=%7Boffset%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://pump.fun/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "frontend-api-v3.pump.fun",
+        "path": "/coins/boards/new"
+      },
+      "response": {
+        "format": "json",
+        "extract": "coins",
+        "pick": [
+          "mint",
+          "name",
+          "symbol",
+          "priceUsd=price_usd",
+          "marketCapUsd=usd_market_cap",
+          "volume24hUsd=volume_24h_usd",
+          "allTimeHighMarketCapUsd=ath_market_cap",
+          "holders=holder_count",
+          "top10ShareBps=top10_share_bps",
+          "creatorShareBps=dev_share_bps",
+          "sniperShareBps=sniper_share_bps",
+          "bundlerShareBps=bundler_share_bps",
+          "buys24h=buys_24h",
+          "sells24h=sells_24h",
+          "graduated=complete",
+          "launchpad",
+          "createdAtMs=created_timestamp",
+          "website",
+          "twitter"
+        ],
+        "shape": {
+          "coins[].mint": "string",
+          "coins[].usd_market_cap": "number"
+        },
+        "key": "mint"
+      },
+      "params": [
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Coins per page, up to 100.",
+          "default": 25,
+          "min": 1,
+          "max": 100,
+          "example": 10
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "How many coins to skip: add limit for each page.",
+          "default": 0,
+          "min": 0,
+          "example": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "limit": 3,
+            "offset": 3
+          },
+          "expect": "result",
+          "purpose": "a smaller, later page"
+        }
+      ],
+      "links": [
+        {
+          "from": "mint",
+          "to": {
+            "op": "getCandles",
+            "arg": "mint"
+          }
+        },
+        {
+          "from": "mint",
+          "to": {
+            "op": "getHolders",
+            "arg": "mint"
+          }
+        },
+        {
+          "from": "mint",
+          "to": {
+            "op": "getTrades",
+            "arg": "mint"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listGraduating",
+      "description": "Coins close to graduating from their bonding curve to an open pool.",
+      "request": {
+        "method": "GET",
+        "url": "https://frontend-api-v3.pump.fun/coins/boards/graduating?chains=solana%3A5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp&limit=%7Blimit%7D&offset=%7Boffset%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:offset"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://pump.fun/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "frontend-api-v3.pump.fun",
+        "path": "/coins/boards/graduating"
+      },
+      "response": {
+        "format": "json",
+        "extract": "coins",
+        "pick": [
+          "mint",
+          "name",
+          "symbol",
+          "priceUsd=price_usd",
+          "marketCapUsd=usd_market_cap",
+          "volume24hUsd=volume_24h_usd",
+          "allTimeHighMarketCapUsd=ath_market_cap",
+          "holders=holder_count",
+          "top10ShareBps=top10_share_bps",
+          "creatorShareBps=dev_share_bps",
+          "sniperShareBps=sniper_share_bps",
+          "bundlerShareBps=bundler_share_bps",
+          "buys24h=buys_24h",
+          "sells24h=sells_24h",
+          "graduated=complete",
+          "launchpad",
+          "createdAtMs=created_timestamp",
+          "website",
+          "twitter"
+        ],
+        "shape": {
+          "coins[].mint": "string",
+          "coins[].usd_market_cap": "number"
+        },
+        "key": "mint"
+      },
+      "params": [
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Coins per page, up to 100.",
+          "default": 25,
+          "min": 1,
+          "max": 100,
+          "example": 10
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "description": "How many coins to skip: add limit for each page.",
+          "default": 0,
+          "min": 0,
+          "example": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "limit": 3,
+            "offset": 3
+          },
+          "expect": "result",
+          "purpose": "a smaller, later page"
+        }
+      ],
+      "links": [
+        {
+          "from": "mint",
+          "to": {
+            "op": "getCandles",
+            "arg": "mint"
+          }
+        },
+        {
+          "from": "mint",
+          "to": {
+            "op": "getHolders",
+            "arg": "mint"
+          }
+        },
+        {
+          "from": "mint",
+          "to": {
+            "op": "getTrades",
+            "arg": "mint"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getCandles",
+      "description": "Open, high, low, close in U.S. dollars, volume and trades of a coin per minute, hour or day, oldest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://frontend-api-v3.pump.fun/candles/solana%3A5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/%7Bmint%7D?res=%7Binterval%7D&count=%7Bcount%7D&measure=price_usd",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "mint",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "interval",
+          "at": [
+            "query:res"
+          ]
+        },
+        {
+          "param": "count",
+          "at": [
+            "query:count"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://pump.fun/coin/{mint}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "frontend-api-v3.pump.fun",
+        "path": "/candles/solana%3A5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/*"
+      },
+      "response": {
+        "format": "json",
+        "extract": "candles",
+        "pick": [
+          "openTimeMs",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volumeUsd",
+          "trades",
+          "final"
+        ],
+        "shape": {
+          "candles[].openTimeMs": "number",
+          "candles[].close": "string"
+        },
+        "key": "openTimeMs"
+      },
+      "params": [
+        {
+          "name": "mint",
+          "type": "string",
+          "required": true,
+          "description": "The coin's mint address, as searchCoins or a board returns it.",
+          "example": "Ai66LHZG9MCzg1WKdawwqduVAXpNDUuV8M3uyq5ppump",
+          "pattern": "[1-9A-HJ-NP-Za-km-z]{32,44}",
+          "hint": "a Solana address, capitals included"
+        },
+        {
+          "name": "interval",
+          "type": "string",
+          "required": false,
+          "description": "Length of a candle.",
+          "default": "1h",
+          "enum": [
+            "1m",
+            "5m",
+            "15m",
+            "1h",
+            "4h",
+            "1d"
+          ]
+        },
+        {
+          "name": "count",
+          "type": "number",
+          "required": false,
+          "description": "How many candles, up to 300.",
+          "default": 24,
+          "min": 1,
+          "max": 300
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "mint": "Ai66LHZG9MCzg1WKdawwqduVAXpNDUuV8M3uyq5ppump",
+            "interval": "1d",
+            "count": 5
+          },
+          "expect": "result",
+          "purpose": "daily candles, fewer of them"
+        }
+      ]
+    },
+    {
+      "name": "getTrades",
+      "description": "The latest trades of a coin, newest first: side, price and value in U.S. dollars, venue and time.",
+      "request": {
+        "method": "GET",
+        "url": "https://frontend-api-v3.pump.fun/trades/solana%3A5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/%7Bmint%7D?limit=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "mint",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://pump.fun/coin/{mint}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "frontend-api-v3.pump.fun",
+        "path": "/trades/solana%3A5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/*"
+      },
+      "response": {
+        "format": "json",
+        "extract": "trades",
+        "pick": [
+          "atMs=blockTimeMs",
+          "side",
+          "priceUsd",
+          "valueUsd",
+          "valueSol=valueNative",
+          "venue",
+          "txId"
+        ],
+        "shape": {
+          "trades[].side": "string",
+          "trades[].priceUsd": "string"
+        },
+        "key": "txId"
+      },
+      "params": [
+        {
+          "name": "mint",
+          "type": "string",
+          "required": true,
+          "description": "The coin's mint address, as searchCoins or a board returns it.",
+          "example": "Ai66LHZG9MCzg1WKdawwqduVAXpNDUuV8M3uyq5ppump",
+          "pattern": "[1-9A-HJ-NP-Za-km-z]{32,44}",
+          "hint": "a Solana address, capitals included"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many trades, up to 100.",
+          "default": 20,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "mint": "Ai66LHZG9MCzg1WKdawwqduVAXpNDUuV8M3uyq5ppump",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "fewer trades"
+        }
+      ]
+    },
+    {
+      "name": "getHolders",
+      "description": "How many hold a coin and the percent held by the ten largest, the creator, snipers and bundlers.",
+      "request": {
+        "method": "GET",
+        "url": "https://frontend-api-v3.pump.fun/coins/holder-stats/%7Bmint%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "mint",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://pump.fun/coin/{mint}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "frontend-api-v3.pump.fun",
+        "path": "/coins/holder-stats/*"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "mint",
+          "totalHolders",
+          "top10HoldersPercent",
+          "creatorPercent=devHoldingsPercent",
+          "snipersPercent=snipersHoldingsPercent",
+          "bundlersPercent=bundlersHoldingsPercent",
+          "asOfMs=asOf"
+        ],
+        "shape": {
+          "mint": "string",
+          "totalHolders": "number"
+        }
+      },
+      "params": [
+        {
+          "name": "mint",
+          "type": "string",
+          "required": true,
+          "description": "The coin's mint address, as searchCoins or a board returns it.",
+          "example": "Ai66LHZG9MCzg1WKdawwqduVAXpNDUuV8M3uyq5ppump",
+          "pattern": "[1-9A-HJ-NP-Za-km-z]{32,44}",
+          "hint": "a Solana address, capitals included"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    }
+  ]
+}

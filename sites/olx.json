@@ -1,0 +1,624 @@
+{
+  "name": "olx",
+  "displayName": "OLX.pl",
+  "baseUrl": "https://www.olx.pl",
+  "description": "OLX Poland classifieds, signed out: search used and new items by city or category with price, condition and sort filters, read a listing, and check its seller's rating.",
+  "operations": [
+    {
+      "name": "search",
+      "description": "Search ads in all of Poland, one city or one top category, with price, condition and sort filters.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.olx.pl/%7Bplace%7D/q-%7Bquery%7D/?page=&search%5Border%5D=relevance:desc&search%5Bfilter_float_price:from%5D=&search%5Bfilter_float_price:to%5D=&search%5Bfilter_enum_state%5D%5B0%5D=",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "place",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "query",
+          "at": [
+            "path:1"
+          ],
+          "template": "q-{query}"
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:search[order]"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:search[filter_float_price:from]"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:search[filter_float_price:to]"
+          ]
+        },
+        {
+          "param": "condition",
+          "at": [
+            "query:search[filter_enum_state][0]"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.olx.pl/{place}/q-{query}/?page={page}&search%5Border%5D={sort}&search%5Bfilter_float_price:from%5D={minPrice}&search%5Bfilter_float_price:to%5D={maxPrice}&search%5Bfilter_enum_state%5D%5B0%5D={condition}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.olx.pl",
+        "path": "/*/*/"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "listing.listing.ads",
+        "pick": [
+          "adId=url~-ID(\\w+)\\.html",
+          "title",
+          "price=price.regularPrice.value",
+          "currency=price.regularPrice.currencyCode",
+          "negotiable=price.regularPrice.negotiable",
+          "priceText=price.displayValue",
+          "condition=itemCondition",
+          "city=location.cityName",
+          "citySlug=location.cityNormalizedName",
+          "region=location.regionName",
+          "isBusiness",
+          "posted=createdTime",
+          "refreshed=lastRefreshTime",
+          "promoted=isPromoted",
+          "shipping=delivery.rock.active",
+          "sellerId=user.uuid",
+          "sellerSince=user.created",
+          "url"
+        ],
+        "embedded": {
+          "regex": "__PRERENDERED_STATE__\\s*=\\s*(\")"
+        },
+        "key": "adId"
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words, in Polish for the best results, e.g. rower górski",
+          "example": "iphone 13"
+        },
+        {
+          "name": "place",
+          "type": "string",
+          "required": false,
+          "description": "where: oferty (all of Poland, the default), a city slug such as warszawa, krakow or gdansk (citySlug in the results), or a top category such as elektronika or motoryzacja",
+          "default": "oferty",
+          "pattern": "[a-z0-9-]+",
+          "hint": "a lower-case URL segment, e.g. warszawa"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "page number, from 2; leave out for the first (about 40 ads a page, at most 25 pages)",
+          "example": "2",
+          "pattern": "[0-9]+",
+          "min": 1,
+          "max": 25
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "order: relevance:desc (the default), created_at:desc (newest), filter_float_price:asc (cheapest), filter_float_price:desc",
+          "enum": [
+            "relevance:desc",
+            "created_at:desc",
+            "filter_float_price:asc",
+            "filter_float_price:desc"
+          ]
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "lowest price in PLN",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "highest price in PLN",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "condition",
+          "type": "string",
+          "required": false,
+          "description": "new, used, damaged or refurbished",
+          "enum": [
+            "new",
+            "used",
+            "damaged",
+            "refurbished"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "rower",
+            "place": "krakow",
+            "minPrice": "100",
+            "maxPrice": "400",
+            "condition": "new",
+            "sort": "created_at:desc",
+            "page": "2"
+          },
+          "expect": "result",
+          "purpose": "Kraków, new, 100 to 400 PLN, newest first, page 2: every filter leaves out rows of the example"
+        },
+        {
+          "args": {
+            "query": "iphone 13",
+            "place": "warszawa",
+            "minPrice": "500",
+            "maxPrice": "900",
+            "condition": "used",
+            "sort": "filter_float_price:asc"
+          },
+          "expect": "result",
+          "purpose": "cheapest used iPhones in Warsaw from 500 PLN"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "adId",
+          "to": {
+            "op": "getListing",
+            "arg": "adId"
+          }
+        },
+        {
+          "from": "sellerId",
+          "to": {
+            "op": "getSellerRating",
+            "arg": "sellerId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "searchCategory",
+      "description": "Search ads inside one subcategory, e.g. elektronika/telefony or motoryzacja/samochody, with the same filters as search.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.olx.pl/%7Bcategory%7D/%7Bsubcategory%7D/q-%7Bquery%7D/?page=&search%5Border%5D=relevance:desc&search%5Bfilter_float_price:from%5D=&search%5Bfilter_float_price:to%5D=&search%5Bfilter_enum_state%5D%5B0%5D=",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "category",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "subcategory",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "query",
+          "at": [
+            "path:2"
+          ],
+          "template": "q-{query}"
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:search[order]"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:search[filter_float_price:from]"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:search[filter_float_price:to]"
+          ]
+        },
+        {
+          "param": "condition",
+          "at": [
+            "query:search[filter_enum_state][0]"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.olx.pl/{category}/{subcategory}/q-{query}/?page={page}&search%5Border%5D={sort}&search%5Bfilter_float_price:from%5D={minPrice}&search%5Bfilter_float_price:to%5D={maxPrice}&search%5Bfilter_enum_state%5D%5B0%5D={condition}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.olx.pl",
+        "path": "/*/*/*/"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "listing.listing.ads",
+        "pick": [
+          "adId=url~-ID(\\w+)\\.html",
+          "title",
+          "price=price.regularPrice.value",
+          "currency=price.regularPrice.currencyCode",
+          "negotiable=price.regularPrice.negotiable",
+          "priceText=price.displayValue",
+          "condition=itemCondition",
+          "city=location.cityName",
+          "citySlug=location.cityNormalizedName",
+          "region=location.regionName",
+          "isBusiness",
+          "posted=createdTime",
+          "refreshed=lastRefreshTime",
+          "promoted=isPromoted",
+          "shipping=delivery.rock.active",
+          "sellerId=user.uuid",
+          "sellerSince=user.created",
+          "url"
+        ],
+        "embedded": {
+          "regex": "__PRERENDERED_STATE__\\s*=\\s*(\")"
+        },
+        "key": "adId"
+      },
+      "params": [
+        {
+          "name": "category",
+          "type": "string",
+          "required": true,
+          "description": "top category slug: elektronika, motoryzacja, dom-ogrod, moda, sport-hobby, dla-dzieci, muzyka-edukacja, antyki-i-kolekcje",
+          "example": "elektronika",
+          "pattern": "[a-z0-9-]+"
+        },
+        {
+          "name": "subcategory",
+          "type": "string",
+          "required": true,
+          "description": "subcategory slug from the site's category URL, e.g. telefony, komputery, samochody, meble, rowery",
+          "example": "telefony",
+          "pattern": "[a-z0-9-]+"
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "samsung galaxy"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "page number, from 2; leave out for the first (about 40 ads a page, at most 25 pages)",
+          "example": "2",
+          "pattern": "[0-9]+",
+          "min": 1,
+          "max": 25
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "order: relevance:desc (the default), created_at:desc (newest), filter_float_price:asc (cheapest), filter_float_price:desc",
+          "enum": [
+            "relevance:desc",
+            "created_at:desc",
+            "filter_float_price:asc",
+            "filter_float_price:desc"
+          ]
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "lowest price in PLN",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "highest price in PLN",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "condition",
+          "type": "string",
+          "required": false,
+          "description": "new, used, damaged or refurbished",
+          "enum": [
+            "new",
+            "used",
+            "damaged",
+            "refurbished"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "category": "sport-hobby",
+            "subcategory": "rowery",
+            "query": "kross",
+            "minPrice": "300",
+            "maxPrice": "900",
+            "condition": "used",
+            "sort": "filter_float_price:asc",
+            "page": "2"
+          },
+          "expect": "result",
+          "purpose": "bikes: another category, page 2, price range, used, cheapest first"
+        },
+        {
+          "args": {
+            "category": "elektronika",
+            "subcategory": "nosuchcategory",
+            "query": "samsung"
+          },
+          "expect": "input",
+          "purpose": "an unknown subcategory is a 404"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "adId",
+          "to": {
+            "op": "getListing",
+            "arg": "adId"
+          }
+        },
+        {
+          "from": "sellerId",
+          "to": {
+            "op": "getSellerRating",
+            "arg": "sellerId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getListing",
+      "description": "One ad: full description, item attributes, price, condition, place, dates, photos, and its seller's id and join date.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.olx.pl/d/oferta/x-ID%7BadId%7D.html",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "adId",
+          "at": [
+            "path:2"
+          ],
+          "template": "x-ID{adId}.html"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.olx.pl/d/oferta/x-ID{adId}.html"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.olx.pl",
+        "path": "/d/oferta/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "ad.ad",
+        "embedded": {
+          "regex": "__PRERENDERED_STATE__\\s*=\\s*(\")"
+        },
+        "pick": [
+          "title",
+          "price=price.regularPrice.value",
+          "currency=price.regularPrice.currencyCode",
+          "negotiable=price.regularPrice.negotiable",
+          "priceText=price.displayValue",
+          "condition=itemCondition",
+          "description",
+          "attributeNames=params[*].name",
+          "attributeValues=params[*].value",
+          "city=location.cityName",
+          "region=location.regionName",
+          "isBusiness",
+          "posted=createdTime",
+          "refreshed=lastRefreshTime",
+          "validTo=validToTime",
+          "isActive",
+          "shipping=delivery.rock.active",
+          "sellerId=user.uuid",
+          "sellerSince=user.created",
+          "companyName=user.company_name",
+          "photos",
+          "url"
+        ]
+      },
+      "params": [
+        {
+          "name": "adId",
+          "type": "string",
+          "required": true,
+          "description": "the ad's short id, from a search result (the letters after -ID in its URL)",
+          "example": "1dODuP",
+          "pattern": "[A-Za-z0-9]{4,10}",
+          "hint": "the letters after -ID in an ad's URL, e.g. 1dODuP"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "adId": "zzzzzz"
+          },
+          "expect": "input",
+          "purpose": "no such ad"
+        }
+      ],
+      "links": [
+        {
+          "from": "sellerId",
+          "to": {
+            "op": "getSellerRating",
+            "arg": "sellerId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getSellerRating",
+      "description": "A seller's public star ratings on OLX, one row per kind of deal: average, count, stars and tags. A row with no score has no ratings yet.",
+      "request": {
+        "method": "GET",
+        "url": "https://rating-cdn.css.olx.io/ratings/v1/public/olxpl/user/%7BsellerId%7D/eligibleClusters?includeScores=true",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "origin": "https://www.olx.pl",
+          "referer": "https://www.olx.pl/"
+        }
+      },
+      "slots": [
+        {
+          "param": "sellerId",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.olx.pl/d/oferta/x-ID1clX2T.html"
+      },
+      "match": {
+        "method": "GET",
+        "host": "rating-cdn.css.olx.io",
+        "path": "/ratings/v1/public/olxpl/user/*/eligibleClusters"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "clusters",
+        "pick": [
+          "dealType=type",
+          "role=name",
+          "score=scoreDetails.value",
+          "ratingCount=scoreDetails.ratings.validCount",
+          "stars=scoreDetails.details",
+          "tags=scoreDetails.tags[*].name",
+          "tagTypes=scoreDetails.tags[*].type",
+          "tagCounts=scoreDetails.tags[*].quantity"
+        ]
+      },
+      "params": [
+        {
+          "name": "sellerId",
+          "type": "string",
+          "required": true,
+          "description": "the seller's id (a UUID), from search or getListing",
+          "example": "c2f67348-47d4-499e-a6ee-b5c5e29b4219",
+          "pattern": "[0-9a-f-]{36}",
+          "hint": "the sellerId UUID of a search result"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    }
+  ]
+}

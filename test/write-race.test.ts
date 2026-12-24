@@ -81,6 +81,8 @@ describe("two guarded runs at once", { skip }, () => {
   test("a route goes in though another page closes meanwhile, and is there once", async () => {
     const ctx = await openBrowser({ profileDir: profileDir() });
     for (let i = 0; i < 40; i++) {
+      // used again: a browser no run holds is closed after 3 s, about as long as this takes on a slow machine
+      assert.equal(await openBrowser({ profileDir: profileDir() }), ctx);
       const page = await ctx.newPage();
       const closed = new Promise((r) => setTimeout(() => r(page.close()), i % 4));
       let asked = 0;

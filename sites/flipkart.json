@@ -1,0 +1,872 @@
+{
+  "name": "flipkart",
+  "displayName": "Flipkart",
+  "baseUrl": "https://www.flipkart.com",
+  "description": "Flipkart India, signed out: search with filters and price range, product price in INR and availability, full specifications, rating breakdown and customer reviews.",
+  "operations": [
+    {
+      "name": "searchProducts",
+      "description": "Search Flipkart: products with price and MRP (INR), rating, rating and review counts, key specs and stock, about 24 a page (40 for fashion and small items).",
+      "request": {
+        "method": "GET",
+        "url": "https://www.flipkart.com/search?q=%7Bquery%7D&p%5B%5D=&p%5B%5D=&p%5B%5D=facets.price_range.from%3DMin&p%5B%5D=facets.price_range.to%3DMax&sort=%7Bsort%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "filter",
+          "at": [
+            "query[0]:p[]"
+          ]
+        },
+        {
+          "param": "filter2",
+          "at": [
+            "query[1]:p[]"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query[2]:p[]"
+          ],
+          "template": "facets.price_range.from={minPrice}"
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query[3]:p[]"
+          ],
+          "template": "facets.price_range.to={maxPrice}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.flipkart.com/search?q={query}&p[]={filter}&p[]={filter2}&p[]=facets.price_range.from={minPrice}&p[]=facets.price_range.to={maxPrice}&sort={sort}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.flipkart.com",
+        "path": "/search"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "pageDataV4.page.data[\"10003\"][*].widget.data.products[*].productInfo.value",
+        "pick": [
+          "pid=id",
+          "title=titles.title",
+          "subtitle=titles.subtitle",
+          "price=pricing.prices[0].value",
+          "price=pricing.prices[1].value",
+          "price=pricing.prices[2].value",
+          "mrp=pricing.prices[0].value",
+          "discountPercent=pricing.totalDiscount",
+          "rating=rating.average",
+          "ratingCount=rating.count",
+          "reviewCount=rating.reviewCount",
+          "stock=availability.displayState",
+          "keySpecs",
+          "path=baseUrl"
+        ],
+        "embedded": {
+          "regex": "window\\.__INITIAL_STATE__ = (\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "laptop"
+        },
+        {
+          "name": "filter",
+          "type": "string",
+          "required": false,
+          "description": "a filter code from searchFilters, such as facets.brand%5B%5D=HP",
+          "default": ""
+        },
+        {
+          "name": "filter2",
+          "type": "string",
+          "required": false,
+          "description": "a second filter code; two of the same filter widen it, two different ones narrow it",
+          "default": ""
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "lowest price in INR",
+          "default": "Min",
+          "pattern": "Min|\\d+",
+          "hint": "a whole number of rupees"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "highest price in INR",
+          "default": "Max",
+          "pattern": "Max|\\d+",
+          "hint": "a whole number of rupees"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "relevance, popularity, price_asc, price_desc or recency_desc (newest first)",
+          "default": "relevance",
+          "enum": [
+            "relevance",
+            "popularity",
+            "price_asc",
+            "price_desc",
+            "recency_desc"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "page number, 24 a page",
+          "default": 1,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "pid",
+          "to": {
+            "op": "getProduct",
+            "arg": "pid"
+          }
+        },
+        {
+          "from": "pid",
+          "to": {
+            "op": "getSpecs",
+            "arg": "pid"
+          }
+        },
+        {
+          "from": "pid",
+          "to": {
+            "op": "getReviews",
+            "arg": "pid"
+          }
+        },
+        {
+          "from": "pid",
+          "to": {
+            "op": "getRatings",
+            "arg": "pid"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "query": "laptop",
+            "filter": "facets.brand%5B%5D=HP",
+            "minPrice": "30000",
+            "maxPrice": "50000",
+            "sort": "price_asc"
+          },
+          "expect": "result",
+          "purpose": "HP laptops from 30000 to 50000 INR, cheapest first"
+        },
+        {
+          "args": {
+            "query": "shirt",
+            "page": 2,
+            "sort": "popularity"
+          },
+          "expect": "result",
+          "purpose": "page 2 of another search"
+        },
+        {
+          "args": {
+            "query": "laptop",
+            "minPrice": "cheap"
+          },
+          "expect": "input",
+          "purpose": "prices are whole numbers"
+        }
+      ]
+    },
+    {
+      "name": "searchFilters",
+      "description": "The filters Flipkart offers for a search: each filter's options, product counts and, in the same order, the codes to pass as filter.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.flipkart.com/search?q=%7Bquery%7D&p%5B%5D=&p%5B%5D=&p%5B%5D=facets.price_range.from%3DMin&p%5B%5D=facets.price_range.to%3DMax",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "filter",
+          "at": [
+            "query[0]:p[]"
+          ]
+        },
+        {
+          "param": "filter2",
+          "at": [
+            "query[1]:p[]"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query[2]:p[]"
+          ],
+          "template": "facets.price_range.from={minPrice}"
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query[3]:p[]"
+          ],
+          "template": "facets.price_range.to={maxPrice}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.flipkart.com/search?q={query}&p[]={filter}&p[]={filter2}&p[]=facets.price_range.from={minPrice}&p[]=facets.price_range.to={maxPrice}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.flipkart.com",
+        "path": "/search"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "pageDataV4.page.data[\"10002\"][*].widget.data.filters.facetResponse.facets",
+        "pick": [
+          "filter=title",
+          "options=values[*].values[*].title",
+          "counts=values[*].values[*].count",
+          "codes=values[*].values[*].resource.params"
+        ],
+        "embedded": {
+          "regex": "window\\.__INITIAL_STATE__ = (\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "laptop"
+        },
+        {
+          "name": "filter",
+          "type": "string",
+          "required": false,
+          "description": "a filter code from searchFilters, such as facets.brand%5B%5D=HP",
+          "default": ""
+        },
+        {
+          "name": "filter2",
+          "type": "string",
+          "required": false,
+          "description": "a second filter code; two of the same filter widen it, two different ones narrow it",
+          "default": ""
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "lowest price in INR",
+          "default": "Min",
+          "pattern": "Min|\\d+",
+          "hint": "a whole number of rupees"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "highest price in INR",
+          "default": "Max",
+          "pattern": "Max|\\d+",
+          "hint": "a whole number of rupees"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "refrigerator"
+          },
+          "expect": "result",
+          "purpose": "another search has other filters"
+        }
+      ]
+    },
+    {
+      "name": "countResults",
+      "description": "How many products match a search, and the categories they fall in.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.flipkart.com/search?q=%7Bquery%7D&p%5B%5D=&p%5B%5D=&p%5B%5D=facets.price_range.from%3DMin&p%5B%5D=facets.price_range.to%3DMax",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "filter",
+          "at": [
+            "query[0]:p[]"
+          ]
+        },
+        {
+          "param": "filter2",
+          "at": [
+            "query[1]:p[]"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query[2]:p[]"
+          ],
+          "template": "facets.price_range.from={minPrice}"
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query[3]:p[]"
+          ],
+          "template": "facets.price_range.to={maxPrice}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.flipkart.com/search?q={query}&p[]={filter}&p[]={filter2}&p[]=facets.price_range.from={minPrice}&p[]=facets.price_range.to={maxPrice}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.flipkart.com",
+        "path": "/search"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "pageDataV4.browseMetadata",
+        "pick": [
+          "total=totalProducts",
+          "perPage=currentCount",
+          "categories=storeMetaInfo[*].title",
+          "categoryPaths=storeMetaInfo[*].uri"
+        ],
+        "embedded": {
+          "regex": "window\\.__INITIAL_STATE__ = (\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "laptop"
+        },
+        {
+          "name": "filter",
+          "type": "string",
+          "required": false,
+          "description": "a filter code from searchFilters, such as facets.brand%5B%5D=HP",
+          "default": ""
+        },
+        {
+          "name": "filter2",
+          "type": "string",
+          "required": false,
+          "description": "a second filter code; two of the same filter widen it, two different ones narrow it",
+          "default": ""
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "lowest price in INR",
+          "default": "Min",
+          "pattern": "Min|\\d+",
+          "hint": "a whole number of rupees"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "highest price in INR",
+          "default": "Max",
+          "pattern": "Max|\\d+",
+          "hint": "a whole number of rupees"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "laptop",
+            "filter": "facets.brand%5B%5D=HP",
+            "minPrice": "30000",
+            "maxPrice": "50000"
+          },
+          "expect": "result",
+          "purpose": "HP from 30000 to 50000 INR is a small part of the example's total"
+        }
+      ]
+    },
+    {
+      "name": "getProduct",
+      "description": "One product: price and currency, availability, brand, rating, rating and review counts, and return policy.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.flipkart.com/x/p/itm?pid=%7Bpid%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "pid",
+          "at": [
+            "query:pid"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.flipkart.com/x/p/itm?pid={pid}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.flipkart.com",
+        "path": "/x/p/itm"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "[0]",
+        "pick": [
+          "pid=sku",
+          "title=name",
+          "brand=brand.name",
+          "price=offers.price",
+          "currency=offers.priceCurrency",
+          "availability=offers.availability~([^/]+)$",
+          "condition=offers.itemCondition~([^/]+)$",
+          "rating=aggregateRating.ratingValue",
+          "ratingCount=aggregateRating.ratingCount",
+          "reviewCount=aggregateRating.reviewCount",
+          "colour=color",
+          "returnPolicy=offers.hasMerchantReturnPolicy.description",
+          "description"
+        ],
+        "embedded": {
+          "regex": "ld\\+json\"[^>]*>\\s*(\\[)"
+        }
+      },
+      "params": [
+        {
+          "name": "pid",
+          "type": "string",
+          "required": true,
+          "description": "pid from searchProducts, or the pid= value of a product link",
+          "example": "MOBHQV9YCUG4ZQZK",
+          "pattern": "[A-Z0-9]{16}",
+          "hint": "16 capital letters and digits, e.g. MOBHQV9YCUG4ZQZK"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "pid",
+          "to": {
+            "op": "getSpecs",
+            "arg": "pid"
+          }
+        },
+        {
+          "from": "pid",
+          "to": {
+            "op": "getReviews",
+            "arg": "pid"
+          }
+        },
+        {
+          "from": "pid",
+          "to": {
+            "op": "getRatings",
+            "arg": "pid"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "pid": "COMGGVF8XSZGNQPV"
+          },
+          "expect": "result",
+          "purpose": "a laptop"
+        }
+      ]
+    },
+    {
+      "name": "getSpecs",
+      "description": "One product's full specification table: name and value of every row, as on the product page.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.flipkart.com/x/p/itm?pid=%7Bpid%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "pid",
+          "at": [
+            "query:pid"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.flipkart.com/x/p/itm?pid={pid}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.flipkart.com",
+        "path": "/x/p/itm"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "multiWidgetState.widgetsData.slots[*].slotData.widget.data.dlsData.rpd_tab_showcase_vertical_list_0.value.rpd_specifications_grid_layout_1.value.gridData_0.value[*].value.rpd_grid_0.value.gridData_0.value[*].value",
+        "pick": [
+          "name=label_0.value.text",
+          "value=label_1.value.text"
+        ],
+        "embedded": {
+          "regex": "window\\.__INITIAL_STATE__ = (\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "pid",
+          "type": "string",
+          "required": true,
+          "description": "pid from searchProducts, or the pid= value of a product link",
+          "example": "COMGGVF8XSZGNQPV",
+          "pattern": "[A-Z0-9]{16}",
+          "hint": "16 capital letters and digits, e.g. MOBHQV9YCUG4ZQZK"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "pid": "MOBHQV9YCUG4ZQZK"
+          },
+          "expect": "result",
+          "purpose": "a phone"
+        }
+      ]
+    },
+    {
+      "name": "getRatings",
+      "description": "A product's rating summary: average, rating and review counts, and how many gave 1 to 5 stars.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.flipkart.com/x/product-reviews/itm?pid=%7Bpid%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "pid",
+          "at": [
+            "query:pid"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.flipkart.com/x/product-reviews/itm?pid={pid}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.flipkart.com",
+        "path": "/x/product-reviews/itm"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "multiWidgetState.widgetsData.slots[*].slotData.widget.data.rating.value",
+        "pick": [
+          "average",
+          "ratingCount",
+          "reviewCount",
+          "oneToFiveStars=histogram"
+        ],
+        "embedded": {
+          "regex": "window\\.__INITIAL_STATE__ = (\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "pid",
+          "type": "string",
+          "required": true,
+          "description": "pid from searchProducts, or the pid= value of a product link",
+          "example": "MOBHQV9YCUG4ZQZK",
+          "pattern": "[A-Z0-9]{16}",
+          "hint": "16 capital letters and digits, e.g. MOBHQV9YCUG4ZQZK"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "pid": "COMGGVF8XSZGNQPV"
+          },
+          "expect": "result",
+          "purpose": "a laptop"
+        }
+      ]
+    },
+    {
+      "name": "getReviews",
+      "description": "Customer reviews of a product, 10 a page: rating, title, text, date, verified purchase and helpful votes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.flipkart.com/x/product-reviews/itm?pid=%7Bpid%7D&page=%7Bpage%7D&sortOrder=%7Bsort%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "pid",
+          "at": [
+            "query:pid"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sortOrder"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.flipkart.com/x/product-reviews/itm?pid={pid}&page={page}&sortOrder={sort}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.flipkart.com",
+        "path": "/x/product-reviews/itm"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "multiWidgetState.widgetsData.slots[*].slotData.widget.data.renderableComponents[*].value",
+        "pick": [
+          "rating",
+          "title",
+          "text",
+          "date=created",
+          "verifiedPurchase=certifiedBuyer",
+          "helpfulVotes=helpfulCount",
+          "variant=productAttributes"
+        ],
+        "embedded": {
+          "regex": "window\\.__INITIAL_STATE__ = (\\{)"
+        }
+      },
+      "params": [
+        {
+          "name": "pid",
+          "type": "string",
+          "required": true,
+          "description": "pid from searchProducts, or the pid= value of a product link",
+          "example": "MOBHQV9YCUG4ZQZK",
+          "pattern": "[A-Z0-9]{16}",
+          "hint": "16 capital letters and digits, e.g. MOBHQV9YCUG4ZQZK"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "MOST_HELPFUL, MOST_RECENT, POSITIVE_FIRST or NEGATIVE_FIRST",
+          "default": "MOST_HELPFUL",
+          "enum": [
+            "MOST_HELPFUL",
+            "MOST_RECENT",
+            "POSITIVE_FIRST",
+            "NEGATIVE_FIRST"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "page number, 10 a page",
+          "default": 1,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      },
+      "checks": [
+        {
+          "args": {
+            "pid": "COMGGVF8XSZGNQPV",
+            "sort": "NEGATIVE_FIRST"
+          },
+          "expect": "result",
+          "purpose": "a laptop, worst reviews first"
+        }
+      ]
+    }
+  ]
+}

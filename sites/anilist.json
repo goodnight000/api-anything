@@ -1,0 +1,833 @@
+{
+  "name": "anilist",
+  "displayName": "AniList",
+  "baseUrl": "https://anilist.co",
+  "pace": {
+    "minIntervalMs": 2100
+  },
+  "description": "Anime and manga on AniList: search and rank by genre, season, format, status and score, full details with where to stream, characters and voice actors, and the airing schedule.",
+  "operations": [
+    {
+      "name": "search",
+      "description": "Search or rank anime and manga: by words, genre, tag, format, status, start date and minimum score, sorted by relevance, score, popularity or trend. Each has ids, titles, format, status, length, score out of 100, popularity, genres and studio.",
+      "request": {
+        "method": "POST",
+        "url": "https://graphql.anilist.co",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"Search\",\"query\":\"query Search($q: String, $type: MediaType, $formats: [MediaFormat], $statuses: [MediaStatus], $genre: String, $tag: String, $after: FuzzyDateInt, $before: FuzzyDateInt, $minScore: Int, $sort: [MediaSort], $page: Int, $perPage: Int) { Page(page: $page, perPage: $perPage) { pageInfo { currentPage hasNextPage } media(search: $q, type: $type, format_in: $formats, status_in: $statuses, genre: $genre, tag: $tag, startDate_greater: $after, startDate_lesser: $before, averageScore_greater: $minScore, sort: $sort, isAdult: false) { id idMal siteUrl title { romaji english } format status episodes chapters volumes season seasonYear startDate { year month day } averageScore meanScore popularity favourites genres studios(isMain: true) { nodes { name } } } } }\",\"variables\":{\"q\":null,\"type\":\"ANIME\",\"formats\":[\"TV\",\"TV_SHORT\",\"MOVIE\",\"SPECIAL\",\"OVA\",\"ONA\",\"MUSIC\",\"MANGA\",\"NOVEL\",\"ONE_SHOT\"],\"statuses\":[\"FINISHED\",\"RELEASING\",\"NOT_YET_RELEASED\",\"CANCELLED\",\"HIATUS\"],\"genre\":null,\"tag\":null,\"after\":-1,\"before\":99999999,\"minScore\":-1,\"sort\":\"POPULARITY_DESC\",\"page\":1,\"perPage\":20}}"
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "body",
+            "json:/variables/q"
+          ]
+        },
+        {
+          "param": "type",
+          "at": [
+            "body",
+            "json:/variables/type"
+          ]
+        },
+        {
+          "param": "formats",
+          "at": [
+            "body",
+            "json:/variables/formats"
+          ]
+        },
+        {
+          "param": "statuses",
+          "at": [
+            "body",
+            "json:/variables/statuses"
+          ]
+        },
+        {
+          "param": "genre",
+          "at": [
+            "body",
+            "json:/variables/genre"
+          ]
+        },
+        {
+          "param": "tag",
+          "at": [
+            "body",
+            "json:/variables/tag"
+          ]
+        },
+        {
+          "param": "startedAfter",
+          "at": [
+            "body",
+            "json:/variables/after"
+          ]
+        },
+        {
+          "param": "startedBefore",
+          "at": [
+            "body",
+            "json:/variables/before"
+          ]
+        },
+        {
+          "param": "minScore",
+          "at": [
+            "body",
+            "json:/variables/minScore"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "body",
+            "json:/variables/sort"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "body",
+            "json:/variables/page"
+          ]
+        },
+        {
+          "param": "perPage",
+          "at": [
+            "body",
+            "json:/variables/perPage"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://anilist.co/search/anime"
+      },
+      "match": {
+        "method": "POST",
+        "host": "graphql.anilist.co",
+        "path": "/",
+        "operationName": "Search"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.Page.media",
+        "pick": [
+          "id",
+          "idMal",
+          "title=title.romaji",
+          "english=title.english",
+          "format",
+          "status",
+          "episodes",
+          "chapters",
+          "volumes",
+          "season",
+          "seasonYear",
+          "startDate",
+          "averageScore",
+          "popularity",
+          "genres",
+          "studios=studios.nodes[*].name",
+          "url=siteUrl"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": false,
+          "description": "Title words; leave out to rank everything the filters keep",
+          "example": "gundam"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "description": "ANIME or MANGA (light novels are MANGA with format NOVEL)",
+          "default": "ANIME",
+          "enum": [
+            "ANIME",
+            "MANGA"
+          ]
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "SEARCH_MATCH needs q; the others work with or without it",
+          "default": "POPULARITY_DESC",
+          "enum": [
+            "SEARCH_MATCH",
+            "SCORE_DESC",
+            "POPULARITY_DESC",
+            "TRENDING_DESC",
+            "FAVOURITES_DESC",
+            "START_DATE_DESC"
+          ]
+        },
+        {
+          "name": "formats",
+          "type": "array",
+          "required": false,
+          "description": "Formats to keep, as a JSON list from TV, TV_SHORT, MOVIE, SPECIAL, OVA, ONA, MUSIC (anime) and MANGA, NOVEL, ONE_SHOT (manga)",
+          "default": [
+            "TV",
+            "TV_SHORT",
+            "MOVIE",
+            "SPECIAL",
+            "OVA",
+            "ONA",
+            "MUSIC",
+            "MANGA",
+            "NOVEL",
+            "ONE_SHOT"
+          ]
+        },
+        {
+          "name": "statuses",
+          "type": "array",
+          "required": false,
+          "description": "Statuses to keep, as a JSON list",
+          "default": [
+            "FINISHED",
+            "RELEASING",
+            "NOT_YET_RELEASED",
+            "CANCELLED",
+            "HIATUS"
+          ]
+        },
+        {
+          "name": "genre",
+          "type": "string",
+          "required": false,
+          "description": "Genre",
+          "enum": [
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Ecchi",
+            "Fantasy",
+            "Horror",
+            "Mahou Shoujo",
+            "Mecha",
+            "Music",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Sports",
+            "Supernatural",
+            "Thriller"
+          ]
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "required": false,
+          "description": "AniList tag, exactly as the site spells it, such as Time Loop, Isekai or Iyashikei"
+        },
+        {
+          "name": "startedAfter",
+          "type": "number",
+          "required": false,
+          "description": "Only titles that started after this day, as the number YYYYMMDD (20250000 for 2025 on)",
+          "default": -1,
+          "min": -1,
+          "max": 99999999
+        },
+        {
+          "name": "startedBefore",
+          "type": "number",
+          "required": false,
+          "description": "Only titles that started before this day, as the number YYYYMMDD",
+          "default": 99999999,
+          "min": 0,
+          "max": 99999999
+        },
+        {
+          "name": "minScore",
+          "type": "number",
+          "required": false,
+          "description": "Keep only titles scored above this, out of 100; -1 keeps all",
+          "default": -1,
+          "min": -1,
+          "max": 100
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number",
+          "default": 1,
+          "min": 1,
+          "max": 100
+        },
+        {
+          "name": "perPage",
+          "type": "number",
+          "required": false,
+          "description": "Titles a page",
+          "default": 20,
+          "min": 1,
+          "max": 50
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "frieren",
+            "type": "MANGA",
+            "sort": "SEARCH_MATCH"
+          },
+          "expect": "result",
+          "purpose": "The manga, not the anime."
+        },
+        {
+          "args": {
+            "genre": "Romance",
+            "formats": "[\"MOVIE\"]",
+            "statuses": "[\"FINISHED\"]",
+            "startedAfter": 20160000,
+            "startedBefore": 20170000,
+            "minScore": 80,
+            "sort": "SCORE_DESC",
+            "perPage": 5
+          },
+          "expect": "result",
+          "purpose": "Most filters set: finished romance films of 2016 scored over 80."
+        },
+        {
+          "args": {
+            "tag": "Time Loop",
+            "sort": "SCORE_DESC",
+            "perPage": 5
+          },
+          "expect": "result",
+          "purpose": "Only titles with the tag."
+        },
+        {
+          "args": {
+            "q": "zzqqxjvwkp"
+          },
+          "expect": "empty",
+          "purpose": "No title matches."
+        },
+        {
+          "args": {
+            "q": "frieren",
+            "startedBefore": 19900000
+          },
+          "expect": "empty",
+          "purpose": "No Frieren title is that old: a date the server ignored would return rows."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getMedia",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "getCharacters",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "seasonChart",
+      "description": "A season's new anime, most popular first (or by score or trend): the same fields as search.",
+      "request": {
+        "method": "POST",
+        "url": "https://graphql.anilist.co",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"SeasonChart\",\"query\":\"query SeasonChart($season: MediaSeason, $year: Int, $sort: [MediaSort], $page: Int) { Page(page: $page, perPage: 25) { pageInfo { currentPage hasNextPage } media(type: ANIME, season: $season, seasonYear: $year, sort: $sort, isAdult: false) { id idMal siteUrl title { romaji english } format status episodes chapters volumes season seasonYear startDate { year month day } averageScore meanScore popularity favourites genres studios(isMain: true) { nodes { name } } } } }\",\"variables\":{\"season\":\"{season}\",\"year\":2026,\"sort\":\"POPULARITY_DESC\",\"page\":1}}"
+      },
+      "slots": [
+        {
+          "param": "season",
+          "at": [
+            "body",
+            "json:/variables/season"
+          ]
+        },
+        {
+          "param": "year",
+          "at": [
+            "body",
+            "json:/variables/year"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "body",
+            "json:/variables/sort"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "body",
+            "json:/variables/page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://anilist.co/search/anime/this-season"
+      },
+      "match": {
+        "method": "POST",
+        "host": "graphql.anilist.co",
+        "path": "/",
+        "operationName": "SeasonChart"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.Page.media",
+        "pick": [
+          "id",
+          "idMal",
+          "title=title.romaji",
+          "english=title.english",
+          "format",
+          "status",
+          "episodes",
+          "chapters",
+          "volumes",
+          "season",
+          "seasonYear",
+          "startDate",
+          "averageScore",
+          "popularity",
+          "genres",
+          "studios=studios.nodes[*].name",
+          "url=siteUrl"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "year",
+          "type": "number",
+          "required": true,
+          "description": "Year of the season",
+          "example": 2026,
+          "min": 1940,
+          "max": 2100
+        },
+        {
+          "name": "season",
+          "type": "string",
+          "required": true,
+          "description": "WINTER starts in January, SPRING in April, SUMMER in July, FALL in October",
+          "example": "FALL",
+          "enum": [
+            "WINTER",
+            "SPRING",
+            "SUMMER",
+            "FALL"
+          ]
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Order",
+          "default": "POPULARITY_DESC",
+          "enum": [
+            "POPULARITY_DESC",
+            "SCORE_DESC",
+            "TRENDING_DESC",
+            "START_DATE"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number",
+          "default": 1,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "year": 2016,
+            "season": "SUMMER",
+            "sort": "SCORE_DESC"
+          },
+          "expect": "result",
+          "purpose": "Another season, best scored first."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getMedia",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "getCharacters",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getMedia",
+      "description": "One anime or manga by its AniList id: titles, description, format, status, length, dates, score, rankings, popularity, genres, tags, studios, source, next episode's air time, where to stream or read it, related titles and what viewers recommend.",
+      "request": {
+        "method": "POST",
+        "url": "https://graphql.anilist.co",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"GetMedia\",\"query\":\"query GetMedia($id: Int) { Media(id: $id) { id idMal siteUrl type title { romaji english native } synonyms description(asHtml: false) format status episodes duration chapters volumes season seasonYear startDate { year month day } endDate { year month day } source averageScore meanScore popularity favourites isAdult genres tags { name rank isMediaSpoiler } studios { edges { isMain node { name } } } rankings { rank type context year season allTime } nextAiringEpisode { episode airingAt } trailer { id site } externalLinks { site url type language } relations { edges { relationType node { id title { romaji english } type format status averageScore } } } recommendations(sort: RATING_DESC, perPage: 10) { nodes { rating mediaRecommendation { id title { romaji english } format averageScore } } } staff(sort: RELEVANCE, perPage: 8) { edges { role node { name { full } } } } } }\",\"variables\":{\"id\":154587}}"
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "body",
+            "json:/variables/id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://anilist.co/anime/{id}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "graphql.anilist.co",
+        "path": "/",
+        "operationName": "GetMedia"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.Media",
+        "pick": [
+          "id",
+          "idMal",
+          "type",
+          "title=title.romaji",
+          "english=title.english",
+          "native=title.native",
+          "synonyms",
+          "description",
+          "format",
+          "status",
+          "episodes",
+          "durationMinutes=duration",
+          "chapters",
+          "volumes",
+          "season",
+          "seasonYear",
+          "startDate",
+          "endDate",
+          "source",
+          "averageScore",
+          "meanScore",
+          "popularity",
+          "favourites",
+          "genres",
+          "tags",
+          "studios=studios.edges",
+          "rankings",
+          "nextEpisode=nextAiringEpisode.episode",
+          "nextEpisodeAt=nextAiringEpisode.airingAt",
+          "trailer",
+          "links=externalLinks",
+          "relations=relations.edges",
+          "recommendations=recommendations.nodes",
+          "staff=staff.edges",
+          "url=siteUrl"
+        ]
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "number",
+          "required": true,
+          "description": "AniList id, from search or the number in anilist.co/anime/<id>",
+          "example": 154587,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": 30013
+          },
+          "expect": "result",
+          "purpose": "A manga: One Piece."
+        },
+        {
+          "args": {
+            "id": 999999999
+          },
+          "expect": "input",
+          "purpose": "An id AniList does not have."
+        }
+      ]
+    },
+    {
+      "name": "getCharacters",
+      "description": "A title's characters, main ones first, 25 a page, each with role, favourites and the Japanese and English voice actors.",
+      "request": {
+        "method": "POST",
+        "url": "https://graphql.anilist.co",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"GetCharacters\",\"query\":\"query GetCharacters($id: Int, $page: Int) { Media(id: $id) { characters(sort: [ROLE, RELEVANCE], page: $page, perPage: 25) { edges { role node { id name { full native } favourites siteUrl } japanese: voiceActors(language: JAPANESE) { name { full } } english: voiceActors(language: ENGLISH) { name { full } } } } } }\",\"variables\":{\"id\":154587,\"page\":1}}"
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "body",
+            "json:/variables/id"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "body",
+            "json:/variables/page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://anilist.co/anime/{id}/_/characters"
+      },
+      "match": {
+        "method": "POST",
+        "host": "graphql.anilist.co",
+        "path": "/",
+        "operationName": "GetCharacters"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.Media.characters.edges",
+        "pick": [
+          "id=node.id",
+          "name=node.name.full",
+          "native=node.name.native",
+          "role",
+          "favourites=node.favourites",
+          "japaneseVoices=japanese[*].name.full",
+          "englishVoices=english[*].name.full",
+          "url=node.siteUrl"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "number",
+          "required": true,
+          "description": "AniList id, from search",
+          "example": 154587,
+          "min": 1
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number",
+          "default": 1,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": 5114
+          },
+          "expect": "result",
+          "purpose": "Another title has other characters."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "airingSchedule",
+      "description": "Episodes airing between two times, in order, 50 a page: air time, episode number, and the anime's id, titles, format, score, popularity and streaming links. Covers past and coming weeks.",
+      "request": {
+        "method": "POST",
+        "url": "https://graphql.anilist.co",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"operationName\":\"AiringSchedule\",\"query\":\"query AiringSchedule($from: Int, $to: Int, $page: Int) { Page(page: $page, perPage: 50) { pageInfo { currentPage hasNextPage } airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME) { airingAt episode media { id siteUrl title { romaji english } format episodes averageScore popularity isAdult externalLinks { site url type } } } } }\",\"variables\":{\"from\":1767225600,\"to\":1767830400,\"page\":1}}"
+      },
+      "slots": [
+        {
+          "param": "from",
+          "at": [
+            "body",
+            "json:/variables/from"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "body",
+            "json:/variables/to"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "body",
+            "json:/variables/page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://anilist.co/airing"
+      },
+      "match": {
+        "method": "POST",
+        "host": "graphql.anilist.co",
+        "path": "/",
+        "operationName": "AiringSchedule"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "data.Page.airingSchedules",
+        "pick": [
+          "airingAt",
+          "episode",
+          "id=media.id",
+          "title=media.title.romaji",
+          "english=media.title.english",
+          "format=media.format",
+          "totalEpisodes=media.episodes",
+          "averageScore=media.averageScore",
+          "popularity=media.popularity",
+          "adult=media.isAdult",
+          "links=media.externalLinks",
+          "url=media.siteUrl"
+        ]
+      },
+      "params": [
+        {
+          "name": "from",
+          "type": "number",
+          "required": true,
+          "description": "Start, as a Unix timestamp in seconds (UTC)",
+          "example": 1767225600,
+          "min": 0
+        },
+        {
+          "name": "to",
+          "type": "number",
+          "required": true,
+          "description": "End, as a Unix timestamp in seconds (UTC)",
+          "example": 1767830400,
+          "min": 0
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number",
+          "default": 1,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "from": 1798156800,
+            "to": 1798243200
+          },
+          "expect": "result",
+          "purpose": "One day, 25 December 2026."
+        },
+        {
+          "args": {
+            "from": 0,
+            "to": 1
+          },
+          "expect": "empty",
+          "purpose": "Nothing aired in 1970's first second."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getMedia",
+            "arg": "id"
+          }
+        }
+      ]
+    }
+  ]
+}

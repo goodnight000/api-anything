@@ -1,0 +1,649 @@
+{
+  "name": "dell",
+  "displayName": "Dell",
+  "baseUrl": "https://www.dell.com",
+  "description": "Dell US store, signed out: search laptops, desktops, monitors and accessories with filters, compare configurations by price in USD and specs, product rating, availability and reviews.",
+  "operations": [
+    {
+      "name": "searchProducts",
+      "description": "Search Dell's US store: products with price and list price (USD), and for computers the processor, graphics, memory, storage and display, 12 a page.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.dell.com/en-us/shop/search/%7Bquery%7D?t=Shopping&r=%7Bfilters%7D&c=%7Bcategory%7D&sb=%7Bsort%7D&p=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "query:r"
+          ]
+        },
+        {
+          "param": "category",
+          "at": [
+            "query:c"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sb"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:p"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.dell.com/en-us/shop/search/{query}?t=Shopping&r={filters}&c={category}&sb={sort}&p={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.dell.com",
+        "path": "/en-us/shop/search/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "article[data-product-detail]",
+          "fields": {
+            "offerId": "@id",
+            "detail": "@data-product-detail",
+            "specs": "all:.hero-specs .spec-label"
+          }
+        },
+        "pick": [
+          "offerId",
+          "title=detail[0].Value.title",
+          "price=detail[0].Value.dellPrice",
+          "listPrice=detail[0].Value.marketPrice",
+          "savings=detail[0].Value.totalSavings",
+          "specs",
+          "model=detail[0].Value.pdUrl~/spd/([^/]+)/",
+          "url=detail[0].Value.pdUrl"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "laptop"
+        },
+        {
+          "name": "filters",
+          "type": "string",
+          "required": false,
+          "description": "filter codes from searchFilters, several joined with a comma: intel-core-ultra-x9-processor,intel-core-ultra-x7-processor",
+          "default": ""
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "description": "a category path from searchCategories: systems/laptop/gaming-laptops",
+          "default": ""
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "price,ascending or price,descending; leave out for relevance",
+          "enum": [
+            "",
+            "price,ascending",
+            "price,descending"
+          ],
+          "default": ""
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "page number, 12 products a page",
+          "default": 1,
+          "min": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "model",
+          "to": {
+            "op": "getComputer",
+            "arg": "model"
+          }
+        },
+        {
+          "from": "offerId",
+          "to": {
+            "op": "getComputer",
+            "arg": "offerId"
+          }
+        },
+        {
+          "from": "model",
+          "to": {
+            "op": "getReviews",
+            "arg": "model"
+          }
+        },
+        {
+          "from": "offerId",
+          "to": {
+            "op": "getReviews",
+            "arg": "offerId"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "query": "laptop",
+            "filters": "intel-core-ultra-x9-processor,intel-core-ultra-x7-processor",
+            "sort": "price,ascending"
+          },
+          "expect": "result",
+          "purpose": "two processors, cheapest first"
+        },
+        {
+          "args": {
+            "query": "monitor",
+            "sort": "price,descending",
+            "page": 2
+          },
+          "expect": "result",
+          "purpose": "page 2 of another search"
+        },
+        {
+          "args": {
+            "query": "laptop",
+            "category": "systems/laptop/gaming-laptops"
+          },
+          "expect": "result",
+          "purpose": "one category"
+        }
+      ]
+    },
+    {
+      "name": "searchFilters",
+      "description": "The filters Dell offers for a search (processor, memory, screen size and more): each option with its code and product count.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.dell.com/en-us/shop/search/%7Bquery%7D?t=Shopping&r=%7Bfilters%7D&c=%7Bcategory%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "query:r"
+          ]
+        },
+        {
+          "param": "category",
+          "at": [
+            "query:c"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.dell.com/en-us/shop/search/{query}?t=Shopping&r={filters}&c={category}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.dell.com",
+        "path": "/en-us/shop/search/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "li.facets",
+          "fields": {
+            "filter": "input@data-refinername",
+            "option": "input@data-title",
+            "code": "input@value",
+            "text": ""
+          }
+        },
+        "pick": [
+          "filter",
+          "option",
+          "code",
+          "count=text~\\((\\d+)\\)"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "laptop"
+        },
+        {
+          "name": "filters",
+          "type": "string",
+          "required": false,
+          "description": "filter codes from searchFilters, several joined with a comma: intel-core-ultra-x9-processor,intel-core-ultra-x7-processor",
+          "default": ""
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "description": "a category path from searchCategories: systems/laptop/gaming-laptops",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "monitor"
+          },
+          "expect": "result",
+          "purpose": "another search has other filters"
+        }
+      ]
+    },
+    {
+      "name": "searchCategories",
+      "description": "The categories a search falls in, with the path to pass as category.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.dell.com/en-us/shop/search/%7Bquery%7D?t=Shopping",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.dell.com/en-us/shop/search/{query}?t=Shopping"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.dell.com",
+        "path": "/en-us/shop/search/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "li.category-item [data-path]",
+          "fields": {
+            "name": "@title",
+            "category": "@data-path"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "laptop"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "monitor"
+          },
+          "expect": "result",
+          "purpose": "another search has other categories"
+        }
+      ]
+    },
+    {
+      "name": "countResults",
+      "description": "How many products match a search.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.dell.com/en-us/shop/search/%7Bquery%7D?t=Shopping&r=%7Bfilters%7D&c=%7Bcategory%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "query:r"
+          ]
+        },
+        {
+          "param": "category",
+          "at": [
+            "query:c"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.dell.com/en-us/shop/search/{query}?t=Shopping&r={filters}&c={category}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.dell.com",
+        "path": "/en-us/shop/search/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": ".search-pageinfo-smalldevices .pageinfo-breadcrumb",
+          "fields": {
+            "text": ""
+          }
+        },
+        "pick": [
+          "total=text~of ([\\d,]+) results"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "laptop"
+        },
+        {
+          "name": "filters",
+          "type": "string",
+          "required": false,
+          "description": "filter codes from searchFilters, several joined with a comma: intel-core-ultra-x9-processor,intel-core-ultra-x7-processor",
+          "default": ""
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "description": "a category path from searchCategories: systems/laptop/gaming-laptops",
+          "default": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "laptop",
+            "filters": "intel-core-ultra-x9-processor,intel-core-ultra-x7-processor"
+          },
+          "expect": "result",
+          "purpose": "two processors are a small part of the example's total"
+        }
+      ]
+    },
+    {
+      "name": "getComputer",
+      "description": "One computer configuration: price and currency, availability, rating and rating count, and Dell's description.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.dell.com/en-us/shop/x/spd/%7Bmodel%7D/%7BofferId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "model",
+          "at": [
+            "path:4"
+          ]
+        },
+        {
+          "param": "offerId",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.dell.com/en-us/shop/x/spd/{model}/{offerId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.dell.com",
+        "path": "/en-us/shop/x/spd/*/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "title=name",
+          "offerId=sku",
+          "price=offers.price",
+          "currency=offers.priceCurrency",
+          "availability=offers.availability~([^/]+)$",
+          "condition=offers.itemCondition~([^/]+)$",
+          "rating=aggregateRating.ratingValue",
+          "ratingCount=aggregateRating.ratingCount",
+          "description",
+          "url=offers.url"
+        ],
+        "embedded": {
+          "regex": "(\\{\"@id\":\"[^\"]*\",\"@context\":\"https://schema.org/\",\"@type\":\"Product\")"
+        }
+      },
+      "params": [
+        {
+          "name": "model",
+          "type": "string",
+          "required": true,
+          "description": "model from searchProducts: the part after /spd/ in a product link",
+          "example": "xps13dx13260",
+          "pattern": "[a-z0-9-]+",
+          "hint": "small letters and digits, e.g. xps13dx13260"
+        },
+        {
+          "name": "offerId",
+          "type": "string",
+          "required": true,
+          "description": "offerId from searchProducts: one configuration, the last part of a product link",
+          "example": "dx13260_so_30",
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "e.g. dx13260_so_30"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "model": "dell15d15266",
+            "offerId": "d15266_ltd_01"
+          },
+          "expect": "result",
+          "purpose": "another model"
+        }
+      ]
+    },
+    {
+      "name": "getReviews",
+      "description": "The 10 newest customer reviews of a computer: rating, title, text and date. A model nobody has reviewed yet has none.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.dell.com/en-us/shop/x/spd/%7Bmodel%7D/%7BofferId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1"
+        }
+      },
+      "slots": [
+        {
+          "param": "model",
+          "at": [
+            "path:4"
+          ]
+        },
+        {
+          "param": "offerId",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.dell.com/en-us/shop/x/spd/{model}/{offerId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.dell.com",
+        "path": "/en-us/shop/x/spd/*/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "extract": "review",
+        "pick": [
+          "rating=reviewRating.ratingValue",
+          "title=name",
+          "text=reviewBody",
+          "date=datePublished"
+        ],
+        "embedded": {
+          "regex": "(\\{\"@id\":\"[^\"]*\",\"@context\":\"https://schema.org/\",\"@type\":\"Product\")"
+        }
+      },
+      "params": [
+        {
+          "name": "model",
+          "type": "string",
+          "required": true,
+          "description": "model from searchProducts: the part after /spd/ in a product link",
+          "example": "xps13dx13260",
+          "pattern": "[a-z0-9-]+",
+          "hint": "small letters and digits, e.g. xps13dx13260"
+        },
+        {
+          "name": "offerId",
+          "type": "string",
+          "required": true,
+          "description": "offerId from searchProducts: one configuration, the last part of a product link",
+          "example": "dx13260_so_30",
+          "pattern": "[A-Za-z0-9_-]+",
+          "hint": "e.g. dx13260_so_30"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    }
+  ]
+}

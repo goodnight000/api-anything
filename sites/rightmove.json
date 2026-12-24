@@ -2,11 +2,1134 @@
   "name": "rightmove",
   "displayName": "Rightmove",
   "baseUrl": "https://www.rightmove.co.uk",
-  "description": "Public UK property-search location lookup from the Rightmove frontend.",
+  "description": "UK homes for sale and to rent on Rightmove: search by price, beds and area, open a listing, and compare with recorded sold prices.",
   "operations": [
     {
+      "name": "searchProperties",
+      "description": "Homes for sale or to rent in a Rightmove location, 24 a page, with price, beds, type, size, tenure, agent and dates.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.rightmove.co.uk/%7Bchannel%7D/find.html?locationIdentifier=%7BlocationType%7D%5E%7BlocationId%7D&radius=%7Bradius%7D&minPrice=&maxPrice=&minBedrooms=&maxBedrooms=&minBathrooms=&propertyTypes=&tenureTypes=&maxDaysSinceAdded=&includeSSTC=%7BincludeSSTC%7D&sortType=%7Bsort%7D&index=%7Bindex%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "channel",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "locationType",
+          "at": [
+            "query:locationIdentifier"
+          ],
+          "template": "{locationType}^{locationId}"
+        },
+        {
+          "param": "locationId",
+          "at": [
+            "query:locationIdentifier"
+          ],
+          "template": "{locationType}^{locationId}"
+        },
+        {
+          "param": "radius",
+          "at": [
+            "query:radius"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:minPrice"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:maxPrice"
+          ]
+        },
+        {
+          "param": "minBedrooms",
+          "at": [
+            "query:minBedrooms"
+          ]
+        },
+        {
+          "param": "maxBedrooms",
+          "at": [
+            "query:maxBedrooms"
+          ]
+        },
+        {
+          "param": "minBathrooms",
+          "at": [
+            "query:minBathrooms"
+          ]
+        },
+        {
+          "param": "propertyTypes",
+          "at": [
+            "query:propertyTypes"
+          ]
+        },
+        {
+          "param": "tenureTypes",
+          "at": [
+            "query:tenureTypes"
+          ]
+        },
+        {
+          "param": "maxDaysSinceAdded",
+          "at": [
+            "query:maxDaysSinceAdded"
+          ]
+        },
+        {
+          "param": "includeSSTC",
+          "at": [
+            "query:includeSSTC"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sortType"
+          ]
+        },
+        {
+          "param": "index",
+          "at": [
+            "query:index"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.rightmove.co.uk/{channel}/find.html?locationIdentifier={locationType}%5E{locationId}&radius={radius}&minPrice={minPrice}&maxPrice={maxPrice}&minBedrooms={minBedrooms}&maxBedrooms={maxBedrooms}&minBathrooms={minBathrooms}&propertyTypes={propertyTypes}&tenureTypes={tenureTypes}&maxDaysSinceAdded={maxDaysSinceAdded}&includeSSTC={includeSSTC}&sortType={sort}&index={index}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.rightmove.co.uk",
+        "path": "/*/find.html"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html",
+        "embedded": {
+          "regex": "<script id=\"__NEXT_DATA__\"[^>]*>(\\{)"
+        },
+        "extract": "props.pageProps.searchResults.properties",
+        "pick": [
+          "id",
+          "address=displayAddress",
+          "price=price.amount",
+          "currency=price.currencyCode",
+          "priceFrequency=price.frequency",
+          "priceQualifier=price.displayPrices[0].displayPriceQualifier",
+          "bedrooms",
+          "bathrooms",
+          "type=propertySubType",
+          "size=displaySize",
+          "tenure=tenure.tenureType",
+          "status=displayStatus",
+          "listed=firstVisibleDate",
+          "lastChange=listingUpdate.listingUpdateReason",
+          "lastChangeDate=listingUpdate.listingUpdateDate",
+          "availableFrom=letAvailableDate",
+          "distance=formattedDistance",
+          "latitude=location.latitude",
+          "longitude=location.longitude",
+          "featured=featuredProperty",
+          "auction",
+          "agent=customer.branchDisplayName",
+          "summary",
+          "path=propertyUrl~^([^#]+)"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "locationType",
+          "type": "string",
+          "required": true,
+          "description": "Location type from `locations`: REGION (a place), OUTCODE, POSTCODE or STATION.",
+          "example": "REGION",
+          "enum": [
+            "REGION",
+            "OUTCODE",
+            "POSTCODE",
+            "STATION"
+          ]
+        },
+        {
+          "name": "locationId",
+          "type": "string",
+          "required": true,
+          "description": "Location id from `locations`.",
+          "example": "274",
+          "pattern": "[0-9]+",
+          "hint": "the numeric id `locations` returns"
+        },
+        {
+          "name": "channel",
+          "type": "string",
+          "required": false,
+          "description": "property-for-sale or property-to-rent.",
+          "default": "property-for-sale",
+          "example": "property-for-sale",
+          "enum": [
+            "property-for-sale",
+            "property-to-rent"
+          ]
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "Lowest price in GBP; monthly rent for property-to-rent.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "Highest price in GBP; monthly rent for property-to-rent.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minBedrooms",
+          "type": "string",
+          "required": false,
+          "description": "Fewest bedrooms (0 is a studio).",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxBedrooms",
+          "type": "string",
+          "required": false,
+          "description": "Most bedrooms.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minBathrooms",
+          "type": "string",
+          "required": false,
+          "description": "Fewest bathrooms.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "radius",
+          "type": "string",
+          "required": false,
+          "description": "Miles around the location; 0.0 is the area itself.",
+          "default": "0.0",
+          "enum": [
+            "0.0",
+            "0.25",
+            "0.5",
+            "1.0",
+            "3.0",
+            "5.0",
+            "10.0",
+            "15.0",
+            "20.0",
+            "30.0",
+            "40.0"
+          ]
+        },
+        {
+          "name": "propertyTypes",
+          "type": "string",
+          "required": false,
+          "description": "Comma-separated types: detached, semi-detached, terraced, flat, bungalow, land, park-home.",
+          "pattern": "(detached|semi-detached|terraced|flat|bungalow|land|park-home)(,(detached|semi-detached|terraced|flat|bungalow|land|park-home))*",
+          "hint": "types separated by commas, such as detached,bungalow"
+        },
+        {
+          "name": "tenureTypes",
+          "type": "string",
+          "required": false,
+          "description": "FREEHOLD, LEASEHOLD or SHARE_OF_FREEHOLD (sales only).",
+          "enum": [
+            "FREEHOLD",
+            "LEASEHOLD",
+            "SHARE_OF_FREEHOLD"
+          ]
+        },
+        {
+          "name": "maxDaysSinceAdded",
+          "type": "string",
+          "required": false,
+          "description": "Only listings added in the last 1, 3, 7 or 14 days.",
+          "enum": [
+            "1",
+            "3",
+            "7",
+            "14"
+          ]
+        },
+        {
+          "name": "includeSSTC",
+          "type": "string",
+          "required": false,
+          "description": "true also returns homes sold subject to contract (or let agreed).",
+          "default": "false",
+          "enum": [
+            "true",
+            "false"
+          ]
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "2 highest price, 1 lowest price, 6 newest, 10 oldest.",
+          "default": "6",
+          "enum": [
+            "1",
+            "2",
+            "6",
+            "10"
+          ]
+        },
+        {
+          "name": "index",
+          "type": "number",
+          "required": false,
+          "description": "Offset of the first result: 0, 24, 48 and so on, up to 984.",
+          "default": 0,
+          "example": 0,
+          "min": 0,
+          "max": 984
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "locationType": "REGION",
+            "locationId": "219",
+            "minPrice": "300000",
+            "maxPrice": "350000",
+            "minBedrooms": "3",
+            "maxBedrooms": "3",
+            "minBathrooms": "2",
+            "radius": "1.0",
+            "propertyTypes": "terraced,semi-detached",
+            "tenureTypes": "FREEHOLD",
+            "sort": "1"
+          },
+          "expect": "result",
+          "purpose": "Bristol with every filter set: price, beds, baths, radius, type and tenure each leave out part of the plain search."
+        },
+        {
+          "args": {
+            "locationType": "REGION",
+            "locationId": "274",
+            "channel": "property-to-rent",
+            "minBedrooms": "2",
+            "maxPrice": "2000",
+            "includeSSTC": "true"
+          },
+          "expect": "result",
+          "purpose": "Rentals in Cambridge, monthly rent up to 2000."
+        },
+        {
+          "args": {
+            "locationType": "REGION",
+            "locationId": "274",
+            "index": 24
+          },
+          "expect": "result",
+          "purpose": "The second page."
+        },
+        {
+          "args": {
+            "locationType": "REGION",
+            "locationId": "274",
+            "maxPrice": "1000"
+          },
+          "expect": "empty",
+          "purpose": "No home for sale costs under 1000 pounds."
+        }
+      ],
+      "paging": {
+        "param": "index"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getProperty",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "countProperties",
+      "description": "How many homes match a search, with the page count and the place and filters as Rightmove read them. Takes the filters of searchProperties.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.rightmove.co.uk/%7Bchannel%7D/find.html?locationIdentifier=%7BlocationType%7D%5E%7BlocationId%7D&radius=%7Bradius%7D&minPrice=&maxPrice=&minBedrooms=&maxBedrooms=&minBathrooms=&propertyTypes=&tenureTypes=&maxDaysSinceAdded=&includeSSTC=%7BincludeSSTC%7D&sortType=6&index=0",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "channel",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "locationType",
+          "at": [
+            "query:locationIdentifier"
+          ],
+          "template": "{locationType}^{locationId}"
+        },
+        {
+          "param": "locationId",
+          "at": [
+            "query:locationIdentifier"
+          ],
+          "template": "{locationType}^{locationId}"
+        },
+        {
+          "param": "radius",
+          "at": [
+            "query:radius"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:minPrice"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:maxPrice"
+          ]
+        },
+        {
+          "param": "minBedrooms",
+          "at": [
+            "query:minBedrooms"
+          ]
+        },
+        {
+          "param": "maxBedrooms",
+          "at": [
+            "query:maxBedrooms"
+          ]
+        },
+        {
+          "param": "minBathrooms",
+          "at": [
+            "query:minBathrooms"
+          ]
+        },
+        {
+          "param": "propertyTypes",
+          "at": [
+            "query:propertyTypes"
+          ]
+        },
+        {
+          "param": "tenureTypes",
+          "at": [
+            "query:tenureTypes"
+          ]
+        },
+        {
+          "param": "maxDaysSinceAdded",
+          "at": [
+            "query:maxDaysSinceAdded"
+          ]
+        },
+        {
+          "param": "includeSSTC",
+          "at": [
+            "query:includeSSTC"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.rightmove.co.uk/{channel}/find.html?locationIdentifier={locationType}%5E{locationId}&radius={radius}&minPrice={minPrice}&maxPrice={maxPrice}&minBedrooms={minBedrooms}&maxBedrooms={maxBedrooms}&minBathrooms={minBathrooms}&propertyTypes={propertyTypes}&tenureTypes={tenureTypes}&maxDaysSinceAdded={maxDaysSinceAdded}&includeSSTC={includeSSTC}&sortType=6&index=0"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.rightmove.co.uk",
+        "path": "/*/find.html"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html",
+        "embedded": {
+          "regex": "<script id=\"__NEXT_DATA__\"[^>]*>(\\{)"
+        },
+        "extract": "props.pageProps.searchResults",
+        "pick": [
+          "total=resultCount",
+          "pages=pagination.total",
+          "location=location.displayName",
+          "description=searchParametersDescription",
+          "currency=location.listingCurrency"
+        ]
+      },
+      "params": [
+        {
+          "name": "locationType",
+          "type": "string",
+          "required": true,
+          "description": "Location type from `locations`: REGION (a place), OUTCODE, POSTCODE or STATION.",
+          "example": "REGION",
+          "enum": [
+            "REGION",
+            "OUTCODE",
+            "POSTCODE",
+            "STATION"
+          ]
+        },
+        {
+          "name": "locationId",
+          "type": "string",
+          "required": true,
+          "description": "Location id from `locations`.",
+          "example": "274",
+          "pattern": "[0-9]+",
+          "hint": "the numeric id `locations` returns"
+        },
+        {
+          "name": "channel",
+          "type": "string",
+          "required": false,
+          "description": "property-for-sale or property-to-rent.",
+          "default": "property-for-sale",
+          "example": "property-for-sale",
+          "enum": [
+            "property-for-sale",
+            "property-to-rent"
+          ]
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "Lowest price in GBP; monthly rent for property-to-rent.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "Highest price in GBP; monthly rent for property-to-rent.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minBedrooms",
+          "type": "string",
+          "required": false,
+          "description": "Fewest bedrooms (0 is a studio).",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxBedrooms",
+          "type": "string",
+          "required": false,
+          "description": "Most bedrooms.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minBathrooms",
+          "type": "string",
+          "required": false,
+          "description": "Fewest bathrooms.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "radius",
+          "type": "string",
+          "required": false,
+          "description": "Miles around the location; 0.0 is the area itself.",
+          "default": "0.0",
+          "enum": [
+            "0.0",
+            "0.25",
+            "0.5",
+            "1.0",
+            "3.0",
+            "5.0",
+            "10.0",
+            "15.0",
+            "20.0",
+            "30.0",
+            "40.0"
+          ]
+        },
+        {
+          "name": "propertyTypes",
+          "type": "string",
+          "required": false,
+          "description": "Comma-separated types: detached, semi-detached, terraced, flat, bungalow, land, park-home.",
+          "pattern": "(detached|semi-detached|terraced|flat|bungalow|land|park-home)(,(detached|semi-detached|terraced|flat|bungalow|land|park-home))*",
+          "hint": "types separated by commas, such as detached,bungalow"
+        },
+        {
+          "name": "tenureTypes",
+          "type": "string",
+          "required": false,
+          "description": "FREEHOLD, LEASEHOLD or SHARE_OF_FREEHOLD (sales only).",
+          "enum": [
+            "FREEHOLD",
+            "LEASEHOLD",
+            "SHARE_OF_FREEHOLD"
+          ]
+        },
+        {
+          "name": "maxDaysSinceAdded",
+          "type": "string",
+          "required": false,
+          "description": "Only listings added in the last 1, 3, 7 or 14 days.",
+          "enum": [
+            "1",
+            "3",
+            "7",
+            "14"
+          ]
+        },
+        {
+          "name": "includeSSTC",
+          "type": "string",
+          "required": false,
+          "description": "true also returns homes sold subject to contract (or let agreed).",
+          "default": "false",
+          "enum": [
+            "true",
+            "false"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "locationType": "REGION",
+            "locationId": "219",
+            "minPrice": "300000",
+            "maxPrice": "350000",
+            "minBedrooms": "3",
+            "maxBedrooms": "3"
+          },
+          "expect": "result",
+          "purpose": "Bristol with a price and bed range counts fewer than Bristol alone."
+        }
+      ]
+    },
+    {
+      "name": "getProperty",
+      "description": "One listing: address, asking price or rent, type, beds, baths, size, tenure and key features.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.rightmove.co.uk/properties/%7Bid%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.rightmove.co.uk/properties/{id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.rightmove.co.uk",
+        "path": "/properties/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "html",
+          "fields": {
+            "address": "[data-monitor-testid=streetAddress]",
+            "price": "[data-testid=primaryPrice] > span",
+            "type": "[data-testid=info-reel-PROPERTY_TYPE-text]",
+            "bedrooms": "[data-testid=info-reel-BEDROOMS-text]",
+            "bathrooms": "[data-testid=info-reel-BATHROOMS-text]",
+            "size": "[data-testid=info-reel-SIZE-text] p",
+            "tenure": "[data-testid=info-reel-tenure-button] dd p",
+            "keyFeatures": "all:[data-testid=keyFeatures] li",
+            "description": "[data-testid=primary-layout] h2 + div > div",
+            "title": "title",
+            "url": "link[rel=canonical]@href"
+          }
+        },
+        "extract": "[0]",
+        "pick": [
+          "address",
+          "price",
+          "type",
+          "bedrooms",
+          "bathrooms",
+          "size",
+          "tenure",
+          "keyFeatures",
+          "description",
+          "title",
+          "url"
+        ]
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "Property id from searchProperties.",
+          "example": "96718503",
+          "pattern": "[0-9]+",
+          "hint": "the digits in rightmove.co.uk/properties/<id>"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "95401377"
+          },
+          "expect": "result",
+          "purpose": "A new-build listing, held out from the example."
+        }
+      ]
+    },
+    {
+      "name": "soldPrices",
+      "description": "Recorded sale prices in a place or postcode, most recent sale first, 25 homes a page, each with its latest two sales.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.rightmove.co.uk/house-prices/%7Blocation%7D.html?radius=%7Bradius%7D&soldIn=%7Byears%7D&propertyType=%7BpropertyType%7D&tenure=%7Btenure%7D&pageNumber=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "location",
+          "at": [
+            "path:1"
+          ],
+          "template": "{location}.html"
+        },
+        {
+          "param": "radius",
+          "at": [
+            "query:radius"
+          ]
+        },
+        {
+          "param": "years",
+          "at": [
+            "query:soldIn"
+          ]
+        },
+        {
+          "param": "propertyType",
+          "at": [
+            "query:propertyType"
+          ]
+        },
+        {
+          "param": "tenure",
+          "at": [
+            "query:tenure"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:pageNumber"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.rightmove.co.uk/house-prices/{location}.html?radius={radius}&soldIn={years}&propertyType={propertyType}&tenure={tenure}&pageNumber={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.rightmove.co.uk",
+        "path": "/house-prices/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "[data-testid=propertyCard]",
+          "fields": {
+            "address": "h2",
+            "type": "[aria-label^=\"Property Type\"]",
+            "bedrooms": "[aria-label^=Bedrooms]",
+            "tenure": "[aria-label^=Tenure]",
+            "lastSold": "tr:nth-child(2) td",
+            "lastPrice": "tr:nth-child(2) td:nth-child(2)",
+            "previousSold": "tr:nth-child(3) td",
+            "previousPrice": "tr:nth-child(3) td:nth-child(2) div",
+            "url": "@href"
+          },
+          "empty": "[class*=numberOfResults]"
+        }
+      },
+      "params": [
+        {
+          "name": "location",
+          "type": "string",
+          "required": true,
+          "description": "Place, outcode or postcode as it stands in a house-prices address: cambridge, cb3 or cb3-0sj.",
+          "example": "cambridge",
+          "pattern": "[a-z0-9-]+",
+          "hint": "lower case with hyphens for spaces, such as cb3-0sj"
+        },
+        {
+          "name": "radius",
+          "type": "string",
+          "required": false,
+          "description": "Miles around the location; 0 is the area itself.",
+          "default": "0",
+          "enum": [
+            "0",
+            "0.25",
+            "0.5",
+            "1",
+            "3",
+            "5",
+            "10",
+            "15",
+            "20",
+            "30",
+            "40"
+          ]
+        },
+        {
+          "name": "years",
+          "type": "string",
+          "required": false,
+          "description": "Only homes sold in the last this many years; 40 is every recorded sale.",
+          "default": "40",
+          "enum": [
+            "1",
+            "2",
+            "3",
+            "5",
+            "10",
+            "15",
+            "20",
+            "30",
+            "40"
+          ]
+        },
+        {
+          "name": "propertyType",
+          "type": "string",
+          "required": false,
+          "description": "ANY, FLAT, DETACHED, SEMI_DETACHED, TERRACED or OTHER.",
+          "default": "ANY",
+          "enum": [
+            "ANY",
+            "FLAT",
+            "DETACHED",
+            "SEMI_DETACHED",
+            "TERRACED",
+            "OTHER"
+          ]
+        },
+        {
+          "name": "tenure",
+          "type": "string",
+          "required": false,
+          "description": "ANY, LEASEHOLD or FREEHOLD.",
+          "default": "ANY",
+          "enum": [
+            "ANY",
+            "LEASEHOLD",
+            "FREEHOLD"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 1 to 40.",
+          "default": 1,
+          "example": 1,
+          "min": 1,
+          "max": 40
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "location": "cb3-0sj"
+          },
+          "expect": "result",
+          "purpose": "One postcode, held out from the example."
+        },
+        {
+          "args": {
+            "location": "bath",
+            "radius": "0.5",
+            "years": "1",
+            "propertyType": "FLAT",
+            "tenure": "LEASEHOLD",
+            "page": 2
+          },
+          "expect": "result",
+          "purpose": "Every filter set: leasehold flats sold in the last year, page 2."
+        },
+        {
+          "args": {
+            "location": "cambridge",
+            "years": "1",
+            "propertyType": "DETACHED",
+            "page": 40
+          },
+          "expect": "empty",
+          "purpose": "Past the last page."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "soldPriceSummary",
+      "description": "Average sold prices for a place over the last year, by property type and against earlier years, as Rightmove words them, with the number of homes whose sales match the filters.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.rightmove.co.uk/house-prices/%7Blocation%7D.html?radius=%7Bradius%7D&soldIn=%7Byears%7D&propertyType=%7BpropertyType%7D&tenure=%7Btenure%7D&pageNumber=1",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "location",
+          "at": [
+            "path:1"
+          ],
+          "template": "{location}.html"
+        },
+        {
+          "param": "radius",
+          "at": [
+            "query:radius"
+          ]
+        },
+        {
+          "param": "years",
+          "at": [
+            "query:soldIn"
+          ]
+        },
+        {
+          "param": "propertyType",
+          "at": [
+            "query:propertyType"
+          ]
+        },
+        {
+          "param": "tenure",
+          "at": [
+            "query:tenure"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.rightmove.co.uk/house-prices/{location}.html?radius={radius}&soldIn={years}&propertyType={propertyType}&tenure={tenure}&pageNumber=1"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.rightmove.co.uk",
+        "path": "/house-prices/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "body",
+          "fields": {
+            "place": "h1",
+            "homes": "[class*=numberOfResults]",
+            "summary": "all:[class*=blurbText] p"
+          }
+        },
+        "extract": "[0]",
+        "pick": [
+          "place",
+          "homes",
+          "summary"
+        ]
+      },
+      "params": [
+        {
+          "name": "location",
+          "type": "string",
+          "required": true,
+          "description": "Place, outcode or postcode as it stands in a house-prices address: cambridge, cb3 or cb3-0sj.",
+          "example": "cambridge",
+          "pattern": "[a-z0-9-]+",
+          "hint": "lower case with hyphens for spaces, such as cb3-0sj"
+        },
+        {
+          "name": "radius",
+          "type": "string",
+          "required": false,
+          "description": "Miles around the location; 0 is the area itself.",
+          "default": "0",
+          "enum": [
+            "0",
+            "0.25",
+            "0.5",
+            "1",
+            "3",
+            "5",
+            "10",
+            "15",
+            "20",
+            "30",
+            "40"
+          ]
+        },
+        {
+          "name": "years",
+          "type": "string",
+          "required": false,
+          "description": "Only homes sold in the last this many years; 40 is every recorded sale.",
+          "default": "40",
+          "enum": [
+            "1",
+            "2",
+            "3",
+            "5",
+            "10",
+            "15",
+            "20",
+            "30",
+            "40"
+          ]
+        },
+        {
+          "name": "propertyType",
+          "type": "string",
+          "required": false,
+          "description": "ANY, FLAT, DETACHED, SEMI_DETACHED, TERRACED or OTHER.",
+          "default": "ANY",
+          "enum": [
+            "ANY",
+            "FLAT",
+            "DETACHED",
+            "SEMI_DETACHED",
+            "TERRACED",
+            "OTHER"
+          ]
+        },
+        {
+          "name": "tenure",
+          "type": "string",
+          "required": false,
+          "description": "ANY, LEASEHOLD or FREEHOLD.",
+          "default": "ANY",
+          "enum": [
+            "ANY",
+            "LEASEHOLD",
+            "FREEHOLD"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "location": "bath",
+            "years": "1",
+            "propertyType": "FLAT"
+          },
+          "expect": "result",
+          "purpose": "Another place, counting only flats sold in the last year."
+        }
+      ]
+    },
+    {
       "name": "locations",
-      "description": "Find public UK property-search locations by name.",
+      "description": "Find UK places, postcode areas and stations by name, with the id and type a property search takes.",
       "request": {
         "method": "GET",
         "url": "https://los.rightmove.co.uk/typeahead?query=%7Blocation%7D&limit=10&exclude=STREET",
@@ -93,6 +1216,36 @@
           },
           "expect": "empty",
           "purpose": "A nonsense place excludes the Cambridge and Bath results."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "searchProperties",
+            "arg": "locationId"
+          }
+        },
+        {
+          "from": "type",
+          "to": {
+            "op": "searchProperties",
+            "arg": "locationType"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "countProperties",
+            "arg": "locationId"
+          }
+        },
+        {
+          "from": "type",
+          "to": {
+            "op": "countProperties",
+            "arg": "locationType"
+          }
         }
       ]
     }

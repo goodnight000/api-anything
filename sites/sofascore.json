@@ -1,0 +1,1787 @@
+{
+  "name": "sofascore",
+  "displayName": "Sofascore",
+  "baseUrl": "https://www.sofascore.com",
+  "pace": {
+    "minIntervalMs": 1500
+  },
+  "description": "Live scores, fixtures, results, line-ups, ratings, form, head-to-head, statistics and tables on Sofascore, for football, basketball, tennis and other sports, with team and player details.",
+  "operations": [
+    {
+      "name": "search",
+      "description": "Find teams, players, competitions, matches and referees by name, in any sport, best match first: type, id, name, sport, country and a player's team.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/search/all?q=%7Bq%7D&page=0",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/search/all"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "type",
+          "id=entity.id",
+          "name=entity.name",
+          "sport=entity.sport.name",
+          "teamSport=entity.team.sport.name",
+          "team=entity.team.name",
+          "teamId=entity.team.id",
+          "country=entity.country.name",
+          "leagueCountry=entity.category.name",
+          "position=entity.position"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Name to look for",
+          "example": "arsenal"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page, from 0",
+          "default": 0,
+          "min": 0,
+          "max": 20
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "alcaraz"
+          },
+          "expect": "result",
+          "purpose": "A tennis player."
+        },
+        {
+          "args": {
+            "q": "zzqqxjvwk"
+          },
+          "expect": "empty",
+          "purpose": "Nothing has that name."
+        }
+      ]
+    },
+    {
+      "name": "teamMatches",
+      "description": "A team's (or tennis player's) latest matches in every competition, 30 a page, the most recent last: id, start (Unix time), competition, round, status, teams with ids and score.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/team/%7BteamId%7D/events/last/0",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "teamId",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "path:6"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/team/*/events/last/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "events",
+        "pick": [
+          "id",
+          "startsAt=startTimestamp",
+          "competition=tournament.name",
+          "leagueId=tournament.uniqueTournament.id",
+          "seasonId=season.id",
+          "round=roundInfo.round",
+          "roundName=roundInfo.name",
+          "status=status.description",
+          "home=homeTeam.name",
+          "homeId=homeTeam.id",
+          "homeScore=homeScore.display",
+          "away=awayTeam.name",
+          "awayId=awayTeam.id",
+          "awayScore=awayScore.display",
+          "homePenalties=homeScore.penalties",
+          "awayPenalties=awayScore.penalties",
+          "customId"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "teamId",
+          "type": "string",
+          "required": true,
+          "description": "Team id, from search or a match; the number that ends a team's address",
+          "example": "42",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page, 0 for the nearest 30 matches; higher pages go further away",
+          "default": 0,
+          "min": 0,
+          "max": 200
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "teamId": "2829"
+          },
+          "expect": "result",
+          "purpose": "Another team: Real Madrid."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getMatch",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "matchLineups",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "matchStatistics",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "matchForm",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "customId",
+          "to": {
+            "op": "headToHead",
+            "arg": "customId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "teamFixtures",
+      "description": "A team's (or tennis player's) next matches in every competition, soonest first: the same fields as teamMatches, without scores.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/team/%7BteamId%7D/events/next/0",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "teamId",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "path:6"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/team/*/events/next/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "events",
+        "pick": [
+          "id",
+          "startsAt=startTimestamp",
+          "competition=tournament.name",
+          "leagueId=tournament.uniqueTournament.id",
+          "seasonId=season.id",
+          "round=roundInfo.round",
+          "roundName=roundInfo.name",
+          "status=status.description",
+          "home=homeTeam.name",
+          "homeId=homeTeam.id",
+          "homeScore=homeScore.display",
+          "away=awayTeam.name",
+          "awayId=awayTeam.id",
+          "awayScore=awayScore.display",
+          "homePenalties=homeScore.penalties",
+          "awayPenalties=awayScore.penalties",
+          "customId"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "teamId",
+          "type": "string",
+          "required": true,
+          "description": "Team id, from search or a match; the number that ends a team's address",
+          "example": "42",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page, 0 for the nearest 30 matches; higher pages go further away",
+          "default": 0,
+          "min": 0,
+          "max": 200
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "teamId": "2829"
+          },
+          "expect": "result",
+          "purpose": "Another team: Real Madrid."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getMatch",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "matchLineups",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "matchStatistics",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "matchForm",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "customId",
+          "to": {
+            "op": "headToHead",
+            "arg": "customId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "leagueDay",
+      "description": "One competition's matches on one day: the same fields as teamMatches.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/unique-tournament/%7BleagueId%7D/scheduled-events/%7Bdate%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "leagueId",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "date",
+          "at": [
+            "path:5"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/unique-tournament/*/scheduled-events/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "events",
+        "pick": [
+          "id",
+          "startsAt=startTimestamp",
+          "competition=tournament.name",
+          "leagueId=tournament.uniqueTournament.id",
+          "seasonId=season.id",
+          "round=roundInfo.round",
+          "roundName=roundInfo.name",
+          "status=status.description",
+          "home=homeTeam.name",
+          "homeId=homeTeam.id",
+          "homeScore=homeScore.display",
+          "away=awayTeam.name",
+          "awayId=awayTeam.id",
+          "awayScore=awayScore.display",
+          "homePenalties=homeScore.penalties",
+          "awayPenalties=awayScore.penalties",
+          "customId"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "leagueId",
+          "type": "string",
+          "required": true,
+          "description": "Competition id, from search (type uniqueTournament) or a match's leagueId: 17 Premier League, 8 LaLiga, 7 Champions League, 132 NBA",
+          "example": "17",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        },
+        {
+          "name": "date",
+          "type": "string",
+          "required": true,
+          "description": "Day",
+          "example": "2026-12-26",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "leagueId": "132",
+            "date": "2026-12-20"
+          },
+          "expect": "result",
+          "purpose": "Another sport: the NBA."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getMatch",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "matchLineups",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "matchStatistics",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "matchForm",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "customId",
+          "to": {
+            "op": "headToHead",
+            "arg": "customId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "liveMatches",
+      "description": "Every match of a sport being played now: the same fields as teamMatches, with the score so far.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/sport/%7Bsport%7D/events/live",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "sport",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/sport/*/events/live"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "events",
+        "pick": [
+          "id",
+          "startsAt=startTimestamp",
+          "competition=tournament.name",
+          "leagueId=tournament.uniqueTournament.id",
+          "seasonId=season.id",
+          "round=roundInfo.round",
+          "roundName=roundInfo.name",
+          "status=status.description",
+          "home=homeTeam.name",
+          "homeId=homeTeam.id",
+          "homeScore=homeScore.display",
+          "away=awayTeam.name",
+          "awayId=awayTeam.id",
+          "awayScore=awayScore.display",
+          "homePenalties=homeScore.penalties",
+          "awayPenalties=awayScore.penalties",
+          "customId"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "sport",
+          "type": "string",
+          "required": true,
+          "description": "Sport as in Sofascore's addresses",
+          "example": "football",
+          "enum": [
+            "football",
+            "basketball",
+            "tennis",
+            "ice-hockey",
+            "american-football",
+            "baseball",
+            "handball",
+            "volleyball",
+            "rugby",
+            "cricket",
+            "table-tennis",
+            "darts",
+            "snooker",
+            "esports"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getMatch",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "matchLineups",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "matchStatistics",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "matchForm",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "customId",
+          "to": {
+            "op": "headToHead",
+            "arg": "customId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getMatch",
+      "description": "One match: competition, round, start, status, teams with ids, score by period, venue, referee with card averages, attendance, and the customId headToHead takes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/event/%7BeventId%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "eventId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/event/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "event",
+        "pick": [
+          "id",
+          "startsAt=startTimestamp",
+          "competition=tournament.name",
+          "leagueId=tournament.uniqueTournament.id",
+          "seasonId=season.id",
+          "round=roundInfo.round",
+          "roundName=roundInfo.name",
+          "status=status.description",
+          "home=homeTeam.name",
+          "homeId=homeTeam.id",
+          "homeScore=homeScore.display",
+          "away=awayTeam.name",
+          "awayId=awayTeam.id",
+          "awayScore=awayScore.display",
+          "customId",
+          "homeScores=homeScore",
+          "awayScores=awayScore",
+          "venue=venue.name",
+          "city=venue.city.name",
+          "referee=referee.name",
+          "refereeGames=referee.games",
+          "refereeYellowCards=referee.yellowCards",
+          "refereeRedCards=referee.redCards",
+          "attendance"
+        ]
+      },
+      "params": [
+        {
+          "name": "eventId",
+          "type": "string",
+          "required": true,
+          "description": "Match id, from teamMatches, teamFixtures, leagueDay, liveMatches or headToHead",
+          "example": "16363721",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "eventId": "16363733"
+          },
+          "expect": "result",
+          "purpose": "A match not yet played when this was written: Aston Villa against Leeds."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "matchLineups",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "matchStatistics",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "matchForm",
+            "arg": "eventId"
+          }
+        },
+        {
+          "from": "customId",
+          "to": {
+            "op": "headToHead",
+            "arg": "customId"
+          }
+        },
+        {
+          "from": "homeId",
+          "to": {
+            "op": "teamMatches",
+            "arg": "teamId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "homeLineup",
+      "description": "The home team's players in a match, starters first: name, id, position, number, whether a substitute, minutes, rating, goals, assists and other figures. Before the match it is the expected line-up when matchLineups says confirmed: false.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/event/%7BeventId%7D/lineups",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "eventId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/event/*/lineups"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "home.players",
+        "pick": [
+          "id=player.id",
+          "name=player.name",
+          "position",
+          "number=jerseyNumber",
+          "substitute",
+          "captain",
+          "minutes=statistics.minutesPlayed",
+          "rating=statistics.rating",
+          "goals=statistics.goals",
+          "assists=statistics.goalAssist",
+          "expectedGoals=statistics.expectedGoals",
+          "shotsOnTarget=statistics.onTargetScoringAttempt",
+          "keyPasses=statistics.keyPass",
+          "tackles=statistics.totalTackle",
+          "saves=statistics.saves"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "eventId",
+          "type": "string",
+          "required": true,
+          "description": "Match id, from teamMatches, teamFixtures, leagueDay, liveMatches or headToHead",
+          "example": "16363721",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getPlayer",
+            "arg": "playerId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "awayLineup",
+      "description": "The away team's players in a match, starters first: name, id, position, number, whether a substitute, minutes, rating, goals, assists and other figures. Before the match it is the expected line-up when matchLineups says confirmed: false.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/event/%7BeventId%7D/lineups",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "eventId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/event/*/lineups"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "away.players",
+        "pick": [
+          "id=player.id",
+          "name=player.name",
+          "position",
+          "number=jerseyNumber",
+          "substitute",
+          "captain",
+          "minutes=statistics.minutesPlayed",
+          "rating=statistics.rating",
+          "goals=statistics.goals",
+          "assists=statistics.goalAssist",
+          "expectedGoals=statistics.expectedGoals",
+          "shotsOnTarget=statistics.onTargetScoringAttempt",
+          "keyPasses=statistics.keyPass",
+          "tackles=statistics.totalTackle",
+          "saves=statistics.saves"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "eventId",
+          "type": "string",
+          "required": true,
+          "description": "Match id, from teamMatches, teamFixtures, leagueDay, liveMatches or headToHead",
+          "example": "16363721",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getPlayer",
+            "arg": "playerId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "matchLineups",
+      "description": "Whether a match's line-ups are confirmed (otherwise they are expected ones) and both formations. The players are in homeLineup and awayLineup, the injured and suspended in homeMissing and awayMissing.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/event/%7BeventId%7D/lineups",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "eventId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/event/*/lineups"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "confirmed",
+          "homeFormation=home.formation",
+          "awayFormation=away.formation"
+        ]
+      },
+      "params": [
+        {
+          "name": "eventId",
+          "type": "string",
+          "required": true,
+          "description": "Match id, from teamMatches, teamFixtures, leagueDay, liveMatches or headToHead",
+          "example": "16363721",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "eventId": "16363733"
+          },
+          "expect": "result",
+          "purpose": "Another match."
+        }
+      ]
+    },
+    {
+      "name": "homeMissing",
+      "description": "Who is out of the home team for a match: player, position, whether missing or doubtful, the reason and the expected return.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/event/%7BeventId%7D/lineups",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "eventId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/event/*/lineups"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "home.missingPlayers",
+        "pick": [
+          "id=player.id",
+          "name=player.name",
+          "position=player.position",
+          "type",
+          "reason=description",
+          "expectedReturn=expectedEndDate"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "eventId",
+          "type": "string",
+          "required": true,
+          "description": "Match id, from teamMatches, teamFixtures, leagueDay, liveMatches or headToHead",
+          "example": "16363733",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getPlayer",
+            "arg": "playerId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "awayMissing",
+      "description": "Who is out of the away team for a match: player, position, whether missing or doubtful, the reason and the expected return.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/event/%7BeventId%7D/lineups",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "eventId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/event/*/lineups"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "away.missingPlayers",
+        "pick": [
+          "id=player.id",
+          "name=player.name",
+          "position=player.position",
+          "type",
+          "reason=description",
+          "expectedReturn=expectedEndDate"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "eventId",
+          "type": "string",
+          "required": true,
+          "description": "Match id, from teamMatches, teamFixtures, leagueDay, liveMatches or headToHead",
+          "example": "16363733",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getPlayer",
+            "arg": "playerId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "matchStatistics",
+      "description": "Team statistics of a match in groups (overview, shots, attack, passes, duels, defending), for the whole match and each half: each figure's name with the home and away value at the same index.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/event/%7BeventId%7D/statistics",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "eventId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/event/*/statistics"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "statistics[*].groups",
+        "pick": [
+          "group=groupName",
+          "names=statisticsItems[*].name",
+          "home=statisticsItems[*].home",
+          "away=statisticsItems[*].away"
+        ]
+      },
+      "params": [
+        {
+          "name": "eventId",
+          "type": "string",
+          "required": true,
+          "description": "Match id, from teamMatches, teamFixtures, leagueDay, liveMatches or headToHead",
+          "example": "16363721",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false
+    },
+    {
+      "name": "matchIncidents",
+      "description": "What happened in a match, latest first: minute, type (goal, card, substitution, period, varDecision), detail, player, assist, players on and off, side and score.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/event/%7BeventId%7D/incidents",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "eventId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/event/*/incidents"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "incidents",
+        "pick": [
+          "minute=time",
+          "addedTime",
+          "type=incidentType",
+          "detail=incidentClass",
+          "player=player.name",
+          "assist=assist1.name",
+          "on=playerIn.name",
+          "off=playerOut.name",
+          "atHome=isHome",
+          "homeScore",
+          "awayScore",
+          "reason",
+          "text"
+        ]
+      },
+      "params": [
+        {
+          "name": "eventId",
+          "type": "string",
+          "required": true,
+          "description": "Match id, from teamMatches, teamFixtures, leagueDay, liveMatches or headToHead",
+          "example": "16363721",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false
+    },
+    {
+      "name": "matchForm",
+      "description": "Both teams before a match: table position, points, average Sofascore rating and last five league results, the most recent last.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/event/%7BeventId%7D/pregame-form",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "eventId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/event/*/pregame-form"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "homePosition=homeTeam.position",
+          "homePoints=homeTeam.value",
+          "homeRating=homeTeam.avgRating",
+          "homeForm=homeTeam.form",
+          "awayPosition=awayTeam.position",
+          "awayPoints=awayTeam.value",
+          "awayRating=awayTeam.avgRating",
+          "awayForm=awayTeam.form",
+          "label"
+        ]
+      },
+      "params": [
+        {
+          "name": "eventId",
+          "type": "string",
+          "required": true,
+          "description": "Match id, from teamMatches, teamFixtures, leagueDay, liveMatches or headToHead",
+          "example": "16363721",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "eventId": "16363733"
+          },
+          "expect": "result",
+          "purpose": "Another match."
+        }
+      ]
+    },
+    {
+      "name": "headToHead",
+      "description": "Every meeting of two teams Sofascore knows, by the customId a match carries: the same fields as teamMatches.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/event/%7BcustomId%7D/h2h/events",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "customId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/event/*/h2h/events"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "events",
+        "pick": [
+          "id",
+          "startsAt=startTimestamp",
+          "competition=tournament.name",
+          "leagueId=tournament.uniqueTournament.id",
+          "seasonId=season.id",
+          "round=roundInfo.round",
+          "roundName=roundInfo.name",
+          "status=status.description",
+          "home=homeTeam.name",
+          "homeId=homeTeam.id",
+          "homeScore=homeScore.display",
+          "away=awayTeam.name",
+          "awayId=awayTeam.id",
+          "awayScore=awayScore.display",
+          "homePenalties=homeScore.penalties",
+          "awayPenalties=awayScore.penalties",
+          "customId"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "customId",
+          "type": "string",
+          "required": true,
+          "description": "customId of any match between the two, from getMatch, teamMatches or teamFixtures",
+          "example": "KR",
+          "pattern": "[A-Za-z]{2,14}",
+          "hint": "a short code of letters such as KR"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "customId": "JsP"
+          },
+          "expect": "result",
+          "purpose": "Another pair: Aston Villa and Leeds."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getMatch",
+            "arg": "eventId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listSeasons",
+      "description": "A competition's seasons with their ids, newest first. standings needs the id.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/unique-tournament/%7BleagueId%7D/seasons",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "leagueId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/unique-tournament/*/seasons"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "seasons",
+        "pick": [
+          "seasonId=id",
+          "name",
+          "year"
+        ],
+        "key": "seasonId"
+      },
+      "params": [
+        {
+          "name": "leagueId",
+          "type": "string",
+          "required": true,
+          "description": "Competition id, from search or a match's leagueId",
+          "example": "17",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "leagueId": "132"
+          },
+          "expect": "result",
+          "purpose": "Another competition: the NBA."
+        }
+      ],
+      "links": [
+        {
+          "from": "seasonId",
+          "to": {
+            "op": "standings",
+            "arg": "seasonId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "standings",
+      "description": "A competition's table in one season, overall, at home or away: position, team, played, wins, draws, losses, goals or points for and against, points.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/unique-tournament/%7BleagueId%7D/season/%7BseasonId%7D/standings/total",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "leagueId",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "seasonId",
+          "at": [
+            "path:5"
+          ]
+        },
+        {
+          "param": "table",
+          "at": [
+            "path:7"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/unique-tournament/*/season/*/standings/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "standings[*].rows",
+        "pick": [
+          "position",
+          "team=team.name",
+          "teamId=team.id",
+          "played=matches",
+          "wins",
+          "draws",
+          "losses",
+          "for=scoresFor",
+          "against=scoresAgainst",
+          "points",
+          "winShare=percentage",
+          "zone=promotion.text"
+        ]
+      },
+      "params": [
+        {
+          "name": "leagueId",
+          "type": "string",
+          "required": true,
+          "description": "Competition id, from search or a match's leagueId",
+          "example": "17",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        },
+        {
+          "name": "seasonId",
+          "type": "string",
+          "required": true,
+          "description": "Season id, from listSeasons or a match's seasonId",
+          "example": "96668",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        },
+        {
+          "name": "table",
+          "type": "string",
+          "required": false,
+          "description": "Which matches count",
+          "default": "total",
+          "enum": [
+            "total",
+            "home",
+            "away"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "leagueId": "17",
+            "seasonId": "96668",
+            "table": "away"
+          },
+          "expect": "result",
+          "purpose": "Away matches only: another order."
+        }
+      ],
+      "links": [
+        {
+          "from": "teamId",
+          "to": {
+            "op": "teamMatches",
+            "arg": "teamId"
+          }
+        },
+        {
+          "from": "teamId",
+          "to": {
+            "op": "teamFixtures",
+            "arg": "teamId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getSquad",
+      "description": "A team's players: name, id, position, number, age as birth date, height, foot, country, contract end and estimated value.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/team/%7BteamId%7D/players",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "teamId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/team/*/players"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "players",
+        "pick": [
+          "id=player.id",
+          "name=player.name",
+          "position=player.position",
+          "number=player.jerseyNumber",
+          "born=player.dateOfBirth",
+          "heightCm=player.height",
+          "foot=player.preferredFoot",
+          "country=player.country.name",
+          "contractEnds=player.contractUntilTimestamp",
+          "value=player.proposedMarketValueRaw.value",
+          "currency=player.proposedMarketValueRaw.currency"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "teamId",
+          "type": "string",
+          "required": true,
+          "description": "Team id, from search or a match; the number that ends a team's address",
+          "example": "42",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "teamId": "2829"
+          },
+          "expect": "result",
+          "purpose": "Another team."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getPlayer",
+            "arg": "playerId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "playerSeasons",
+            "arg": "playerId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getPlayer",
+      "description": "A player: team, position, number, birth date, height, foot, country, contract end and estimated value.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/player/%7BplayerId%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "playerId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/player/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "player",
+        "pick": [
+          "id",
+          "name",
+          "team=team.name",
+          "teamId=team.id",
+          "sport=team.sport.name",
+          "position",
+          "positions=positionsDetailed",
+          "number=jerseyNumber",
+          "born=dateOfBirth",
+          "heightCm=height",
+          "foot=preferredFoot",
+          "country=country.name",
+          "contractEnds=contractUntilTimestamp",
+          "value=proposedMarketValueRaw.value",
+          "currency=proposedMarketValueRaw.currency"
+        ]
+      },
+      "params": [
+        {
+          "name": "playerId",
+          "type": "string",
+          "required": true,
+          "description": "Player id, from search, a line-up or getSquad",
+          "example": "934235",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "playerId": "288205"
+          },
+          "expect": "result",
+          "purpose": "Another player: Bruno Fernandes."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "playerSeasons",
+            "arg": "playerId"
+          }
+        },
+        {
+          "from": "teamId",
+          "to": {
+            "op": "teamMatches",
+            "arg": "teamId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "playerSeasons",
+      "description": "A footballer's figures by season and competition, newest first: appearances, minutes, goals, assists, expected goals and assists, rating, shots, key passes, dribbles, tackles, cards.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.sofascore.com/api/v1/player/%7BplayerId%7D/statistics",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "playerId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.sofascore.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.sofascore.com",
+        "path": "/api/v1/player/*/statistics"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "seasons",
+        "pick": [
+          "year",
+          "competition=uniqueTournament.name",
+          "team=team.name",
+          "appearances=statistics.appearances",
+          "minutes=statistics.minutesPlayed",
+          "goals=statistics.goals",
+          "assists=statistics.assists",
+          "expectedGoals=statistics.expectedGoals",
+          "expectedAssists=statistics.expectedAssists",
+          "rating=statistics.rating",
+          "shots=statistics.totalShots",
+          "keyPasses=statistics.keyPasses",
+          "dribbles=statistics.successfulDribbles",
+          "tackles=statistics.tackles",
+          "yellowCards=statistics.yellowCards",
+          "redCards=statistics.redCards",
+          "cleanSheets=statistics.cleanSheet"
+        ]
+      },
+      "params": [
+        {
+          "name": "playerId",
+          "type": "string",
+          "required": true,
+          "description": "Player id, from search, a line-up or getSquad",
+          "example": "934235",
+          "pattern": "\\d{1,9}",
+          "hint": "a numeric Sofascore id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "playerId": "288205"
+          },
+          "expect": "result",
+          "purpose": "Another player."
+        }
+      ]
+    }
+  ]
+}

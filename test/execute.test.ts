@@ -15,12 +15,15 @@ import { type CallResult, call, finish, heal, stepOf } from "../src/execute.js";
 import { type Attempt, PROFILE_HINT } from "../src/heal.js";
 import { buildRequest, MAX_BODY_BYTES, sizeLabel } from "../src/http.js";
 import { importSession } from "../src/login.js";
+import { getResult } from "../src/results.js";
+import { CALL_RESULT_SCHEMA, learnSiteSchema } from "../src/schema.js";
 import { OMITTED } from "../src/secrets.js";
 import { loadSession, lockWait, saveSession } from "../src/session.js";
 import { parseSite } from "../src/spec.js";
 import { coolDown, cooling, loadSite, saveSite, staleMark } from "../src/store.js";
 import type { StoredCookie } from "../src/types.js";
 import { makeChromiumDb } from "./fixture/cookie-db.js";
+import { cpuMs, STOPPED_CPU_MS } from "./fixture/cpu.js";
 import { holdInChild, kill } from "./fixture/locks.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-exec-"));
@@ -1414,6 +1417,23 @@ test("paging: a call returns the next page's cursor, read from the whole answer 
   assert.deepEqual([numbered.ok, "nextPage" in numbered, "hasMore" in numbered], [true, false, false]);
 });
 
+test("paging.total: a call says how many the site counts beside its page, from the cache and the kept answer too", async () => {
+  saveSite(pagedAndTodos({ param: "after", next: "data.pageInfo.next", total: "data.totalCount" }));
+  const edges = Array.from({ length: 40 }, (_, i) => ({ id: `${i}-${"x".repeat(1000)}` }));
+  const answer = opts(() => json({ data: { totalCount: 734, edges, pageInfo: { next: "c2" } } }));
+  const r = await call("t", "reviews", {}, { ...answer, maxAgeMs: 60_000 });
+  assert.deepEqual([r.ok, r.total, r.nextPage], [true, 734, "c2"], JSON.stringify(r).slice(0, 300));
+  assert.match(r.truncated ?? "", /the site counts 734 in all/);
+  const cached = await call("t", "reviews", {}, { ...answer, maxAgeMs: 60_000 });
+  assert.deepEqual([cached.cached, cached.total], [true, 734]);
+  const kept = getResult(r.resultId!, { whole: true });
+  assert.equal(kept.ok && kept.total, 734);
+  const rest = getResult(r.resultId!, { offset: 1 });
+  assert.equal(rest.ok && rest.total, 734);
+  for (const schema of [CALL_RESULT_SCHEMA, learnSiteSchema()])
+    assert.deepEqual((schema.properties as Record<string, unknown>).total, { type: "number" });
+});
+
 test("paging: a page cut to fit the output cap says the cut items are not on the next page either", async () => {
   saveSite(pagedAndTodos({ param: "after", next: "data.pageInfo.next" }));
   const edges = Array.from({ length: 40 }, (_, i) => ({ id: `${i}-${"x".repeat(1000)}` }));
@@ -2377,20 +2397,22 @@ test("a param pattern that backtracks on the args is stopped at the args deadlin
       ],
     }),
   );
-  const was = DEADLINE.args;
-  DEADLINE.args = 100;
+  const was = { ...DEADLINE };
+  // what is tested is the args: a busy machine may take its time over the small answers below
+  Object.assign(DEADLINE, { args: 100, read: 60_000 });
   try {
-    const t0 = performance.now();
+    const before = cpuMs();
     const r = await call(
       "t",
       "redos",
-      { q: `${"a".repeat(30)}!` },
+      { q: `${"a".repeat(36)}!` },
       opts(() => json({ ok: true })),
     );
-    assert.ok(performance.now() - t0 < 3000, `${Math.round(performance.now() - t0)} ms`);
+    assert.ok(cpuMs() - before < STOPPED_CPU_MS, `${Math.round(cpuMs() - before)} ms of CPU`);
     assert.equal(r.ok, false, JSON.stringify(r));
     assert.match(r.reason ?? "", /took over 100 ms/);
     assert.deepEqual(seen, [], "nothing was sent");
+    DEADLINE.args = was.args;
     // args the pattern takes quickly still go, and an op with no pattern goes as before
     const fine = await call(
       "t",
@@ -2407,7 +2429,7 @@ test("a param pattern that backtracks on the args is stopped at the args deadlin
     );
     assert.equal(plain.ok, true, JSON.stringify(plain));
   } finally {
-    DEADLINE.args = was;
+    Object.assign(DEADLINE, was);
   }
 });
 

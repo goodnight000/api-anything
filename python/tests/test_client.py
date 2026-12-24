@@ -149,7 +149,7 @@ class Transport(WithFake):
         self.assertEqual(r["class"], "ok")
         self.assertEqual(r.tier, 1)
         self.assertEqual(r.data, [{"title": "Hello", "points": 3}])
-        self.assertEqual((r.next_page, r.has_more), (1, True))
+        self.assertEqual((r.next_page, r.has_more, r.total), (1, True, 61))
         self.assertEqual(r.raw["class"], "ok")
         self.assertIs(r.raise_for_status(), r)
         self.assertEqual(json.loads(json.dumps(r))["class"], "ok")

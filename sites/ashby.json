@@ -2,7 +2,7 @@
   "name": "ashby",
   "displayName": "Ashby job boards",
   "baseUrl": "https://jobs.ashbyhq.com",
-  "description": "Public Ashby-hosted company job boards and postings.",
+  "description": "Company job boards hosted on Ashby (jobs.ashbyhq.com/<company>): every open job with team, location, posting date and pay, and one job in full.",
   "operations": [
     {
       "name": "listJobs",
@@ -108,6 +108,15 @@
           },
           "expect": "input",
           "purpose": "A nonexistent public board"
+        }
+      ],
+      "links": [
+        {
+          "from": "jobId",
+          "to": {
+            "op": "getJob",
+            "arg": "jobId"
+          }
         }
       ]
     },
@@ -230,6 +239,223 @@
           },
           "expect": "result",
           "purpose": "A second public company, with a posting open since 2024"
+        }
+      ]
+    },
+    {
+      "name": "listJobsDetailed",
+      "description": "Every open job of a company with its posting date, department, team, all locations, pay and link, from Ashby's public job board API; keep only those posted between two dates.",
+      "links": [
+        {
+          "from": "jobId",
+          "to": {
+            "op": "getJob",
+            "arg": "jobId"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://api.ashbyhq.com/posting-api/job-board/%7Bcompany%7D?includeCompensation=true",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.ashbyhq.com/posting-api/job-board/{company}?includeCompensation=true"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.ashbyhq.com",
+        "path": "/posting-api/job-board/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "jobs",
+        "pick": [
+          "jobId=id",
+          "title",
+          "department",
+          "team",
+          "location",
+          "secondaryLocations=secondaryLocations[*].location",
+          "workplaceType",
+          "isRemote",
+          "employmentType",
+          "publishedAt=publishedAt~^(\\d{4}-\\d{2}-\\d{2})",
+          "compensation=compensation.compensationTierSummary",
+          "salary=compensation.scrapeableCompensationSalarySummary",
+          "url=jobUrl"
+        ],
+        "range": {
+          "field": "publishedAt",
+          "from": "postedFrom",
+          "to": "postedTo"
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "example": "linear",
+          "description": "The company board slug from jobs.ashbyhq.com/<company>.",
+          "pattern": "[A-Za-z0-9._-]+"
+        },
+        {
+          "name": "postedFrom",
+          "type": "string",
+          "required": false,
+          "description": "Leave out jobs published before this date (YYYY-MM-DD).",
+          "default": "2000-01-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "postedTo",
+          "type": "string",
+          "required": false,
+          "description": "Leave out jobs published after this date (YYYY-MM-DD).",
+          "default": "2099-12-31",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "a date as YYYY-MM-DD"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "notion",
+            "postedFrom": "2026-01-01",
+            "postedTo": "2026-11-30"
+          },
+          "expect": "result",
+          "purpose": "A second company: leaves out jobs published in December 2026 and before 2026."
+        },
+        {
+          "args": {
+            "company": "linear",
+            "postedFrom": "2001-01-01",
+            "postedTo": "2001-01-02"
+          },
+          "expect": "empty",
+          "purpose": "No job is that old."
+        },
+        {
+          "args": {
+            "company": "zzqqnotacompany"
+          },
+          "expect": "input",
+          "purpose": "A board that does not exist."
+        }
+      ]
+    },
+    {
+      "name": "listTeams",
+      "description": "The teams and departments of a company's Ashby board: the names behind the teamId that listJobs returns, and which team each sits under.",
+      "request": {
+        "method": "POST",
+        "url": "https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobBoardWithTeams",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "apollographql-client-name": "frontend_non_user",
+          "apollographql-client-version": "0.1.0",
+          "content-type": "application/json",
+          "origin": "https://jobs.ashbyhq.com",
+          "priority": "u=1, i",
+          "referer": "https://jobs.ashbyhq.com/{company}",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "empty",
+          "sec-fetch-mode": "cors",
+          "sec-fetch-site": "same-origin",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "x-ashby-client-request-timestamp": "2026-11-02T05:54:03.240Z"
+        },
+        "body": "{\"operationName\":\"ApiJobBoardWithTeams\",\"variables\":{\"organizationHostedJobsPageName\":\"{company}\"},\"query\":\"query ApiJobBoardWithTeams($organizationHostedJobsPageName: String!) {\\n  jobBoard: jobBoardWithTeams(\\n    organizationHostedJobsPageName: $organizationHostedJobsPageName\\n  ) {\\n    teams {\\n      id\\n      name\\n      externalName\\n      parentTeamId\\n      __typename\\n    }\\n    jobPostings {\\n      id\\n      title\\n      teamId\\n      locationId\\n      locationName\\n      workplaceType\\n      employmentType\\n      secondaryLocations {\\n        ...JobPostingSecondaryLocationParts\\n        __typename\\n      }\\n      compensationTierSummary\\n      __typename\\n    }\\n    __typename\\n  }\\n}\\n\\nfragment JobPostingSecondaryLocationParts on JobPostingSecondaryLocation {\\n  locationId\\n  locationName\\n  __typename\\n}\"}"
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "body",
+            "json:/variables/organizationHostedJobsPageName"
+          ]
+        },
+        {
+          "param": "company",
+          "at": [
+            "header:referer"
+          ],
+          "template": "https://jobs.ashbyhq.com/{company}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://jobs.ashbyhq.com/{company}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "jobs.ashbyhq.com",
+        "path": "/api/non-user-graphql",
+        "operationName": "ApiJobBoardWithTeams"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json; charset=utf-8",
+        "extract": "data.jobBoard.teams",
+        "pick": [
+          "teamId=id",
+          "name",
+          "parentTeamId"
+        ]
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "example": "linear",
+          "description": "The company board slug from jobs.ashbyhq.com/<company>.",
+          "pattern": "[A-Za-z0-9._-]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "notion"
+          },
+          "expect": "result",
+          "purpose": "A second company."
+        },
+        {
+          "args": {
+            "company": "zzqqnotacompany"
+          },
+          "expect": "input",
+          "purpose": "A board that does not exist."
         }
       ]
     }

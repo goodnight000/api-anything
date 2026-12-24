@@ -2,11 +2,11 @@
   "name": "lever",
   "displayName": "Lever job boards",
   "baseUrl": "https://api.lever.co",
-  "description": "Public job boards hosted on Lever (jobs.lever.co/<company>), read through Lever's public postings API: every open posting of a company, and one posting's full description.",
+  "description": "Public job boards hosted on Lever (jobs.lever.co/<company>), read through Lever's public postings API: a company's open postings, all or by team, department, location and type, and one posting's full description and salary range.",
   "operations": [
     {
       "name": "listJobs",
-      "description": "All open postings on a company's Lever board: postingId, title, team, department, location, commitment, workplace type, country, createdAt and the posting URL",
+      "description": "Open postings on a company's Lever board, all of them or by location, team, department and commitment: postingId, title, team, department, location, commitment, workplace type, country, createdAt, salary range when posted, and the posting URL",
       "links": [
         {
           "from": "postingId",
@@ -39,6 +39,42 @@
           "at": [
             "path:2"
           ]
+        },
+        {
+          "param": "location",
+          "at": [
+            "query:location"
+          ]
+        },
+        {
+          "param": "team",
+          "at": [
+            "query:team"
+          ]
+        },
+        {
+          "param": "department",
+          "at": [
+            "query:department"
+          ]
+        },
+        {
+          "param": "commitment",
+          "at": [
+            "query:commitment"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        },
+        {
+          "param": "skip",
+          "at": [
+            "query:skip"
+          ]
         }
       ],
       "volatile": [],
@@ -64,6 +100,7 @@
           "workplaceType",
           "country",
           "createdAt",
+          "salaryRange",
           "url=hostedUrl"
         ],
         "shape": {
@@ -89,6 +126,44 @@
           "description": "the board's company slug, as in jobs.lever.co/<company>: palantir, zoox, veeva",
           "pattern": "[A-Za-z0-9._-]+",
           "hint": "the slug from jobs.lever.co/<company>"
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": false,
+          "description": "Only postings at this location, spelled as the board spells it (London, United Kingdom)."
+        },
+        {
+          "name": "team",
+          "type": "string",
+          "required": false,
+          "description": "Only postings of this team, spelled as the board spells it (Dev)."
+        },
+        {
+          "name": "department",
+          "type": "string",
+          "required": false,
+          "description": "Only postings of this department, spelled as the board spells it. Not every board has departments."
+        },
+        {
+          "name": "commitment",
+          "type": "string",
+          "required": false,
+          "description": "Only this type of work, spelled as the board spells it (Internship, Full-time)."
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "At most this many postings, for a board too large to read in one answer.",
+          "min": 1
+        },
+        {
+          "name": "skip",
+          "type": "number",
+          "required": false,
+          "description": "Leave out this many postings first: add limit to it for the next part.",
+          "min": 0
         }
       ],
       "readOnly": true,
@@ -97,10 +172,31 @@
       "checks": [
         {
           "args": {
-            "company": "veeva"
+            "company": "palantir",
+            "location": "London, United Kingdom",
+            "team": "Dev",
+            "commitment": "Internship"
           },
           "expect": "result",
-          "purpose": "a second board, one whose postings carry a department"
+          "purpose": "Each filter leaves out postings of the unfiltered board."
+        },
+        {
+          "args": {
+            "company": "veeva",
+            "department": "Engineering",
+            "limit": 5,
+            "skip": 5
+          },
+          "expect": "result",
+          "purpose": "A second board, one with departments: the second five of one department."
+        },
+        {
+          "args": {
+            "company": "palantir",
+            "team": "zzqqnosuchteam"
+          },
+          "expect": "empty",
+          "purpose": "A team the board does not have."
         },
         {
           "args": {

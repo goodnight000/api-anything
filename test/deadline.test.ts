@@ -10,7 +10,7 @@ import { after, beforeEach, test } from "node:test";
 import { verifySite } from "../src/checks.js";
 import { judge } from "../src/classify.js";
 import { cleanCall } from "../src/clean.js";
-import { DEADLINE, DeadlineExceeded, within } from "../src/deadline.js";
+import { DEADLINE, DeadlineExceeded, within, withinArgs } from "../src/deadline.js";
 import { call } from "../src/execute.js";
 import { parsePage } from "../src/extract.js";
 import { judgeExchange } from "../src/heal.js";
@@ -18,6 +18,7 @@ import { planCall } from "../src/host.js";
 import { resolver } from "../src/http.js";
 import { parseSite } from "../src/spec.js";
 import { saveSite } from "../src/store.js";
+import { cpuMs, STOPPED_CPU_MS } from "./fixture/cpu.js";
 
 const realLookup = resolver.lookup;
 const browserWas = process.env.API_ANYTHING_BROWSER;
@@ -85,6 +86,31 @@ const site = (ops: Record<string, unknown>[]) =>
   });
 const slowRead = { name: "slow", response: { format: "html", html: { items: SLOW_ITEMS, fields: { cell: "td" } } } };
 
+// first in this file: it needs a process that has not parsed a page yet
+test("a limit that ends while the first page is met leaves the parser whole for the next one", () => {
+  const first = () => parsePage('<p id="a">x</p>').querySelector("p")?.id;
+  // a caller's own catch must not turn the parser's absence into an answer
+  const quiet = () => {
+    try {
+      return first();
+    } catch {
+      return "none";
+    }
+  };
+  // far less than the parser takes to load; the parse itself may or may not fit
+  let got: string | undefined = "a";
+  const [e] = stopped(() => {
+    got = within(quiet, 2);
+  });
+  assert.ok(e === undefined || e instanceof DeadlineExceeded, String(e));
+  assert.equal(got, "a");
+  assert.equal(first(), "a");
+  assert.equal(
+    within(() => within(first, 1000), 1000),
+    "a",
+  );
+});
+
 test("a backtracking regex, a slow selector and a loop are stopped at the limit, and a timer set before then fires", async () => {
   const slow = site([slowRead]).operations[0]!;
   const work: [string, () => unknown][] = [
@@ -141,6 +167,38 @@ test("what the work returns or throws passes through, and one limit may sit insi
     within(() => 7, 100),
     7,
   );
+});
+
+test("the args limit is not spent by a busy machine: a try that got no CPU is run again, three in all", () => {
+  // what a loaded machine does to the thread: time passes, and it does no work
+  const held = new Int32Array(new SharedArrayBuffer(4));
+  let runs = 0;
+  const waitsFor = (n: number) => () => {
+    if (++runs <= n) Atomics.wait(held, 0, 0, 60_000);
+    return "tested";
+  };
+  assert.equal(withinArgs(waitsFor(2)), "tested");
+  assert.equal(runs, 3);
+  DEADLINE.args = 100;
+  // never given any: stopped all the same
+  runs = 0;
+  const [starved] = stopped(() => withinArgs(waitsFor(99)));
+  assert.ok(starved instanceof DeadlineExceeded, String(starved));
+  assert.equal(runs, 3);
+  // work that spends its CPU is stopped, saying the limit, whichever try it got its CPU on
+  const before = cpuMs();
+  const [slow] = stopped(() => withinArgs(() => new RegExp(`^${SLOW_PATTERN}$`).test(slowText(40))));
+  assert.match(String((slow as Error).message), /it took over 100 ms and was stopped/);
+  assert.ok(cpuMs() - before < STOPPED_CPU_MS, `${Math.round(cpuMs() - before)} ms of CPU`);
+  // an error of the work's own is no stop
+  DEADLINE.args = 30_000;
+  runs = 0;
+  const own = () => {
+    runs++;
+    throw new TypeError("mine");
+  };
+  assert.throws(() => withinArgs(own), /mine/);
+  assert.equal(runs, 1);
 });
 
 test("after a stop the same code answers as before: a page parsed next keeps its first element's id and classes", () => {
@@ -226,6 +284,7 @@ test("args that take the op's pattern too long to test are refused before anythi
   assert.equal(r.nextCall?.action, "report");
   assert.equal(seen.length, 0, "nothing was sent");
   assert.ok(ms < STOPPED_MS, `${Math.round(ms)} ms`);
+  Object.assign(DEADLINE, limits);
   const ok = await call(
     "slow",
     "rows",

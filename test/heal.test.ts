@@ -361,6 +361,39 @@ fetch("/api/search?${key}="+encodeURIComponent(p.get("q"))+"&page="+encodeURICom
     assert.deepEqual((later.data as unknown[])[0], { q: "dogs", page: "250" });
   });
 
+  test("a healed op still leaves out the key its spec says to omit, renamed or not, at tier 2 too", async () => {
+    const fx = await search();
+    await addOperation({
+      site: "omits",
+      op: "search",
+      trigger: { url: `${fx.base}/s?q={q}&page={page}` },
+      examples: [
+        { q: "hello", page: "100" },
+        { q: "world", page: "200" },
+      ],
+      response: { extract: "results" },
+    });
+    const site = loadSite("omits")!.site;
+    const was = site.operations[0]!;
+    was.params[1] = { ...was.params[1]!, required: false };
+    was.slots = was.slots.map((s) => (s.param === "page" && s.at[0]!.startsWith("query:") ? { ...s, omit: true } : s));
+    saveSite(site);
+    const first = await call("omits", "search", { q: "cats" }, fast);
+    assert.deepEqual((first.data as unknown[])[0], { q: "cats", page: null }, JSON.stringify(first));
+    fx.version = "v2";
+    const r = await call("omits", "search", { q: "dogs" }, fast);
+    assert.equal(r.healed, true, JSON.stringify(r));
+    const healed = loadSite("omits")!.site;
+    assert.deepEqual(
+      healed.operations[0]!.slots.filter((s) => s.omit).map((s) => [s.param, s.at]),
+      [["page", ["query:page"]]],
+    );
+    healed.operations[0]!.minTier = 2;
+    saveSite(healed);
+    const inPage = await call("omits", "search", { q: "birds" }, fast);
+    assert.deepEqual([inPage.tier, (inPage.data as unknown[])[0]], [2, { q: "birds", page: null }]);
+  });
+
   test("recapture with a short arg (page=2) learns from the op's examples instead", async () => {
     const fx = await search();
     await addOperation({

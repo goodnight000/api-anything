@@ -1,0 +1,844 @@
+{
+  "name": "365scores",
+  "displayName": "365Scores",
+  "baseUrl": "https://www.365scores.com",
+  "pace": {
+    "minIntervalMs": 1500
+  },
+  "description": "Fixtures, live scores and results on 365Scores for football, basketball, tennis, American football, baseball, hockey, handball, rugby and volleyball, with form, head-to-head, line-ups and tables.",
+  "operations": [
+    {
+      "name": "search",
+      "description": "Find a team, competition or player by name, in any sport: ids, sport, country and, for players, the club.",
+      "request": {
+        "method": "GET",
+        "url": "https://webws.365scores.com/web/search/?appTypeId=5&langId=1&timezoneName=UTC&userCountryId=2&query=%7Bq%7D&filter=all",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:query"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.365scores.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "webws.365scores.com",
+        "path": "/web/search/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "teams=competitors",
+          "competitions",
+          "players=athletes",
+          "sports"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Name of a team, competition or player",
+          "example": "arsenal"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "doncic"
+          },
+          "expect": "result",
+          "purpose": "A player in another sport."
+        }
+      ]
+    },
+    {
+      "name": "gamesByDay",
+      "description": "A sport's games between two days, live ones with their score: id, competition, start, status, clock, teams with ids and scores (-1 before the start).",
+      "request": {
+        "method": "GET",
+        "url": "https://webws.365scores.com/web/games/allscores/?appTypeId=5&langId=1&timezoneName=UTC&userCountryId=2&sports=%7Bsport%7D&startDate=%7Bfrom%7D&endDate=%7Bto%7D&showOdds=false&onlyMajorGames=true",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "timezone",
+          "at": [
+            "query:timezoneName"
+          ]
+        },
+        {
+          "param": "sport",
+          "at": [
+            "query:sports"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:startDate"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:endDate"
+          ]
+        },
+        {
+          "param": "majorOnly",
+          "at": [
+            "query:onlyMajorGames"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.365scores.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "webws.365scores.com",
+        "path": "/web/games/allscores/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "games",
+        "pick": [
+          "id",
+          "sportId",
+          "competition=competitionDisplayName",
+          "competitionId",
+          "round=roundNum",
+          "startTime",
+          "status=statusText",
+          "clock=gameTimeDisplay",
+          "home=homeCompetitor.name",
+          "homeId=homeCompetitor.id",
+          "homeScore=homeCompetitor.score",
+          "away=awayCompetitor.name",
+          "awayId=awayCompetitor.id",
+          "awayScore=awayCompetitor.score"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "sport",
+          "type": "string",
+          "required": true,
+          "description": "1 football (soccer), 2 basketball, 3 tennis, 4 hockey, 5 handball, 6 American football, 7 baseball, 8 volleyball, 9 rugby",
+          "example": "2",
+          "enum": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ]
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": true,
+          "description": "First day",
+          "example": "20/12/2026",
+          "pattern": "\\d{2}/\\d{2}/\\d{4}",
+          "hint": "DD/MM/YYYY"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": true,
+          "description": "Last day; the same as from for one day",
+          "example": "20/12/2026",
+          "pattern": "\\d{2}/\\d{2}/\\d{4}",
+          "hint": "DD/MM/YYYY"
+        },
+        {
+          "name": "majorOnly",
+          "type": "boolean",
+          "required": false,
+          "description": "true for the main competitions only, false for all",
+          "default": true
+        },
+        {
+          "name": "timezone",
+          "type": "string",
+          "required": false,
+          "description": "Time zone of the days and start times",
+          "default": "UTC",
+          "pattern": "[A-Za-z_/]{3,40}",
+          "hint": "an IANA name such as UTC or America/New_York"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "sport": "1",
+            "from": "26/12/2026",
+            "to": "26/12/2026"
+          },
+          "expect": "result",
+          "purpose": "Football on another day."
+        },
+        {
+          "args": {
+            "sport": "6",
+            "from": "20/12/2026",
+            "to": "20/12/2026",
+            "majorOnly": false,
+            "timezone": "America/New_York"
+          },
+          "expect": "result",
+          "purpose": "American football, every competition, New York days."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getGame",
+            "arg": "gameId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "headToHead",
+            "arg": "gameId"
+          }
+        },
+        {
+          "from": "homeId",
+          "to": {
+            "op": "teamResults",
+            "arg": "teamId"
+          }
+        },
+        {
+          "from": "homeId",
+          "to": {
+            "op": "teamFixtures",
+            "arg": "teamId"
+          }
+        },
+        {
+          "from": "competitionId",
+          "to": {
+            "op": "standings",
+            "arg": "competitionId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getGame",
+      "description": "One game: competition, start, status, score by period, venue, officials, formations and whether the line-ups are confirmed, top performers with their figures, and in football the events (a playerId is an id in players).",
+      "request": {
+        "method": "GET",
+        "url": "https://webws.365scores.com/web/game/?appTypeId=5&langId=1&timezoneName=UTC&userCountryId=2&gameId=%7BgameId%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "timezone",
+          "at": [
+            "query:timezoneName"
+          ]
+        },
+        {
+          "param": "gameId",
+          "at": [
+            "query:gameId"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.365scores.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "webws.365scores.com",
+        "path": "/web/game/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "game",
+        "pick": [
+          "id",
+          "sportId",
+          "competition=competitionDisplayName",
+          "competitionId",
+          "round=roundNum",
+          "startTime",
+          "status=statusText",
+          "clock=gameTimeDisplay",
+          "home=homeCompetitor.name",
+          "homeId=homeCompetitor.id",
+          "homeScore=homeCompetitor.score",
+          "away=awayCompetitor.name",
+          "awayId=awayCompetitor.id",
+          "awayScore=awayCompetitor.score",
+          "periods=stages",
+          "venue=venue.name",
+          "officials=officials[*].name",
+          "homeFormation=homeCompetitor.lineups.formation",
+          "homeLineupStatus=homeCompetitor.lineups.status",
+          "awayFormation=awayCompetitor.lineups.formation",
+          "awayLineupStatus=awayCompetitor.lineups.status",
+          "result=winDescription",
+          "topPerformers=topPerformers.categories",
+          "events",
+          "players=members"
+        ]
+      },
+      "params": [
+        {
+          "name": "gameId",
+          "type": "string",
+          "required": true,
+          "description": "Game id, from gamesByDay, teamResults or teamFixtures",
+          "example": "4740653",
+          "pattern": "\\d{1,10}",
+          "hint": "a numeric 365Scores id"
+        },
+        {
+          "name": "timezone",
+          "type": "string",
+          "required": false,
+          "description": "Time zone of the days and start times",
+          "default": "UTC",
+          "pattern": "[A-Za-z_/]{3,40}",
+          "hint": "an IANA name such as UTC or America/New_York"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "gameId": "4812604"
+          },
+          "expect": "result",
+          "purpose": "A finished basketball game."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "headToHead",
+            "arg": "gameId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "gameStats",
+            "arg": "gameId"
+          }
+        },
+        {
+          "from": "competitionId",
+          "to": {
+            "op": "standings",
+            "arg": "competitionId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "gameStats",
+      "description": "Both teams' statistics in a played game: one row per stat and team, with its group (shots, passes, rebounds), value and team id. Class input for a game with no statistics yet.",
+      "request": {
+        "method": "GET",
+        "url": "https://webws.365scores.com/web/game/stats/?appTypeId=5&langId=1&timezoneName=UTC&userCountryId=2&games=%7BgameId%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "gameId",
+          "at": [
+            "query:games"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.365scores.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "webws.365scores.com",
+        "path": "/web/game/stats/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "statistics",
+        "pick": [
+          "stat=name",
+          "group=categoryName",
+          "teamId=competitorId",
+          "value",
+          "share=valuePercentage"
+        ]
+      },
+      "params": [
+        {
+          "name": "gameId",
+          "type": "string",
+          "required": true,
+          "description": "Game id of a played game, from teamResults or gamesByDay",
+          "example": "4741950",
+          "pattern": "\\d{1,10}",
+          "hint": "a numeric 365Scores id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "gameId": "4812604"
+          },
+          "expect": "result",
+          "purpose": "A basketball game: Lakers against Pacers."
+        }
+      ]
+    },
+    {
+      "name": "headToHead",
+      "description": "Past meetings of a game's two teams, newest first, with competition, date and score.",
+      "request": {
+        "method": "GET",
+        "url": "https://webws.365scores.com/web/games/h2h/?appTypeId=5&langId=1&timezoneName=UTC&userCountryId=2&gameId=%7BgameId%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "timezone",
+          "at": [
+            "query:timezoneName"
+          ]
+        },
+        {
+          "param": "gameId",
+          "at": [
+            "query:gameId"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.365scores.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "webws.365scores.com",
+        "path": "/web/games/h2h/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "game.h2hGames",
+        "pick": [
+          "id",
+          "sportId",
+          "competition=competitionDisplayName",
+          "competitionId",
+          "round=roundNum",
+          "startTime",
+          "status=statusText",
+          "clock=gameTimeDisplay",
+          "home=homeCompetitor.name",
+          "homeId=homeCompetitor.id",
+          "homeScore=homeCompetitor.score",
+          "away=awayCompetitor.name",
+          "awayId=awayCompetitor.id",
+          "awayScore=awayCompetitor.score"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "gameId",
+          "type": "string",
+          "required": true,
+          "description": "Game id, from gamesByDay or teamFixtures",
+          "example": "4740653",
+          "pattern": "\\d{1,10}",
+          "hint": "a numeric 365Scores id"
+        },
+        {
+          "name": "timezone",
+          "type": "string",
+          "required": false,
+          "description": "Time zone of the days and start times",
+          "default": "UTC",
+          "pattern": "[A-Za-z_/]{3,40}",
+          "hint": "an IANA name such as UTC or America/New_York"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "gameId": "4812604"
+          },
+          "expect": "result",
+          "purpose": "A basketball game."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getGame",
+            "arg": "gameId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "teamResults",
+      "description": "A team's latest results in every competition: the same fields as gamesByDay.",
+      "request": {
+        "method": "GET",
+        "url": "https://webws.365scores.com/web/games/results/?appTypeId=5&langId=1&timezoneName=UTC&userCountryId=2&competitors=%7BteamId%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "timezone",
+          "at": [
+            "query:timezoneName"
+          ]
+        },
+        {
+          "param": "teamId",
+          "at": [
+            "query:competitors"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.365scores.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "webws.365scores.com",
+        "path": "/web/games/results/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "games",
+        "pick": [
+          "id",
+          "sportId",
+          "competition=competitionDisplayName",
+          "competitionId",
+          "round=roundNum",
+          "startTime",
+          "status=statusText",
+          "clock=gameTimeDisplay",
+          "home=homeCompetitor.name",
+          "homeId=homeCompetitor.id",
+          "homeScore=homeCompetitor.score",
+          "away=awayCompetitor.name",
+          "awayId=awayCompetitor.id",
+          "awayScore=awayCompetitor.score"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "teamId",
+          "type": "string",
+          "required": true,
+          "description": "Team id, from search or a game",
+          "example": "104",
+          "pattern": "\\d{1,10}",
+          "hint": "a numeric 365Scores id"
+        },
+        {
+          "name": "timezone",
+          "type": "string",
+          "required": false,
+          "description": "Time zone of the days and start times",
+          "default": "UTC",
+          "pattern": "[A-Za-z_/]{3,40}",
+          "hint": "an IANA name such as UTC or America/New_York"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "teamId": "1317"
+          },
+          "expect": "result",
+          "purpose": "A basketball team: Los Angeles Lakers."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getGame",
+            "arg": "gameId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "headToHead",
+            "arg": "gameId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "teamFixtures",
+      "description": "A team's next games in every competition: the same fields as gamesByDay.",
+      "request": {
+        "method": "GET",
+        "url": "https://webws.365scores.com/web/games/fixtures/?appTypeId=5&langId=1&timezoneName=UTC&userCountryId=2&competitors=%7BteamId%7D",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "timezone",
+          "at": [
+            "query:timezoneName"
+          ]
+        },
+        {
+          "param": "teamId",
+          "at": [
+            "query:competitors"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.365scores.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "webws.365scores.com",
+        "path": "/web/games/fixtures/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "games",
+        "pick": [
+          "id",
+          "sportId",
+          "competition=competitionDisplayName",
+          "competitionId",
+          "round=roundNum",
+          "startTime",
+          "status=statusText",
+          "clock=gameTimeDisplay",
+          "home=homeCompetitor.name",
+          "homeId=homeCompetitor.id",
+          "homeScore=homeCompetitor.score",
+          "away=awayCompetitor.name",
+          "awayId=awayCompetitor.id",
+          "awayScore=awayCompetitor.score"
+        ],
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "teamId",
+          "type": "string",
+          "required": true,
+          "description": "Team id, from search or a game",
+          "example": "104",
+          "pattern": "\\d{1,10}",
+          "hint": "a numeric 365Scores id"
+        },
+        {
+          "name": "timezone",
+          "type": "string",
+          "required": false,
+          "description": "Time zone of the days and start times",
+          "default": "UTC",
+          "pattern": "[A-Za-z_/]{3,40}",
+          "hint": "an IANA name such as UTC or America/New_York"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "teamId": "1317"
+          },
+          "expect": "result",
+          "purpose": "A basketball team: Los Angeles Lakers."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getGame",
+            "arg": "gameId"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "headToHead",
+            "arg": "gameId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "standings",
+      "description": "A competition's current table: position, team, played, won, drawn, lost, for, against, points or winning percentage, the group number (in the NBA 2 is the East and 3 the West, and position counts within it) and the last results (1 won, 0 lost, 2 drawn).",
+      "request": {
+        "method": "GET",
+        "url": "https://webws.365scores.com/web/standings/?appTypeId=5&langId=1&timezoneName=UTC&userCountryId=2&competitions=%7BcompetitionId%7D&live=false",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "competitionId",
+          "at": [
+            "query:competitions"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.365scores.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "webws.365scores.com",
+        "path": "/web/standings/"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "standings[*].rows",
+        "pick": [
+          "position",
+          "team=competitor.name",
+          "teamId=competitor.id",
+          "group=groupNum",
+          "played=gamePlayed",
+          "won=gamesWon",
+          "drawn=gamesEven",
+          "lost=gamesLost",
+          "for",
+          "against",
+          "points",
+          "winPct=pct",
+          "recentForm"
+        ]
+      },
+      "params": [
+        {
+          "name": "competitionId",
+          "type": "string",
+          "required": true,
+          "description": "Competition id, from search or a game: 7 Premier League, 103 NBA",
+          "example": "7",
+          "pattern": "\\d{1,10}",
+          "hint": "a numeric 365Scores id"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "competitionId": "103"
+          },
+          "expect": "result",
+          "purpose": "Another sport: the NBA."
+        }
+      ],
+      "links": [
+        {
+          "from": "teamId",
+          "to": {
+            "op": "teamResults",
+            "arg": "teamId"
+          }
+        },
+        {
+          "from": "teamId",
+          "to": {
+            "op": "teamFixtures",
+            "arg": "teamId"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -3,6 +3,9 @@
   "displayName": "KAYAK",
   "baseUrl": "https://www.kayak.com",
   "description": "Featured round-trip fares and historical monthly prices from KAYAK's public flight route guides.",
+  "pace": {
+    "minIntervalMs": 3000
+  },
   "operations": [
     {
       "name": "getRouteDeals",
@@ -52,12 +55,12 @@
         "html": {
           "items": "[role=tabpanel]:has(h3:contains(Recent round-trip flight deals)) [data-flight-deal-card]",
           "fields": {
-            "dates": ".JI0M > span:first-child",
-            "airline": ".c4eCS-airline-name",
-            "price": ".Db_R-price",
-            "times": "all:.muqj-mod-large > .euPb-primary-text",
-            "durations": "all:.muqj-mod-small > .euPb-primary-text",
-            "stops": "all:.muqj-mod-small > .euPb-supporting-text"
+            "dates": "div > div:first-child > span:first-child",
+            "airline": "[class$=\"-airline-name\"]",
+            "price": "[class$=\"-price\"]",
+            "times": "all:[class*=\"-mod-large\"] > [class$=\"-primary-text\"]",
+            "durations": "all:[class*=\"-mod-small\"] > [class$=\"-primary-text\"]",
+            "stops": "all:[class*=\"-mod-small\"] > [class$=\"-supporting-text\"]"
           }
         }
       },
@@ -173,6 +176,153 @@
           },
           "expect": "result",
           "purpose": "The Boston to Chicago price chart shows its own monthly values."
+        }
+      ]
+    },
+    {
+      "name": "findPlaces",
+      "description": "KAYAK's search box for stays: cities, areas and properties matching a name, with the cityId listCityStays takes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.kayak.com/mvm/smartyv2/search?f=j&s=50&where=%7Bname%7D&lc=en&lc_cc=US",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "x-requested-with": "XMLHttpRequest",
+          "referer": "https://www.kayak.com/hotels"
+        }
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "query:where"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.kayak.com/hotels"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.kayak.com",
+        "path": "/mvm/smartyv2/search"
+      },
+      "response": {
+        "format": "json",
+        "pick": [
+          "name=displayname",
+          "kind=loctype",
+          "cityId=ctid",
+          "country",
+          "region",
+          "timezone",
+          "latitude=lat",
+          "longitude=lng",
+          "stayId=hid",
+          "airport=ap"
+        ]
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "City or property name.",
+          "example": "lisbon"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "kyoto"
+          },
+          "expect": "result",
+          "purpose": "another city"
+        }
+      ]
+    },
+    {
+      "name": "listCityStays",
+      "description": "KAYAK's best places to stay in a city: cost a night from, in USD, guest score with review count, stars, address, features and coordinates. No dates: use it to shortlist and budget.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.kayak.com/x-Hotels.%7BcityId%7D.hotel.ksp",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "cityId",
+          "at": [
+            "path:0"
+          ],
+          "template": "x-Hotels.{cityId}.hotel.ksp"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.kayak.com/x-Hotels.{cityId}.hotel.ksp"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.kayak.com",
+        "path": "/*"
+      },
+      "response": {
+        "format": "embedded",
+        "embedded": {
+          "regex": "\"recommendedBestHotels\":(\\[)"
+        },
+        "pick": [
+          "name",
+          "stayId=hotelId",
+          "nightUSD=priceInUSD",
+          "lowest=priceRange",
+          "score=aggregateRating.ratingValue",
+          "reviews=aggregateRating.ratingCount",
+          "stars",
+          "kind=stayClassificationLocalisedName",
+          "neighborhood=neighborhoodName",
+          "address=address.streetAddress",
+          "postalCode=address.postalCode",
+          "latitude",
+          "longitude",
+          "features",
+          "phone=telephone",
+          "description",
+          "link"
+        ]
+      },
+      "params": [
+        {
+          "name": "cityId",
+          "type": "string",
+          "required": true,
+          "description": "The city's number from findPlaces.",
+          "example": "2172",
+          "pattern": "^\\d+$",
+          "hint": "digits"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "cityId": "20339"
+          },
+          "expect": "result",
+          "purpose": "another city, Kyoto"
         }
       ]
     }

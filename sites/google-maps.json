@@ -2,14 +2,14 @@
   "name": "google-maps",
   "displayName": "Google Maps",
   "baseUrl": "https://www.google.com",
-  "description": "Public signed-out Google Maps place search with English/US result context.",
+  "description": "Google Maps signed out: search places by text or inside a map area, one place's details and opening hours, and directions with travel times by car, bike, foot or transit. English, US context.",
   "operations": [
     {
       "name": "searchPlaces",
-      "description": "Return the first public Maps place-search result batch. Free-text geographic intent is ranked by Maps, not enforced as a boundary.",
+      "description": "Search places by free text (category, name, cuisine, with a city in the words), 20 at a time; offset gives the next 20. Google ranks by the text and does not enforce the city as a boundary.",
       "request": {
         "method": "GET",
-        "url": "https://www.google.com/search?tbm=map&authuser=0&hl=en&gl=us&q=%7Bquery%7D&pb=%211s%7Bquery%7D%217i20%2110b1%2112m58%211m5%2118b1%2130b1%2131m1%211b1%2134e1%212m4%215m1%216e2%2120e3%2139b1%216m29%2132i1%2149b1%2163m0%2166b1%2185b1%21114b1%21149b1%21206b1%21209b1%21212b1%21215b1%21216b1%21222b1%21223b1%21234b1%21235b1%21239b1%21246b1%21253b1%21260b1%21262b1%21266b1%21270b1%21271b1%21273b1%21281b1%21294b1%21302i300%21303i100%2110b1%2112b1%2113b1%2114b1%2116b1%2117m1%213e1%2120m3%215e2%216b1%2114b1%2146m1%211b0%2196b1%2197m1%212b1%2199b1%2119m4%212m3%211i360%212i120%214i8%2120m57%212m2%211i203%212i100%213m2%212i4%215b1%216m6%211m2%211i86%212i86%211m2%211i408%212i240%217m33%211m3%211e1%212b0%213e3%211m3%211e2%212b1%213e2%211m3%211e2%212b0%213e3%211m3%211e8%212b0%213e3%211m3%211e10%212b0%213e3%211m3%211e10%212b1%213e2%211m3%211e10%212b0%213e4%211m3%211e9%212b1%213e2%212b1%219b0%2115m8%211m7%211m2%211m1%211e2%212m2%211i195%212i195%213i20%2122m5%211sxibfaoTYN-GS8L0P1vzKsA4%217e81%2114m1%213sxibfaoTYN-GS8L0P1vzKsA4%2115i9937%2124m107%211m25%2113m9%212b1%213b1%214b1%216i1%218b1%219b1%2114b1%2120b1%2125b1%2118m14%213b1%214b1%215b1%216b1%2113b1%2114b1%2117b1%2121b1%2122b1%2132b1%2133m1%211b1%2134b1%2136e2%2110m1%218e3%2111m1%213e1%2117b1%2120m2%211e3%211e6%2124b1%2125b1%2126b1%2127b1%2129b1%2130m1%212b1%2136b1%2137b1%2139m3%212m2%212i1%213i1%2143b1%2152b1%2154m1%211b1%2155b1%2156m1%211b1%2161m2%211m1%211e1%2165m5%213m4%211m3%211m2%211i224%212i298%2172m22%211m8%212b1%215b1%217b1%2112m4%211b1%212b1%214m1%211e1%214b1%218m10%211m6%214m1%211e1%214m1%211e3%214m1%211e4%213sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts%216m1%211e1%219b1%2189b1%2190m2%211m1%211e2%2198m3%211b1%212b1%213b1%21103b1%21113b1%21114m3%211b1%212m1%211b1%21117b1%21122m1%211b1%21126b1%21127b1%21128m1%211b1%2126m4%212m3%211i80%212i92%214i8%2130m28%211m6%211m2%211i0%212i0%212m2%211i530%212i768%211m6%211m2%211i974%212i0%212m2%211i1024%212i768%211m6%211m2%211i0%212i0%212m2%211i1024%212i20%211m6%211m2%211i0%212i748%212m2%211i1024%212i768%2134m19%212b1%213b1%214b1%216b1%218m6%211b1%213b1%214b1%215b1%216b1%217b1%219b1%2112b1%2114b1%2120b1%2123b1%2125b1%2126b1%2131b1%2137m1%211e81%2142b1%2149m10%213b1%216m2%211b1%212b1%217m2%211e3%212b1%218b1%219b1%2110e2%2150m3%212e2%213m1%213b1%2161b1%2167m5%217b1%2110b1%2114b1%2115m1%211b0%2169i800%2177b1",
+        "url": "https://www.google.com/search?tbm=map&authuser=0&hl=en&gl=us&q=%7Bquery%7D&pb=!1s%7Bquery%7D!7i20!8i%7Boffset%7D!10b1!12m58!1m5!18b1!30b1!31m1!1b1!34e1!2m4!5m1!6e2!20e3!39b1!6m29!32i1!49b1!63m0!66b1!85b1!114b1!149b1!206b1!209b1!212b1!215b1!216b1!222b1!223b1!234b1!235b1!239b1!246b1!253b1!260b1!262b1!266b1!270b1!271b1!273b1!281b1!294b1!302i300!303i100!10b1!12b1!13b1!14b1!16b1!17m1!3e1!20m3!5e2!6b1!14b1!46m1!1b0!96b1!97m1!2b1!99b1!19m4!2m3!1i360!2i120!4i8!20m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!22m5!1sxibfaoTYN-GS8L0P1vzKsA4!7e81!14m1!3sxibfaoTYN-GS8L0P1vzKsA4!15i9937!24m107!1m25!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m14!3b1!4b1!5b1!6b1!13b1!14b1!17b1!21b1!22b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m3!1b1!2b1!3b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!26m4!2m3!1i80!2i92!4i8!30m28!1m6!1m2!1i0!2i0!2m2!1i530!2i768!1m6!1m2!1i974!2i0!2m2!1i1024!2i768!1m6!1m2!1i0!2i0!2m2!1i1024!2i20!1m6!1m2!1i0!2i748!2m2!1i1024!2i768!34m19!2b1!3b1!4b1!6b1!8m6!1b1!3b1!4b1!5b1!6b1!7b1!9b1!12b1!14b1!20b1!23b1!25b1!26b1!31b1!37m1!1e81!42b1!49m10!3b1!6m2!1b1!2b1!7m2!1e3!2b1!8b1!9b1!10e2!50m3!2e2!3m1!3b1!61b1!67m5!7b1!10b1!14b1!15m1!1b0!69i800!77b1",
         "headers": {
           "accept": "*/*",
           "origin": "https://www.google.com",
@@ -34,7 +34,7 @@
           "at": [
             "query:pb"
           ],
-          "template": "!1s{query}!7i20!10b1!12m58!1m5!18b1!30b1!31m1!1b1!34e1!2m4!5m1!6e2!20e3!39b1!6m29!32i1!49b1!63m0!66b1!85b1!114b1!149b1!206b1!209b1!212b1!215b1!216b1!222b1!223b1!234b1!235b1!239b1!246b1!253b1!260b1!262b1!266b1!270b1!271b1!273b1!281b1!294b1!302i300!303i100!10b1!12b1!13b1!14b1!16b1!17m1!3e1!20m3!5e2!6b1!14b1!46m1!1b0!96b1!97m1!2b1!99b1!19m4!2m3!1i360!2i120!4i8!20m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!22m5!1sxibfaoTYN-GS8L0P1vzKsA4!7e81!14m1!3sxibfaoTYN-GS8L0P1vzKsA4!15i9937!24m107!1m25!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m14!3b1!4b1!5b1!6b1!13b1!14b1!17b1!21b1!22b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m3!1b1!2b1!3b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!26m4!2m3!1i80!2i92!4i8!30m28!1m6!1m2!1i0!2i0!2m2!1i530!2i768!1m6!1m2!1i974!2i0!2m2!1i1024!2i768!1m6!1m2!1i0!2i0!2m2!1i1024!2i20!1m6!1m2!1i0!2i748!2m2!1i1024!2i768!34m19!2b1!3b1!4b1!6b1!8m6!1b1!3b1!4b1!5b1!6b1!7b1!9b1!12b1!14b1!20b1!23b1!25b1!26b1!31b1!37m1!1e81!42b1!49m10!3b1!6m2!1b1!2b1!7m2!1e3!2b1!8b1!9b1!10e2!50m3!2e2!3m1!3b1!61b1!67m5!7b1!10b1!14b1!15m1!1b0!69i800!77b1"
+          "template": "!1s{query}!7i20!8i{offset}!10b1!12m58!1m5!18b1!30b1!31m1!1b1!34e1!2m4!5m1!6e2!20e3!39b1!6m29!32i1!49b1!63m0!66b1!85b1!114b1!149b1!206b1!209b1!212b1!215b1!216b1!222b1!223b1!234b1!235b1!239b1!246b1!253b1!260b1!262b1!266b1!270b1!271b1!273b1!281b1!294b1!302i300!303i100!10b1!12b1!13b1!14b1!16b1!17m1!3e1!20m3!5e2!6b1!14b1!46m1!1b0!96b1!97m1!2b1!99b1!19m4!2m3!1i360!2i120!4i8!20m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!22m5!1sxibfaoTYN-GS8L0P1vzKsA4!7e81!14m1!3sxibfaoTYN-GS8L0P1vzKsA4!15i9937!24m107!1m25!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m14!3b1!4b1!5b1!6b1!13b1!14b1!17b1!21b1!22b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m3!1b1!2b1!3b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!26m4!2m3!1i80!2i92!4i8!30m28!1m6!1m2!1i0!2i0!2m2!1i530!2i768!1m6!1m2!1i974!2i0!2m2!1i1024!2i768!1m6!1m2!1i0!2i0!2m2!1i1024!2i20!1m6!1m2!1i0!2i748!2m2!1i1024!2i768!34m19!2b1!3b1!4b1!6b1!8m6!1b1!3b1!4b1!5b1!6b1!7b1!9b1!12b1!14b1!20b1!23b1!25b1!26b1!31b1!37m1!1e81!42b1!49m10!3b1!6m2!1b1!2b1!7m2!1e3!2b1!8b1!9b1!10e2!50m3!2e2!3m1!3b1!61b1!67m5!7b1!10b1!14b1!15m1!1b0!69i800!77b1"
         },
         {
           "param": "query",
@@ -67,7 +67,12 @@
           "reviews=[1][4][8]",
           "latitude=[1][9][2]",
           "longitude=[1][9][3]",
-          "website=[1][7][0]"
+          "website=[1][7][0]",
+          "featureId=[1][10]",
+          "neighborhood=[1][14]",
+          "phone=[1][178][0][0]",
+          "openNow=[1][203][1][4][0]",
+          "summary=[1][88][0]~^(?!SearchResult)(.+)$"
         ]
       },
       "params": [
@@ -76,7 +81,19 @@
           "type": "string",
           "required": true,
           "description": "Public business, category or place search text, with optional city words. Google Maps interprets the query.",
-          "example": "museums in Chicago"
+          "example": "museums in Chicago",
+          "pattern": "^[^!]+$",
+          "hint": "words without an exclamation mark"
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 200,
+          "description": "Results to skip: 0 for the first 20, 20 for the next 20, and so on; default 0.",
+          "example": 0
         }
       ],
       "readOnly": true,
@@ -88,14 +105,662 @@
             "query": "pizza New York"
           },
           "expect": "result",
-          "purpose": "Second genuine frontend example changes place identities from the Chicago museums example."
+          "purpose": "another category and city"
         },
         {
           "args": {
-            "query": "coffee San Francisco"
+            "query": "coffee San Francisco",
+            "offset": 20
           },
           "expect": "result",
-          "purpose": "Unseen final-template query matched all20 ordered frontend place IDs; review counts can change."
+          "purpose": "offset 20 returns the second 20, none of them in the first 20"
+        }
+      ]
+    },
+    {
+      "name": "searchNearby",
+      "description": "Search places inside a map area around a point, 20 at a time. Take the point from a place's latitude and longitude (a hotel, a station); span sets how wide the map is.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.google.com/search?tbm=map&authuser=0&hl=en&gl=us&q=%7Bquery%7D&pb=!1s%7Bquery%7D!4m8!1m3!1d%7Bspan%7D!2d%7Blongitude%7D!3d%7Blatitude%7D!3m2!1i1024!2i768!4f13.1!7i20!8i%7Boffset%7D!10b1!12m58!1m5!18b1!30b1!31m1!1b1!34e1!2m4!5m1!6e2!20e3!39b1!6m29!32i1!49b1!63m0!66b1!85b1!114b1!149b1!206b1!209b1!212b1!215b1!216b1!222b1!223b1!234b1!235b1!239b1!246b1!253b1!260b1!262b1!266b1!270b1!271b1!273b1!281b1!294b1!302i300!303i100!10b1!12b1!13b1!14b1!16b1!17m1!3e1!20m3!5e2!6b1!14b1!46m1!1b0!96b1!97m1!2b1!99b1!19m4!2m3!1i360!2i120!4i8!20m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!22m5!1sxibfaoTYN-GS8L0P1vzKsA4!7e81!14m1!3sxibfaoTYN-GS8L0P1vzKsA4!15i9937!24m107!1m25!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m14!3b1!4b1!5b1!6b1!13b1!14b1!17b1!21b1!22b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m3!1b1!2b1!3b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!26m4!2m3!1i80!2i92!4i8!30m28!1m6!1m2!1i0!2i0!2m2!1i530!2i768!1m6!1m2!1i974!2i0!2m2!1i1024!2i768!1m6!1m2!1i0!2i0!2m2!1i1024!2i20!1m6!1m2!1i0!2i748!2m2!1i1024!2i768!34m19!2b1!3b1!4b1!6b1!8m6!1b1!3b1!4b1!5b1!6b1!7b1!9b1!12b1!14b1!20b1!23b1!25b1!26b1!31b1!37m1!1e81!42b1!49m10!3b1!6m2!1b1!2b1!7m2!1e3!2b1!8b1!9b1!10e2!50m3!2e2!3m1!3b1!61b1!67m5!7b1!10b1!14b1!15m1!1b0!69i800!77b1",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.google.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "query",
+          "at": [
+            "query:pb"
+          ],
+          "template": "!1s{query}!4m8!1m3!1d{span}!2d{longitude}!3d{latitude}!3m2!1i1024!2i768!4f13.1!7i20!8i{offset}!10b1!12m58!1m5!18b1!30b1!31m1!1b1!34e1!2m4!5m1!6e2!20e3!39b1!6m29!32i1!49b1!63m0!66b1!85b1!114b1!149b1!206b1!209b1!212b1!215b1!216b1!222b1!223b1!234b1!235b1!239b1!246b1!253b1!260b1!262b1!266b1!270b1!271b1!273b1!281b1!294b1!302i300!303i100!10b1!12b1!13b1!14b1!16b1!17m1!3e1!20m3!5e2!6b1!14b1!46m1!1b0!96b1!97m1!2b1!99b1!19m4!2m3!1i360!2i120!4i8!20m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!22m5!1sxibfaoTYN-GS8L0P1vzKsA4!7e81!14m1!3sxibfaoTYN-GS8L0P1vzKsA4!15i9937!24m107!1m25!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m14!3b1!4b1!5b1!6b1!13b1!14b1!17b1!21b1!22b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m3!1b1!2b1!3b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!26m4!2m3!1i80!2i92!4i8!30m28!1m6!1m2!1i0!2i0!2m2!1i530!2i768!1m6!1m2!1i974!2i0!2m2!1i1024!2i768!1m6!1m2!1i0!2i0!2m2!1i1024!2i20!1m6!1m2!1i0!2i748!2m2!1i1024!2i768!34m19!2b1!3b1!4b1!6b1!8m6!1b1!3b1!4b1!5b1!6b1!7b1!9b1!12b1!14b1!20b1!23b1!25b1!26b1!31b1!37m1!1e81!42b1!49m10!3b1!6m2!1b1!2b1!7m2!1e3!2b1!8b1!9b1!10e2!50m3!2e2!3m1!3b1!61b1!67m5!7b1!10b1!14b1!15m1!1b0!69i800!77b1"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.google.com/maps/search/{query}/@{latitude},{longitude},{span}m"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.google.com",
+        "path": "/search"
+      },
+      "response": {
+        "format": "json",
+        "xssiPrefix": ")]}'",
+        "extract": "[64]",
+        "pick": [
+          "name=[1][11]",
+          "address=[1][18]",
+          "placeId=[1][78]",
+          "category=[1][13][0]",
+          "rating=[1][4][7]",
+          "reviews=[1][4][8]",
+          "latitude=[1][9][2]",
+          "longitude=[1][9][3]",
+          "website=[1][7][0]",
+          "featureId=[1][10]",
+          "neighborhood=[1][14]",
+          "phone=[1][178][0][0]",
+          "openNow=[1][203][1][4][0]",
+          "summary=[1][88][0]~^(?!SearchResult)(.+)$"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "What to look for: a category, cuisine or name, e.g. coffee, sushi, pharmacy, hotels.",
+          "example": "coffee",
+          "pattern": "^[^!]+$",
+          "hint": "words without an exclamation mark"
+        },
+        {
+          "name": "latitude",
+          "type": "number",
+          "required": true,
+          "min": -90,
+          "max": 90,
+          "description": "Latitude of the map centre.",
+          "example": 40.7484
+        },
+        {
+          "name": "longitude",
+          "type": "number",
+          "required": true,
+          "min": -180,
+          "max": 180,
+          "description": "Longitude of the map centre.",
+          "example": -73.9857
+        },
+        {
+          "name": "span",
+          "type": "number",
+          "required": false,
+          "default": 5000,
+          "min": 300,
+          "max": 500000,
+          "description": "Height of the map in metres: 1500 is a few blocks, 5000 a district, 30000 a city; default 5000.",
+          "example": 3000
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 200,
+          "description": "Results to skip: 0 for the first 20, 20 for the next 20, and so on; default 0.",
+          "example": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "coffee",
+            "latitude": 37.7793,
+            "longitude": -122.4193,
+            "span": 3000,
+            "offset": 20
+          },
+          "expect": "result",
+          "purpose": "another centre returns San Francisco places only, second 20"
+        },
+        {
+          "args": {
+            "query": "coffee",
+            "latitude": 40.7484,
+            "longitude": -73.9857,
+            "span": 60000
+          },
+          "expect": "result",
+          "purpose": "a wide map spreads the results over the city"
+        }
+      ]
+    },
+    {
+      "name": "findPlace",
+      "description": "Look up one place by its name and city when the text names exactly one place (Space Needle Seattle). Returns its details and featureId. Text that matches several places belongs in searchPlaces.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.google.com/search?tbm=map&authuser=0&hl=en&gl=us&q=%7Bquery%7D&pb=!1s%7Bquery%7D!7i20!10b1!12m58!1m5!18b1!30b1!31m1!1b1!34e1!2m4!5m1!6e2!20e3!39b1!6m29!32i1!49b1!63m0!66b1!85b1!114b1!149b1!206b1!209b1!212b1!215b1!216b1!222b1!223b1!234b1!235b1!239b1!246b1!253b1!260b1!262b1!266b1!270b1!271b1!273b1!281b1!294b1!302i300!303i100!10b1!12b1!13b1!14b1!16b1!17m1!3e1!20m3!5e2!6b1!14b1!46m1!1b0!96b1!97m1!2b1!99b1!19m4!2m3!1i360!2i120!4i8!20m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!22m5!1sxibfaoTYN-GS8L0P1vzKsA4!7e81!14m1!3sxibfaoTYN-GS8L0P1vzKsA4!15i9937!24m107!1m25!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m14!3b1!4b1!5b1!6b1!13b1!14b1!17b1!21b1!22b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m3!1b1!2b1!3b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!26m4!2m3!1i80!2i92!4i8!30m28!1m6!1m2!1i0!2i0!2m2!1i530!2i768!1m6!1m2!1i974!2i0!2m2!1i1024!2i768!1m6!1m2!1i0!2i0!2m2!1i1024!2i20!1m6!1m2!1i0!2i748!2m2!1i1024!2i768!34m19!2b1!3b1!4b1!6b1!8m6!1b1!3b1!4b1!5b1!6b1!7b1!9b1!12b1!14b1!20b1!23b1!25b1!26b1!31b1!37m1!1e81!42b1!49m10!3b1!6m2!1b1!2b1!7m2!1e3!2b1!8b1!9b1!10e2!50m3!2e2!3m1!3b1!61b1!67m5!7b1!10b1!14b1!15m1!1b0!69i800!77b1",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.google.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "query",
+          "at": [
+            "query:pb"
+          ],
+          "template": "!1s{query}!7i20!10b1!12m58!1m5!18b1!30b1!31m1!1b1!34e1!2m4!5m1!6e2!20e3!39b1!6m29!32i1!49b1!63m0!66b1!85b1!114b1!149b1!206b1!209b1!212b1!215b1!216b1!222b1!223b1!234b1!235b1!239b1!246b1!253b1!260b1!262b1!266b1!270b1!271b1!273b1!281b1!294b1!302i300!303i100!10b1!12b1!13b1!14b1!16b1!17m1!3e1!20m3!5e2!6b1!14b1!46m1!1b0!96b1!97m1!2b1!99b1!19m4!2m3!1i360!2i120!4i8!20m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!22m5!1sxibfaoTYN-GS8L0P1vzKsA4!7e81!14m1!3sxibfaoTYN-GS8L0P1vzKsA4!15i9937!24m107!1m25!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m14!3b1!4b1!5b1!6b1!13b1!14b1!17b1!21b1!22b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m3!1b1!2b1!3b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!26m4!2m3!1i80!2i92!4i8!30m28!1m6!1m2!1i0!2i0!2m2!1i530!2i768!1m6!1m2!1i974!2i0!2m2!1i1024!2i768!1m6!1m2!1i0!2i0!2m2!1i1024!2i20!1m6!1m2!1i0!2i748!2m2!1i1024!2i768!34m19!2b1!3b1!4b1!6b1!8m6!1b1!3b1!4b1!5b1!6b1!7b1!9b1!12b1!14b1!20b1!23b1!25b1!26b1!31b1!37m1!1e81!42b1!49m10!3b1!6m2!1b1!2b1!7m2!1e3!2b1!8b1!9b1!10e2!50m3!2e2!3m1!3b1!61b1!67m5!7b1!10b1!14b1!15m1!1b0!69i800!77b1"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.google.com/maps/search/{query}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.google.com",
+        "path": "/search"
+      },
+      "response": {
+        "format": "json",
+        "xssiPrefix": ")]}'",
+        "extract": "[0][1]",
+        "pick": [
+          "name=[14][11]",
+          "address=[14][39]",
+          "featureId=[14][10]",
+          "placeId=[14][78]",
+          "categories=[14][13]",
+          "rating=[14][4][7]",
+          "reviews=[14][4][8]",
+          "phone=[14][178][0][0]",
+          "website=[14][7][0]",
+          "openNow=[14][203][1][4][0]",
+          "timeZone=[14][30]",
+          "latitude=[14][9][2]",
+          "longitude=[14][9][3]",
+          "summary=[14][32][1][1]",
+          "neighborhood=[14][14]",
+          "attributes=[14][100][1][*][2][*][2][1][0][1]",
+          "reviewTopics=[14][153][0][*][1]"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "The name of one place with its city.",
+          "example": "Space Needle Seattle",
+          "pattern": "^[^!]+$",
+          "hint": "words without an exclamation mark"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "Louvre Museum Paris"
+          },
+          "expect": "result",
+          "purpose": "another place"
+        }
+      ]
+    },
+    {
+      "name": "getOpeningHours",
+      "description": "Opening hours for the next seven days, one row per date, with holiday notes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.google.com/maps/preview/place?authuser=0&hl=en&gl=us&pb=!1m1!1s%7BfeatureId%7D!12m4!2m3!1i360!2i120!4i8!13m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!15m111!1m28!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m17!3b1!4b1!5b1!6b1!9b1!13b1!14b1!17b1!20b1!21b1!22b1!30b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m4!1b1!2b1!3b1!6b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!22m1!1e81!29m0!30m6!3b1!6m1!2b1!7m1!2b1!9b1!32b1!34m3!7b1!10b1!14b1!37i807",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.google.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "featureId",
+          "at": [
+            "query:pb"
+          ],
+          "template": "!1m1!1s{featureId}!12m4!2m3!1i360!2i120!4i8!13m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!15m111!1m28!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m17!3b1!4b1!5b1!6b1!9b1!13b1!14b1!17b1!20b1!21b1!22b1!30b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m4!1b1!2b1!3b1!6b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!22m1!1e81!29m0!30m6!3b1!6m1!2b1!7m1!2b1!9b1!32b1!34m3!7b1!10b1!14b1!37i807"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.google.com/maps/place/data=!4m2!3m1!1s{featureId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.google.com",
+        "path": "/maps/preview/place"
+      },
+      "response": {
+        "format": "json",
+        "xssiPrefix": ")]}'",
+        "extract": "[6][203][0]",
+        "pick": [
+          "day=[0]",
+          "date=[2]",
+          "hours=[3][*][0]",
+          "note=[6][0]"
+        ]
+      },
+      "params": [
+        {
+          "name": "featureId",
+          "type": "string",
+          "required": true,
+          "description": "The place's featureId from searchPlaces, searchNearby or findPlace: two hex numbers joined by a colon.",
+          "example": "0x5490151f4ed5b7f9:0xdb2ba8689ed0920d",
+          "pattern": "^0x[0-9a-f]+:0x[0-9a-f]+$",
+          "hint": "0x...:0x..., the featureId a search returns"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "featureId": "0x89c259a9b3117469:0xd134e199a405a163"
+          },
+          "expect": "result",
+          "purpose": "another place with other hours"
+        }
+      ]
+    },
+    {
+      "name": "getReviews",
+      "description": "The five reviews Google Maps shows first for a place, in its own order: rating, how long ago, and the text. More reviews and other sort orders need a signed-in page.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.google.com/maps/preview/place?authuser=0&hl=en&gl=us&pb=!1m14!1s%7BfeatureId%7D!3m12!1m3!1d20000!2d-98!3d39!2m3!1f0.0!2f0.0!3f0.0!3m2!1i1024!2i768!4f13.1!12m4!2m3!1i360!2i120!4i8!13m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!14m1!7e81!15m109!1m26!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m15!3b1!4b1!5b1!6b1!13b1!14b1!17b1!21b1!22b1!30b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m4!1b1!2b1!3b1!6b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!21m0!22m1!1e81!30m8!3b1!6m2!1b1!2b1!7m2!1e3!2b1!9b1!34m3!7b1!10b1!14b1!37i807",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.google.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "featureId",
+          "at": [
+            "query:pb"
+          ],
+          "template": "!1m14!1s{featureId}!3m12!1m3!1d20000!2d-98!3d39!2m3!1f0.0!2f0.0!3f0.0!3m2!1i1024!2i768!4f13.1!12m4!2m3!1i360!2i120!4i8!13m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!14m1!7e81!15m109!1m26!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m15!3b1!4b1!5b1!6b1!13b1!14b1!17b1!21b1!22b1!30b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m4!1b1!2b1!3b1!6b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!21m0!22m1!1e81!30m8!3b1!6m2!1b1!2b1!7m2!1e3!2b1!9b1!34m3!7b1!10b1!14b1!37i807"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.google.com/maps/place/data=!4m2!3m1!1s{featureId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.google.com",
+        "path": "/maps/preview/place"
+      },
+      "response": {
+        "format": "json",
+        "xssiPrefix": ")]}'",
+        "extract": "[6][175][9][0][0]",
+        "pick": [
+          "rating=[0][2][0][0]",
+          "date=[0][1][6]",
+          "text=[0][2][15][0][0]"
+        ]
+      },
+      "params": [
+        {
+          "name": "featureId",
+          "type": "string",
+          "required": true,
+          "description": "The place's featureId from searchPlaces, searchNearby or findPlace: two hex numbers joined by a colon.",
+          "example": "0x5490151f4ed5b7f9:0xdb2ba8689ed0920d",
+          "pattern": "^0x[0-9a-f]+:0x[0-9a-f]+$",
+          "hint": "0x...:0x..., the featureId a search returns"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "featureId": "0x808580f2dc1b33a1:0x1cb0bd8eb71079b1"
+          },
+          "expect": "result",
+          "purpose": "another place has other reviews"
+        }
+      ]
+    },
+    {
+      "name": "getRatingCounts",
+      "description": "How many ratings of 1, 2, 3, 4 and 5 stars a place has, as five numbers in that order.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.google.com/maps/preview/place?authuser=0&hl=en&gl=us&pb=!1m14!1s%7BfeatureId%7D!3m12!1m3!1d20000!2d-98!3d39!2m3!1f0.0!2f0.0!3f0.0!3m2!1i1024!2i768!4f13.1!12m4!2m3!1i360!2i120!4i8!13m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!14m1!7e81!15m109!1m26!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m15!3b1!4b1!5b1!6b1!13b1!14b1!17b1!21b1!22b1!30b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m4!1b1!2b1!3b1!6b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!21m0!22m1!1e81!30m8!3b1!6m2!1b1!2b1!7m2!1e3!2b1!9b1!34m3!7b1!10b1!14b1!37i807",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.google.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "featureId",
+          "at": [
+            "query:pb"
+          ],
+          "template": "!1m14!1s{featureId}!3m12!1m3!1d20000!2d-98!3d39!2m3!1f0.0!2f0.0!3f0.0!3m2!1i1024!2i768!4f13.1!12m4!2m3!1i360!2i120!4i8!13m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!14m1!7e81!15m109!1m26!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m15!3b1!4b1!5b1!6b1!13b1!14b1!17b1!21b1!22b1!30b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m4!1b1!2b1!3b1!6b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!21m0!22m1!1e81!30m8!3b1!6m2!1b1!2b1!7m2!1e3!2b1!9b1!34m3!7b1!10b1!14b1!37i807"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.google.com/maps/place/data=!4m2!3m1!1s{featureId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.google.com",
+        "path": "/maps/preview/place"
+      },
+      "response": {
+        "format": "json",
+        "xssiPrefix": ")]}'",
+        "extract": "[6][175][3]"
+      },
+      "params": [
+        {
+          "name": "featureId",
+          "type": "string",
+          "required": true,
+          "description": "The place's featureId from searchPlaces, searchNearby or findPlace: two hex numbers joined by a colon.",
+          "example": "0x5490151f4ed5b7f9:0xdb2ba8689ed0920d",
+          "pattern": "^0x[0-9a-f]+:0x[0-9a-f]+$",
+          "hint": "0x...:0x..., the featureId a search returns"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "featureId": "0x808580f2dc1b33a1:0x1cb0bd8eb71079b1"
+          },
+          "expect": "result",
+          "purpose": "another place has other counts"
+        }
+      ]
+    },
+    {
+      "name": "getReviewTopics",
+      "description": "The words and topics a place's reviews mention most, each with how many reviews mention it. Review texts themselves are not shown signed out.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.google.com/maps/preview/place?authuser=0&hl=en&gl=us&pb=!1m1!1s%7BfeatureId%7D!12m4!2m3!1i360!2i120!4i8!13m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!15m111!1m28!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m17!3b1!4b1!5b1!6b1!9b1!13b1!14b1!17b1!20b1!21b1!22b1!30b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m4!1b1!2b1!3b1!6b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!22m1!1e81!29m0!30m6!3b1!6m1!2b1!7m1!2b1!9b1!32b1!34m3!7b1!10b1!14b1!37i807",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.google.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "featureId",
+          "at": [
+            "query:pb"
+          ],
+          "template": "!1m1!1s{featureId}!12m4!2m3!1i360!2i120!4i8!13m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!15m111!1m28!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m17!3b1!4b1!5b1!6b1!9b1!13b1!14b1!17b1!20b1!21b1!22b1!30b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m4!1b1!2b1!3b1!6b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!22m1!1e81!29m0!30m6!3b1!6m1!2b1!7m1!2b1!9b1!32b1!34m3!7b1!10b1!14b1!37i807"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.google.com/maps/place/data=!4m2!3m1!1s{featureId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.google.com",
+        "path": "/maps/preview/place"
+      },
+      "response": {
+        "format": "json",
+        "xssiPrefix": ")]}'",
+        "extract": "[6][153][0]",
+        "pick": [
+          "topic=[1]",
+          "mentions=[3][4]"
+        ]
+      },
+      "params": [
+        {
+          "name": "featureId",
+          "type": "string",
+          "required": true,
+          "description": "The place's featureId from searchPlaces, searchNearby or findPlace: two hex numbers joined by a colon.",
+          "example": "0x5490151f4ed5b7f9:0xdb2ba8689ed0920d",
+          "pattern": "^0x[0-9a-f]+:0x[0-9a-f]+$",
+          "hint": "0x...:0x..., the featureId a search returns"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "featureId": "0x808580f2dc1b33a1:0x1cb0bd8eb71079b1"
+          },
+          "expect": "result",
+          "purpose": "a coffee shop has other topics (espresso, coffee flight)"
+        }
+      ]
+    },
+    {
+      "name": "getAttributes",
+      "description": "What a place offers or lacks: accessibility, service options, amenities, payment. available is 1 for yes and 0 for no.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.google.com/maps/preview/place?authuser=0&hl=en&gl=us&pb=!1m1!1s%7BfeatureId%7D!12m4!2m3!1i360!2i120!4i8!13m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!15m111!1m28!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m17!3b1!4b1!5b1!6b1!9b1!13b1!14b1!17b1!20b1!21b1!22b1!30b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m4!1b1!2b1!3b1!6b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!22m1!1e81!29m0!30m6!3b1!6m1!2b1!7m1!2b1!9b1!32b1!34m3!7b1!10b1!14b1!37i807",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.google.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "featureId",
+          "at": [
+            "query:pb"
+          ],
+          "template": "!1m1!1s{featureId}!12m4!2m3!1i360!2i120!4i8!13m57!2m2!1i203!2i100!3m2!2i4!5b1!6m6!1m2!1i86!2i86!1m2!1i408!2i240!7m33!1m3!1e1!2b0!3e3!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e10!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e4!1m3!1e9!2b1!3e2!2b1!9b0!15m8!1m7!1m2!1m1!1e2!2m2!1i195!2i195!3i20!15m111!1m28!13m9!2b1!3b1!4b1!6i1!8b1!9b1!14b1!20b1!25b1!18m17!3b1!4b1!5b1!6b1!9b1!13b1!14b1!17b1!20b1!21b1!22b1!30b1!32b1!33m1!1b1!34b1!36e2!10m1!8e3!11m1!3e1!17b1!20m2!1e3!1e6!24b1!25b1!26b1!27b1!29b1!30m1!2b1!36b1!37b1!39m3!2m2!2i1!3i1!43b1!52b1!54m1!1b1!55b1!56m1!1b1!61m2!1m1!1e1!65m5!3m4!1m3!1m2!1i224!2i298!72m22!1m8!2b1!5b1!7b1!12m4!1b1!2b1!4m1!1e1!4b1!8m10!1m6!4m1!1e1!4m1!1e3!4m1!1e4!3sother_user_google_review_posts__and__hotel_and_vr_partner_review_posts!6m1!1e1!9b1!89b1!90m2!1m1!1e2!98m4!1b1!2b1!3b1!6b1!103b1!113b1!114m3!1b1!2m1!1b1!117b1!122m1!1b1!126b1!127b1!128m1!1b1!22m1!1e81!29m0!30m6!3b1!6m1!2b1!7m1!2b1!9b1!32b1!34m3!7b1!10b1!14b1!37i807"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.google.com/maps/place/data=!4m2!3m1!1s{featureId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.google.com",
+        "path": "/maps/preview/place"
+      },
+      "response": {
+        "format": "json",
+        "xssiPrefix": ")]}'",
+        "extract": "[6][100][1][*][2]",
+        "pick": [
+          "label=[2][1][0][1]",
+          "available=[2][1][0][0]"
+        ]
+      },
+      "params": [
+        {
+          "name": "featureId",
+          "type": "string",
+          "required": true,
+          "description": "The place's featureId from searchPlaces, searchNearby or findPlace: two hex numbers joined by a colon.",
+          "example": "0x5490151f4ed5b7f9:0xdb2ba8689ed0920d",
+          "pattern": "^0x[0-9a-f]+:0x[0-9a-f]+$",
+          "hint": "0x...:0x..., the featureId a search returns"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "featureId": "0x808580f2dc1b33a1:0x1cb0bd8eb71079b1"
+          },
+          "expect": "result",
+          "purpose": "a coffee shop without accessible parking"
+        }
+      ]
+    },
+    {
+      "name": "getDirections",
+      "description": "Routes between two places with distance and travel time, leaving now. Driving adds the time in current traffic and its range; transit adds departure and arrival times, fare and lines.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.google.com/maps/preview/directions?authuser=0&hl=en&gl=us&pb=!1m2!1s%7Borigin%7D!6e0!1m2!1s%7Bdestination%7D!6e0!3m12!1m3!1d20000!2d-98!3d39!2m3!1f0.0!2f0.0!3f0.0!3m2!1i1024!2i768!4f13.1!6m59!1m5!18b1!30b1!31m1!1b1!34e1!2m4!5m1!6e2!20e3!39b1!6m26!32i1!49b1!63m0!66b1!85b1!114b1!149b1!206b1!209b1!212b1!215b1!216b1!222b1!223b1!235b1!241b1!253b1!262b1!266b1!270b1!273b1!281b1!294b1!300b1!301b1!327m0!10b1!12b1!13b1!14b1!16b1!17m1!3e1!20m5!1e%7Bmode%7D!2e3!5e2!6b1!14b1!46m1!1b0!96b1!97m1!2b1!99b1!105m1!1b1!15m1!7e81!20m28!1m6!1m2!1i0!2i0!2m2!1i530!2i768!1m6!1m2!1i974!2i0!2m2!1i1024!2i768!1m6!1m2!1i0!2i0!2m2!1i1024!2i20!1m6!1m2!1i0!2i748!2m2!1i1024!2i768!27b1!40i807!47m2!8b1!10e2",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.google.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "origin",
+          "at": [
+            "query:pb"
+          ],
+          "template": "!1m2!1s{origin}!6e0!1m2!1s{destination}!6e0!3m12!1m3!1d20000!2d-98!3d39!2m3!1f0.0!2f0.0!3f0.0!3m2!1i1024!2i768!4f13.1!6m59!1m5!18b1!30b1!31m1!1b1!34e1!2m4!5m1!6e2!20e3!39b1!6m26!32i1!49b1!63m0!66b1!85b1!114b1!149b1!206b1!209b1!212b1!215b1!216b1!222b1!223b1!235b1!241b1!253b1!262b1!266b1!270b1!273b1!281b1!294b1!300b1!301b1!327m0!10b1!12b1!13b1!14b1!16b1!17m1!3e1!20m5!1e{mode}!2e3!5e2!6b1!14b1!46m1!1b0!96b1!97m1!2b1!99b1!105m1!1b1!15m1!7e81!20m28!1m6!1m2!1i0!2i0!2m2!1i530!2i768!1m6!1m2!1i974!2i0!2m2!1i1024!2i768!1m6!1m2!1i0!2i0!2m2!1i1024!2i20!1m6!1m2!1i0!2i748!2m2!1i1024!2i768!27b1!40i807!47m2!8b1!10e2"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.google.com/maps/dir/{origin}/{destination}/data=!4m2!4m1!3e{mode}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.google.com",
+        "path": "/maps/preview/directions"
+      },
+      "response": {
+        "format": "json",
+        "xssiPrefix": ")]}'",
+        "extract": "[0][1]",
+        "pick": [
+          "mode=[0][0]",
+          "via=[0][1]",
+          "distance=[0][2][1]",
+          "meters=[0][2][0]",
+          "duration=[0][3][1]",
+          "seconds=[0][3][0]",
+          "durationInTraffic=[0][10][0][1]",
+          "trafficRange=[0][10][4][2]",
+          "departs=[0][5][0][2]",
+          "arrives=[0][5][1][2]",
+          "fare=[0][11][1]",
+          "lines=[0][14][*][1][0]",
+          "notes=[0][9][*][1]"
+        ]
+      },
+      "params": [
+        {
+          "name": "origin",
+          "type": "string",
+          "required": true,
+          "description": "Start: an address, a place name with its city, or latitude,longitude.",
+          "example": "Space Needle Seattle",
+          "pattern": "^[^!]+$",
+          "hint": "an address, a place name with its city, or latitude,longitude"
+        },
+        {
+          "name": "destination",
+          "type": "string",
+          "required": true,
+          "description": "End, in the same forms.",
+          "example": "Seattle-Tacoma International Airport",
+          "pattern": "^[^!]+$",
+          "hint": "an address, a place name with its city, or latitude,longitude"
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "required": false,
+          "default": "0",
+          "enum": [
+            "0",
+            "1",
+            "2",
+            "3"
+          ],
+          "description": "0 driving (default), 1 cycling, 2 walking, 3 public transit.",
+          "example": "0"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "origin": "British Museum London",
+            "destination": "Heathrow Airport",
+            "mode": "3"
+          },
+          "expect": "result",
+          "purpose": "transit in another city has departure times and lines"
+        },
+        {
+          "args": {
+            "origin": "Golden Gate Bridge",
+            "destination": "Palace of Fine Arts San Francisco",
+            "mode": "2"
+          },
+          "expect": "result",
+          "purpose": "walking takes about 40 minutes where driving takes 5"
         }
       ]
     }

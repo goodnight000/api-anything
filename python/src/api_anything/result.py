@@ -72,6 +72,11 @@ class Result(Dict[str, Any], Generic[T]):
         return self.get("hasMore")
 
     @property
+    def total(self) -> Optional[int]:
+        """How many the whole list holds by the site's own count, not how many are in `data`."""
+        return self.get("total")
+
+    @property
     def job(self) -> Optional[str]:
         return self.get("job")
 

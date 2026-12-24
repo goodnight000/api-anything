@@ -1,0 +1,523 @@
+{
+  "name": "resy",
+  "displayName": "Resy",
+  "baseUrl": "https://resy.com",
+  "description": "Restaurant tables signed out: which places near a point are free on a day for a party, a restaurant's details, its calendar and its free times.",
+  "operations": [
+    {
+      "name": "searchTables",
+      "description": "Restaurants near a point with the table times free on a day for a party: cuisine, price level, score with count, neighborhood and times. Those with free tables come first.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.resy.com/3/venuesearch/search",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "authorization": "ResyAPI api_key=\"VbWk7s3L4KiK5fzlO7JD3Q5EYolJI7n5\"",
+          "origin": "https://resy.com",
+          "referer": "https://resy.com/",
+          "x-origin": "https://resy.com",
+          "content-type": "application/json"
+        },
+        "body": "{\"availability\":true,\"include_tock_inventory\":true,\"page\":1,\"per_page\":20,\"slot_filter\":{\"day\":\"2027-01-20\",\"party_size\":2},\"types\":[\"venue\"],\"order_by\":\"availability\",\"geo\":{\"latitude\":41.8781,\"longitude\":-87.6298,\"radius\":8000},\"query\":\"\"}"
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "body",
+            "json:/query"
+          ]
+        },
+        {
+          "param": "latitude",
+          "at": [
+            "body",
+            "json:/geo/latitude"
+          ]
+        },
+        {
+          "param": "longitude",
+          "at": [
+            "body",
+            "json:/geo/longitude"
+          ]
+        },
+        {
+          "param": "radius",
+          "at": [
+            "body",
+            "json:/geo/radius"
+          ]
+        },
+        {
+          "param": "day",
+          "at": [
+            "body",
+            "json:/slot_filter/day"
+          ]
+        },
+        {
+          "param": "partySize",
+          "at": [
+            "body",
+            "json:/slot_filter/party_size"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "body",
+            "json:/page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://resy.com/cities/chicago-il/search?query={query}&date={day}&seats={partySize}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.resy.com",
+        "path": "/3/venuesearch/search"
+      },
+      "response": {
+        "format": "json",
+        "extract": "search.hits",
+        "pick": [
+          "venueId=id.resy",
+          "name",
+          "slug=url_slug",
+          "city=location.url_slug",
+          "neighborhood",
+          "cuisine",
+          "priceLevel=price_range_id",
+          "score=rating.average",
+          "scores=rating.count",
+          "times=availability.slots[*].date.start",
+          "maxParty=max_party_size",
+          "phone=contact.phone_number",
+          "latitude=_geoloc.lat",
+          "longitude=_geoloc.lng"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "default": "",
+          "description": "Cuisine or restaurant name: sushi, italian; default everything.",
+          "example": "sushi"
+        },
+        {
+          "name": "latitude",
+          "type": "number",
+          "required": true,
+          "min": -90,
+          "max": 90,
+          "description": "Latitude to search around, such as the hotel's.",
+          "example": 41.8781
+        },
+        {
+          "name": "longitude",
+          "type": "number",
+          "required": true,
+          "min": -180,
+          "max": 180,
+          "description": "Longitude to search around.",
+          "example": -87.6298
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "required": false,
+          "default": 5000,
+          "min": 200,
+          "max": 50000,
+          "description": "Metres around the point; default 5000.",
+          "example": 8000
+        },
+        {
+          "name": "day",
+          "type": "string",
+          "required": true,
+          "description": "The day to eat.",
+          "example": "2027-01-20",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "partySize",
+          "type": "number",
+          "required": false,
+          "default": 2,
+          "min": 1,
+          "max": 20,
+          "description": "Number of guests; default 2.",
+          "example": 2
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "min": 1,
+          "max": 50,
+          "description": "Page of 20, from 1; default 1.",
+          "example": 1
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "authorization"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "italian",
+            "latitude": 40.7484,
+            "longitude": -73.9857,
+            "radius": 3000,
+            "day": "2027-01-21",
+            "partySize": 4
+          },
+          "expect": "result",
+          "purpose": "another city, cuisine, day and a party of four"
+        },
+        {
+          "args": {
+            "query": "",
+            "latitude": 40.7484,
+            "longitude": -73.9857,
+            "day": "2027-01-21",
+            "page": 2
+          },
+          "expect": "result",
+          "purpose": "second page, any cuisine"
+        }
+      ]
+    },
+    {
+      "name": "getVenue",
+      "description": "One restaurant: address, phone, website, cuisine, price level, what it is about, booking and cancellation notes, and its social pages.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.resy.com/3/venue?url_slug=%7Bslug%7D&location=%7Bcity%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "authorization": "ResyAPI api_key=\"VbWk7s3L4KiK5fzlO7JD3Q5EYolJI7n5\"",
+          "origin": "https://resy.com",
+          "referer": "https://resy.com/",
+          "x-origin": "https://resy.com"
+        }
+      },
+      "slots": [
+        {
+          "param": "slug",
+          "at": [
+            "query:url_slug"
+          ]
+        },
+        {
+          "param": "city",
+          "at": [
+            "query:location"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://resy.com/cities/{city}/venues/{slug}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.resy.com",
+        "path": "/3/venue"
+      },
+      "response": {
+        "format": "json",
+        "pick": [
+          "venueId=id.resy",
+          "name",
+          "cuisine=type",
+          "priceLevel=price_range_id",
+          "score=rater[0].score",
+          "scores=rater[0].total",
+          "address=location.address_1",
+          "postalCode=location.postal_code",
+          "neighborhood=location.neighborhood",
+          "crossStreets=location.cross_street_1",
+          "latitude=location.latitude",
+          "longitude=location.longitude",
+          "phone=contact.phone_number",
+          "website=contact.url",
+          "menu=contact.menu_url",
+          "notes=content[*].body",
+          "noteKinds=content[*].name",
+          "summary=metadata.description"
+        ]
+      },
+      "params": [
+        {
+          "name": "slug",
+          "type": "string",
+          "required": true,
+          "description": "slug from searchTables.",
+          "example": "niu-b-sushi-and-noodle-bar"
+        },
+        {
+          "name": "city",
+          "type": "string",
+          "required": true,
+          "description": "city from searchTables.",
+          "example": "chicago-il"
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "authorization"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "slug": "lilia",
+            "city": "new-york-ny"
+          },
+          "expect": "result",
+          "purpose": "another restaurant, in New York"
+        }
+      ]
+    },
+    {
+      "name": "getCalendar",
+      "description": "Which days a restaurant has tables for a party, day by day.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.resy.com/4/venue/calendar?venue_id=%7BvenueId%7D&num_seats=%7BpartySize%7D&start_date=%7Bfrom%7D&end_date=%7Bto%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "authorization": "ResyAPI api_key=\"VbWk7s3L4KiK5fzlO7JD3Q5EYolJI7n5\"",
+          "origin": "https://resy.com",
+          "referer": "https://resy.com/",
+          "x-origin": "https://resy.com"
+        }
+      },
+      "slots": [
+        {
+          "param": "venueId",
+          "at": [
+            "query:venue_id"
+          ]
+        },
+        {
+          "param": "partySize",
+          "at": [
+            "query:num_seats"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:start_date"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "query:end_date"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://resy.com/cities/chicago-il/venues/niu-b-sushi-and-noodle-bar?date={from}&seats={partySize}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.resy.com",
+        "path": "/4/venue/calendar"
+      },
+      "response": {
+        "format": "json",
+        "extract": "scheduled",
+        "pick": [
+          "date",
+          "tables=inventory.reservation",
+          "events=inventory.event",
+          "walkIn=inventory[\"walk-in\"]"
+        ]
+      },
+      "params": [
+        {
+          "name": "venueId",
+          "type": "number",
+          "required": true,
+          "description": "Venue number from searchTables.",
+          "example": 7368
+        },
+        {
+          "name": "partySize",
+          "type": "number",
+          "required": false,
+          "default": 2,
+          "min": 1,
+          "max": 20,
+          "description": "Number of guests; default 2.",
+          "example": 2
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": true,
+          "description": "First day.",
+          "example": "2027-01-10",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": true,
+          "description": "Last day.",
+          "example": "2027-02-10",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "authorization"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "venueId": 418,
+            "partySize": 4,
+            "from": "2027-01-10",
+            "to": "2027-01-24"
+          },
+          "expect": "result",
+          "purpose": "another restaurant and a party of four"
+        }
+      ]
+    },
+    {
+      "name": "getTimes",
+      "description": "Every table time one restaurant has free on a day for a party, with the kind of seating and any deposit or cancellation fee.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.resy.com/4/find?lat=0&long=0&day=%7Bday%7D&party_size=%7BpartySize%7D&venue_id=%7BvenueId%7D",
+        "headers": {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "authorization": "ResyAPI api_key=\"VbWk7s3L4KiK5fzlO7JD3Q5EYolJI7n5\"",
+          "origin": "https://resy.com",
+          "referer": "https://resy.com/",
+          "x-origin": "https://resy.com"
+        }
+      },
+      "slots": [
+        {
+          "param": "day",
+          "at": [
+            "query:day"
+          ]
+        },
+        {
+          "param": "partySize",
+          "at": [
+            "query:party_size"
+          ]
+        },
+        {
+          "param": "venueId",
+          "at": [
+            "query:venue_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://resy.com/cities/chicago-il/venues/niu-b-sushi-and-noodle-bar?date={day}&seats={partySize}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.resy.com",
+        "path": "/4/find"
+      },
+      "response": {
+        "format": "json",
+        "extract": "results.venues[*].slots",
+        "pick": [
+          "start=date.start",
+          "end=date.end",
+          "seating=config.type",
+          "minParty=size.min",
+          "maxParty=size.max",
+          "paid=payment.is_paid",
+          "deposit=payment.deposit_fee",
+          "cancelFee=payment.cancellation_fee",
+          "cancelBy=payment.time_cancel_cut_off"
+        ]
+      },
+      "params": [
+        {
+          "name": "venueId",
+          "type": "number",
+          "required": true,
+          "description": "Venue number from searchTables.",
+          "example": 7368
+        },
+        {
+          "name": "day",
+          "type": "string",
+          "required": true,
+          "description": "The day to eat.",
+          "example": "2027-01-20",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "partySize",
+          "type": "number",
+          "required": false,
+          "default": 2,
+          "min": 1,
+          "max": 20,
+          "description": "Number of guests; default 2.",
+          "example": 2
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "authorization"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "venueId": 7368,
+            "day": "2027-01-21",
+            "partySize": 4
+          },
+          "expect": "result",
+          "purpose": "another day and a party of four"
+        }
+      ]
+    }
+  ]
+}

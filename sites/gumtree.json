@@ -2,11 +2,288 @@
   "name": "gumtree",
   "displayName": "Gumtree",
   "baseUrl": "https://www.gumtree.com",
-  "description": "Public UK listing product metadata from server-rendered detail documents.",
+  "description": "UK classifieds, signed out: search used and new items by place, price and distance, read a listing, and see how its seller is rated.",
+  "pace": {
+    "minIntervalMs": 6000,
+    "perHour": 60
+  },
   "operations": [
     {
+      "name": "search",
+      "description": "Search UK ads by words, with place, distance, category, price, condition and sort filters.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.gumtree.com/search?search_category=%7BsearchCategory%7D&q=%7Bquery%7D&search_location=%7Blocation%7D&distance=&min_price=&max_price=&common_for_sale_condition=&sort=%7Bsort%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "searchCategory",
+          "at": [
+            "query:search_category"
+          ]
+        },
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "location",
+          "at": [
+            "query:search_location"
+          ]
+        },
+        {
+          "param": "distance",
+          "at": [
+            "query:distance"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:min_price"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:max_price"
+          ]
+        },
+        {
+          "param": "condition",
+          "at": [
+            "query:common_for_sale_condition"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.gumtree.com/search?search_category={searchCategory}&q={query}&search_location={location}&distance={distance}&min_price={minPrice}&max_price={maxPrice}&common_for_sale_condition={condition}&sort={sort}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.gumtree.com",
+        "path": "/search"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html;charset=utf-8",
+        "html": {
+          "items": "[data-q=\"search-result\"]:not([data-q=\"nearby-results\"] [data-q=\"search-result\"])",
+          "fields": {
+            "title": "[data-q=\"tile-title\"]",
+            "price": "[data-q=\"tile-price\"]",
+            "location": "[data-q=\"tile-location\"]",
+            "attributes": "all:[data-q=\"tile-attributes\"] span",
+            "summary": "[data-q=\"tile-description\"]",
+            "url": "[data-q=\"search-result-anchor\"]@href"
+          },
+          "empty": "[data-q=\"nearby-results\"]"
+        },
+        "pick": [
+          "adId=url~/(\\d+)$",
+          "title",
+          "price",
+          "location",
+          "attributes",
+          "summary",
+          "category=url~/p/([^/]+)/",
+          "slug=url~/p/[^/]+/([^/]+)/",
+          "url"
+        ],
+        "key": "adId"
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "search words",
+          "example": "brompton"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "page number, about 25 ads a page",
+          "example": "2",
+          "default": "1",
+          "pattern": "[0-9]+",
+          "min": 1
+        },
+        {
+          "name": "searchCategory",
+          "type": "string",
+          "required": false,
+          "description": "category slug: for-sale (the default), one from the site such as bicycles, folding-bikes, phones, laptops, sofas, cars, or all for jobs, flats and services too. With all the site ignores price and condition",
+          "default": "for-sale",
+          "pattern": "[a-z0-9-]+"
+        },
+        {
+          "name": "location",
+          "type": "string",
+          "required": false,
+          "description": "uk for the whole country, or a place such as manchester, london or leeds",
+          "default": "uk"
+        },
+        {
+          "name": "distance",
+          "type": "string",
+          "required": false,
+          "description": "miles around location; only with a place, not uk",
+          "enum": [
+            "1",
+            "3",
+            "5",
+            "10",
+            "15",
+            "30",
+            "50",
+            "75",
+            "100",
+            "1000"
+          ]
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "lowest price in pounds; not with searchCategory all",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "highest price in pounds; not with searchCategory all",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "condition",
+          "type": "string",
+          "required": false,
+          "description": "new, as_good_as_new, good or fair; needs searchCategory for-sale or a category in it",
+          "enum": [
+            "new",
+            "as_good_as_new",
+            "good",
+            "fair"
+          ]
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "relevance (the default), date (newest), price_lowest_first, price_highest_first, distance",
+          "default": "relevance",
+          "enum": [
+            "relevance",
+            "date",
+            "price_lowest_first",
+            "price_highest_first",
+            "distance"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "bike",
+            "searchCategory": "bicycles",
+            "location": "london",
+            "distance": "30",
+            "minPrice": "100",
+            "maxPrice": "500",
+            "condition": "good",
+            "sort": "price_lowest_first"
+          },
+          "expect": "result",
+          "purpose": "every filter at once: a category, a place and radius, a price range, good condition, cheapest first"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "category",
+          "to": {
+            "op": "getListingMetadata",
+            "arg": "category"
+          }
+        },
+        {
+          "from": "slug",
+          "to": {
+            "op": "getListingMetadata",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "adId",
+          "to": {
+            "op": "getListingMetadata",
+            "arg": "adId"
+          }
+        },
+        {
+          "from": "category",
+          "to": {
+            "op": "getListingSeller",
+            "arg": "category"
+          }
+        },
+        {
+          "from": "slug",
+          "to": {
+            "op": "getListingSeller",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "adId",
+          "to": {
+            "op": "getListingSeller",
+            "arg": "adId"
+          }
+        }
+      ]
+    },
+    {
       "name": "getListingMetadata",
-      "description": "Read public UK listing identity, title and asking price from product metadata. No availability or authenticated condition claim.",
+      "description": "One UK listing: title, asking price, condition, location, date posted and description, from its product metadata. Says nothing about availability.",
       "request": {
         "method": "GET",
         "url": "https://www.gumtree.com/p/%7Bcategory%7D/%7Bslug%7D/%7BadId%7D",
@@ -56,7 +333,11 @@
           "title=name",
           "askingPrice=offers.price",
           "currency=offers.priceCurrency",
-          "url=offers.url"
+          "url=offers.url",
+          "condition=offers.itemCondition",
+          "location=offers.availableAtOrFrom",
+          "posted=offers.validFrom",
+          "description"
         ],
         "embedded": {
           "regex": "<script type=\"application/ld\\+json\">(\\{\"@context\":\"https://schema.org\",\"@type\":\"Product\",)"
@@ -67,28 +348,28 @@
           "name": "category",
           "type": "string",
           "required": true,
-          "description": "Exact category or slug path segment from the public listing URL",
+          "description": "category part of the listing's address, from a search result",
           "example": "kids-bikes",
           "pattern": "[a-z0-9-]{3,180}",
-          "hint": "Exact category or slug path segment from the public listing URL"
+          "hint": "category part of the listing's address, from a search result"
         },
         {
           "name": "slug",
           "type": "string",
           "required": true,
-          "description": "Exact category or slug path segment from the public listing URL",
+          "description": "slug part of the listing's address, from a search result",
           "example": "frog-55-kids-bike-purple",
           "pattern": "[a-z0-9-]{3,180}",
-          "hint": "Exact category or slug path segment from the public listing URL"
+          "hint": "slug part of the listing's address, from a search result"
         },
         {
           "name": "adId",
           "type": "string",
           "required": true,
-          "description": "Public numeric listing ID from its URL",
+          "description": "the ad's number, from a search result",
           "example": "1804023430",
           "pattern": "[0-9]{6,16}",
-          "hint": "Public numeric listing ID from its URL"
+          "hint": "the ad's number, from a search result"
         }
       ],
       "readOnly": true,
@@ -112,6 +393,118 @@
           },
           "expect": "input",
           "purpose": "A listing that does not exist is not found, as an expired one is."
+        }
+      ]
+    },
+    {
+      "name": "getListingSeller",
+      "description": "How a listing's seller is rated on Gumtree: average rating with its count, and how long they have been posting.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.gumtree.com/p/%7Bcategory%7D/%7Bslug%7D/%7BadId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "category",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "slug",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "adId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.gumtree.com/p/{category}/{slug}/{adId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.gumtree.com",
+        "path": "/p/*/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html;charset=utf-8",
+        "html": {
+          "items": "body",
+          "fields": {
+            "rating": "[data-testid=sticky-vot-rating]",
+            "postingFor": "[data-q=seller-name-large-screen] + div > span:last-child",
+            "adId": "b[itemprop=sku]"
+          }
+        },
+        "pick": [
+          "adId",
+          "rating=rating~^([\\d.]+)",
+          "ratingCount=rating~\\((\\d+)",
+          "postingFor=postingFor~Posting for\\s*(.+)$"
+        ]
+      },
+      "params": [
+        {
+          "name": "category",
+          "type": "string",
+          "required": true,
+          "description": "category part of the listing's address, from a search result",
+          "example": "folding-bikes",
+          "pattern": "[a-z0-9-]{3,180}",
+          "hint": "category part of the listing's address, from a search result"
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "required": true,
+          "description": "slug part of the listing's address, from a search result",
+          "example": "brompton-bike",
+          "pattern": "[a-z0-9-]{3,180}",
+          "hint": "slug part of the listing's address, from a search result"
+        },
+        {
+          "name": "adId",
+          "type": "string",
+          "required": true,
+          "description": "the ad's number, from a search result",
+          "example": "1805710976",
+          "pattern": "[0-9]{6,16}",
+          "hint": "the ad's number, from a search result"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "category": "folding-bikes",
+            "slug": "no-such-listing",
+            "adId": "9999999999"
+          },
+          "expect": "input",
+          "purpose": "a listing that does not exist"
         }
       ]
     }
