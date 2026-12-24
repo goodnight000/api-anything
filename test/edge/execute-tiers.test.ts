@@ -25,6 +25,7 @@ import { importSession } from "../../src/login.js";
 import { loadSession, saveSession } from "../../src/session.js";
 import { parseSite } from "../../src/spec.js";
 import { cooling, rememberedTier, rememberTier, saveSite } from "../../src/store.js";
+import { pass } from "../fixture/clock.js";
 import { makeChromiumDb } from "../fixture/cookie-db.js";
 import { cookie, type Fixture, opsOn, startFixture, unwrapped } from "./execute-classify.fixture.js";
 
@@ -874,11 +875,18 @@ describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser in
     }
   });
 
-  test("a transient tier-2 retry shares the original timeout budget", async () => {
+  // The budget is a minute. By the clock alone, 45 s of it have gone when the first answer comes, and the rest
+  // once the retry has arrived: a busy machine may not get a retry sent in the second a real wait would leave it.
+  test("a transient tier-2 retry shares the original timeout budget", async (t) => {
     let sends = 0;
+    let gone = 0;
+    const now = performance.now.bind(performance);
+    t.mock.method(performance, "now", () => now() + gone);
     const server = createHttpServer((req, res) => {
       if (req.url === "/api") {
-        if (++sends === 1) setTimeout(() => res.writeHead(503).end("unavailable"), 900);
+        if (++sends > 1) return pass(62_000); // the retry hangs, for as long as it was given
+        gone = 45_000;
+        res.writeHead(503).end("unavailable");
         return;
       }
       res.writeHead(200, { "content-type": "text/html" }).end("<p>ready</p>");
@@ -901,12 +909,11 @@ describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser in
       );
       const options = { maxTier: 2, minIntervalMs: 0 } as const;
       assert.equal((await call("t2retry", "up", {}, options)).ok, true);
-      const start = performance.now();
-      const r = await call("t2retry", "api", {}, { ...options, timeoutMs: 1800 });
-      const elapsed = performance.now() - start;
+      const r = await call("t2retry", "api", {}, { ...options, timeoutMs: 60_000 });
       assert.equal(sends, 2, JSON.stringify(r));
       assert.equal(r.class, "error", JSON.stringify(r));
-      assert.ok(elapsed < 2450, `the 1800 ms timeout took ${elapsed} ms`);
+      const given = Number(/no response within (\d+) ms/.exec(r.reason ?? "")?.[1]);
+      assert.ok(given <= 15_000, `the retry was given ${given} of the 15000 ms left: ${JSON.stringify(r)}`);
     } finally {
       server.closeAllConnections();
       server.close();
