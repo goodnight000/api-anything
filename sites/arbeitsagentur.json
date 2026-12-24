@@ -1,0 +1,503 @@
+{
+  "name": "arbeitsagentur",
+  "displayName": "Bundesagentur für Arbeit Jobsuche",
+  "baseUrl": "https://www.arbeitsagentur.de",
+  "description": "Germany's public job board, the Jobsuche of the Federal Employment Agency: search jobs and apprenticeships by title and place, count them, and read one in full with pay when published.",
+  "operations": [
+    {
+      "name": "searchJobs",
+      "description": "Search jobs or apprenticeships in Germany by title and place, with distance, age, hours and contract type: employer, town, dates, pay when published and contract, 25 a page.",
+      "links": [
+        {
+          "from": "referenznummer",
+          "to": {
+            "op": "getJob",
+            "arg": "referenznummer"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "https://www.arbeitsagentur.de/jobsuche/suche?was=%7Bwas%7D&wo=%7Bwo%7D&umkreis=%7Bumkreis%7D&suchbereich=%7Bsuchbereich%7D&veroeffentlichtseit=%7Bveroeffentlichtseit%7D&arbeitszeit=%7Barbeitszeit%7D&befristung=%7Bbefristung%7D&page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "de-DE,de;q=0.9,en;q=0.8",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "was",
+          "at": [
+            "query:was"
+          ]
+        },
+        {
+          "param": "wo",
+          "at": [
+            "query:wo"
+          ]
+        },
+        {
+          "param": "umkreis",
+          "at": [
+            "query:umkreis"
+          ]
+        },
+        {
+          "param": "suchbereich",
+          "at": [
+            "query:suchbereich"
+          ]
+        },
+        {
+          "param": "veroeffentlichtseit",
+          "at": [
+            "query:veroeffentlichtseit"
+          ]
+        },
+        {
+          "param": "arbeitszeit",
+          "at": [
+            "query:arbeitszeit"
+          ]
+        },
+        {
+          "param": "befristung",
+          "at": [
+            "query:befristung"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.arbeitsagentur.de/jobsuche/suche?was={was}&wo={wo}&umkreis={umkreis}&suchbereich={suchbereich}&veroeffentlichtseit={veroeffentlichtseit}&arbeitszeit={arbeitszeit}&befristung={befristung}&page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.arbeitsagentur.de",
+        "path": "/jobsuche/suche"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html;charset=UTF-8",
+        "extract": "suchergebnis.ergebnisliste",
+        "pick": [
+          "referenznummer",
+          "titel=stellenangebotsTitel",
+          "firma",
+          "beruf=hauptberuf",
+          "ort=stellenlokationen[0].adresse.ort",
+          "plz=stellenlokationen[0].adresse.plz",
+          "region=stellenlokationen[0].adresse.region",
+          "entfernungKm=entfernung",
+          "veroeffentlicht=datumErsteVeroeffentlichung",
+          "geaendert=aenderungsdatum",
+          "beginn=eintrittszeitraum.von",
+          "verguetung=verguetungsangabe",
+          "gehaltVon=gehaltsspanneVon",
+          "gehaltBis=gehaltsspanneBis",
+          "festgehalt",
+          "vertragsdauer",
+          "vollzeit=arbeitszeitVollzeit",
+          "homeoffice=homeofficemoeglich",
+          "externeURL"
+        ],
+        "embedded": {
+          "regex": "id=\"ng-state\" type=\"application/json\">([{])"
+        }
+      },
+      "params": [
+        {
+          "name": "was",
+          "type": "string",
+          "required": true,
+          "description": "What: a job title, a skill or an employer, in German (Koch, Softwareentwickler).",
+          "example": "Koch"
+        },
+        {
+          "name": "wo",
+          "type": "string",
+          "required": false,
+          "description": "Where: a German town or postal code. Leave out for all of Germany.",
+          "default": "",
+          "example": "Berlin"
+        },
+        {
+          "name": "umkreis",
+          "type": "string",
+          "required": false,
+          "description": "Kilometres around the place.",
+          "default": "25",
+          "example": "25",
+          "pattern": "0|5|10|15|25|50|100|200",
+          "hint": "0, 5, 10, 15, 25, 50, 100 or 200"
+        },
+        {
+          "name": "veroeffentlichtseit",
+          "type": "string",
+          "required": false,
+          "description": "Only jobs published in the last this many days (0 is today, up to 100).",
+          "default": "",
+          "pattern": "(?:[0-9]{1,2}|100)?",
+          "hint": "a number of days from 0 to 100"
+        },
+        {
+          "name": "arbeitszeit",
+          "type": "string",
+          "required": false,
+          "description": "vz for full time, tz for part time.",
+          "default": "",
+          "pattern": "(?:vz|tz)?",
+          "hint": "one of vz, tz"
+        },
+        {
+          "name": "befristung",
+          "type": "string",
+          "required": false,
+          "description": "1 for fixed-term, 2 for permanent.",
+          "default": "",
+          "pattern": "(?:1|2)?",
+          "hint": "one of 1, 2"
+        },
+        {
+          "name": "suchbereich",
+          "type": "string",
+          "required": false,
+          "description": "jobs for jobs, ausbildung for apprenticeships.",
+          "default": "jobs",
+          "example": "jobs",
+          "pattern": "jobs|ausbildung"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "One-based page number.",
+          "default": "1",
+          "example": "1",
+          "pattern": "[1-9][0-9]*"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "was": "Pflegefachkraft",
+            "wo": "Leipzig",
+            "umkreis": "10",
+            "veroeffentlichtseit": "60",
+            "arbeitszeit": "tz",
+            "befristung": "2",
+            "page": "1"
+          },
+          "expect": "result",
+          "purpose": "Every filter set on another search."
+        },
+        {
+          "args": {
+            "was": "Koch",
+            "wo": "Berlin",
+            "suchbereich": "ausbildung"
+          },
+          "expect": "result",
+          "purpose": "Apprenticeships instead of jobs."
+        },
+        {
+          "args": {
+            "was": "zzqqnosuchberuf"
+          },
+          "expect": "input",
+          "purpose": "Nothing found: the page then has no list, which answers input."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "countJobs",
+      "description": "How many jobs or apprenticeships match the same words, place and filters as searchJobs, and the most common occupations among them.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.arbeitsagentur.de/jobsuche/suche?was=%7Bwas%7D&wo=%7Bwo%7D&umkreis=%7Bumkreis%7D&suchbereich=%7Bsuchbereich%7D&veroeffentlichtseit=%7Bveroeffentlichtseit%7D&arbeitszeit=%7Barbeitszeit%7D&befristung=%7Bbefristung%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "de-DE,de;q=0.9,en;q=0.8",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "was",
+          "at": [
+            "query:was"
+          ]
+        },
+        {
+          "param": "wo",
+          "at": [
+            "query:wo"
+          ]
+        },
+        {
+          "param": "umkreis",
+          "at": [
+            "query:umkreis"
+          ]
+        },
+        {
+          "param": "suchbereich",
+          "at": [
+            "query:suchbereich"
+          ]
+        },
+        {
+          "param": "veroeffentlichtseit",
+          "at": [
+            "query:veroeffentlichtseit"
+          ]
+        },
+        {
+          "param": "arbeitszeit",
+          "at": [
+            "query:arbeitszeit"
+          ]
+        },
+        {
+          "param": "befristung",
+          "at": [
+            "query:befristung"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.arbeitsagentur.de/jobsuche/suche?was={was}&wo={wo}&umkreis={umkreis}&suchbereich={suchbereich}&veroeffentlichtseit={veroeffentlichtseit}&arbeitszeit={arbeitszeit}&befristung={befristung}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.arbeitsagentur.de",
+        "path": "/jobsuche/suche"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html;charset=UTF-8",
+        "extract": "suchergebnis",
+        "pick": [
+          "total=maxErgebnisse",
+          "berufe=facetten.topberuf.counts"
+        ],
+        "embedded": {
+          "regex": "id=\"ng-state\" type=\"application/json\">([{])"
+        }
+      },
+      "params": [
+        {
+          "name": "was",
+          "type": "string",
+          "required": true,
+          "description": "What: a job title, a skill or an employer, in German (Koch, Softwareentwickler).",
+          "example": "Koch"
+        },
+        {
+          "name": "wo",
+          "type": "string",
+          "required": false,
+          "description": "Where: a German town or postal code. Leave out for all of Germany.",
+          "default": "",
+          "example": "Berlin"
+        },
+        {
+          "name": "umkreis",
+          "type": "string",
+          "required": false,
+          "description": "Kilometres around the place.",
+          "default": "25",
+          "example": "25",
+          "pattern": "0|5|10|15|25|50|100|200",
+          "hint": "0, 5, 10, 15, 25, 50, 100 or 200"
+        },
+        {
+          "name": "veroeffentlichtseit",
+          "type": "string",
+          "required": false,
+          "description": "Only jobs published in the last this many days (0 is today, up to 100).",
+          "default": "",
+          "pattern": "(?:[0-9]{1,2}|100)?",
+          "hint": "a number of days from 0 to 100"
+        },
+        {
+          "name": "arbeitszeit",
+          "type": "string",
+          "required": false,
+          "description": "vz for full time, tz for part time.",
+          "default": "",
+          "pattern": "(?:vz|tz)?",
+          "hint": "one of vz, tz"
+        },
+        {
+          "name": "befristung",
+          "type": "string",
+          "required": false,
+          "description": "1 for fixed-term, 2 for permanent.",
+          "default": "",
+          "pattern": "(?:1|2)?",
+          "hint": "one of 1, 2"
+        },
+        {
+          "name": "suchbereich",
+          "type": "string",
+          "required": false,
+          "description": "jobs for jobs, ausbildung for apprenticeships.",
+          "default": "jobs",
+          "example": "jobs",
+          "pattern": "jobs|ausbildung"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "was": "Koch",
+            "wo": "Berlin",
+            "veroeffentlichtseit": "7",
+            "arbeitszeit": "vz",
+            "befristung": "2"
+          },
+          "expect": "result",
+          "purpose": "Fewer than the example."
+        }
+      ]
+    },
+    {
+      "name": "getJob",
+      "description": "One job or apprenticeship in full: description, employer, town, dates, pay or training pay when published, contract, hours and the link to apply elsewhere.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.arbeitsagentur.de/jobsuche/jobdetail/%7Breferenznummer%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+          "accept-language": "de-DE,de;q=0.9,en;q=0.8",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "referenznummer",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.arbeitsagentur.de/jobsuche/jobdetail/{referenznummer}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.arbeitsagentur.de",
+        "path": "/jobsuche/jobdetail/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html;charset=UTF-8",
+        "extract": "jobdetail",
+        "pick": [
+          "referenznummer",
+          "titel=stellenangebotsTitel",
+          "firma",
+          "beruf=hauptberuf",
+          "ort=stellenlokationen[0].adresse.ort",
+          "plz=stellenlokationen[0].adresse.plz",
+          "region=stellenlokationen[0].adresse.region",
+          "veroeffentlicht=datumErsteVeroeffentlichung",
+          "geaendert=aenderungsdatum",
+          "beginn=eintrittszeitraum.von",
+          "verguetung=verguetungsangabe",
+          "gehaltVon=gehaltsspanneVon",
+          "gehaltBis=gehaltsspanneBis",
+          "festgehalt",
+          "vertragsdauer",
+          "vollzeit=arbeitszeitVollzeit",
+          "homeoffice=homeofficemoeglich",
+          "externeURL",
+          "beschreibung=stellenangebotsBeschreibung",
+          "artDerVerguetung",
+          "ausbildungsverguetungJahr1",
+          "ausbildungsverguetungJahr2",
+          "ausbildungsverguetungJahr3",
+          "schulabschluss=geforderterBildungsabschluss",
+          "befristungInMonaten",
+          "zeitarbeit=istArbeitnehmerUeberlassung"
+        ],
+        "embedded": {
+          "regex": "id=\"ng-state\" type=\"application/json\">([{])"
+        }
+      },
+      "params": [
+        {
+          "name": "referenznummer",
+          "type": "string",
+          "required": true,
+          "description": "The reference number from searchJobs, or the last part of a jobdetail link.",
+          "example": "10001-1003304345-S",
+          "pattern": "[A-Za-z0-9_.-]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "referenznummer": "10001-1004145488-S"
+          },
+          "expect": "result",
+          "purpose": "An apprenticeship with yearly pay."
+        },
+        {
+          "args": {
+            "referenznummer": "zzqq-1-S"
+          },
+          "expect": "input",
+          "purpose": "A job that does not exist or has closed."
+        }
+      ]
+    }
+  ]
+}
