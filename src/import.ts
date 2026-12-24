@@ -352,6 +352,9 @@ function readChromium(root: BrowserRoot, dbPath: string, site: string, snapshot?
 }
 
 function firefoxRows(db: DatabaseSync, site: string): StoredCookie[] {
+  // Firefox 142 (schema 16) went from unix seconds to milliseconds in expiry
+  const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
+  const perSecond = user_version >= 16 ? 1000 : 1;
   const rows = db
     .prepare(
       `SELECT host, name, value, path, expiry, isSecure, isHttpOnly, sameSite FROM moz_cookies WHERE ${SITE_ROWS("host")}`,
@@ -373,7 +376,7 @@ function firefoxRows(db: DatabaseSync, site: string): StoredCookie[] {
       value: r.value,
       domain: r.host,
       path: r.path || "/",
-      expires: r.expiry || -1, // Firefox expiry is unix seconds
+      expires: Math.floor(r.expiry / perSecond) || -1,
       httpOnly: !!r.isHttpOnly,
       secure: !!r.isSecure,
       sameSite: SAMESITE[r.sameSite],

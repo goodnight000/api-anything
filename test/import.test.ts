@@ -554,6 +554,24 @@ test("Firefox plaintext moz_cookies", () => {
   assert.equal(r?.cookies[0]?.expires, 2000000000);
 });
 
+test("Firefox 142 and later keep a cookie's expiry in milliseconds", () => {
+  const root = tmp();
+  makeFirefoxDb(
+    join(root, "abc.default-release"),
+    [
+      { host_key: "www.linkedin.com", name: "li_at", value: "firefoxtokenvalue", expires_utc: 2000000000123 },
+      { host_key: "www.linkedin.com", name: "session", value: "noexpiry", expires_utc: 0 },
+    ],
+    16,
+  );
+  inject([{ name: "Firefox", family: "firefox", root }]);
+  const r = importFromBrowsers({ url: "https://linkedin.com" });
+  assert.deepEqual(
+    r?.cookies.map((c) => c.expires),
+    [2000000000, -1],
+  );
+});
+
 test("a cookie export that is not JSON is named in the error, never quoted", () => {
   assert.throws(
     () => cookiesFromFile('[{"value":SECRETX}]', "https://linkedin.com", "/exports/cookies.json"),
