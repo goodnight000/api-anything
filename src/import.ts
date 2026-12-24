@@ -148,16 +148,17 @@ function withDb<T>(dbPath: string, fn: (db: DatabaseSync) => T): T {
   }
 }
 
-/** A chromium profile's cookie DB is <profile>/Network/Cookies (modern) or <profile>/Cookies. */
-function chromiumCookieDb(profileDir: string): string | undefined {
-  for (const p of [join(profileDir, "Network", "Cookies"), join(profileDir, "Cookies")]) if (existsSync(p)) return p;
-  return undefined;
-}
+// a root that names no family is a chromium one
+const isFirefox = (root: BrowserRoot) => root.family === "firefox";
+
+/** A profile's cookie DB: firefox's cookies.sqlite; chromium's Network/Cookies (modern) or Cookies. */
+const cookieDb = (root: BrowserRoot, profileDir: string): string | undefined =>
+  (isFirefox(root) ? ["cookies.sqlite"] : [join("Network", "Cookies"), "Cookies"])
+    .map((p) => join(profileDir, p))
+    .find((p) => existsSync(p));
 
 interface Candidate {
-  browser: string;
   profile: string;
-  family: "chromium" | "firefox";
   root: BrowserRoot;
   dbPath: string;
   /** cookie names present for the site (plaintext, no decryption) */
@@ -201,25 +202,12 @@ function candidatesFor(site: string, pin?: ImportPin): Candidate[] {
   const out: Candidate[] = [];
   for (const root of browserRoots()) {
     if (pin?.browser && root.name.toLowerCase() !== pin.browser.toLowerCase()) continue;
-    if (root.family === "firefox") {
-      for (const entry of safeReaddir(root.root)) {
-        if (pin && entry !== pin.profile) continue;
-        const db = join(root.root, entry, "cookies.sqlite");
-        if (!existsSync(db)) continue;
-        const { names, rows } = siteNames(db, site, "firefox");
-        if (names.size)
-          out.push({ browser: root.name, profile: entry, family: "firefox", root, dbPath: db, names, rows });
-      }
-      continue;
-    }
-    for (const entry of safeReaddir(root.root)) {
-      if (pin && entry !== pin.profile) continue;
-      const profileDir = join(root.root, entry);
-      const db = chromiumCookieDb(profileDir);
-      if (!db) continue;
-      const { names, rows } = siteNames(db, site, "chromium");
-      if (names.size)
-        out.push({ browser: root.name, profile: entry, family: "chromium", root, dbPath: db, names, rows });
+    for (const profile of safeReaddir(root.root)) {
+      if (pin && profile !== pin.profile) continue;
+      const dbPath = cookieDb(root, join(root.root, profile));
+      if (!dbPath) continue;
+      const { names, rows } = siteNames(dbPath, site, root);
+      if (names.size) out.push({ profile, root, dbPath, names, rows });
     }
   }
   return out;
@@ -245,13 +233,9 @@ export const belongs = (host: string, site: string) => {
  * The site's cookie names in a database, with its rows (`Snapshot`) when the same copy can give them;
  * when it cannot, `read` copies the database again and reports why.
  */
-function siteNames(
-  dbPath: string,
-  site: string,
-  family: "chromium" | "firefox",
-): { names: Set<string>; rows?: Snapshot } {
+function siteNames(dbPath: string, site: string, root: BrowserRoot): { names: Set<string>; rows?: Snapshot } {
   const stamp = dbStamp(dbPath);
-  const [table, column] = family === "chromium" ? ["cookies", "host_key"] : ["moz_cookies", "host"];
+  const [table, column] = isFirefox(root) ? ["moz_cookies", "host"] : ["cookies", "host_key"];
   return withDb(dbPath, (db) => {
     const rows = db
       .prepare(`SELECT ${column} AS host, name FROM ${table} WHERE ${SITE_ROWS(column)}`)
@@ -264,10 +248,7 @@ function siteNames(
     try {
       return {
         names,
-        rows:
-          family === "chromium"
-            ? { stamp, chromium: chromiumRows(db, site) }
-            : { stamp, firefox: firefoxRows(db, site) },
+        rows: isFirefox(root) ? { stamp, firefox: firefoxRows(db, site) } : { stamp, chromium: chromiumRows(db, site) },
       };
     } catch {
       return { names };
@@ -400,8 +381,8 @@ export function parsePin(text: string): ImportPin {
 }
 
 /** A chromium profile's display name and signed-in Google account, from the browser's "Local State". */
-function profileInfo(c: Pick<Candidate, "family" | "root" | "profile">): { name?: string; email?: string } {
-  if (c.family !== "chromium") return {};
+function profileInfo(c: Pick<Candidate, "root" | "profile">): { name?: string; email?: string } {
+  if (isFirefox(c.root)) return {};
   try {
     const state = JSON.parse(readFileSync(join(c.root.root, "Local State"), "utf8")) as {
       profile?: { info_cache?: Record<string, { name?: string; user_name?: string }> };
@@ -425,7 +406,7 @@ export function profileLabel(source: string): { label: string; profile: string }
   } catch {
     // a malformed API_ANYTHING_BROWSER_ROOTS: the bare source still names the profile
   }
-  const info = root ? profileInfo({ family: root.family, root, profile: pin.profile }) : {};
+  const info = root ? profileInfo({ root, profile: pin.profile }) : {};
   const browser = root?.name ?? pin.browser ?? "the browser";
   return {
     label: `${browser} profile "${info.name ?? pin.profile}"${info.email ? ` (${info.email})` : ""}`,
@@ -479,21 +460,21 @@ export function chooseProfile(o: ProfileQuery): ChosenProfile | undefined {
   if (pool.length > 1)
     throw new AmbiguousProfile(
       site,
-      pool.map((c) => ({ profile: `${c.browser}/${c.profile}`, ...profileInfo(c) })),
+      pool.map((c) => ({ profile: `${c.root.name}/${c.profile}`, ...profileInfo(c) })),
     );
   const chosen = pool[0];
   if (!chosen) return undefined;
   return {
-    source: `${chosen.browser.toLowerCase()}:${chosen.profile}`,
-    browser: chosen.browser,
+    source: `${chosen.root.name.toLowerCase()}:${chosen.profile}`,
+    browser: chosen.root.name,
     profile: chosen.profile,
     ...profileInfo(chosen),
     read: () => {
       // the rows read with the names, while the database has not changed since
       const rows = chosen.rows && chosen.rows.stamp === dbStamp(chosen.dbPath) ? chosen.rows : undefined;
-      return chosen.family === "chromium"
-        ? readChromium(chosen.root, chosen.dbPath, site, rows && "chromium" in rows ? rows.chromium : undefined)
-        : readFirefox(chosen.dbPath, site, rows && "firefox" in rows ? rows.firefox : undefined);
+      return isFirefox(chosen.root)
+        ? readFirefox(chosen.dbPath, site, rows && "firefox" in rows ? rows.firefox : undefined)
+        : readChromium(chosen.root, chosen.dbPath, site, rows && "chromium" in rows ? rows.chromium : undefined);
     },
   };
 }
