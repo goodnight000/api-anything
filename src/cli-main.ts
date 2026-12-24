@@ -208,6 +208,8 @@ const OPTIONS = {
   pick: { type: "string" },
   fields: { type: "string" },
   "max-chars": { type: "string" },
+  where: { type: "string", multiple: true },
+  sort: { type: "string" },
   "max-age": { type: "string" },
   "min-interval": { type: "string" },
   timeout: { type: "string" },
@@ -1025,9 +1027,19 @@ async function cmdBatch({ v, pos }: Parsed): Promise<number> {
   if (lines.at(-1) === "") lines.pop();
   if (lines.length > maxItems)
     throw new Fail(`batch exceeds ${maxItems} lines; nothing was sent`, "split the input into smaller batches");
+  // --limit is the batch's own: how many lines it takes
+  const view = await callView({ ...v, limit: undefined });
+  const viewed = (item: unknown) => {
+    const own = item && typeof item === "object" ? (item as { view?: unknown }).view : null;
+    // an item's own keys win; what is no item, or holds no object there, is callReads' to refuse
+    return own === undefined || (own && typeof own === "object" && !Array.isArray(own))
+      ? { ...(item as object), view: { ...view, ...own } }
+      : item;
+  };
   const items = lines.map((line) => {
     try {
-      return JSON.parse(line);
+      const item: unknown = JSON.parse(line);
+      return Object.keys(view).length ? viewed(item) : item;
     } catch {
       return null; // callReads gives this line an input result, without quoting its contents
     }
@@ -1102,14 +1114,23 @@ function callTimeout(v: Parsed["v"], command: string): number | undefined {
   return ms;
 }
 
+/** --where, --sort, --limit, --fields and --max-chars, as a view. */
 async function callView(v: Parsed["v"]): Promise<ResultView> {
   const { viewProblem } = await import("./results.js");
-  const view = {
+  const { whereOf } = await import("./filter.js");
+  const view: ResultView = {
+    ...(v.where !== undefined ? { where: v.where.map(whereOf) } : {}),
+    ...(v.sort !== undefined ? { sort: v.sort } : {}),
+    ...(v.limit !== undefined ? { limit: Number(v.limit) } : {}),
     ...(v.fields !== undefined ? { fields: splitPick(v.fields) } : {}),
     ...(v["max-chars"] !== undefined ? { maxChars: Number(v["max-chars"]) } : {}),
   };
   const problem = viewProblem(view);
-  if (problem) throw new Fail(problem, "use --fields a,b and --max-chars 256..200000");
+  if (problem)
+    throw new Fail(
+      problem,
+      "use --where 'field~text' (or != = < <= > >=), --sort -field, --limit n, --fields a,b and --max-chars 256..200000",
+    );
   return view;
 }
 
@@ -1123,6 +1144,7 @@ function exported(plan: ExportPlan, r: Partial<CallResult>, fields?: string[]): 
     if (r.truncated) process.stderr.write(`warning: these are not all the rows: ${r.truncated}\n`);
     if (r.hasMore)
       process.stderr.write(`note: this is one page; the site has more, from nextPage ${JSON.stringify(r.nextPage)}\n`);
+    if (r.filtered) process.stderr.write(`note: ${r.filtered.note}\n`);
     if (r.total !== undefined) process.stderr.write(`note: the site counts ${r.total} in all\n`);
     if (r.trace) process.stderr.write(`trace: ${JSON.stringify(r.trace)}\n`);
     return 0;
@@ -1137,6 +1159,7 @@ function exported(plan: ExportPlan, r: Partial<CallResult>, fields?: string[]): 
     bytes: Buffer.byteLength(text),
     ...(r.tier ? { tier: r.tier } : {}),
     ...(list !== undefined ? { list } : {}),
+    ...(r.filtered ? { filtered: r.filtered } : {}),
     ...(r.cached ? { cached: true, ageMs: r.ageMs } : {}),
     ...(r.truncated ? { truncated: r.truncated } : {}),
     ...(r.nextPage !== undefined ? { nextPage: r.nextPage } : {}),
@@ -2352,6 +2375,8 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "changes",
       "changes-only",
       "watch",
+      "where",
+      "sort",
     ],
   },
   call: {
@@ -2366,6 +2391,9 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "files-dir",
       "force",
       "dry",
+      "where",
+      "sort",
+      "limit",
       "fields",
       "max-chars",
       "max-age",
@@ -2381,7 +2409,10 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
     ],
   },
   resolve: { run: cmdResolve, flags: [] },
-  result: { run: cmdResult, flags: ["offset", "fields", "max-chars", "format", "out", "overwrite"] },
+  result: {
+    run: cmdResult,
+    flags: ["offset", "where", "sort", "limit", "fields", "max-chars", "format", "out", "overwrite"],
+  },
   verify: { run: cmdVerify, flags: ["user", "strict"] },
   check: { run: cmdCheck, flags: ["expect", "purpose"] },
   readback: { run: cmdReadback, flags: ["find"] },
@@ -2456,8 +2487,21 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
   },
 };
 
+/** `--sort -price` and `--limit -5`: parseArgs takes a value that starts with a dash only after an equals sign. */
+function dashed(argv: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--") return [...out, ...argv.slice(i)];
+    const next = argv[i + 1];
+    if ((argv[i] === "--sort" || argv[i] === "--limit") && next && /^-[^-]/.test(next))
+      out.push(`${argv[i++]}=${next}`);
+    else out.push(argv[i]!);
+  }
+  return out;
+}
+
 async function run(argv: string[]): Promise<number> {
-  const { values: v, positionals } = parseArgs({ args: argv, allowPositionals: true, options: OPTIONS });
+  const { values: v, positionals } = parseArgs({ args: dashed(argv), allowPositionals: true, options: OPTIONS });
   const [cmd, ...pos] = positionals;
   if (v.version) {
     process.stdout.write(`${VERSION}\n`);

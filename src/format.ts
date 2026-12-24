@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import { accessSync, constants, lstatSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { pickName } from "./extract.js";
+import { listsIn } from "./filter.js";
 import { claimName } from "./savefile.js";
 
 const FORMATS = ["csv", "tsv", "jsonl", "json"] as const;
@@ -94,21 +95,6 @@ export function writeExport(path: string, text: string, overwrite: boolean): voi
 
 type Row = Record<string, unknown>;
 const isRecord = (v: unknown): v is Row => !!v && typeof v === "object" && !Array.isArray(v);
-
-/** The lists inside an object, each by its path, reached through objects only; stops at `max`. */
-function listsIn(data: Row, max = 6): { path: string; list: unknown[] }[] {
-  const out: { path: string; list: unknown[] }[] = [];
-  const queue: { path: string; value: Row }[] = [{ path: "", value: data }];
-  for (let i = 0; i < queue.length && out.length < max; i++) {
-    const { path, value } = queue[i]!;
-    for (const [k, v] of Object.entries(value)) {
-      const at = path ? `${path}.${k}` : k;
-      if (Array.isArray(v)) out.push({ path: at, list: v });
-      else if (isRecord(v)) queue.push({ path: at, value: v });
-    }
-  }
-  return out;
-}
 
 /**
  * The answer's records: a list of objects, the one list of objects inside it (`list` is its path), or an
