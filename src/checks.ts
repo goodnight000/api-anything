@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { asText, templateRefs } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { type CallOptions, type CallResult, call } from "./execute.js";
+import { isEmpty } from "./extract.js";
 import { buildRequest, exampleArgs } from "./http.js";
 import type { Evidence } from "./registry-api.js";
 import { isCredential, REDACTED, redact } from "./secrets.js";
@@ -63,13 +64,6 @@ export function opHash(op: Operation): string {
   const { learnedAt: _at, unproven: _u, version: _v, ...rest } = OperationSchema.parse(op);
   return createHash("sha256").update(JSON.stringify(rest)).digest("hex").slice(0, 16);
 }
-
-const isEmpty = (d: unknown) =>
-  d === undefined ||
-  d === null ||
-  d === "" ||
-  (Array.isArray(d) && !d.length) ||
-  (typeof d === "object" && !Array.isArray(d) && !Object.keys(d as object).length);
 
 /**
  * A challenge, a sign-in page, the site's cookie-consent step, a rate limit or a server that failed or

@@ -8,6 +8,7 @@
  * it in review; a version is tried at most `ATTEMPTS` times, a day apart at least, then never again.
  */
 import { judge } from "../../src/classify.js";
+import { isEmpty } from "../../src/extract.js";
 import { buildRequest, exampleArgs } from "../../src/http.js";
 import type { Evidence } from "../../src/registry-api.js";
 import type { Operation } from "../../src/spec.js";
@@ -39,13 +40,6 @@ const STARTED = "started";
 
 /** The stored reasons of a version held for the skipped replay alone. */
 const SKIPPED_ONLY = JSON.stringify([cleanReplayReason({ cleanReplay: "skipped" })]);
-
-const empty = (v: unknown) =>
-  v === undefined ||
-  v === null ||
-  v === "" ||
-  (Array.isArray(v) && !v.length) ||
-  (typeof v === "object" && !Array.isArray(v) && !Object.keys(v as object).length);
 
 function bound(env: TryEnv, k: keyof typeof DEFAULTS): number {
   const v = Number(env[VARS[k]]);
@@ -130,7 +124,7 @@ export async function replaySkipped(env: TryEnv, now: number): Promise<{ tried: 
     try {
       const up = await fetchCapped(req.url, headers, new Set([origin]), l, reserve);
       const j = judge(op, up);
-      outcome = j.class === "ok" ? (empty(j.data) ? "empty" : "ok") : j.class;
+      outcome = j.class === "ok" ? (isEmpty(j.data) ? "empty" : "ok") : j.class;
     } catch (e) {
       spent = e instanceof OverCap;
       if (spent && !sent) {

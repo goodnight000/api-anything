@@ -19,7 +19,7 @@ import { type Changes, capChanges, changesOf } from "./changes.js";
 import { type Class, judge, signedInRead } from "./classify.js";
 import { asText, fillTemplate, templateRefs } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
-import { getPath, MAX_PAGE_ELEMENTS, withinRange } from "./extract.js";
+import { getPath, isEmpty, MAX_PAGE_ELEMENTS, withinRange } from "./extract.js";
 import { answersFile, type FileData, fileCap, hideName, isFileRead, tierTwoOnly } from "./files.js";
 import {
   type Attempt,
@@ -1626,7 +1626,7 @@ async function readBack(
         const v = getPath(item, rb.find!.field);
         return v != null && typeof v !== "object" && asText(v).trim() === want;
       })
-    : !(read.data == null || read.data === "" || (typeof read.data === "object" && !Object.keys(read.data).length));
+    : !isEmpty(read.data);
   if (!found)
     return noted(
       `read back with ${name}: not found${read.truncated ? " in the part of its answer that fitted" : ""}, so it stays ${r.write}: the site may not show it yet; check the site before any retry`,
