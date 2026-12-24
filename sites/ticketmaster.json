@@ -6,10 +6,10 @@
   "operations": [
     {
       "name": "searchEvents",
-      "description": "Search the first page of public Ticketmaster event metadata by keyword.",
+      "description": "Events matching a keyword, 20 a page, by date range and in date order when asked. A city word in the text keeps to that city.",
       "request": {
         "method": "GET",
-        "url": "https://www.ticketmaster.com/search?q=%7Bq%7D",
+        "url": "https://www.ticketmaster.com/search?q=%7Bq%7D&startDate=%7BstartDate%7D&endDate=%7BendDate%7D&sort=%7Bsort%7D&page=%7Bpage%7D",
         "headers": {
           "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
           "upgrade-insecure-requests": "1",
@@ -25,11 +25,35 @@
           "at": [
             "query:q"
           ]
+        },
+        {
+          "param": "startDate",
+          "at": [
+            "query:startDate"
+          ]
+        },
+        {
+          "param": "endDate",
+          "at": [
+            "query:endDate"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
         }
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://www.ticketmaster.com/search?q={q}"
+        "url": "https://www.ticketmaster.com/search?q={q}&startDate={startDate}&endDate={endDate}&sort={sort}&page={page}"
       },
       "match": {
         "method": "GET",
@@ -53,7 +77,13 @@
           "cancelled",
           "postponed",
           "rescheduled",
-          "tba"
+          "tba",
+          "artistId=artists[0].url~/artist/(\\d+)",
+          "artist=artists[0].name",
+          "venueId=venue.url~/venue/(\\d+)",
+          "soldOut",
+          "latitude=venue.latitude",
+          "longitude=venue.longitude"
         ],
         "embedded": {
           "regex": "\"endpointName\":\"searchEvents\"[\\s\\S]*?\"data\":(\\{[\\s\\S]*?\\}),\"fulfilledTimeStamp\""
@@ -64,8 +94,50 @@
           "name": "q",
           "type": "string",
           "required": true,
-          "description": "Keyword for an artist, event, or venue, as entered in the public search box.",
+          "description": "Artist, team, show, genre or venue, with a city word to stay in one city: jazz Seattle.",
           "example": "Metallica"
+        },
+        {
+          "name": "startDate",
+          "type": "string",
+          "required": false,
+          "default": "",
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD",
+          "description": "First day, YYYY-MM-DD; default today.",
+          "example": ""
+        },
+        {
+          "name": "endDate",
+          "type": "string",
+          "required": false,
+          "default": "",
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD",
+          "description": "Last day, YYYY-MM-DD; give startDate too. Default no end.",
+          "example": ""
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "default": "relevance",
+          "enum": [
+            "relevance",
+            "date"
+          ],
+          "description": "relevance (default) or date (soonest first).",
+          "example": "relevance"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 49,
+          "description": "Page of 20 events, counted from 0; default 0.",
+          "example": 0
         }
       ],
       "readOnly": true,
@@ -85,6 +157,226 @@
           },
           "expect": "result",
           "purpose": "Third keyword independently matched public event identities, venue, and local dates."
+        },
+        {
+          "args": {
+            "q": "jazz Seattle",
+            "startDate": "2027-02-01",
+            "endDate": "2027-04-30",
+            "sort": "date"
+          },
+          "expect": "result",
+          "purpose": "only Seattle events of February to April, soonest first"
+        },
+        {
+          "args": {
+            "q": "jazz",
+            "page": 1
+          },
+          "expect": "result",
+          "purpose": "the second 20 events"
+        },
+        {
+          "args": {
+            "q": "zzqqxxvv"
+          },
+          "expect": "empty",
+          "purpose": "no event has this word"
+        }
+      ]
+    },
+    {
+      "name": "listVenueEvents",
+      "description": "Upcoming events at one venue, 20 a page, soonest first. Take venueId from searchEvents.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ticketmaster.com/venue/%7BvenueId%7D?page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "venueId",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ticketmaster.com/venue/{venueId}?page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ticketmaster.com",
+        "path": "/venue/*"
+      },
+      "response": {
+        "format": "embedded",
+        "embedded": {
+          "regex": "\"venueEvents\\(\\{\\\\\"addOnType\\\\\":\\\\\"EVENT\\\\\",\\\\\"page\\\\\"[^)]*\\)\":[\\s\\S]{0,400}?\"data\":(\\{)"
+        },
+        "extract": "events",
+        "pick": [
+          "id",
+          "title",
+          "url",
+          "startDate=dates.startDate",
+          "timeZone",
+          "venueName=venue.name",
+          "city=venue.city",
+          "state=venue.state",
+          "country=venue.country",
+          "cancelled",
+          "postponed",
+          "rescheduled",
+          "tba",
+          "artistId=artists[0].url~/artist/(\\d+)",
+          "artist=artists[0].name",
+          "venueId=venue.url~/venue/(\\d+)",
+          "soldOut",
+          "latitude=venue.latitude",
+          "longitude=venue.longitude"
+        ]
+      },
+      "params": [
+        {
+          "name": "venueId",
+          "type": "string",
+          "required": true,
+          "description": "Numeric venue id from searchEvents.",
+          "example": "205079",
+          "pattern": "^\\d+$",
+          "hint": "digits"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 49,
+          "description": "Page of 20 events, counted from 0; default 0.",
+          "example": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "venueId": "57402"
+          },
+          "expect": "result",
+          "purpose": "another venue, in Chicago"
+        }
+      ]
+    },
+    {
+      "name": "listArtistEvents",
+      "description": "Upcoming events of one artist, team or show, 20 a page, soonest first. Take artistId from searchEvents.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ticketmaster.com/artist/%7BartistId%7D?page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "artistId",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ticketmaster.com/artist/{artistId}?page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ticketmaster.com",
+        "path": "/artist/*"
+      },
+      "response": {
+        "format": "embedded",
+        "embedded": {
+          "regex": "\"artistEvents\\([^)]*\\)\":[\\s\\S]{0,400}?\"data\":(\\{)"
+        },
+        "extract": "events",
+        "pick": [
+          "id",
+          "title",
+          "url",
+          "startDate=dates.startDate",
+          "timeZone",
+          "venueName=venue.name",
+          "city=venue.city",
+          "state=venue.state",
+          "country=venue.country",
+          "cancelled",
+          "postponed",
+          "rescheduled",
+          "tba",
+          "artistId=artists[0].url~/artist/(\\d+)",
+          "artist=artists[0].name",
+          "venueId=venue.url~/venue/(\\d+)",
+          "soldOut",
+          "latitude=venue.latitude",
+          "longitude=venue.longitude"
+        ]
+      },
+      "params": [
+        {
+          "name": "artistId",
+          "type": "string",
+          "required": true,
+          "description": "Numeric artist or team id from searchEvents.",
+          "example": "806004",
+          "pattern": "^\\d+$",
+          "hint": "digits"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 49,
+          "description": "Page of 20 events, counted from 0; default 0.",
+          "example": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "artistId": "806035",
+            "page": 1
+          },
+          "expect": "result",
+          "purpose": "another team, second page"
         }
       ]
     }

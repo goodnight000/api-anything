@@ -1,9 +1,11 @@
-// Draw the README's illustrations, each in a light and a dark variant.
-// Usage: node docs/media/draw.mjs [name ...]  -> docs/media/{hero,flywheel,how-it-works,benchmark,surfaces,feature-*}-{light,dark}.svg, logo.svg
+// Draw every illustration. The README's animated ones are in readme/ (hero, how, weight, wall, race, repair,
+// writes); the wall reads sites/*.json, so run this after adding a site. The rest are drawn here, for other docs.
+// Usage: node docs/media/draw.mjs [name ...]  -> docs/media/<name>-{light,dark}.svg, <name>-phone.svg, logo.svg
 // System fonts only: GitHub's image proxy blocks web fonts. Animation is CSS and SMIL, which GitHub
 // plays in an <img>.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readme } from "./readme/index.mjs";
 
 const out = import.meta.dirname;
 const SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif";
@@ -88,97 +90,6 @@ function doc(w, h, label, t, body, css = "") {
     `<rect x="0.5" y="0.5" width="${w - 1}" height="${h - 1}" rx="16" fill="${t.card}" stroke="${t.border}"/>` +
     body +
     "</svg>"
-  );
-}
-
-/**
- * What a call answers where the page itself says nothing: the addresses of a Google Maps and a YouTube
- * search, and a Google Flights read by name. Real answers, cut to a few fields (api-anything 0.9.0,
- * 2026-12-23, plain HTTP). Pick only sites whose data curl does not get: the point of the picture.
- */
-const EXAMPLES = [
-  {
-    in: "google.com/maps/search/ramen+in+vancouver",
-    what: "20 places, plain HTTP, no browser, no API key",
-    rows: [
-      ["KINTON RAMEN ROBSON", "4.6", "2,025 reviews"],
-      ["Ramen Danbo Robson", "4.6", "5,957 reviews"],
-      ["Ichiya Japanese Ramen", "4.7", "578 reviews"],
-    ],
-  },
-  {
-    in: "google-flights search origin=SFO destination=NYC ...",
-    what: "flights with prices, plain HTTP, no browser, no API key",
-    rows: [
-      ["JetBlue", "$139", "SFO to JFK"],
-      ["United", "$149", "SFO to LGA"],
-      ["American", "$149", "SFO to EWR"],
-    ],
-  },
-  {
-    in: "youtube.com/results?search_query=how+to+fold+a+...",
-    what: "20 videos, plain HTTP, no browser, no API key",
-    rows: [
-      ["How to Fold A Fitted Sheet", "", "25,089,843 views"],
-      ["How to Fold a Fitted Sheet ...", "", "6,298,993 views"],
-      ["Martha Stewart's Best Fold...", "", "4,086,775 views"],
-    ],
-  },
-];
-
-function hero(t) {
-  const W = 1280,
-    H = 400;
-  const x = 640,
-    y = 56,
-    w = 584,
-    h = 288;
-  const each = 5; // seconds an example stays
-  const share = 100 / EXAMPLES.length;
-  const css =
-    `.ex{opacity:0;animation:ex ${EXAMPLES.length * each}s linear infinite}.first{opacity:1}` +
-    `@keyframes ex{0%{opacity:0}1.5%,${r1(share - 1.5)}%{opacity:1}${r1(share)}%,100%{opacity:0}}`;
-  const example = (e, i) =>
-    `<g class="ex${i ? "" : " first"}" style="animation-delay:${i * each}s">` +
-    `<rect x="${x + 24}" y="${y + 56}" width="${w - 48}" height="42" rx="10" fill="${t.apiSoft}"/>` +
-    text(x + 42, y + 83, e.in, { size: 16, mono: true, fill: t.apiText }) +
-    e.rows
-      .map(([name, mid, end], n) => {
-        const ry = y + 134 + n * 40;
-        return (
-          text(x + 24, ry, name, { size: 18, weight: 600, fill: t.text }) +
-          (mid ? text(x + 372, ry, mid, { size: 18, weight: 600, fill: t.ok, anchor: "end" }) : "") +
-          text(x + w - 24, ry, end, { size: 16, fill: t.text2, anchor: "end" }) +
-          `<path d="M${x + 24},${ry + 14}H${x + w - 24}" stroke="${t.border}"/>`
-        );
-      })
-      .join("") +
-    text(x + 24, y + 262, e.what, { size: 14, fill: t.muted }) +
-    "</g>";
-  const body =
-    asterisk(90, 88, 16, 7.5, t.text) +
-    text(68, 178, "API Anything", { size: 74, weight: 700, fill: t.text, ls: -2.6 }) +
-    text(72, 236, "Website data in one call, no API key.", { size: 29, weight: 600, fill: t.text, ls: -0.5 }) +
-    text(72, 278, "One call from your agent, your terminal or your code.", { size: 20, fill: t.text2 }) +
-    text(72, 306, "JSON back, usually without opening a browser.", { size: 20, fill: t.text2 }) +
-    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="${t.panel}" stroke="${t.border}"/>` +
-    text(
-      x + 24,
-      y + 36,
-      [
-        ["$ ", t.muted],
-        ["api-anything call", t.text, 600],
-      ],
-      { size: 16, mono: true, fill: t.text },
-    ) +
-    EXAMPLES.map(example).join("");
-  return doc(
-    W,
-    H,
-    "API Anything. Website data in one call, no API key: one call from your agent, your terminal or your code, JSON back, usually without opening a browser. Example: the address of a Google Maps search for ramen in Vancouver returns 20 places with their ratings and review counts.",
-    t,
-    body,
-    css,
   );
 }
 
@@ -748,7 +659,6 @@ const logo = () =>
   `${asterisk(32, 32, 23, 10, THEMES.light.text, "mark")}</svg>`;
 
 const ASSETS = {
-  hero,
   flywheel,
   "how-it-works": howItWorks,
   benchmark,
@@ -759,5 +669,9 @@ const only = process.argv.slice(2);
 for (const [name, draw] of Object.entries(ASSETS)) {
   if (only.length && !only.includes(name)) continue;
   for (const [mode, t] of Object.entries(THEMES)) writeFileSync(join(out, `${name}-${mode}.svg`), draw(t));
+}
+for (const [name, draw] of Object.entries(readme)) {
+  if (only.length && !only.includes(name)) continue;
+  for (const [file, svg] of Object.entries(draw())) writeFileSync(join(out, file), svg);
 }
 if (!only.length || only.includes("logo")) writeFileSync(join(out, "logo.svg"), logo());

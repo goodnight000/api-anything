@@ -1,0 +1,1477 @@
+{
+  "name": "redfin",
+  "displayName": "Redfin",
+  "baseUrl": "https://www.redfin.com",
+  "description": "US homes on Redfin: search homes for sale and recent sales with price, size and bed filters, count them, read a home's facts and price history, and compare with nearby sales and market trends.",
+  "operations": [
+    {
+      "name": "searchHomes",
+      "description": "Homes for sale in a region, with price, beds, baths, size, year, days on market and status.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.redfin.com/stingray/api/gis?al=1&mpt=99&region_id=%7BregionId%7D&region_type=%7BregionType%7D&min_price=&max_price=&num_beds=&max_num_beds=&num_baths=&min_listing_approx_size=&max_listing_approx_size=&min_year_built=&max_year_built=&uipt=%7BhomeTypes%7D&status=9&v=8&time_on_market_range=-&sf=1,2,3,5,6,7&ord=%7Bsort%7D&num_homes=%7Blimit%7D&start=%7Bstart%7D&page_number=1",
+        "headers": {
+          "accept": "*/*",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "regionId",
+          "at": [
+            "query:region_id"
+          ]
+        },
+        {
+          "param": "regionType",
+          "at": [
+            "query:region_type"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:min_price"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:max_price"
+          ]
+        },
+        {
+          "param": "minBeds",
+          "at": [
+            "query:num_beds"
+          ]
+        },
+        {
+          "param": "maxBeds",
+          "at": [
+            "query:max_num_beds"
+          ]
+        },
+        {
+          "param": "minBaths",
+          "at": [
+            "query:num_baths"
+          ]
+        },
+        {
+          "param": "minSqft",
+          "at": [
+            "query:min_listing_approx_size"
+          ]
+        },
+        {
+          "param": "maxSqft",
+          "at": [
+            "query:max_listing_approx_size"
+          ]
+        },
+        {
+          "param": "minYearBuilt",
+          "at": [
+            "query:min_year_built"
+          ]
+        },
+        {
+          "param": "maxYearBuilt",
+          "at": [
+            "query:max_year_built"
+          ]
+        },
+        {
+          "param": "homeTypes",
+          "at": [
+            "query:uipt"
+          ]
+        },
+        {
+          "param": "maxDaysOnMarket",
+          "at": [
+            "query:time_on_market_range"
+          ],
+          "template": "{maxDaysOnMarket}-"
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:ord"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:num_homes"
+          ]
+        },
+        {
+          "param": "start",
+          "at": [
+            "query:start"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.redfin.com/stingray/api/gis?al=1&mpt=99&region_id={regionId}&region_type={regionType}&min_price={minPrice}&max_price={maxPrice}&num_beds={minBeds}&max_num_beds={maxBeds}&num_baths={minBaths}&min_listing_approx_size={minSqft}&max_listing_approx_size={maxSqft}&min_year_built={minYearBuilt}&max_year_built={maxYearBuilt}&uipt={homeTypes}&status=9&v=8&time_on_market_range={maxDaysOnMarket}-&sf=1,2,3,5,6,7&ord={sort}&num_homes={limit}&start={start}&page_number=1"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.redfin.com",
+        "path": "/stingray/api/gis"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "payload.homes",
+        "pick": [
+          "propertyId",
+          "listingId",
+          "address=streetLine.value",
+          "city",
+          "state",
+          "zip",
+          "price=price.value",
+          "pricePerSqft=pricePerSqFt.value",
+          "beds",
+          "baths",
+          "sqft=sqFt.value",
+          "lotSqft=lotSize.value",
+          "yearBuilt=yearBuilt.value",
+          "hoaMonthly=hoa.value",
+          "status=mlsStatus",
+          "daysOnMarket=dom.value",
+          "neighborhood=location.value",
+          "homeType=uiPropertyType",
+          "latitude=latLong.value.latitude",
+          "longitude=latLong.value.longitude",
+          "path=url",
+          "remarks=listingRemarks"
+        ],
+        "xssiPrefix": "{}&&",
+        "failureWhen": [
+          {
+            "path": "resultCode",
+            "op": "ne",
+            "value": 0
+          }
+        ],
+        "key": "propertyId"
+      },
+      "params": [
+        {
+          "name": "regionId",
+          "type": "string",
+          "required": true,
+          "description": "Redfin's number for the region: 30818 in redfin.com/city/30818/TX/Austin. nearbyRegions lists more.",
+          "example": "30818",
+          "pattern": "[0-9]+",
+          "hint": "the number in the region's Redfin address"
+        },
+        {
+          "name": "regionType",
+          "type": "string",
+          "required": false,
+          "description": "6 city, 1 neighborhood, 5 county.",
+          "default": "6",
+          "enum": [
+            "6",
+            "1",
+            "5"
+          ]
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "Lowest price in USD.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "Highest price in USD.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minBeds",
+          "type": "string",
+          "required": false,
+          "description": "Fewest bedrooms.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxBeds",
+          "type": "string",
+          "required": false,
+          "description": "Most bedrooms.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minBaths",
+          "type": "string",
+          "required": false,
+          "description": "Fewest bathrooms; halves count, as in 2.5.",
+          "pattern": "[0-9]+(\\.5)?",
+          "hint": "a number such as 2 or 2.5"
+        },
+        {
+          "name": "minSqft",
+          "type": "string",
+          "required": false,
+          "description": "Smallest finished area in square feet.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxSqft",
+          "type": "string",
+          "required": false,
+          "description": "Largest finished area in square feet.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minYearBuilt",
+          "type": "string",
+          "required": false,
+          "description": "Built in this year or later.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxYearBuilt",
+          "type": "string",
+          "required": false,
+          "description": "Built in this year or earlier.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "homeTypes",
+          "type": "string",
+          "required": false,
+          "description": "Comma-separated codes: 1 house, 2 condo, 3 townhouse, 4 multi-family, 5 land, 6 other, 7 manufactured, 8 co-op.",
+          "default": "1,2,3,4,5,6,7,8",
+          "pattern": "[1-8](,[1-8])*",
+          "hint": "codes 1 to 8 separated by commas, such as 1,3"
+        },
+        {
+          "name": "maxDaysOnMarket",
+          "type": "string",
+          "required": false,
+          "description": "Only homes listed at most this many days ago, such as 7.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number of days"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "days-on-redfin-asc (newest listing first), price-asc, price-desc or square-footage-desc.",
+          "default": "days-on-redfin-asc",
+          "enum": [
+            "price-asc",
+            "price-desc",
+            "days-on-redfin-asc",
+            "square-footage-desc"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Homes per call, 1 to 350.",
+          "default": 40,
+          "example": 40,
+          "min": 1,
+          "max": 350
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "description": "Offset of the first home: add limit for the next page.",
+          "default": 0,
+          "example": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "regionId": "30818",
+            "minPrice": "400000",
+            "maxPrice": "450000",
+            "minBeds": "3",
+            "maxBeds": "3",
+            "minBaths": "2",
+            "minSqft": "1500",
+            "maxSqft": "2000",
+            "minYearBuilt": "2000",
+            "maxYearBuilt": "2015",
+            "homeTypes": "1",
+            "sort": "price-asc",
+            "limit": 20
+          },
+          "expect": "result",
+          "purpose": "Every filter set: each leaves out homes the plain Austin search returns."
+        },
+        {
+          "args": {
+            "regionId": "16904",
+            "homeTypes": "2",
+            "maxPrice": "600000",
+            "maxDaysOnMarket": "14",
+            "limit": 20
+          },
+          "expect": "result",
+          "purpose": "San Diego condos listed in the last two weeks."
+        },
+        {
+          "args": {
+            "regionId": "30818",
+            "maxPrice": "1000"
+          },
+          "expect": "empty",
+          "purpose": "No home costs under 1,000 dollars."
+        }
+      ],
+      "paging": {
+        "param": "start"
+      },
+      "links": [
+        {
+          "from": "propertyId",
+          "to": {
+            "op": "homeFacts",
+            "arg": "propertyId"
+          }
+        },
+        {
+          "from": "propertyId",
+          "to": {
+            "op": "priceHistory",
+            "arg": "propertyId"
+          }
+        },
+        {
+          "from": "propertyId",
+          "to": {
+            "op": "comparableSales",
+            "arg": "propertyId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "soldHomes",
+      "description": "Homes sold in a region in the last 7 to 1,825 days, with sale price, sale date, beds, baths, size and year: the comparable sales for searchHomes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.redfin.com/stingray/api/gis?al=1&mpt=99&region_id=%7BregionId%7D&region_type=%7BregionType%7D&min_price=&max_price=&num_beds=&max_num_beds=&num_baths=&min_listing_approx_size=&max_listing_approx_size=&min_year_built=&max_year_built=&uipt=%7BhomeTypes%7D&status=9&v=8&sold_within_days=%7BsoldWithinDays%7D&ord=%7Bsort%7D&num_homes=%7Blimit%7D&start=%7Bstart%7D&page_number=1",
+        "headers": {
+          "accept": "*/*",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "regionId",
+          "at": [
+            "query:region_id"
+          ]
+        },
+        {
+          "param": "regionType",
+          "at": [
+            "query:region_type"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:min_price"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:max_price"
+          ]
+        },
+        {
+          "param": "minBeds",
+          "at": [
+            "query:num_beds"
+          ]
+        },
+        {
+          "param": "maxBeds",
+          "at": [
+            "query:max_num_beds"
+          ]
+        },
+        {
+          "param": "minBaths",
+          "at": [
+            "query:num_baths"
+          ]
+        },
+        {
+          "param": "minSqft",
+          "at": [
+            "query:min_listing_approx_size"
+          ]
+        },
+        {
+          "param": "maxSqft",
+          "at": [
+            "query:max_listing_approx_size"
+          ]
+        },
+        {
+          "param": "minYearBuilt",
+          "at": [
+            "query:min_year_built"
+          ]
+        },
+        {
+          "param": "maxYearBuilt",
+          "at": [
+            "query:max_year_built"
+          ]
+        },
+        {
+          "param": "homeTypes",
+          "at": [
+            "query:uipt"
+          ]
+        },
+        {
+          "param": "soldWithinDays",
+          "at": [
+            "query:sold_within_days"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:ord"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:num_homes"
+          ]
+        },
+        {
+          "param": "start",
+          "at": [
+            "query:start"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.redfin.com/stingray/api/gis?al=1&mpt=99&region_id={regionId}&region_type={regionType}&min_price={minPrice}&max_price={maxPrice}&num_beds={minBeds}&max_num_beds={maxBeds}&num_baths={minBaths}&min_listing_approx_size={minSqft}&max_listing_approx_size={maxSqft}&min_year_built={minYearBuilt}&max_year_built={maxYearBuilt}&uipt={homeTypes}&status=9&v=8&sold_within_days={soldWithinDays}&ord={sort}&num_homes={limit}&start={start}&page_number=1"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.redfin.com",
+        "path": "/stingray/api/gis"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "payload.homes",
+        "pick": [
+          "propertyId",
+          "listingId",
+          "address=streetLine.value",
+          "city",
+          "state",
+          "zip",
+          "price=price.value",
+          "pricePerSqft=pricePerSqFt.value",
+          "beds",
+          "baths",
+          "sqft=sqFt.value",
+          "lotSqft=lotSize.value",
+          "yearBuilt=yearBuilt.value",
+          "hoaMonthly=hoa.value",
+          "status=mlsStatus",
+          "soldDate",
+          "salePriceHidden=hideSalePrice",
+          "neighborhood=location.value",
+          "homeType=uiPropertyType",
+          "latitude=latLong.value.latitude",
+          "longitude=latLong.value.longitude",
+          "path=url"
+        ],
+        "xssiPrefix": "{}&&",
+        "failureWhen": [
+          {
+            "path": "resultCode",
+            "op": "ne",
+            "value": 0
+          }
+        ],
+        "key": "propertyId"
+      },
+      "params": [
+        {
+          "name": "regionId",
+          "type": "string",
+          "required": true,
+          "description": "Redfin's number for the region: 30818 in redfin.com/city/30818/TX/Austin. nearbyRegions lists more.",
+          "example": "30818",
+          "pattern": "[0-9]+",
+          "hint": "the number in the region's Redfin address"
+        },
+        {
+          "name": "regionType",
+          "type": "string",
+          "required": false,
+          "description": "6 city, 1 neighborhood, 5 county.",
+          "default": "6",
+          "enum": [
+            "6",
+            "1",
+            "5"
+          ]
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "Lowest price in USD.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "Highest price in USD.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minBeds",
+          "type": "string",
+          "required": false,
+          "description": "Fewest bedrooms.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxBeds",
+          "type": "string",
+          "required": false,
+          "description": "Most bedrooms.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minBaths",
+          "type": "string",
+          "required": false,
+          "description": "Fewest bathrooms; halves count, as in 2.5.",
+          "pattern": "[0-9]+(\\.5)?",
+          "hint": "a number such as 2 or 2.5"
+        },
+        {
+          "name": "minSqft",
+          "type": "string",
+          "required": false,
+          "description": "Smallest finished area in square feet.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxSqft",
+          "type": "string",
+          "required": false,
+          "description": "Largest finished area in square feet.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minYearBuilt",
+          "type": "string",
+          "required": false,
+          "description": "Built in this year or later.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxYearBuilt",
+          "type": "string",
+          "required": false,
+          "description": "Built in this year or earlier.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "homeTypes",
+          "type": "string",
+          "required": false,
+          "description": "Comma-separated codes: 1 house, 2 condo, 3 townhouse, 4 multi-family, 5 land, 6 other, 7 manufactured, 8 co-op.",
+          "default": "1,2,3,4,5,6,7,8",
+          "pattern": "[1-8](,[1-8])*",
+          "hint": "codes 1 to 8 separated by commas, such as 1,3"
+        },
+        {
+          "name": "soldWithinDays",
+          "type": "string",
+          "required": false,
+          "description": "Sold in the last this many days.",
+          "default": "90",
+          "enum": [
+            "7",
+            "30",
+            "90",
+            "180",
+            "365",
+            "730",
+            "1095",
+            "1825"
+          ]
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "last-sale-date-desc (newest sale first), price-asc or price-desc.",
+          "default": "last-sale-date-desc",
+          "enum": [
+            "last-sale-date-desc",
+            "price-asc",
+            "price-desc"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Homes per call, 1 to 350.",
+          "default": 40,
+          "example": 40,
+          "min": 1,
+          "max": 350
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "description": "Offset of the first home: add limit for the next page.",
+          "default": 0,
+          "example": 0,
+          "min": 0
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "regionId": "16904",
+            "minPrice": "800000",
+            "maxPrice": "900000",
+            "minBeds": "3",
+            "maxBeds": "3",
+            "minBaths": "2",
+            "minSqft": "1200",
+            "maxSqft": "1800",
+            "minYearBuilt": "1970",
+            "maxYearBuilt": "1999",
+            "homeTypes": "1,3",
+            "soldWithinDays": "180",
+            "limit": 20
+          },
+          "expect": "result",
+          "purpose": "San Diego sales with every filter set."
+        }
+      ],
+      "paging": {
+        "param": "start"
+      },
+      "links": [
+        {
+          "from": "propertyId",
+          "to": {
+            "op": "homeFacts",
+            "arg": "propertyId"
+          }
+        },
+        {
+          "from": "propertyId",
+          "to": {
+            "op": "priceHistory",
+            "arg": "propertyId"
+          }
+        },
+        {
+          "from": "propertyId",
+          "to": {
+            "op": "comparableSales",
+            "arg": "propertyId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "countHomes",
+      "description": "How many homes for sale match a search, with the lowest, highest and average asking price. Takes the filters of searchHomes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.redfin.com/stingray/api/gis-aggregates?al=1&mpt=99&region_id=%7BregionId%7D&region_type=%7BregionType%7D&min_price=&max_price=&num_beds=&max_num_beds=&num_baths=&min_listing_approx_size=&max_listing_approx_size=&min_year_built=&max_year_built=&uipt=%7BhomeTypes%7D&status=9&v=8&time_on_market_range=-&sf=1,2,3,5,6,7&ord=redfin-recommended-asc&num_homes=350&start=0&page_number=1",
+        "headers": {
+          "accept": "*/*",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "regionId",
+          "at": [
+            "query:region_id"
+          ]
+        },
+        {
+          "param": "regionType",
+          "at": [
+            "query:region_type"
+          ]
+        },
+        {
+          "param": "minPrice",
+          "at": [
+            "query:min_price"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "query:max_price"
+          ]
+        },
+        {
+          "param": "minBeds",
+          "at": [
+            "query:num_beds"
+          ]
+        },
+        {
+          "param": "maxBeds",
+          "at": [
+            "query:max_num_beds"
+          ]
+        },
+        {
+          "param": "minBaths",
+          "at": [
+            "query:num_baths"
+          ]
+        },
+        {
+          "param": "minSqft",
+          "at": [
+            "query:min_listing_approx_size"
+          ]
+        },
+        {
+          "param": "maxSqft",
+          "at": [
+            "query:max_listing_approx_size"
+          ]
+        },
+        {
+          "param": "minYearBuilt",
+          "at": [
+            "query:min_year_built"
+          ]
+        },
+        {
+          "param": "maxYearBuilt",
+          "at": [
+            "query:max_year_built"
+          ]
+        },
+        {
+          "param": "homeTypes",
+          "at": [
+            "query:uipt"
+          ]
+        },
+        {
+          "param": "maxDaysOnMarket",
+          "at": [
+            "query:time_on_market_range"
+          ],
+          "template": "{maxDaysOnMarket}-"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.redfin.com/stingray/api/gis-aggregates?al=1&mpt=99&region_id={regionId}&region_type={regionType}&min_price={minPrice}&max_price={maxPrice}&num_beds={minBeds}&max_num_beds={maxBeds}&num_baths={minBaths}&min_listing_approx_size={minSqft}&max_listing_approx_size={maxSqft}&min_year_built={minYearBuilt}&max_year_built={maxYearBuilt}&uipt={homeTypes}&status=9&v=8&time_on_market_range={maxDaysOnMarket}-&sf=1,2,3,5,6,7&ord=redfin-recommended-asc&num_homes=350&start=0&page_number=1"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.redfin.com",
+        "path": "/stingray/api/gis-aggregates"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "payload",
+        "pick": [
+          "total=numProperties",
+          "minPrice",
+          "maxPrice",
+          "avgPrice",
+          "houses=numSfr",
+          "condos=numCondo",
+          "other=numOther"
+        ],
+        "xssiPrefix": "{}&&",
+        "failureWhen": [
+          {
+            "path": "resultCode",
+            "op": "ne",
+            "value": 0
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "regionId",
+          "type": "string",
+          "required": true,
+          "description": "Redfin's number for the region: 30818 in redfin.com/city/30818/TX/Austin. nearbyRegions lists more.",
+          "example": "30818",
+          "pattern": "[0-9]+",
+          "hint": "the number in the region's Redfin address"
+        },
+        {
+          "name": "regionType",
+          "type": "string",
+          "required": false,
+          "description": "6 city, 1 neighborhood, 5 county.",
+          "default": "6",
+          "enum": [
+            "6",
+            "1",
+            "5"
+          ]
+        },
+        {
+          "name": "minPrice",
+          "type": "string",
+          "required": false,
+          "description": "Lowest price in USD.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "description": "Highest price in USD.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minBeds",
+          "type": "string",
+          "required": false,
+          "description": "Fewest bedrooms.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxBeds",
+          "type": "string",
+          "required": false,
+          "description": "Most bedrooms.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minBaths",
+          "type": "string",
+          "required": false,
+          "description": "Fewest bathrooms; halves count, as in 2.5.",
+          "pattern": "[0-9]+(\\.5)?",
+          "hint": "a number such as 2 or 2.5"
+        },
+        {
+          "name": "minSqft",
+          "type": "string",
+          "required": false,
+          "description": "Smallest finished area in square feet.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxSqft",
+          "type": "string",
+          "required": false,
+          "description": "Largest finished area in square feet.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "minYearBuilt",
+          "type": "string",
+          "required": false,
+          "description": "Built in this year or later.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "maxYearBuilt",
+          "type": "string",
+          "required": false,
+          "description": "Built in this year or earlier.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number, digits only"
+        },
+        {
+          "name": "homeTypes",
+          "type": "string",
+          "required": false,
+          "description": "Comma-separated codes: 1 house, 2 condo, 3 townhouse, 4 multi-family, 5 land, 6 other, 7 manufactured, 8 co-op.",
+          "default": "1,2,3,4,5,6,7,8",
+          "pattern": "[1-8](,[1-8])*",
+          "hint": "codes 1 to 8 separated by commas, such as 1,3"
+        },
+        {
+          "name": "maxDaysOnMarket",
+          "type": "string",
+          "required": false,
+          "description": "Only homes listed at most this many days ago, such as 7.",
+          "pattern": "[0-9]+",
+          "hint": "a whole number of days"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "regionId": "30818",
+            "minPrice": "300000",
+            "maxPrice": "500000",
+            "minBeds": "3"
+          },
+          "expect": "result",
+          "purpose": "A price range and bed count leave out most of Austin."
+        }
+      ]
+    },
+    {
+      "name": "homeFacts",
+      "description": "One home's public record: address, type, beds, baths, finished area, lot, year built, county and the latest property tax and assessed values.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.redfin.com/stingray/api/v1/home/details/belowTheFold?propertyId=%7BpropertyId%7D&accessLevel=1",
+        "headers": {
+          "accept": "*/*",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "propertyId",
+          "at": [
+            "query:propertyId"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.redfin.com/stingray/api/v1/home/details/belowTheFold?propertyId={propertyId}&accessLevel=1"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.redfin.com",
+        "path": "/stingray/api/v1/home/details/belowTheFold"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "payload.publicRecordsInfo",
+        "pick": [
+          "address=addressInfo.street",
+          "city=addressInfo.city",
+          "state=addressInfo.state",
+          "zip=addressInfo.zip",
+          "type=basicInfo.propertyTypeName",
+          "beds=basicInfo.beds",
+          "baths=basicInfo.baths",
+          "stories=basicInfo.numStories",
+          "sqft=basicInfo.totalSqFt",
+          "lotSqft=basicInfo.lotSqFt",
+          "yearBuilt=basicInfo.yearBuilt",
+          "county=countyName",
+          "taxYear=taxInfo.rollYear",
+          "taxesDue=taxInfo.taxesDue",
+          "taxableLandValue=taxInfo.taxableLandValue",
+          "taxableImprovementValue=taxInfo.taxableImprovementValue"
+        ],
+        "xssiPrefix": "{}&&",
+        "failureWhen": [
+          {
+            "path": "resultCode",
+            "op": "ne",
+            "value": 0
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "propertyId",
+          "type": "string",
+          "required": true,
+          "description": "propertyId from searchHomes or soldHomes: the last number in a home's Redfin address.",
+          "example": "4218137",
+          "pattern": "[0-9]+",
+          "hint": "the digits after /home/ in a Redfin address"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "propertyId": "31019031"
+          },
+          "expect": "result",
+          "purpose": "An Austin house, held out from the example."
+        }
+      ]
+    },
+    {
+      "name": "priceHistory",
+      "description": "One home's listing and sale events, newest first: listed, price changed, pending, sold, with price, date and source.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.redfin.com/stingray/api/v1/home/details/belowTheFold?propertyId=%7BpropertyId%7D&accessLevel=1",
+        "headers": {
+          "accept": "*/*",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "propertyId",
+          "at": [
+            "query:propertyId"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.redfin.com/stingray/api/v1/home/details/belowTheFold?propertyId={propertyId}&accessLevel=1"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.redfin.com",
+        "path": "/stingray/api/v1/home/details/belowTheFold"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "payload.propertyHistoryInfo.events",
+        "pick": [
+          "event=eventDescription",
+          "price",
+          "date=eventDateString",
+          "dateMs=eventDate",
+          "source"
+        ],
+        "xssiPrefix": "{}&&",
+        "failureWhen": [
+          {
+            "path": "resultCode",
+            "op": "ne",
+            "value": 0
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "propertyId",
+          "type": "string",
+          "required": true,
+          "description": "propertyId from searchHomes or soldHomes: the last number in a home's Redfin address.",
+          "example": "4218137",
+          "pattern": "[0-9]+",
+          "hint": "the digits after /home/ in a Redfin address"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "propertyId": "4206452"
+          },
+          "expect": "result",
+          "purpose": "Another San Diego house with a public sale price."
+        }
+      ]
+    },
+    {
+      "name": "comparableSales",
+      "description": "Nearby homes like one home that sold recently, as Redfin picks them, with sale price, date, size and year.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.redfin.com/stingray/api/home/details/similars/solds?propertyId=%7BpropertyId%7D&accessLevel=1",
+        "headers": {
+          "accept": "*/*",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "propertyId",
+          "at": [
+            "query:propertyId"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.redfin.com/stingray/api/home/details/similars/solds?propertyId={propertyId}&accessLevel=1"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.redfin.com",
+        "path": "/stingray/api/home/details/similars/solds"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "payload.homes",
+        "pick": [
+          "propertyId",
+          "listingId",
+          "address=streetLine.value",
+          "city",
+          "state",
+          "zip",
+          "price=price.value",
+          "pricePerSqft=pricePerSqFt.value",
+          "beds",
+          "baths",
+          "sqft=sqFt.value",
+          "lotSqft=lotSize.value",
+          "yearBuilt=yearBuilt.value",
+          "hoaMonthly=hoa.value",
+          "status=mlsStatus",
+          "soldDate",
+          "salePriceHidden=hideSalePrice",
+          "neighborhood=location.value",
+          "homeType=uiPropertyType",
+          "latitude=latLong.value.latitude",
+          "longitude=latLong.value.longitude",
+          "path=url"
+        ],
+        "xssiPrefix": "{}&&",
+        "failureWhen": [
+          {
+            "path": "resultCode",
+            "op": "ne",
+            "value": 0
+          }
+        ],
+        "key": "propertyId"
+      },
+      "params": [
+        {
+          "name": "propertyId",
+          "type": "string",
+          "required": true,
+          "description": "propertyId from searchHomes or soldHomes: the last number in a home's Redfin address.",
+          "example": "4218137",
+          "pattern": "[0-9]+",
+          "hint": "the digits after /home/ in a Redfin address"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "propertyId": "4825945"
+          },
+          "expect": "result",
+          "purpose": "Comparables of another home differ."
+        }
+      ],
+      "links": [
+        {
+          "from": "propertyId",
+          "to": {
+            "op": "homeFacts",
+            "arg": "propertyId"
+          }
+        },
+        {
+          "from": "propertyId",
+          "to": {
+            "op": "priceHistory",
+            "arg": "propertyId"
+          }
+        },
+        {
+          "from": "propertyId",
+          "to": {
+            "op": "comparableSales",
+            "arg": "propertyId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "marketTrends",
+      "description": "A region's last month of sales: median sale and list price, price per square foot, homes sold and on market, days on market, sale-to-list ratio and change from a year earlier.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.redfin.com/stingray/api/region/%7BregionType%7D/%7BregionId%7D/99/trends",
+        "headers": {
+          "accept": "*/*",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "regionType",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "regionId",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.redfin.com/stingray/api/region/{regionType}/{regionId}/99/trends"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.redfin.com",
+        "path": "/stingray/api/region/*/*/99/trends"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "payload",
+        "pick": [
+          "period",
+          "medianSalePrice",
+          "medianListPrice",
+          "medianSalePerSqFt",
+          "medianListPerSqFt",
+          "yoySalePrice",
+          "yoySalePerSqft",
+          "saleToList=medianSalePerList",
+          "homesSold=numHomesSold",
+          "homesOnMarket=numHomesOnMarket",
+          "avgDaysOnMarket",
+          "monthsOfSupply",
+          "pctSoldAboveList=pctHomesSoldAboveList",
+          "avgOffers=avgNumOffers"
+        ],
+        "xssiPrefix": "{}&&",
+        "failureWhen": [
+          {
+            "path": "resultCode",
+            "op": "ne",
+            "value": 0
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "regionId",
+          "type": "string",
+          "required": true,
+          "description": "Redfin's number for the region: 30818 in redfin.com/city/30818/TX/Austin. nearbyRegions lists more.",
+          "example": "30818",
+          "pattern": "[0-9]+",
+          "hint": "the number in the region's Redfin address"
+        },
+        {
+          "name": "regionType",
+          "type": "string",
+          "required": false,
+          "description": "6 city, 1 neighborhood, 5 county.",
+          "default": "6",
+          "enum": [
+            "6",
+            "1",
+            "5"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "regionId": "16904"
+          },
+          "expect": "result",
+          "purpose": "San Diego differs from Austin."
+        }
+      ]
+    },
+    {
+      "name": "nearbyRegions",
+      "description": "Cities and neighborhoods around a region, with the region id each one's search takes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.redfin.com/stingray/api/region/%7BregionType%7D/%7BregionId%7D/99/more-resources",
+        "headers": {
+          "accept": "*/*",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Google Chrome\";v=\"155\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "regionType",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "regionId",
+          "at": [
+            "path:4"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.redfin.com/stingray/api/region/{regionType}/{regionId}/99/more-resources"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.redfin.com",
+        "path": "/stingray/api/region/*/*/99/more-resources"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "payload.sections[*].links",
+        "pick": [
+          "name=url~^/(?:city|neighborhood)/[0-9]+/[A-Z]{2}/(?:[^/]+/)?([A-Z][^/]*)$",
+          "kind=url~^/(city|neighborhood)/[0-9]+/[A-Z]{2}/(?:[^/]+/)?[A-Z][^/]*$",
+          "regionId=url~^/(?:city|neighborhood)/([0-9]+)/[A-Z]{2}/(?:[^/]+/)?[A-Z][^/]*$",
+          "path=url~^(/(?:city|neighborhood)/[0-9]+/[A-Z]{2}/(?:[^/]+/)?[A-Z][^/]*)$"
+        ],
+        "xssiPrefix": "{}&&",
+        "failureWhen": [
+          {
+            "path": "resultCode",
+            "op": "ne",
+            "value": 0
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "regionId",
+          "type": "string",
+          "required": true,
+          "description": "Redfin's number for the region: 30818 in redfin.com/city/30818/TX/Austin. nearbyRegions lists more.",
+          "example": "30818",
+          "pattern": "[0-9]+",
+          "hint": "the number in the region's Redfin address"
+        },
+        {
+          "name": "regionType",
+          "type": "string",
+          "required": false,
+          "description": "6 city, 1 neighborhood, 5 county.",
+          "default": "6",
+          "enum": [
+            "6",
+            "1",
+            "5"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "regionId": "16904"
+          },
+          "expect": "result",
+          "purpose": "San Diego's neighborhoods differ from Austin's."
+        }
+      ]
+    }
+  ]
+}

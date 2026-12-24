@@ -1,12 +1,14 @@
 {
   "name": "booking",
   "baseUrl": "https://www.booking.com",
+  "displayName": "Booking.com",
+  "description": "Booking.com stays, logged out: search a destination for dates, a property's details, and its rooms and rates for dates.",
   "operations": [
     {
       "name": "searchHotels",
       "request": {
         "method": "GET",
-        "url": "https://www.booking.com/searchresults.html?ss=%7Bdestination%7D&checkin=%7Bcheckin%7D&checkout=%7Bcheckout%7D&group_adults=%7Badults%7D&no_rooms=1&group_children=0",
+        "url": "https://www.booking.com/searchresults.html?ss=%7Bdestination%7D&checkin=%7Bcheckin%7D&checkout=%7Bcheckout%7D&group_adults=%7Badults%7D&no_rooms=1&group_children=0&selected_currency=%7Bcurrency%7D&order=%7Bsort%7D&nflt=%7Bfilters%7D",
         "headers": {
           "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
           "accept-language": "en-US,en;q=0.9",
@@ -47,41 +49,59 @@
           "at": [
             "query:group_adults"
           ]
+        },
+        {
+          "param": "currency",
+          "at": [
+            "query:selected_currency"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:order"
+          ]
+        },
+        {
+          "param": "filters",
+          "at": [
+            "query:nflt"
+          ]
         }
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://www.booking.com/searchresults.html?ss={destination}&checkin={checkin}&checkout={checkout}&group_adults={adults}&no_rooms=1&group_children=0"
+        "url": "https://www.booking.com/searchresults.html?ss={destination}&checkin={checkin}&checkout={checkout}&group_adults={adults}&no_rooms=1&group_children=0&selected_currency={currency}&order={sort}&nflt={filters}"
       },
       "match": {
         "path": "/searchresults.html"
       },
       "response": {
-        "format": "html",
-        "contentType": "text/html;charset=utf-8",
+        "format": "embedded",
+        "embedded": {
+          "regex": "\"__typename\":\"SearchResultsPagination\"[^}]*\\},\"tripTypes\":[^[]*?\"results\":(\\[)"
+        },
         "pick": [
-          "name",
-          "country=url~/hotel/([a-z]{2})/",
-          "hotel=url~/hotel/[a-z]{2}/([^.?/]+)\\.html",
-          "location",
-          "distance",
-          "price",
-          "rating=score~Scored ([\\d.]+)",
-          "reviews=score~([\\d,]+) review",
-          "room"
-        ],
-        "html": {
-          "items": "[data-testid=\"property-card\"]",
-          "fields": {
-            "name": "[data-testid=\"title\"]",
-            "url": "a[data-testid=\"title-link\"]@href",
-            "location": "[data-testid=\"address-link\"]",
-            "distance": "[data-testid=\"distance\"]",
-            "price": "[data-testid=\"price-and-discounted-price\"]",
-            "score": "[data-testid=\"review-score\"]",
-            "room": "[data-testid=\"recommended-units\"] h4"
-          }
-        }
+          "name=displayName.text",
+          "country=basicPropertyData.location.countryCode",
+          "hotel=basicPropertyData.pageName",
+          "hotelId=basicPropertyData.id",
+          "location=location.displayLocation",
+          "distance=location.mainDistance",
+          "price=priceDisplayInfoIrene.displayPrice.amountPerStay.amountRounded",
+          "priceAmount=priceDisplayInfoIrene.displayPrice.amountPerStay.amountUnformatted",
+          "taxesExtra=priceDisplayInfoIrene.excludedCharges.excludeChargesAggregated.amountPerStay.amountUnformatted",
+          "currency=priceDisplayInfoIrene.displayPrice.amountPerStay.currency",
+          "priceBeforeDiscount=priceDisplayInfoIrene.priceBeforeDiscount.amountPerStay.amountUnformatted",
+          "discounts=priceDisplayInfoIrene.discounts[*].name.translation",
+          "rating=basicPropertyData.reviews.totalScore",
+          "reviews=basicPropertyData.reviews.reviewsCount",
+          "stars=basicPropertyData.starRating.value",
+          "room=matchingUnitConfigurations.unitConfigurations[0].name",
+          "freeCancellation=policies.showFreeCancellation",
+          "latitude=basicPropertyData.location.latitude",
+          "longitude=basicPropertyData.location.longitude"
+        ]
       },
       "params": [
         {
@@ -118,12 +138,47 @@
           "min": 1,
           "max": 30,
           "description": "number of adult guests (one room, no children)"
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": false,
+          "default": "USD",
+          "pattern": "^[A-Z]{3}$",
+          "hint": "a three-letter ISO 4217 code such as EUR",
+          "description": "Currency the prices are in, as an ISO 4217 code; default USD.",
+          "example": "USD"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "default": "popularity",
+          "enum": [
+            "popularity",
+            "price",
+            "bayesian_review_score",
+            "class",
+            "distance_from_search"
+          ],
+          "description": "popularity (default, Booking.com's picks), price (lowest first), bayesian_review_score (best reviewed), class (most stars), distance_from_search (nearest the centre).",
+          "example": "popularity"
+        },
+        {
+          "name": "filters",
+          "type": "string",
+          "required": false,
+          "default": "",
+          "pattern": "^[A-Za-z0-9_=;.-]*$",
+          "hint": "name=value pairs joined by semicolons, e.g. review_score=80;class=4",
+          "description": "Booking.com's own filters joined by semicolons: review_score=80 (8+), class=4 (stars), fc=2 (free cancellation), mealplan=1 (breakfast), ht_id=204 (hotels only), price=USD-50-150-1 (per night). Default none.",
+          "example": ""
         }
       ],
       "readOnly": true,
       "minTier": 2,
       "learnedLoggedIn": false,
-      "description": "Search stays in a destination for dates: the first page of results (about 25) in Booking.com's default order (which mixes in sponsored stays), with name, country and hotel (the URL parts getHotel and getRooms take), location, distance, price (total for the stay, before some taxes), rating (out of 10), reviews and the suggested room.",
+      "description": "The first 20 stays for a destination, dates and adults: the price for the whole stay, the taxes and fees it leaves out, the rating with its review count, and the ids the other operations take.",
       "links": [
         {
           "from": "country",
@@ -152,6 +207,30 @@
             "op": "getRooms",
             "arg": "hotel"
           }
+        }
+      ],
+      "checks": [
+        {
+          "args": {
+            "destination": "Lisbon",
+            "checkin": "2027-10-13",
+            "checkout": "2027-10-15",
+            "sort": "price",
+            "currency": "EUR",
+            "filters": "ht_id=204;review_score=80"
+          },
+          "expect": "result",
+          "purpose": "hotels scored 8 or more only, cheapest first, in EUR"
+        },
+        {
+          "args": {
+            "destination": "Kyoto",
+            "checkin": "2027-10-13",
+            "checkout": "2027-10-15",
+            "adults": "1"
+          },
+          "expect": "result",
+          "purpose": "another city and one adult"
         }
       ]
     },
@@ -211,7 +290,8 @@
           "facilities",
           "description",
           "checkIn=policies~Check-in(From [\\d:]+(?: [AP]M)?(?: to [\\d:]+(?: [AP]M)?)?|Until [\\d:]+(?: [AP]M)?)",
-          "checkOut=policies~Check-out((?:From [\\d:]+(?: [AP]M)? )?(?:to|Until) [\\d:]+(?: [AP]M)?)"
+          "checkOut=policies~Check-out((?:From [\\d:]+(?: [AP]M)? )?(?:to|Until) [\\d:]+(?: [AP]M)?)",
+          "hotelId"
         ],
         "html": {
           "items": "html",
@@ -223,7 +303,8 @@
             "subscores": "all:[data-testid=\"review-subscore\"] > span",
             "facilities": "all:.hp--popular_facilities [data-testid=\"property-most-popular-facilities-wrapper\"] li",
             "description": "[data-testid=\"property-description\"]",
-            "policies": "[data-testid=\"HouseRules-wrapper\"] [data-testid=\"property-section--content\"]"
+            "policies": "[data-testid=\"HouseRules-wrapper\"] [data-testid=\"property-section--content\"]",
+            "hotelId": "input[name=\"hotel_id\"]@value"
           }
         }
       },
@@ -256,7 +337,7 @@
       "name": "getRooms",
       "request": {
         "method": "GET",
-        "url": "https://www.booking.com/hotel/%7Bcountry%7D/%7Bhotel%7D.html?checkin=%7Bcheckin%7D&checkout=%7Bcheckout%7D&group_adults=%7Badults%7D&no_rooms=1&group_children=0",
+        "url": "https://www.booking.com/hotel/%7Bcountry%7D/%7Bhotel%7D.html?checkin=%7Bcheckin%7D&checkout=%7Bcheckout%7D&group_adults=%7Badults%7D&no_rooms=1&group_children=0&selected_currency=%7Bcurrency%7D",
         "headers": {
           "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
           "accept-language": "en-US,en;q=0.9",
@@ -304,11 +385,17 @@
             "path:2"
           ],
           "template": "{hotel}.html"
+        },
+        {
+          "param": "currency",
+          "at": [
+            "query:selected_currency"
+          ]
         }
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://www.booking.com/hotel/{country}/{hotel}.html?checkin={checkin}&checkout={checkout}&group_adults={adults}&no_rooms=1&group_children=0"
+        "url": "https://www.booking.com/hotel/{country}/{hotel}.html?checkin={checkin}&checkout={checkout}&group_adults={adults}&no_rooms=1&group_children=0&selected_currency={currency}"
       },
       "match": {
         "path": "/hotel/*/*"
@@ -384,14 +471,225 @@
           "min": 1,
           "max": 30,
           "description": "number of adult guests (one room, no children)"
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": false,
+          "default": "USD",
+          "pattern": "^[A-Z]{3}$",
+          "hint": "a three-letter ISO 4217 code such as EUR",
+          "description": "Currency the prices are in, as an ISO 4217 code; default USD.",
+          "example": "USD"
         }
       ],
       "readOnly": true,
       "minTier": 2,
       "learnedLoggedIn": false,
       "description": "A property's rooms and rates for dates and guests: one row per rate, with roomId, room (named on a room's first rate only), maxPeople, price (total for the stay), taxes (what the price excludes), conditions (meals, cancellation, prepayment) and left (scarcity note, when shown)."
+    },
+    {
+      "name": "getReviews",
+      "description": "Guest reviews of a property, ten at a time: score, title, what guests liked and disliked, stay date, room and traveller type. Sort by newest, highest or lowest score.",
+      "request": {
+        "method": "POST",
+        "url": "https://www.booking.com/dml/graphql?lang=en-us",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "origin": "https://www.booking.com",
+          "referer": "https://www.booking.com/hotel/{country}/{hotel}.html",
+          "x-apollo-operation-name": "ReviewList",
+          "x-booking-csrf-token": ""
+        },
+        "body": "{\"operationName\":\"ReviewList\",\"variables\":{\"shouldShowReviewListPhotoAltText\":true,\"shouldGetUserReviewCount\":false,\"input\":{\"hotelId\":539128,\"ufi\":0,\"hotelCountryCode\":\"pt\",\"sorter\":\"MOST_RELEVANT\",\"filters\":{\"text\":\"\"},\"skip\":0,\"limit\":10,\"upsortReviewUrl\":\"\"}},\"extensions\":{\"persistedQuery\":{\"version\":1,\"sha256Hash\":\"0a96c427ce6d2b8a9655c727909897cd30163cef70309915e41260db23590b42\"}}}"
+      },
+      "slots": [
+        {
+          "param": "country",
+          "at": [
+            "header:referer"
+          ],
+          "template": "https://www.booking.com/hotel/{country}/{hotel}.html",
+          "escape": "url"
+        },
+        {
+          "ref": "session:getReviews/x-booking-csrf-token",
+          "at": [
+            "header:x-booking-csrf-token"
+          ]
+        },
+        {
+          "param": "hotelId",
+          "at": [
+            "body",
+            "json:/variables/input/hotelId"
+          ]
+        },
+        {
+          "param": "country",
+          "at": [
+            "body",
+            "json:/variables/input/hotelCountryCode"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "body",
+            "json:/variables/input/sorter"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "body",
+            "json:/variables/input/skip"
+          ]
+        },
+        {
+          "param": "text",
+          "at": [
+            "body",
+            "json:/variables/input/filters/text"
+          ]
+        }
+      ],
+      "volatile": [
+        {
+          "at": [
+            "body",
+            "json:/extensions/persistedQuery/sha256Hash"
+          ],
+          "shape": {
+            "charset": "hex",
+            "length": 64
+          },
+          "anchor": "ReviewList"
+        }
+      ],
+      "trigger": {
+        "url": "https://www.booking.com/hotel/{country}/{hotel}.html",
+        "steps": [
+          {
+            "action": "click",
+            "selector": "[data-testid=\"fr-read-all-reviews\"], [data-testid=\"Property-Header-Nav-Tab-Trigger-reviews\"]"
+          },
+          {
+            "action": "wait",
+            "ms": 3000
+          }
+        ]
+      },
+      "match": {
+        "method": "POST",
+        "host": "www.booking.com",
+        "path": "/dml/graphql",
+        "operationName": "ReviewList"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data.reviewListFrontend.reviewCard",
+        "pick": [
+          "score=reviewScore",
+          "title=textDetails.title",
+          "liked=textDetails.positiveText",
+          "disliked=textDetails.negativeText",
+          "reviewedAt=reviewedDate",
+          "stayed=bookingDetails.checkinDate",
+          "nights=bookingDetails.numNights",
+          "room=bookingDetails.roomType.name",
+          "traveller=bookingDetails.customerType",
+          "country=guestDetails.countryName",
+          "language=textDetails.lang"
+        ]
+      },
+      "params": [
+        {
+          "name": "country",
+          "type": "string",
+          "required": true,
+          "description": "Two-letter country code from searchHotels.",
+          "example": "pt",
+          "pattern": "^[a-z]{2}$",
+          "hint": "two lower-case letters"
+        },
+        {
+          "name": "hotel",
+          "type": "string",
+          "required": true,
+          "description": "The property's URL name from searchHotels.",
+          "example": "santa-justa"
+        },
+        {
+          "name": "hotelId",
+          "type": "number",
+          "required": true,
+          "description": "The property's numeric id from searchHotels or getHotel.",
+          "example": 539128
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "default": "MOST_RELEVANT",
+          "enum": [
+            "MOST_RELEVANT",
+            "NEWEST_FIRST",
+            "OLDEST_FIRST",
+            "SCORE_DESC",
+            "SCORE_ASC"
+          ],
+          "description": "Order of the reviews; default MOST_RELEVANT.",
+          "example": "MOST_RELEVANT"
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "description": "Reviews to skip, in tens; default 0.",
+          "example": 0
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": false,
+          "default": "",
+          "description": "Only reviews that mention these words; default all.",
+          "example": ""
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "country": "pt",
+            "hotel": "santa-justa",
+            "hotelId": 539128,
+            "sort": "SCORE_ASC",
+            "text": "breakfast"
+          },
+          "expect": "result",
+          "purpose": "lowest scores first, only reviews that mention breakfast"
+        },
+        {
+          "args": {
+            "country": "gb",
+            "hotel": "the-savoy",
+            "hotelId": 280149,
+            "sort": "NEWEST_FIRST",
+            "offset": 10
+          },
+          "expect": "result",
+          "purpose": "another property, newest first, second page"
+        }
+      ]
     }
-  ],
-  "displayName": "Booking.com",
-  "description": "Booking.com stays, logged out: search a destination for dates, a property's details, and its rooms and rates for dates."
+  ]
 }

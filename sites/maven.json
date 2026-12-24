@@ -1,0 +1,607 @@
+{
+  "name": "maven",
+  "displayName": "Maven Central",
+  "baseUrl": "https://central.sonatype.com",
+  "description": "Java and JVM packages on Maven Central: search, versions with dates and licences, usage counts, and any version's POM: licence, project links, parent and dependencies.",
+  "aliases": [
+    "maven.org"
+  ],
+  "operations": [
+    {
+      "name": "searchArtifacts",
+      "description": "Search Maven Central by words, group or artifact, best match first: latest version, its date and licence, and how many artifacts use it.",
+      "request": {
+        "method": "POST",
+        "url": "https://central.sonatype.com/api/internal/browse/components",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"page\":\"{page}\",\"size\":\"{size}\",\"searchTerm\":\"{q}\",\"filter\":[]}"
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "body",
+            "json:/searchTerm"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "body",
+            "json:/page"
+          ]
+        },
+        {
+          "param": "size",
+          "at": [
+            "body",
+            "json:/size"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://central.sonatype.com/search?q={q}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "central.sonatype.com",
+        "path": "/api/internal/browse/components"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "components",
+        "pick": [
+          "group=namespace",
+          "artifact=name",
+          "latestVersion=latestVersionInfo.version",
+          "publishedMs=latestVersionInfo.timestampUnixWithMS",
+          "licenses=latestVersionInfo.licenses",
+          "dependents=dependencyOfCount",
+          "usedByApps=nsPopularityAppCount",
+          "description",
+          "categories"
+        ]
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Words, a group id or an artifact id.",
+          "example": "jackson-databind"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 0.",
+          "example": 0,
+          "default": 0,
+          "min": 0
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 20.",
+          "example": 20,
+          "default": 20,
+          "min": 1,
+          "max": 20
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "junit",
+            "size": 5
+          },
+          "expect": "result",
+          "purpose": "Other words, five a page."
+        },
+        {
+          "args": {
+            "q": "zzqqxnomatch987"
+          },
+          "expect": "empty",
+          "purpose": "Words nothing matches."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "artifact",
+          "to": {
+            "op": "listVersions",
+            "arg": "artifact"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listVersions",
+      "description": "An artifact's versions, newest first, 20 a page: publication time, licences, packaging and how many artifacts depend on each.",
+      "request": {
+        "method": "GET",
+        "url": "https://central.sonatype.com/api/internal/browse/component/versions?sortField=normalizedVersion&sortDirection=desc&page=%7Bpage%7D&size=%7Bsize%7D&filter=namespace%3A%7Bgroup%7D%2Cname%3A%7Bartifact%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        },
+        {
+          "param": "size",
+          "at": [
+            "query:size"
+          ]
+        },
+        {
+          "param": "group",
+          "at": [
+            "query:filter"
+          ],
+          "template": "namespace:{group},name:{artifact}"
+        },
+        {
+          "param": "artifact",
+          "at": [
+            "query:filter"
+          ],
+          "template": "namespace:{group},name:{artifact}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://central.sonatype.com/artifact/{group}/{artifact}/versions"
+      },
+      "match": {
+        "method": "GET",
+        "host": "central.sonatype.com",
+        "path": "/api/internal/browse/component/versions"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "components",
+        "pick": [
+          "version",
+          "publishedMs=publishedEpochMillis",
+          "licenses",
+          "packaging",
+          "dependents=dependencyOfCount",
+          "dependencies=dependentOnCount"
+        ]
+      },
+      "params": [
+        {
+          "name": "group",
+          "type": "string",
+          "required": true,
+          "description": "Group id.",
+          "example": "com.google.guava",
+          "pattern": "[A-Za-z0-9_][A-Za-z0-9_.-]*",
+          "hint": "a group id such as com.google.guava"
+        },
+        {
+          "name": "artifact",
+          "type": "string",
+          "required": true,
+          "description": "Artifact id.",
+          "example": "guava",
+          "pattern": "[A-Za-z0-9_][A-Za-z0-9_.-]*",
+          "hint": "an artifact id such as guava"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 0.",
+          "example": 0,
+          "default": 0,
+          "min": 0
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "required": false,
+          "description": "Results per page, 1 to 20.",
+          "example": 20,
+          "default": 20,
+          "min": 1,
+          "max": 20
+        }
+      ],
+      "readOnly": true,
+      "minTier": 2,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "group": "org.springframework",
+            "artifact": "spring-core",
+            "page": 1,
+            "size": 5
+          },
+          "expect": "result",
+          "purpose": "Another artifact, second page."
+        },
+        {
+          "args": {
+            "group": "com.zzqq",
+            "artifact": "nope"
+          },
+          "expect": "empty",
+          "purpose": "An artifact that does not exist."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "version",
+          "to": {
+            "op": "getPom",
+            "arg": "version"
+          }
+        },
+        {
+          "from": "version",
+          "to": {
+            "op": "listDependencies",
+            "arg": "version"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listVersionNumbers",
+      "description": "Every version number of an artifact, oldest first, with the newest release and the last update. No dates per version.",
+      "request": {
+        "method": "GET",
+        "url": "https://repo1.maven.org/maven2/%7BgroupPath%7D/%7Bartifact%7D/maven-metadata.xml",
+        "headers": {
+          "accept": "application/xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "groupPath",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "artifact",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://repo1.maven.org/maven2/{groupPath}/{artifact}/maven-metadata.xml"
+      },
+      "match": {
+        "method": "GET",
+        "host": "repo1.maven.org",
+        "path": "/maven2/*/*/maven-metadata.xml"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/xml",
+        "html": {
+          "items": "metadata",
+          "fields": {
+            "latest": "versioning > latest",
+            "release": "versioning > release",
+            "lastUpdated": "versioning > lastupdated",
+            "versions": "all:versions > version"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "groupPath",
+          "type": "string",
+          "required": true,
+          "description": "Group id with slashes instead of dots.",
+          "example": "com/google/guava",
+          "pattern": "[A-Za-z0-9_][A-Za-z0-9_/-]*",
+          "hint": "com/google/guava for the group com.google.guava"
+        },
+        {
+          "name": "artifact",
+          "type": "string",
+          "required": true,
+          "description": "Artifact id.",
+          "example": "guava",
+          "pattern": "[A-Za-z0-9_][A-Za-z0-9_.-]*",
+          "hint": "an artifact id such as guava"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "groupPath": "org/slf4j",
+            "artifact": "slf4j-api"
+          },
+          "expect": "result",
+          "purpose": "Another artifact."
+        },
+        {
+          "args": {
+            "groupPath": "com/zzqq",
+            "artifact": "nope"
+          },
+          "expect": "input",
+          "purpose": "An artifact that does not exist."
+        }
+      ],
+      "links": [
+        {
+          "from": "release",
+          "to": {
+            "op": "getPom",
+            "arg": "version"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getPom",
+      "description": "One version's POM: name, licence, project links, parent and Java packaging. A field the POM inherits from its parent is missing.",
+      "request": {
+        "method": "GET",
+        "url": "https://repo1.maven.org/maven2/%7BgroupPath%7D/%7Bartifact%7D/%7Bversion%7D/%7Bartifact%7D-%7Bversion%7D.pom",
+        "headers": {
+          "accept": "application/xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "groupPath",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "artifact",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "version",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "artifact",
+          "at": [
+            "path:4"
+          ],
+          "template": "{artifact}-{version}.pom"
+        },
+        {
+          "param": "version",
+          "at": [
+            "path:4"
+          ],
+          "template": "{artifact}-{version}.pom"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://repo1.maven.org/maven2/{groupPath}/{artifact}/{version}/{artifact}-{version}.pom"
+      },
+      "match": {
+        "method": "GET",
+        "host": "repo1.maven.org",
+        "path": "/maven2/*/*/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/xml",
+        "html": {
+          "items": "project",
+          "fields": {
+            "name": ":scope > name",
+            "description": ":scope > description",
+            "packaging": ":scope > packaging",
+            "url": ":scope > url",
+            "licenses": "all::scope > licenses > license > name",
+            "repository": ":scope > scm > url",
+            "parentGroup": ":scope > parent > groupid",
+            "parentArtifact": ":scope > parent > artifactid",
+            "parentVersion": ":scope > parent > version",
+            "movedTo": ":scope > distributionmanagement > relocation > artifactid"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "groupPath",
+          "type": "string",
+          "required": true,
+          "description": "Group id with slashes instead of dots.",
+          "example": "com/google/guava",
+          "pattern": "[A-Za-z0-9_][A-Za-z0-9_/-]*",
+          "hint": "com/google/guava for the group com.google.guava"
+        },
+        {
+          "name": "artifact",
+          "type": "string",
+          "required": true,
+          "description": "Artifact id.",
+          "example": "guava",
+          "pattern": "[A-Za-z0-9_][A-Za-z0-9_.-]*",
+          "hint": "an artifact id such as guava"
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "required": true,
+          "description": "Exact version.",
+          "example": "33.8.0-jre",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9_.+-]*",
+          "hint": "a version such as 33.8.0-jre"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "groupPath": "org/slf4j",
+            "artifact": "slf4j-api",
+            "version": "2.0.16"
+          },
+          "expect": "result",
+          "purpose": "Another artifact."
+        },
+        {
+          "args": {
+            "groupPath": "org/slf4j",
+            "artifact": "slf4j-api",
+            "version": "99.0.0"
+          },
+          "expect": "input",
+          "purpose": "A version never published."
+        }
+      ]
+    },
+    {
+      "name": "listDependencies",
+      "description": "The dependencies one version declares in its own POM, with scope. A version kept in the parent POM is missing or a ${property}.",
+      "request": {
+        "method": "GET",
+        "url": "https://repo1.maven.org/maven2/%7BgroupPath%7D/%7Bartifact%7D/%7Bversion%7D/%7Bartifact%7D-%7Bversion%7D.pom",
+        "headers": {
+          "accept": "application/xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "groupPath",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "artifact",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "version",
+          "at": [
+            "path:3"
+          ]
+        },
+        {
+          "param": "artifact",
+          "at": [
+            "path:4"
+          ],
+          "template": "{artifact}-{version}.pom"
+        },
+        {
+          "param": "version",
+          "at": [
+            "path:4"
+          ],
+          "template": "{artifact}-{version}.pom"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://repo1.maven.org/maven2/{groupPath}/{artifact}/{version}/{artifact}-{version}.pom"
+      },
+      "match": {
+        "method": "GET",
+        "host": "repo1.maven.org",
+        "path": "/maven2/*/*/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/xml",
+        "html": {
+          "items": "project > dependencies > dependency",
+          "fields": {
+            "group": "groupid",
+            "artifact": "artifactid",
+            "version": "version",
+            "scope": "scope",
+            "optional": "optional"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "groupPath",
+          "type": "string",
+          "required": true,
+          "description": "Group id with slashes instead of dots.",
+          "example": "com/google/guava",
+          "pattern": "[A-Za-z0-9_][A-Za-z0-9_/-]*",
+          "hint": "com/google/guava for the group com.google.guava"
+        },
+        {
+          "name": "artifact",
+          "type": "string",
+          "required": true,
+          "description": "Artifact id.",
+          "example": "guava",
+          "pattern": "[A-Za-z0-9_][A-Za-z0-9_.-]*",
+          "hint": "an artifact id such as guava"
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "required": true,
+          "description": "Exact version.",
+          "example": "33.8.0-jre",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9_.+-]*",
+          "hint": "a version such as 33.8.0-jre"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "groupPath": "com/fasterxml/jackson/core",
+            "artifact": "jackson-databind",
+            "version": "2.17.0"
+          },
+          "expect": "result",
+          "purpose": "Another artifact."
+        }
+      ]
+    }
+  ]
+}

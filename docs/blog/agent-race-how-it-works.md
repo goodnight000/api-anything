@@ -42,13 +42,13 @@ What differs is what the agent has to read. The browser agent navigates, snapsho
 You give it a URL template and example values.
 
 ```sh
-api-anything learn 'https://lobste.rs/domains/{domain}' \
-  --args domain=github.com --args2 domain=arxiv.org --args3 domain=youtube.com
+api-anything learn 'https://lobste.rs/t/{tag}' \
+  --args tag=python --args2 tag=rust --args3 tag=security
 ```
 
-A headless browser loads the page with `github.com` and again with `arxiv.org`. The request whose contents changed with the value is the one that carries the parameter. It is stored byte for byte, with the changing part marked as a slot. Cookies become references to the local session, so the spec holds no cookie values. No LLM is involved in this step.
+A headless browser loads the page with `python` and again with `rust`. The request whose contents changed with the value is the one that carries the parameter. It is stored byte for byte, with the changing part marked as a slot. Cookies become references to the local session, so the spec holds no cookie values. No LLM is involved in this step.
 
-Then it checks its own work. It calls the new operation with the third value, `youtube.com`, which it never saw during learning. It also replays the request once with no cookies. The result reports both, for example `"holdout": {"ok": true, "tier": 1}` and `"cleanReplay": "ok"`.
+Then it checks its own work. It calls the new operation with the third value, `security`, which it never saw during learning. It also replays the request once with no cookies. The result reports both, for example `"holdout": {"ok": true, "tier": 1}` and `"cleanReplay": "ok"`.
 
 ## How it calls
 

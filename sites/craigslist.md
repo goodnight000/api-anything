@@ -1,14 +1,25 @@
-Searches the public for-sale category in the SF Bay Area only. `query` is free-text search, such as `bicycle` or `piano`. Search can match listing descriptions, so every title need not contain the query.
+No account is needed. Use `searchArea`: it takes any area and category. `search` is the older op, for-sale listings in the SF Bay
+Area only.
 
-The returned listings are the server-rendered result set. Ranking, inventory and prices can change. Large responses are capped at 20,000 characters; inspect `truncated` and treat the result as partial. Pagination and contact information are not covered. Listing URLs are public references and can expire. No account or imported cookies are required.
-
-`searchArea` searches other areas and categories. Its defaults are `area=sfbay` and `category=sss`, with no price bounds, matching the original search URL. Area is the Craigslist URL segment, for example `newyork`, `losangeles`, `chicago` or `seattle`. Category is a Craigslist category code: `sss` is all for sale, `cta` cars and trucks, `bia` bikes, `fua` furniture, `apa` apartments and `jjj` jobs. Supply `minPrice` and `maxPrice` as nonnegative whole-dollar amounts, or omit either bound. Search results can match descriptions rather than titles. A job's displayed price can be `$0`, not compensation. `searchArea` omits location labels because housing labels may contain street addresses.
-
-getListing takes the two final path components from a URL returned by search: slug, then reference. The reference is an opaque public URL identifier, not the numeric post id. Keep both components from the same listing. Listings can expire; a missing listing is not an empty search result.
-
-The details are the signed-out HTML fallback. Item prose and description metadata are omitted because they can include contact text. Attributes omit serial numbers. Images are public image links present in the document; none are fetched. The location label is optional seller-supplied area text, not a verified address. No coordinates, seller identity or contact controls are included.
+- `area` is the Craigslist area name in its URL: `newyork`, `losangeles`, `chicago`, `seattle`. `category` is a code: `sss` all for
+  sale, `cta` cars and trucks, `bia` bikes, `fua` furniture, `apa` apartments, `jjj` jobs.
+- One answer holds up to about 350 listings and there are no pages. Narrow with `minPrice`, `maxPrice` or `titlesOnly`. The output is
+  capped at 20,000 characters: check `truncated`.
+- The words also match descriptions, so a title may not hold them. Set `titlesOnly=T` for a tight price comparison.
+- A `$0` or `$1` price is a placeholder, and a job's price is not its pay. Leave them out of an average. `condition` keeps only ads whose
+  seller filled it in, which is few.
+- `getListing` takes `slug` and `reference` from the same result. `reference` is not the post number. A removed listing is `input`.
+- Craigslist has no seller ratings. The description is left out because it can hold contact details, and `searchArea` leaves out
+  the location because housing labels can hold a street address.
 
 ## Maintainer notes
+
+On 2026-12-24, signed out: `searchArea` gained `sort`, `condition`, `titlesOnly`, `hasImage` and `postedToday`, both searches return `slug`
+and `reference` for `getListing`, and `getListing` returns `posted` and `postId`. An empty value for any of these params is neutral (the site
+redirects to the address without it; the same 255 results). An empty result is now `[]`: the check that expected `input` for
+it expects `empty`. Each param was sent alone on `trek` in Denver bikes and changed the answer as it should. Dearest first matched the
+rendered page: $8,500, $5,700, $5,650, $4,800, $4,699. `radius` with a postal code moves to another path (`/search/city/`) and was left out.
+The site ignores `s=120`, so there is no paging to learn.
 
 On 2026-11-01, logged out, an isolated home captured the real GET documents for New York cars and Seattle bikes with different queries and price bounds. `searchArea` was learned from both captures; the existing operations remain unchanged. Its default request was checked with `--dry` and leaves both price parameters absent. An unknown area returned tier-1 HTTP 404 classified as input. On Chicago furniture searches, the unfiltered, minimum-only and maximum-only calls returned different results; a held-out Chicago furniture search with both bounds matched the captured document's first title, price and URL. Los Angeles apartment and job searches returned title, price and URL. The category field is deliberately unrestricted: limiting an enum to the tested categories would prevent other Craigslist categories from being searched. Category coverage beyond these examples is not verified.
 

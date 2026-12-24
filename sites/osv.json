@@ -1,0 +1,532 @@
+{
+  "name": "osv",
+  "displayName": "OSV",
+  "baseUrl": "https://osv.dev",
+  "description": "Known vulnerabilities in open-source packages by ecosystem, package and version: npm, PyPI, Go, Maven, NuGet, crates.io, RubyGems, Packagist and Linux distributions.",
+  "operations": [
+    {
+      "name": "queryPackage",
+      "description": "Known vulnerabilities that affect one version of a package, with severity and the versions that fix them. No vulnerabilities answers an empty result.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.osv.dev/v1/query",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"package\":{\"name\":\"{name}\",\"ecosystem\":\"{ecosystem}\"},\"version\":\"\"}"
+      },
+      "slots": [
+        {
+          "param": "name",
+          "at": [
+            "body",
+            "json:/package/name"
+          ]
+        },
+        {
+          "param": "ecosystem",
+          "at": [
+            "body",
+            "json:/package/ecosystem"
+          ]
+        },
+        {
+          "param": "version",
+          "at": [
+            "body",
+            "json:/version"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://osv.dev/list?q={name}&ecosystem={ecosystem}"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.osv.dev",
+        "path": "/v1/query"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "application/json",
+        "pick": [
+          "id",
+          "summary",
+          "aliases",
+          "severity=database_specific.severity",
+          "cvss=severity[*].score",
+          "fixedIn=affected[*].ranges[*].events[*].fixed",
+          "published",
+          "modified"
+        ],
+        "embedded": {
+          "regex": "(?:^(?=\\s*\\{\\})\\s*|\"vulns\":\\s*)(\\[|\\{\\})"
+        }
+      },
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Package name as its registry spells it; Maven is group:artifact.",
+          "example": "lodash"
+        },
+        {
+          "name": "ecosystem",
+          "type": "string",
+          "required": true,
+          "description": "Package ecosystem, spelled as OSV spells it.",
+          "example": "npm",
+          "enum": [
+            "npm",
+            "PyPI",
+            "Go",
+            "Maven",
+            "NuGet",
+            "crates.io",
+            "RubyGems",
+            "Packagist",
+            "Pub",
+            "Hex",
+            "Hackage",
+            "CRAN",
+            "SwiftURL",
+            "ConanCenter",
+            "GitHub Actions",
+            "Linux",
+            "Android",
+            "OSS-Fuzz",
+            "Bitnami",
+            "Debian",
+            "Alpine",
+            "Ubuntu",
+            "Red Hat",
+            "Rocky Linux",
+            "AlmaLinux"
+          ]
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "required": false,
+          "description": "Exact installed version. Leave out for every vulnerability the package ever had.",
+          "example": "4.17.15"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "name": "jinja2",
+            "ecosystem": "PyPI",
+            "version": "2.4.1"
+          },
+          "expect": "result",
+          "purpose": "A Python package with its version."
+        },
+        {
+          "args": {
+            "name": "lodash",
+            "ecosystem": "npm"
+          },
+          "expect": "result",
+          "purpose": "Without a version every past vulnerability is listed."
+        },
+        {
+          "args": {
+            "name": "minimist",
+            "ecosystem": "npm",
+            "version": "1.2.8"
+          },
+          "expect": "empty",
+          "purpose": "A fixed version has no known vulnerabilities."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getVulnerability",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "getAffected",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "queryBatch",
+      "description": "Vulnerability ids for up to 1000 packages in one request: one result per query, in the same order, with no vulns field where nothing is known. Read each id with getVulnerability.",
+      "request": {
+        "method": "POST",
+        "url": "https://api.osv.dev/v1/querybatch",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"queries\":\"{queries}\"}"
+      },
+      "slots": [
+        {
+          "param": "queries",
+          "at": [
+            "body",
+            "json:/queries"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://osv.dev/list"
+      },
+      "match": {
+        "method": "POST",
+        "host": "api.osv.dev",
+        "path": "/v1/querybatch"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results"
+      },
+      "params": [
+        {
+          "name": "queries",
+          "type": "array",
+          "required": true,
+          "description": "List of {\"package\":{\"name\",\"ecosystem\"},\"version\"} objects, or {\"package\":{\"purl\":\"pkg:npm/lodash@4.17.15\"}}.",
+          "example": [
+            {
+              "package": {
+                "name": "lodash",
+                "ecosystem": "npm"
+              },
+              "version": "4.17.15"
+            },
+            {
+              "package": {
+                "name": "minimist",
+                "ecosystem": "npm"
+              },
+              "version": "1.2.8"
+            }
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    },
+    {
+      "name": "getVulnerability",
+      "description": "One vulnerability by its GHSA, CVE, PYSEC, GO, RUSTSEC or MAL id: what it is, severity, affected packages and references.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.osv.dev/v1/vulns/%7Bid%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://osv.dev/vulnerability/{id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.osv.dev",
+        "path": "/v1/vulns/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "id",
+          "summary",
+          "details",
+          "aliases",
+          "severity=database_specific.severity",
+          "cvss=severity[*].score",
+          "cwes=database_specific.cwe_ids",
+          "packages=affected[*].package.name",
+          "published",
+          "modified",
+          "withdrawn",
+          "references=references[*].url"
+        ]
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "OSV id, such as GHSA-jfh8-c2jp-5v3q or CVE-2021-44228.",
+          "example": "GHSA-jfh8-c2jp-5v3q",
+          "pattern": "[A-Za-z][A-Za-z0-9:._-]+",
+          "hint": "an id such as GHSA-jfh8-c2jp-5v3q"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "PYSEC-2021-66"
+          },
+          "expect": "result",
+          "purpose": "A Python advisory id."
+        },
+        {
+          "args": {
+            "id": "GHSA-0000-0000-0000"
+          },
+          "expect": "input",
+          "purpose": "An id that does not exist."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getAffected",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getAffected",
+      "description": "The packages one vulnerability affects, each with the versions that introduced and fixed it.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.osv.dev/v1/vulns/%7Bid%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://osv.dev/vulnerability/{id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.osv.dev",
+        "path": "/v1/vulns/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "affected",
+        "pick": [
+          "package=package.name",
+          "ecosystem=package.ecosystem",
+          "purl=package.purl",
+          "introduced=ranges[*].events[*].introduced",
+          "fixed=ranges[*].events[*].fixed",
+          "lastAffected=ranges[*].events[*].last_affected"
+        ]
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "OSV id, such as GHSA-jfh8-c2jp-5v3q.",
+          "example": "GHSA-jfh8-c2jp-5v3q",
+          "pattern": "[A-Za-z][A-Za-z0-9:._-]+",
+          "hint": "an id such as GHSA-jfh8-c2jp-5v3q"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "GHSA-29mw-wpgm-hmr9"
+          },
+          "expect": "result",
+          "purpose": "A second advisory."
+        }
+      ]
+    },
+    {
+      "name": "searchVulnerabilities",
+      "description": "Search OSV by package, id or words, newest first, 16 a page: packages, summary, date, severity and whether a fix exists. When there are more, one more item holds only `after`, for the next page.",
+      "request": {
+        "method": "GET",
+        "url": "https://osv.dev/list?q=%7Bq%7D&ecosystem=&after=",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "ecosystem",
+          "at": [
+            "query:ecosystem"
+          ]
+        },
+        {
+          "param": "after",
+          "at": [
+            "query:after"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://osv.dev/list?q={q}&ecosystem={ecosystem}&after={after}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "osv.dev",
+        "path": "/list"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "pick": [
+          "id",
+          "packages",
+          "summary",
+          "published",
+          "fix",
+          "severity",
+          "after=nextUrl~after=([^&]+)"
+        ],
+        "html": {
+          "items": ".vuln-table-rows .vuln-table-row, .next-page-button",
+          "fields": {
+            "id": ".vuln-table-cell a",
+            "packages": "all:.packages li",
+            "summary": ".vuln-summary",
+            "published": "span[title]@title",
+            "fix": ".tag",
+            "severity": ".tag[class*=\"severity\"]",
+            "nextUrl": "@href"
+          },
+          "empty": ".no-results"
+        }
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Package name, vulnerability id or words.",
+          "example": "log4j"
+        },
+        {
+          "name": "ecosystem",
+          "type": "string",
+          "required": false,
+          "description": "Keep one ecosystem. All when left out.",
+          "example": "Maven",
+          "enum": [
+            "npm",
+            "PyPI",
+            "Go",
+            "Maven",
+            "NuGet",
+            "crates.io",
+            "RubyGems",
+            "Packagist",
+            "Pub",
+            "Hex",
+            "Hackage",
+            "CRAN",
+            "SwiftURL",
+            "ConanCenter",
+            "GitHub Actions",
+            "Linux",
+            "Android",
+            "OSS-Fuzz",
+            "Bitnami",
+            "Debian",
+            "Alpine",
+            "Ubuntu",
+            "Red Hat",
+            "Rocky Linux",
+            "AlmaLinux"
+          ]
+        },
+        {
+          "name": "after",
+          "type": "string",
+          "required": false,
+          "description": "The after value of the previous page."
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "lodash",
+            "ecosystem": "npm"
+          },
+          "expect": "result",
+          "purpose": "Another ecosystem excludes the Maven rows."
+        },
+        {
+          "args": {
+            "q": "log4j",
+            "ecosystem": "Maven",
+            "after": "1639096856000000_GHSA-jfh8-c2jp-5v3q"
+          },
+          "expect": "result",
+          "purpose": "The page after a cursor."
+        },
+        {
+          "args": {
+            "q": "zzqqxnomatch987"
+          },
+          "expect": "empty",
+          "purpose": "Words nothing matches."
+        }
+      ],
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getVulnerability",
+            "arg": "id"
+          }
+        }
+      ]
+    }
+  ]
+}

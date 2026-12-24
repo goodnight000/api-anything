@@ -1,0 +1,956 @@
+{
+  "name": "openalex",
+  "displayName": "OpenAlex",
+  "baseUrl": "https://openalex.org",
+  "description": "Search 250 million scholarly works of every field, count them by year or field, and follow citations and references.",
+  "operations": [
+    {
+      "name": "searchWorks",
+      "description": "Search scholarly works of every field by words, dates and filters, with citation counts and open-access links.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.openalex.org/works?search=%7Bquery%7D&filter=from_publication_date:%7Bfrom%7D,to_publication_date:%7Bto%7D,%7Bfilter%7D&sort=%7Bsort%7D&per-page=%7Blimit%7D&page=%7Bpage%7D&select=id,doi,title,type,publication_date,cited_by_count,open_access,primary_location,authorships,referenced_works_count,is_retracted,primary_topic,language,fwci",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:search"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:filter"
+          ],
+          "template": "from_publication_date:{from},to_publication_date:{to},{filter}"
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:per-page"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.openalex.org/works?search={query}&filter=from_publication_date:{from},to_publication_date:{to},{filter}&sort={sort}&per-page={limit}&page={page}&select=id,doi,title,type,publication_date,cited_by_count,open_access,primary_location,authorships,referenced_works_count,is_retracted,primary_topic,language,fwci"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.openalex.org",
+        "path": "/works"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "workId=id~(W[0-9]+)",
+          "doi=doi~doi\\.org/(.+)",
+          "title",
+          "type",
+          "published=publication_date",
+          "authors=authorships[*].author.display_name",
+          "source=primary_location.source.display_name",
+          "citedByCount=cited_by_count",
+          "citationImpact=fwci",
+          "referenceCount=referenced_works_count",
+          "isRetracted=is_retracted",
+          "openAccess=open_access.oa_status",
+          "openAccessUrl=open_access.oa_url",
+          "topic=primary_topic.display_name",
+          "field=primary_topic.field.display_name",
+          "language"
+        ],
+        "key": "workId",
+        "shape": {
+          "results[].id": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words or a quoted phrase in the title, abstract or full text. AND, OR and NOT work.",
+          "example": "glioblastoma",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First publication date to include.",
+          "default": "1000-01-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last publication date to include.",
+          "default": "2100-12-31",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "filter",
+          "type": "string",
+          "required": false,
+          "description": "More OpenAlex filters joined with commas, such as type:article,is_oa:true, primary_topic.field.id:27 or authorships.institutions.id:I136199984.",
+          "default": "is_paratext:false",
+          "pattern": "[a-z][a-z_.]*:[^\\x00-\\x1f]*",
+          "hint": "name:value pairs joined with commas"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Most cited, newest, or relevance first.",
+          "default": "relevance_score:desc",
+          "enum": [
+            "cited_by_count:desc",
+            "publication_date:desc",
+            "relevance_score:desc"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Works per page, from 1 to 200.",
+          "example": 25,
+          "default": 25,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 200",
+          "min": 1,
+          "max": 200
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results. The site stops at 10000 results: page times limit may not pass that.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 10000",
+          "min": 1,
+          "max": 10000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "semaglutide obesity",
+            "from": "2021-01-01",
+            "to": "2022-12-31",
+            "filter": "type:article,is_oa:true",
+            "sort": "cited_by_count:desc",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Every filter at once."
+        },
+        {
+          "args": {
+            "query": "zzqqxxwvnothing"
+          },
+          "expect": "empty",
+          "purpose": "Words in no work."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "workId",
+          "to": {
+            "op": "listCitingWorks",
+            "arg": "workId"
+          }
+        },
+        {
+          "from": "workId",
+          "to": {
+            "op": "listReferences",
+            "arg": "workId"
+          }
+        },
+        {
+          "from": "workId",
+          "to": {
+            "op": "listRelatedWorks",
+            "arg": "workId"
+          }
+        },
+        {
+          "from": "workId",
+          "to": {
+            "op": "getWork",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "countWorks",
+      "description": "Count the works that match a search, in total or by year, type, open-access state, country, field, funder or source.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.openalex.org/works?search=%7Bquery%7D&filter=from_publication_date:%7Bfrom%7D,to_publication_date:%7Bto%7D,%7Bfilter%7D&group_by=%7BgroupBy%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:search"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "query:filter"
+          ],
+          "template": "from_publication_date:{from},to_publication_date:{to},{filter}"
+        },
+        {
+          "param": "groupBy",
+          "at": [
+            "query:group_by"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.openalex.org/works?search={query}&filter=from_publication_date:{from},to_publication_date:{to},{filter}&group_by={groupBy}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.openalex.org",
+        "path": "/works"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "group_by",
+        "pick": [
+          "key",
+          "name=key_display_name",
+          "count"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "Words or a quoted phrase in the title, abstract or full text. AND, OR and NOT work.",
+          "example": "glioblastoma",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First publication date to include.",
+          "default": "1000-01-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last publication date to include.",
+          "default": "2100-12-31",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "filter",
+          "type": "string",
+          "required": false,
+          "description": "More OpenAlex filters joined with commas, such as type:article,is_oa:true, primary_topic.field.id:27 or authorships.institutions.id:I136199984.",
+          "default": "is_paratext:false",
+          "pattern": "[a-z][a-z_.]*:[^\\x00-\\x1f]*",
+          "hint": "name:value pairs joined with commas"
+        },
+        {
+          "name": "groupBy",
+          "type": "string",
+          "required": false,
+          "description": "What to count by.",
+          "default": "publication_year",
+          "enum": [
+            "publication_year",
+            "type",
+            "open_access.oa_status",
+            "authorships.countries",
+            "primary_topic.field.id",
+            "primary_topic.id",
+            "primary_location.source.id",
+            "authorships.institutions.id",
+            "is_retracted",
+            "language"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "semaglutide",
+            "from": "2021-01-01",
+            "to": "2022-12-31",
+            "filter": "type:article",
+            "groupBy": "authorships.countries"
+          },
+          "expect": "result",
+          "purpose": "Every argument at once."
+        }
+      ]
+    },
+    {
+      "name": "getWork",
+      "description": "Read one work by OpenAlex id, DOI or PMID: authors with institutions, topics, funding, open-access copies and its reference list.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.openalex.org/works/%7Bid%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.openalex.org/works/{id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.openalex.org",
+        "path": "/works/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "pick": [
+          "workId=id~(W[0-9]+)",
+          "doi=doi~doi\\.org/(.+)",
+          "title",
+          "type",
+          "published=publication_date",
+          "authors=authorships[*].author.display_name",
+          "source=primary_location.source.display_name",
+          "citedByCount=cited_by_count",
+          "citationImpact=fwci",
+          "referenceCount=referenced_works_count",
+          "isRetracted=is_retracted",
+          "openAccess=open_access.oa_status",
+          "openAccessUrl=open_access.oa_url",
+          "topic=primary_topic.display_name",
+          "field=primary_topic.field.display_name",
+          "language",
+          "pmid=ids.pmid~([0-9]+)",
+          "institutions=authorships[*].institutions[*].display_name",
+          "keywords=keywords[*].display_name",
+          "funders=funders[*].display_name",
+          "countsByYear=counts_by_year",
+          "referencedWorks=referenced_works",
+          "license=primary_location.license",
+          "landingPage=primary_location.landing_page_url"
+        ],
+        "shape": {
+          "id": "string",
+          "title": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "W3035965352, doi:10.1038/s41586-020-2649-2 or pmid:32939066.",
+          "example": "W3035965352",
+          "pattern": "W[0-9]+|doi:10\\.[^\\s]+|pmid:[0-9]+",
+          "hint": "an OpenAlex id, doi:<doi> or pmid:<pmid>"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "doi:10.1056/nejmoa2032183"
+          },
+          "expect": "result",
+          "purpose": "By DOI."
+        },
+        {
+          "args": {
+            "id": "W1"
+          },
+          "expect": "input",
+          "purpose": "No such work."
+        }
+      ],
+      "links": [
+        {
+          "from": "workId",
+          "to": {
+            "op": "listCitingWorks",
+            "arg": "workId"
+          }
+        },
+        {
+          "from": "workId",
+          "to": {
+            "op": "listReferences",
+            "arg": "workId"
+          }
+        },
+        {
+          "from": "workId",
+          "to": {
+            "op": "listRelatedWorks",
+            "arg": "workId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listCitingWorks",
+      "description": "List the works that cite a work, most cited or newest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.openalex.org/works?filter=cites:%7BworkId%7D&sort=%7Bsort%7D&per-page=%7Blimit%7D&page=%7Bpage%7D&select=id,doi,title,type,publication_date,cited_by_count,open_access,primary_location,authorships,referenced_works_count,is_retracted,primary_topic,language,fwci",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "workId",
+          "at": [
+            "query:filter"
+          ],
+          "template": "cites:{workId}"
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:per-page"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.openalex.org/works?filter=cites:{workId}&sort={sort}&per-page={limit}&page={page}&select=id,doi,title,type,publication_date,cited_by_count,open_access,primary_location,authorships,referenced_works_count,is_retracted,primary_topic,language,fwci"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.openalex.org",
+        "path": "/works"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "workId=id~(W[0-9]+)",
+          "doi=doi~doi\\.org/(.+)",
+          "title",
+          "type",
+          "published=publication_date",
+          "authors=authorships[*].author.display_name",
+          "source=primary_location.source.display_name",
+          "citedByCount=cited_by_count",
+          "citationImpact=fwci",
+          "referenceCount=referenced_works_count",
+          "isRetracted=is_retracted",
+          "openAccess=open_access.oa_status",
+          "openAccessUrl=open_access.oa_url",
+          "topic=primary_topic.display_name",
+          "field=primary_topic.field.display_name",
+          "language"
+        ],
+        "key": "workId",
+        "shape": {
+          "results[].id": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "workId",
+          "type": "string",
+          "required": true,
+          "description": "OpenAlex work id, the workId of a result, such as W3035965352.",
+          "example": "W3035965352",
+          "pattern": "W[0-9]+",
+          "hint": "W followed by digits"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Most cited, newest, or relevance first.",
+          "default": "cited_by_count:desc",
+          "enum": [
+            "cited_by_count:desc",
+            "publication_date:desc"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Works per page, from 1 to 200.",
+          "example": 25,
+          "default": 25,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 200",
+          "min": 1,
+          "max": 200
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results. The site stops at 10000 results: page times limit may not pass that.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 10000",
+          "min": 1,
+          "max": 10000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "workId": "W3127371223",
+            "sort": "publication_date:desc",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Newest first, another work."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "workId",
+          "to": {
+            "op": "listCitingWorks",
+            "arg": "workId"
+          }
+        },
+        {
+          "from": "workId",
+          "to": {
+            "op": "listReferences",
+            "arg": "workId"
+          }
+        },
+        {
+          "from": "workId",
+          "to": {
+            "op": "listRelatedWorks",
+            "arg": "workId"
+          }
+        },
+        {
+          "from": "workId",
+          "to": {
+            "op": "getWork",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listReferences",
+      "description": "List the works a work cites.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.openalex.org/works?filter=cited_by:%7BworkId%7D&sort=%7Bsort%7D&per-page=%7Blimit%7D&page=%7Bpage%7D&select=id,doi,title,type,publication_date,cited_by_count,open_access,primary_location,authorships,referenced_works_count,is_retracted,primary_topic,language,fwci",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "workId",
+          "at": [
+            "query:filter"
+          ],
+          "template": "cited_by:{workId}"
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:per-page"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.openalex.org/works?filter=cited_by:{workId}&sort={sort}&per-page={limit}&page={page}&select=id,doi,title,type,publication_date,cited_by_count,open_access,primary_location,authorships,referenced_works_count,is_retracted,primary_topic,language,fwci"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.openalex.org",
+        "path": "/works"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "workId=id~(W[0-9]+)",
+          "doi=doi~doi\\.org/(.+)",
+          "title",
+          "type",
+          "published=publication_date",
+          "authors=authorships[*].author.display_name",
+          "source=primary_location.source.display_name",
+          "citedByCount=cited_by_count",
+          "citationImpact=fwci",
+          "referenceCount=referenced_works_count",
+          "isRetracted=is_retracted",
+          "openAccess=open_access.oa_status",
+          "openAccessUrl=open_access.oa_url",
+          "topic=primary_topic.display_name",
+          "field=primary_topic.field.display_name",
+          "language"
+        ],
+        "key": "workId",
+        "shape": {
+          "results[].id": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "workId",
+          "type": "string",
+          "required": true,
+          "description": "OpenAlex work id, the workId of a result, such as W3035965352.",
+          "example": "W3035965352",
+          "pattern": "W[0-9]+",
+          "hint": "W followed by digits"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Most cited, newest, or relevance first.",
+          "default": "cited_by_count:desc",
+          "enum": [
+            "cited_by_count:desc",
+            "publication_date:desc"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Works per page, from 1 to 200.",
+          "example": 25,
+          "default": 25,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 200",
+          "min": 1,
+          "max": 200
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results. The site stops at 10000 results: page times limit may not pass that.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 10000",
+          "min": 1,
+          "max": 10000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "workId": "W3127371223",
+            "sort": "publication_date:desc",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Newest first, another work."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "workId",
+          "to": {
+            "op": "listCitingWorks",
+            "arg": "workId"
+          }
+        },
+        {
+          "from": "workId",
+          "to": {
+            "op": "listReferences",
+            "arg": "workId"
+          }
+        },
+        {
+          "from": "workId",
+          "to": {
+            "op": "listRelatedWorks",
+            "arg": "workId"
+          }
+        },
+        {
+          "from": "workId",
+          "to": {
+            "op": "getWork",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listRelatedWorks",
+      "description": "List works OpenAlex finds related to a work, usually ten or fewer.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.openalex.org/works?filter=related_to:%7BworkId%7D&sort=%7Bsort%7D&per-page=%7Blimit%7D&page=%7Bpage%7D&select=id,doi,title,type,publication_date,cited_by_count,open_access,primary_location,authorships,referenced_works_count,is_retracted,primary_topic,language,fwci",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "workId",
+          "at": [
+            "query:filter"
+          ],
+          "template": "related_to:{workId}"
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:per-page"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.openalex.org/works?filter=related_to:{workId}&sort={sort}&per-page={limit}&page={page}&select=id,doi,title,type,publication_date,cited_by_count,open_access,primary_location,authorships,referenced_works_count,is_retracted,primary_topic,language,fwci"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.openalex.org",
+        "path": "/works"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "workId=id~(W[0-9]+)",
+          "doi=doi~doi\\.org/(.+)",
+          "title",
+          "type",
+          "published=publication_date",
+          "authors=authorships[*].author.display_name",
+          "source=primary_location.source.display_name",
+          "citedByCount=cited_by_count",
+          "citationImpact=fwci",
+          "referenceCount=referenced_works_count",
+          "isRetracted=is_retracted",
+          "openAccess=open_access.oa_status",
+          "openAccessUrl=open_access.oa_url",
+          "topic=primary_topic.display_name",
+          "field=primary_topic.field.display_name",
+          "language"
+        ],
+        "key": "workId",
+        "shape": {
+          "results[].id": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "workId",
+          "type": "string",
+          "required": true,
+          "description": "OpenAlex work id, the workId of a result, such as W3035965352.",
+          "example": "W3035965352",
+          "pattern": "W[0-9]+",
+          "hint": "W followed by digits"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "Most cited, newest, or relevance first.",
+          "default": "cited_by_count:desc",
+          "enum": [
+            "cited_by_count:desc",
+            "publication_date:desc"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Works per page, from 1 to 200.",
+          "example": 25,
+          "default": 25,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 200",
+          "min": 1,
+          "max": 200
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page of results. The site stops at 10000 results: page times limit may not pass that.",
+          "example": 1,
+          "default": 1,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 10000",
+          "min": 1,
+          "max": 10000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "workId": "W3035965352",
+            "sort": "publication_date:desc",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Newest first, another work."
+        }
+      ],
+      "links": [
+        {
+          "from": "workId",
+          "to": {
+            "op": "listCitingWorks",
+            "arg": "workId"
+          }
+        },
+        {
+          "from": "workId",
+          "to": {
+            "op": "listReferences",
+            "arg": "workId"
+          }
+        },
+        {
+          "from": "workId",
+          "to": {
+            "op": "listRelatedWorks",
+            "arg": "workId"
+          }
+        },
+        {
+          "from": "workId",
+          "to": {
+            "op": "getWork",
+            "arg": "id"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,683 @@
+{
+  "name": "ebay",
+  "displayName": "eBay",
+  "baseUrl": "https://www.ebay.com",
+  "description": "eBay (ebay.com), signed out: check a seller's feedback before buying, see what buyers paid for an item from that seller, browse a category's listings with prices, and today's deals. Search is not covered.",
+  "pace": {
+    "minIntervalMs": 4000
+  },
+  "operations": [
+    {
+      "name": "getSeller",
+      "description": "A seller's reputation: feedback score, positive percent, counts of positive, neutral and negative over 1, 6 and 12 months, detailed ratings, country and join date.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ebay.com/fdbk/feedback_profile/%7Busername%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ebay.com/fdbk/feedback_profile/{username}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ebay.com",
+        "path": "/fdbk/feedback_profile/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html;charset=utf-8",
+        "embedded": {
+          "regex": "\"modules\":(\\{)(?=\"PROFILE_HEADER)"
+        },
+        "failureWhen": [
+          {
+            "path": "USER_DETAIL.errorMessage",
+            "op": "nonNull"
+          }
+        ],
+        "pick": [
+          "username=USER_DETAIL.loginName.textSpans[0].text",
+          "feedbackScore=USER_DETAIL.feedbackScore.textSpans[0].text",
+          "positivePercent=USER_DETAIL.positiveFeedbackSummary.textSpans[0].text~([\\d.]+)%",
+          "topRated=USER_DETAIL.topRatedHeading.textSpans[0].text",
+          "positive1Month=RATING_SUMMARY.ratingData[0].ratingCounts[0].textSpans[0].text",
+          "positive6Months=RATING_SUMMARY.ratingData[0].ratingCounts[1].textSpans[0].text",
+          "positive12Months=RATING_SUMMARY.ratingData[0].ratingCounts[2].textSpans[0].text",
+          "neutral1Month=RATING_SUMMARY.ratingData[1].ratingCounts[0].textSpans[0].text",
+          "neutral6Months=RATING_SUMMARY.ratingData[1].ratingCounts[1].textSpans[0].text",
+          "neutral12Months=RATING_SUMMARY.ratingData[1].ratingCounts[2].textSpans[0].text",
+          "negative1Month=RATING_SUMMARY.ratingData[2].ratingCounts[0].textSpans[0].text",
+          "negative6Months=RATING_SUMMARY.ratingData[2].ratingCounts[1].textSpans[0].text",
+          "negative12Months=RATING_SUMMARY.ratingData[2].ratingCounts[2].textSpans[0].text",
+          "ratingNames=DETAILED_SELLER_RATING_SUMMARY.ratingDetails[*].ratingLabel.textSpans[0].text",
+          "ratingValues=DETAILED_SELLER_RATING_SUMMARY.ratingDetails[*].starRating.averageRating.value",
+          "ratingCounts=DETAILED_SELLER_RATING_SUMMARY.ratingDetails[*].ratingCount.textSpans[0].text",
+          "memberSince=USER_DETAIL.userHistory.textSpans[0].text~since: (\\S+)",
+          "country=USER_DETAIL.userHistory.textSpans[0].text~ in (.+)$"
+        ]
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "the seller's eBay username, as in ebay.com/usr/NAME",
+          "example": "thrift.books",
+          "pattern": "[A-Za-z0-9*._-]{1,64}",
+          "hint": "an eBay username, e.g. thrift.books"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "username",
+          "to": {
+            "op": "listSellerFeedback",
+            "arg": "username"
+          }
+        },
+        {
+          "from": "username",
+          "to": {
+            "op": "searchSellerFeedback",
+            "arg": "username"
+          }
+        }
+      ]
+    },
+    {
+      "name": "listSellerFeedback",
+      "description": "Feedback buyers left a seller: rating, comment, item, price paid and when. Filter to the negative ones to see what goes wrong.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ebay.com/fdbk/feedback_profile/%7Busername%7D?filter=feedback_page:RECEIVED_AS_SELLER,period:%7Bperiod%7D,overall_rating:%7Brating%7D&sort=%7Bsort%7D&page_id=%7Bpage%7D&limit=25",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "period",
+          "at": [
+            "query:filter"
+          ],
+          "template": "feedback_page:RECEIVED_AS_SELLER,period:{period},overall_rating:{rating}"
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ebay.com/fdbk/feedback_profile/{username}?filter=feedback_page%3ARECEIVED_AS_SELLER%2Cperiod%3A{period}%2Coverall_rating%3A{rating}&sort={sort}&page_id={page}&limit=25"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ebay.com",
+        "path": "/fdbk/feedback_profile/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html;charset=utf-8",
+        "embedded": {
+          "regex": "\"feedbackView\":(\\{)"
+        },
+        "extract": "feedbackCards",
+        "pick": [
+          "feedbackId",
+          "rating=feedbackInfo.rating.name",
+          "comment=feedbackInfo.comment.textSpans[0].text",
+          "item=feedbackInfo.item.itemSummary.textSpans[0].text~^(.*?)(?: \\(#.*)?$",
+          "itemId=feedbackInfo.item.itemSummary.textSpans[1].text",
+          "price=feedbackInfo.item.itemPrice.textSpans[0].text",
+          "when=feedbackInfo.contextTime.textSpans[0].text"
+        ],
+        "key": "feedbackId"
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "the seller's eBay username, as in ebay.com/usr/NAME",
+          "example": "thrift.books",
+          "pattern": "[A-Za-z0-9*._-]{1,64}",
+          "hint": "an eBay username, e.g. thrift.books"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "page number, 25 a page",
+          "example": "2",
+          "default": "1",
+          "pattern": "[0-9]+",
+          "min": 1
+        },
+        {
+          "name": "rating",
+          "type": "string",
+          "required": false,
+          "description": "ALL (the default), POSITIVE, NEUTRAL or NEGATIVE",
+          "default": "ALL",
+          "enum": [
+            "ALL",
+            "POSITIVE",
+            "NEUTRAL",
+            "NEGATIVE"
+          ]
+        },
+        {
+          "name": "period",
+          "type": "string",
+          "required": false,
+          "description": "All, ONE_MONTH, SIX_MONTHS or TWELVE_MONTHS (the default)",
+          "default": "TWELVE_MONTHS",
+          "enum": [
+            "All",
+            "ONE_MONTH",
+            "SIX_MONTHS",
+            "TWELVE_MONTHS"
+          ]
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "TIME (newest, the default) or RELEVANCEV2",
+          "default": "TIME",
+          "enum": [
+            "TIME",
+            "RELEVANCEV2"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "username": "thrift.books",
+            "rating": "NEGATIVE",
+            "period": "SIX_MONTHS",
+            "page": "2"
+          },
+          "expect": "result",
+          "purpose": "only the negative ones of six months, page 2"
+        },
+        {
+          "args": {
+            "username": "thrift.books",
+            "rating": "NEUTRAL",
+            "period": "ONE_MONTH",
+            "sort": "RELEVANCEV2"
+          },
+          "expect": "result",
+          "purpose": "neutral, this month, by relevance"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "searchSellerFeedback",
+      "description": "Search a seller's feedback by item words or item number: what buyers paid for that item and what they said, over 5 years.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ebay.com/fdbk/feedback_profile/%7Busername%7D?filter=feedback_page:RECEIVED_AS_SELLER&q=%7Bquery%7D&sort=%7Bsort%7D&page_id=%7Bpage%7D&limit=25",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "username",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "query",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:sort"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page_id"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ebay.com/fdbk/feedback_profile/{username}?filter=feedback_page%3ARECEIVED_AS_SELLER&q={query}&sort={sort}&page_id={page}&limit=25"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ebay.com",
+        "path": "/fdbk/feedback_profile/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html;charset=utf-8",
+        "embedded": {
+          "regex": "\"feedbackView\":(\\{)"
+        },
+        "extract": "feedbackCards",
+        "pick": [
+          "feedbackId",
+          "rating=feedbackInfo.rating.name",
+          "comment=feedbackInfo.comment.textSpans[0].text",
+          "item=feedbackInfo.item.itemSummary.textSpans[0].text~^(.*?)(?: \\(#.*)?$",
+          "itemId=feedbackInfo.item.itemSummary.textSpans[1].text",
+          "price=feedbackInfo.item.itemPrice.textSpans[0].text",
+          "when=feedbackInfo.contextTime.textSpans[0].text"
+        ],
+        "key": "feedbackId"
+      },
+      "params": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "the seller's eBay username, as in ebay.com/usr/NAME",
+          "example": "thrift.books",
+          "pattern": "[A-Za-z0-9*._-]{1,64}",
+          "hint": "an eBay username, e.g. thrift.books"
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "item words or an item number",
+          "example": "hobbit"
+        },
+        {
+          "name": "page",
+          "type": "string",
+          "required": false,
+          "description": "page number, 25 a page",
+          "example": "2",
+          "default": "1",
+          "pattern": "[0-9]+",
+          "min": 1
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "description": "TIME (newest, the default) or RELEVANCEV2",
+          "default": "TIME",
+          "enum": [
+            "TIME",
+            "RELEVANCEV2"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "username": "thrift.books",
+            "query": "dune",
+            "sort": "RELEVANCEV2"
+          },
+          "expect": "result",
+          "purpose": "another item"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "listCategories",
+      "description": "eBay's top categories with the ids browseCategory takes, about 1,800 of them.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ebay.com/n/all-categories",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ebay.com/n/all-categories"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ebay.com",
+        "path": "/n/all-categories"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html;charset=utf-8",
+        "html": {
+          "items": "div.cat-container ul.sub-cats a, a.cat-url",
+          "fields": {
+            "name": "",
+            "url": "@href"
+          }
+        },
+        "pick": [
+          "name",
+          "slug=url~/b/([^/]+)/",
+          "categoryId=url~/b/[^/]+/(\\d+)/",
+          "browseId=url~/(bn_\\d+)"
+        ],
+        "key": "browseId"
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "links": [
+        {
+          "from": "slug",
+          "to": {
+            "op": "browseCategory",
+            "arg": "slug"
+          }
+        },
+        {
+          "from": "categoryId",
+          "to": {
+            "op": "browseCategory",
+            "arg": "categoryId"
+          }
+        },
+        {
+          "from": "browseId",
+          "to": {
+            "op": "browseCategory",
+            "arg": "browseId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "browseCategory",
+      "description": "The first 60 listings of a category's page with price and product rating. No filters and no second page.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ebay.com/b/%7Bslug%7D/%7BcategoryId%7D/%7BbrowseId%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "slug",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "categoryId",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "browseId",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ebay.com/b/{slug}/{categoryId}/{browseId}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ebay.com",
+        "path": "/b/*/*/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html;charset=utf-8",
+        "embedded": {
+          "regex": "application/ld\\+json[^>]*>\\s*(\\{)(?=\"description\")"
+        },
+        "extract": "about.offers.itemOffered",
+        "pick": [
+          "itemId=url~/itm/(\\d+)",
+          "title=name",
+          "price=offers.price",
+          "currency=offers.priceCurrency",
+          "productRating=aggregateRating.ratingValue",
+          "productRatingCount=aggregateRating.ratingCount",
+          "productId=url~epid=(\\d+)",
+          "url=url~^([^?]+)"
+        ],
+        "key": "itemId"
+      },
+      "params": [
+        {
+          "name": "slug",
+          "type": "string",
+          "required": true,
+          "description": "category name in its address, from listCategories",
+          "example": "Cell-Phones-Smartphones",
+          "pattern": "[A-Za-z0-9-]+"
+        },
+        {
+          "name": "categoryId",
+          "type": "string",
+          "required": true,
+          "description": "category number, from listCategories",
+          "example": "9355",
+          "pattern": "[0-9]+"
+        },
+        {
+          "name": "browseId",
+          "type": "string",
+          "required": true,
+          "description": "browse page id, from listCategories",
+          "example": "bn_320094",
+          "pattern": "bn_[0-9]+"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "slug": "Digital-Cameras",
+            "categoryId": "31388",
+            "browseId": "bn_779"
+          },
+          "expect": "result",
+          "purpose": "another category"
+        }
+      ]
+    },
+    {
+      "name": "listDeals",
+      "description": "Today's eBay deals, all or one group, with price, the price before and the discount.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.ebay.com/deals/%7Bgroup%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "accept-language": "en-US,en;q=0.9",
+          "priority": "u=0, i",
+          "sec-ch-ua": "\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"Linux\"",
+          "sec-fetch-dest": "document",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-site": "none",
+          "sec-fetch-user": "?1",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "group",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.ebay.com/deals/{group}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.ebay.com",
+        "path": "/deals/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html;charset=utf-8",
+        "html": {
+          "items": "div.dne-itemtile[data-listing-id]",
+          "fields": {
+            "itemId": "@data-listing-id",
+            "title": "h3.dne-itemtile-title@title",
+            "price": "[itemprop=price]",
+            "currency": "meta[itemprop=priceCurrency]@content",
+            "originalPrice": ".itemtile-price-strikethrough",
+            "discount": ".itemtile-price-bold",
+            "badge": ".dne-itemcard-badge-text"
+          }
+        },
+        "key": "itemId"
+      },
+      "params": [
+        {
+          "name": "group",
+          "type": "string",
+          "required": true,
+          "description": "tech, fashion, home-garden, automotive, sporting-goods, toys, collectibles, coins, sports-fan-shop, music-gear or other-deals",
+          "example": "tech",
+          "enum": [
+            "tech",
+            "fashion",
+            "home-garden",
+            "automotive",
+            "sporting-goods",
+            "toys",
+            "collectibles",
+            "coins",
+            "sports-fan-shop",
+            "music-gear",
+            "other-deals"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "group": "home-garden"
+          },
+          "expect": "result",
+          "purpose": "another group"
+        }
+      ]
+    }
+  ]
+}

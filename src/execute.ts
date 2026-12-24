@@ -18,7 +18,7 @@ import { BudgetSpent, limited, PaceConfigError, type SendBudget, sitePace } from
 import { type Changes, capChanges, changesOf } from "./changes.js";
 import { type Class, judge, signedInRead } from "./classify.js";
 import { asText, fillTemplate, templateRefs } from "./codec.js";
-import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
+import { DEADLINE, DeadlineExceeded, within, withinArgs } from "./deadline.js";
 import { getPath, MAX_PAGE_ELEMENTS, withinRange } from "./extract.js";
 import { answersFile, type FileData, fileCap, hideName, isFileRead, tierTwoOnly } from "./files.js";
 import {
@@ -284,6 +284,8 @@ export interface CallResult {
   nextPage?: string | number;
   /** true with nextPage; false when the site's answer says this is the last page; absent when it says neither */
   hasMore?: boolean;
+  /** reads with `paging.total`: how many the whole list holds by the site's own count, not how many are in `data` */
+  total?: number;
   tier?: Tier;
   healed?: boolean;
   /**
@@ -782,6 +784,7 @@ function success(a: Attempt, extra: Partial<Result> = {}): Result {
     data: a.data,
     ...(a.nextPage !== undefined ? { nextPage: a.nextPage } : {}),
     ...(a.hasMore !== undefined ? { hasMore: a.hasMore } : {}),
+    ...(a.total !== undefined ? { total: a.total } : {}),
     ...(a.truncated ? { truncated: a.truncated } : {}),
     ...extra,
   };
@@ -925,7 +928,7 @@ const slowArgs = (op: Operation, e: DeadlineExceeded) => ({
  * linear in the args, so it runs without the cost of the deadline.
  */
 export const checkingArgs = <T>(op: Pick<Operation, "params">, work: () => T): T =>
-  op.params.some((p) => p.pattern !== undefined) ? within(work, DEADLINE.args) : work();
+  op.params.some((p) => p.pattern !== undefined) ? withinArgs(work) : work();
 
 async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Session } = {}): Promise<Attempt> {
   try {
@@ -1815,6 +1818,7 @@ function shape(
       data: out.data,
       ...(out.nextPage !== undefined ? { nextPage: out.nextPage } : {}),
       ...(out.hasMore !== undefined ? { hasMore: out.hasMore } : {}),
+      ...(out.total !== undefined ? { total: out.total } : {}),
       // the stream's own cut (the view's is added below): an answer kept, and served, says it
       ...(out.truncated ? { truncated: out.truncated } : {}),
     };
@@ -1855,7 +1859,9 @@ function shape(
         truncated: out.truncated,
         nextPage: out.nextPage,
         hasMore: out.hasMore,
+        total: out.total,
       });
+  if (viewed.truncated && out.total !== undefined) viewed.truncated += `; the site counts ${out.total} in all`;
   if (viewed.truncated && out.nextPage !== undefined)
     viewed.truncated += `; nextPage starts after the last item of this page, cut or not${opts.callOnly ? "" : "; more stays on this page"}`;
   // a stream read to a bound (out.truncated) and the view's cap each say what they cut
@@ -2181,6 +2187,7 @@ async function run(
             data: hit.data,
             ...(hit.nextPage !== undefined ? { nextPage: hit.nextPage } : {}),
             ...(hit.hasMore !== undefined ? { hasMore: hit.hasMore } : {}),
+            ...(hit.total !== undefined ? { total: hit.total } : {}),
             ...(hit.truncated ? { truncated: hit.truncated } : {}),
             cached: true,
             ageMs,

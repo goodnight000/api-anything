@@ -1,0 +1,996 @@
+{
+  "name": "fda",
+  "displayName": "FDA (openFDA)",
+  "baseUrl": "https://www.fda.gov",
+  "description": "Search US recalls of drugs, food and devices, drug labels, adverse event reports, shortages and approvals.",
+  "operations": [
+    {
+      "name": "searchRecalls",
+      "description": "Search recalls of drugs, food or devices by product, firm, reason, class and date, newest report first.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.fda.gov/%7Bproduct%7D/enforcement.json?search=(%7Bquery%7D)%20AND%20report_date:%5B%7Bfrom%7D%20TO%20%7Bto%7D%5D%20AND%20classification:%22%7Bclassification%7D%22&sort=report_date:desc&skip=%7Bskip%7D&limit=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "product",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "query",
+          "at": [
+            "query:search"
+          ],
+          "template": "({query}) AND report_date:[{from} TO {to}] AND classification:\"{classification}\""
+        },
+        {
+          "param": "skip",
+          "at": [
+            "query:skip"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.fda.gov/{product}/enforcement.json?search=({query}) AND report_date:[{from} TO {to}] AND classification:\"{classification}\"&sort=report_date:desc&skip={skip}&limit={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.fda.gov",
+        "path": "/*/enforcement.json"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "recallNumber=recall_number",
+          "eventId=event_id",
+          "product=product_description",
+          "firm=recalling_firm",
+          "reason=reason_for_recall",
+          "classification",
+          "status",
+          "initiated=recall_initiation_date",
+          "classified=center_classification_date",
+          "reported=report_date",
+          "terminated=termination_date",
+          "distribution=distribution_pattern",
+          "quantity=product_quantity",
+          "codes=code_info",
+          "voluntary=voluntary_mandated",
+          "state",
+          "country"
+        ],
+        "key": "recallNumber",
+        "shape": {
+          "results[].recall_number": "string",
+          "results[].classification": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "product",
+          "type": "string",
+          "required": true,
+          "description": "drug (medicines), food (food, supplements, cosmetics) or device.",
+          "example": "drug",
+          "enum": [
+            "drug",
+            "food",
+            "device"
+          ]
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "openFDA search: words, or field:word with product_description, recalling_firm, reason_for_recall, status (Ongoing, Completed, Terminated), state or recall_number. Join with AND or OR in capitals; words side by side mean either. Phrases go in double quotes.",
+          "example": "product_description:metformin",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First report date to include, as YYYYMMDD.",
+          "default": "19000101",
+          "pattern": "[0-9]{8}",
+          "hint": "YYYYMMDD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last report date to include, as YYYYMMDD.",
+          "default": "21001231",
+          "pattern": "[0-9]{8}",
+          "hint": "YYYYMMDD"
+        },
+        {
+          "name": "classification",
+          "type": "string",
+          "required": false,
+          "description": "Class I (most serious), Class II, Class III, or Class for all three.",
+          "default": "Class",
+          "enum": [
+            "Class",
+            "Class I",
+            "Class II",
+            "Class III"
+          ]
+        },
+        {
+          "name": "skip",
+          "type": "number",
+          "required": false,
+          "description": "How many to skip: add limit to it for the next page.",
+          "example": 0,
+          "default": 0,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 0 to 25000",
+          "min": 0,
+          "max": 25000
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Recalls per page, from 1 to 1000.",
+          "example": 20,
+          "default": 20,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "product": "food",
+            "query": "reason_for_recall:listeria AND status:Ongoing",
+            "from": "20260101",
+            "to": "20261231",
+            "classification": "Class I",
+            "skip": 1,
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Every argument at once: ongoing Class I listeria food recalls of 2026."
+        },
+        {
+          "args": {
+            "product": "device",
+            "query": "\"infusion pump\"",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "Device recalls."
+        },
+        {
+          "args": {
+            "product": "drug",
+            "query": "zzqqxxwvnothing"
+          },
+          "expect": "input",
+          "purpose": "No match: the site answers 404."
+        }
+      ],
+      "paging": {
+        "param": "skip"
+      }
+    },
+    {
+      "name": "countMatches",
+      "description": "Total number of openFDA records that match a query, for recalls, labels, adverse event reports and more.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.fda.gov/%7Bcategory%7D/%7Bdataset%7D.json?search=%7Bquery%7D&limit=1",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "category",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "dataset",
+          "at": [
+            "path:1"
+          ],
+          "template": "{dataset}.json"
+        },
+        {
+          "param": "query",
+          "at": [
+            "query:search"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.fda.gov/{category}/{dataset}.json?search={query}&limit=1"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.fda.gov",
+        "path": "/*/*"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "meta.results",
+        "pick": [
+          "total"
+        ],
+        "shape": {
+          "meta.results.total": "number"
+        }
+      },
+      "params": [
+        {
+          "name": "category",
+          "type": "string",
+          "required": true,
+          "description": "drug, food or device.",
+          "example": "drug",
+          "enum": [
+            "drug",
+            "food",
+            "device"
+          ]
+        },
+        {
+          "name": "dataset",
+          "type": "string",
+          "required": true,
+          "description": "enforcement (recalls), label, event (adverse event reports), shortages, drugsfda (approvals), 510k (device clearances) or classification. Labels, shortages and approvals are drug only.",
+          "example": "enforcement",
+          "enum": [
+            "enforcement",
+            "label",
+            "event",
+            "shortages",
+            "drugsfda",
+            "510k",
+            "classification"
+          ]
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "The same query as the other operations take. Dates go in the query, such as report_date:[20240101 TO 20241231]. Join with AND or OR in capitals; words side by side mean either. Phrases go in double quotes.",
+          "example": "product_description:metformin",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "category": "drug",
+            "dataset": "event",
+            "query": "patient.drug.medicinalproduct:ozempic AND receivedate:[20240101 TO 20241231]"
+          },
+          "expect": "result",
+          "purpose": "Adverse event reports of 2024 that name Ozempic."
+        }
+      ]
+    },
+    {
+      "name": "searchLabels",
+      "description": "Find drug labels by brand, generic name, class or words of a section, newest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.fda.gov/drug/label.json?search=%7Bquery%7D&sort=effective_time:desc&skip=%7Bskip%7D&limit=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:search"
+          ]
+        },
+        {
+          "param": "skip",
+          "at": [
+            "query:skip"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.fda.gov/drug/label.json?search={query}&sort=effective_time:desc&skip={skip}&limit={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.fda.gov",
+        "path": "/drug/label.json"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "setId=set_id",
+          "brandNames=openfda.brand_name",
+          "genericNames=openfda.generic_name",
+          "manufacturer=openfda.manufacturer_name",
+          "route=openfda.route",
+          "applicationNumbers=openfda.application_number",
+          "drugClass=openfda.pharm_class_epc",
+          "effective=effective_time",
+          "purpose=purpose[0]",
+          "indications=indications_and_usage[0]"
+        ],
+        "key": "setId",
+        "shape": {
+          "results[].set_id": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "openFDA search: openfda.brand_name:, openfda.generic_name:, openfda.manufacturer_name:, openfda.pharm_class_epc:, or a section such as boxed_warning:, indications_and_usage: or drug_interactions:. Join with AND or OR in capitals; words side by side mean either. Phrases go in double quotes.",
+          "example": "openfda.generic_name:metformin",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "skip",
+          "type": "number",
+          "required": false,
+          "description": "How many to skip: add limit to it for the next page.",
+          "example": 0,
+          "default": 0,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 0 to 25000",
+          "min": 0,
+          "max": 25000
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Labels per page, from 1 to 100.",
+          "example": 10,
+          "default": 10,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "openfda.generic_name:metformin AND boxed_warning:\"lactic acidosis\"",
+            "limit": 2,
+            "skip": 1
+          },
+          "expect": "result",
+          "purpose": "A boxed warning about a class of drugs."
+        },
+        {
+          "args": {
+            "query": "zzqqxxwvnothing"
+          },
+          "expect": "input",
+          "purpose": "No match: the site answers 404."
+        }
+      ],
+      "paging": {
+        "param": "skip"
+      },
+      "links": [
+        {
+          "from": "setId",
+          "to": {
+            "op": "getLabel",
+            "arg": "setId"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getLabel",
+      "description": "Read a drug label: boxed warning, indications, dosage, contraindications, warnings, reactions, interactions and use in pregnancy.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.fda.gov/drug/label.json?search=set_id:%22%7BsetId%7D%22&limit=1",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "setId",
+          "at": [
+            "query:search"
+          ],
+          "template": "set_id:\"{setId}\""
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.fda.gov/drug/label.json?search=set_id:\"{setId}\"&limit=1"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.fda.gov",
+        "path": "/drug/label.json"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "setId=set_id",
+          "brandNames=openfda.brand_name",
+          "genericNames=openfda.generic_name",
+          "manufacturer=openfda.manufacturer_name",
+          "route=openfda.route",
+          "applicationNumbers=openfda.application_number",
+          "drugClass=openfda.pharm_class_epc",
+          "effective=effective_time",
+          "boxedWarning=boxed_warning[0]",
+          "indications=indications_and_usage[0]",
+          "dosage=dosage_and_administration[0]",
+          "dosageForms=dosage_forms_and_strengths[0]",
+          "contraindications=contraindications[0]",
+          "warnings=warnings_and_cautions[0]",
+          "warningsOlderFormat=warnings[0]",
+          "adverseReactions=adverse_reactions[0]",
+          "interactions=drug_interactions[0]",
+          "pregnancy=pregnancy[0]",
+          "activeIngredient=active_ingredient[0]",
+          "purpose=purpose[0]",
+          "overdosage=overdosage[0]",
+          "mechanism=mechanism_of_action[0]",
+          "howSupplied=how_supplied[0]"
+        ]
+      },
+      "params": [
+        {
+          "name": "setId",
+          "type": "string",
+          "required": true,
+          "description": "The setId of a searchLabels result, the DailyMed set id.",
+          "example": "42bdd912-2393-44c4-b7e0-47672ca28991",
+          "pattern": "[0-9a-fA-F-]{36}",
+          "hint": "a set id such as 42bdd912-2393-44c4-b7e0-47672ca28991"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "setId": "00000000-0000-0000-0000-000000000000"
+          },
+          "expect": "input",
+          "purpose": "No match: the site answers 404."
+        }
+      ]
+    },
+    {
+      "name": "countReactions",
+      "description": "Count adverse event reports for a drug by a field: which reactions are reported most, outcomes, ages or years.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.fda.gov/drug/event.json?search=patient.drug.medicinalproduct:%22%7Bdrug%7D%22%20AND%20receivedate:%5B%7Bfrom%7D%20TO%20%7Bto%7D%5D&count=%7Bby%7D&limit=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "drug",
+          "at": [
+            "query:search"
+          ],
+          "template": "patient.drug.medicinalproduct:\"{drug}\" AND receivedate:[{from} TO {to}]"
+        },
+        {
+          "param": "by",
+          "at": [
+            "query:count"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.fda.gov/drug/event.json?search=patient.drug.medicinalproduct:\"{drug}\" AND receivedate:[{from} TO {to}]&count={by}&limit={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.fda.gov",
+        "path": "/drug/event.json"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "value=term",
+          "reports=count"
+        ]
+      },
+      "params": [
+        {
+          "name": "drug",
+          "type": "string",
+          "required": true,
+          "description": "Brand or generic name as reports spell it.",
+          "example": "ozempic",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First report date to include, as YYYYMMDD.",
+          "default": "19000101",
+          "pattern": "[0-9]{8}",
+          "hint": "YYYYMMDD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last report date to include, as YYYYMMDD.",
+          "default": "21001231",
+          "pattern": "[0-9]{8}",
+          "hint": "YYYYMMDD"
+        },
+        {
+          "name": "by",
+          "type": "string",
+          "required": false,
+          "description": "What to count: reaction, other drugs in the reports, whether serious (1 yes, 2 no), death, sex (1 male, 2 female), reason for use, or country.",
+          "default": "patient.reaction.reactionmeddrapt.exact",
+          "enum": [
+            "patient.reaction.reactionmeddrapt.exact",
+            "patient.drug.medicinalproduct.exact",
+            "patient.drug.drugindication.exact",
+            "serious",
+            "seriousnessdeath",
+            "patient.patientsex",
+            "occurcountry.exact"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "How many values to list, most frequent first.",
+          "example": 25,
+          "default": 25,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 1000",
+          "min": 1,
+          "max": 1000
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "drug": "metformin",
+            "from": "20240101",
+            "to": "20241231",
+            "by": "serious",
+            "limit": 2
+          },
+          "expect": "result",
+          "purpose": "Every argument at once."
+        },
+        {
+          "args": {
+            "drug": "zzqqxxwvnothing"
+          },
+          "expect": "input",
+          "purpose": "No match: the site answers 404."
+        }
+      ]
+    },
+    {
+      "name": "searchAdverseEvents",
+      "description": "List single adverse event reports for a drug, newest first, with reactions, outcome, drugs and reason for use.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.fda.gov/drug/event.json?search=patient.drug.medicinalproduct:%22%7Bdrug%7D%22%20AND%20(%7Bquery%7D)%20AND%20receivedate:%5B%7Bfrom%7D%20TO%20%7Bto%7D%5D&sort=receivedate:desc&skip=%7Bskip%7D&limit=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "drug",
+          "at": [
+            "query:search"
+          ],
+          "template": "patient.drug.medicinalproduct:\"{drug}\" AND ({query}) AND receivedate:[{from} TO {to}]"
+        },
+        {
+          "param": "skip",
+          "at": [
+            "query:skip"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.fda.gov/drug/event.json?search=patient.drug.medicinalproduct:\"{drug}\" AND ({query}) AND receivedate:[{from} TO {to}]&sort=receivedate:desc&skip={skip}&limit={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.fda.gov",
+        "path": "/drug/event.json"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "reportId=safetyreportid",
+          "received=receivedate",
+          "serious",
+          "death=seriousnessdeath",
+          "hospitalization=seriousnesshospitalization",
+          "country=occurcountry",
+          "age=patient.patientonsetage",
+          "sex=patient.patientsex",
+          "reactions=patient.reaction[*].reactionmeddrapt",
+          "drugs=patient.drug[*].medicinalproduct",
+          "indications=patient.drug[*].drugindication",
+          "reporterType=primarysource.qualification"
+        ],
+        "key": "reportId",
+        "shape": {
+          "results[].safetyreportid": "string"
+        }
+      },
+      "params": [
+        {
+          "name": "drug",
+          "type": "string",
+          "required": true,
+          "description": "Brand or generic name as reports spell it.",
+          "example": "ozempic",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "description": "More conditions, such as patient.reaction.reactionmeddrapt:pancreatitis or serious:1. Join with AND or OR in capitals; words side by side mean either. Phrases go in double quotes.",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text",
+          "default": "_exists_:safetyreportid"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": false,
+          "description": "First report date to include, as YYYYMMDD.",
+          "default": "19000101",
+          "pattern": "[0-9]{8}",
+          "hint": "YYYYMMDD"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "Last report date to include, as YYYYMMDD.",
+          "default": "21001231",
+          "pattern": "[0-9]{8}",
+          "hint": "YYYYMMDD"
+        },
+        {
+          "name": "skip",
+          "type": "number",
+          "required": false,
+          "description": "How many to skip: add limit to it for the next page.",
+          "example": 0,
+          "default": 0,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 0 to 25000",
+          "min": 0,
+          "max": 25000
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Reports per page, from 1 to 100.",
+          "example": 10,
+          "default": 10,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "drug": "ozempic",
+            "query": "patient.reaction.reactionmeddrapt:pancreatitis AND serious:1",
+            "from": "20240101",
+            "to": "20241231",
+            "skip": 1,
+            "limit": 2
+          },
+          "expect": "result",
+          "purpose": "Every argument at once."
+        }
+      ],
+      "paging": {
+        "param": "skip"
+      }
+    },
+    {
+      "name": "searchShortages",
+      "description": "Search current and resolved drug shortages by name, with status, reason and dates.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.fda.gov/drug/shortages.json?search=%7Bquery%7D&skip=%7Bskip%7D&limit=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:search"
+          ]
+        },
+        {
+          "param": "skip",
+          "at": [
+            "query:skip"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.fda.gov/drug/shortages.json?search={query}&skip={skip}&limit={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.fda.gov",
+        "path": "/drug/shortages.json"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "drug=generic_name",
+          "company=company_name",
+          "status",
+          "reason=shortage_reason",
+          "availability",
+          "presentation",
+          "posted=initial_posting_date",
+          "updated=update_date",
+          "discontinued=discontinued_date",
+          "note=related_info",
+          "category=therapeutic_category"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "openFDA search: generic_name:, status: (Current, \"To Be Discontinued\", Resolved), company_name: or therapeutic_category:. Join with AND or OR in capitals; words side by side mean either. Phrases go in double quotes.",
+          "example": "status:Current",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "skip",
+          "type": "number",
+          "required": false,
+          "description": "How many to skip: add limit to it for the next page.",
+          "example": 0,
+          "default": 0,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 0 to 25000",
+          "min": 0,
+          "max": 25000
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Entries per page, from 1 to 100.",
+          "example": 20,
+          "default": 20,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "generic_name:semaglutide",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "One drug."
+        },
+        {
+          "args": {
+            "query": "zzqqxxwvnothing"
+          },
+          "expect": "input",
+          "purpose": "No match: the site answers 404."
+        }
+      ],
+      "paging": {
+        "param": "skip"
+      }
+    },
+    {
+      "name": "getApprovals",
+      "description": "Find a drug's FDA applications: products, strengths, marketing status and every approval action with its letter and label.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.fda.gov/drug/drugsfda.json?search=%7Bquery%7D&limit=%7Blimit%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "query",
+          "at": [
+            "query:search"
+          ]
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:limit"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://api.fda.gov/drug/drugsfda.json?search={query}&limit={limit}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.fda.gov",
+        "path": "/drug/drugsfda.json"
+      },
+      "response": {
+        "format": "json",
+        "contentType": "application/json",
+        "extract": "results",
+        "pick": [
+          "applicationNumber=application_number",
+          "sponsor=sponsor_name",
+          "products",
+          "submissions"
+        ]
+      },
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "openFDA search: products.brand_name:, products.active_ingredients.name:, sponsor_name: or application_number:. Join with AND or OR in capitals; words side by side mean either. Phrases go in double quotes.",
+          "example": "products.brand_name:ozempic",
+          "pattern": "(?!\\s*$)[^\\x00-\\x1f\\x7f]+",
+          "hint": "nonblank text"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Applications to return, from 1 to 100.",
+          "example": 5,
+          "default": 5,
+          "pattern": "[0-9]+",
+          "hint": "a whole number from 1 to 100",
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "query": "products.active_ingredients.name:semaglutide",
+            "limit": 2
+          },
+          "expect": "result",
+          "purpose": "By active ingredient."
+        },
+        {
+          "args": {
+            "query": "zzqqxxwvnothing"
+          },
+          "expect": "input",
+          "purpose": "No match: the site answers 404."
+        }
+      ]
+    }
+  ]
+}

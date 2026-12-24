@@ -38,7 +38,7 @@ import {
   withoutMultipartFileData,
 } from "./codec.js";
 import { acceptedConfirms, recordedConfirms } from "./confirm.js";
-import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
+import { DEADLINE, DeadlineExceeded, within, withinArgs } from "./deadline.js";
 import { capOutput, extract, tagsOf } from "./extract.js";
 import { bytesOf, isFileBody, isFileRead, mayBeFile } from "./files.js";
 import {
@@ -93,6 +93,7 @@ import {
 } from "./session.js";
 import {
   type Match,
+  mayOmit,
   type Operation,
   OperationSchema,
   type Paging,
@@ -151,9 +152,10 @@ export interface Attempt {
   reason: string;
   status?: number;
   data?: unknown;
-  /** see Judged.nextPage and Judged.hasMore */
+  /** see Judged.nextPage, Judged.hasMore and Judged.total */
   nextPage?: string | number;
   hasMore?: boolean;
+  total?: number;
   ambiguous?: boolean;
   /** the args may be the problem (data missing, or a bare 403); see Classified.missing */
   missing?: boolean;
@@ -621,7 +623,7 @@ function carriesArgs(op: Operation, e: Exchange, args: Args): boolean {
   }));
   let expected: Request;
   try {
-    expected = within(() => buildRequest(op, args, { cookies, values: sessionValuesOf(op, e) }), DEADLINE.args);
+    expected = withinArgs(() => buildRequest(op, args, { cookies, values: sessionValuesOf(op, e) }));
   } catch (x) {
     // args the op's patterns take too long to test: no exchange is shown to carry them
     if (x instanceof DeadlineExceeded) return false;
@@ -1703,6 +1705,7 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
   const checks = old?.checks?.filter((c) => Object.keys(c.args).every((k) => params.some((p) => p.name === k)));
   let operation: Operation = {
     ...learned.operation,
+    slots: keepOmit(learned.operation.slots, old?.slots),
     trigger: { ...asTriggered, ...(confirms.length ? { confirms } : {}), ...(companions ? { companions } : {}) },
     ...(description ? { description } : {}),
     ...(prior && !run2 && prior.minTier > learned.operation.minTier ? { minTier: prior.minTier } : {}),
@@ -2050,12 +2053,20 @@ function template(op: Operation, args: Args): string {
   let req = op.request;
   try {
     // one seed for both sides: generated values are no change
-    req = within(() => buildRequest(op, args, { cookies: [], values: {} }, ""), DEADLINE.args);
+    req = withinArgs(() => buildRequest(op, args, { cookies: [], values: {} }, ""));
   } catch {
     /* compare raw */
   }
   return JSON.stringify([req, op.slots, op.volatile]);
 }
+
+/** Learned slots with the op's `omit` marks: a capture shows a key that was sent, never that the site needs it left out. */
+const keepOmit = (slots: Slot[], old: Slot[] = []): Slot[] =>
+  slots.map((s) => {
+    const was = old.filter((o) => o.param !== undefined && o.param === s.param);
+    const same = was.find((o) => JSON.stringify(o.at) === JSON.stringify(s.at));
+    return mayOmit(s) && (same ?? was.find((o) => o.omit))?.omit ? { ...s, omit: true } : s;
+  });
 
 /** The op's request with each slot's `{param}` or ref template in its place: a change shows those, not values. */
 function placeholders(op: Operation): Operation["request"] {
@@ -2475,6 +2486,7 @@ export async function healOperation(
   const pinned = pickedShape(op.response);
   const candidate: Operation = {
     ...fresh,
+    slots: keepOmit(fresh.slots, op.slots),
     description: op.description,
     params: op.params,
     trigger: op.trigger,

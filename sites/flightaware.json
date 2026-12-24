@@ -1,0 +1,268 @@
+{
+  "name": "flightaware",
+  "displayName": "FlightAware",
+  "baseUrl": "https://www.flightaware.com",
+  "description": "Live flight status: departure and arrival times, gates and delays of a flight, its past and coming days, and the flights between two airports.",
+  "operations": [
+    {
+      "name": "getFlight",
+      "description": "Status of a flight today: scheduled, expected and actual gate times, terminals and gates, cancelled or diverted, and the aircraft.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.flightaware.com/live/flight/%7Bflight%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "flight",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.flightaware.com/live/flight/{flight}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.flightaware.com",
+        "path": "/live/flight/*"
+      },
+      "response": {
+        "format": "embedded",
+        "embedded": {
+          "regex": "\"flights\":\\{\"[^\"]+\":(\\{)\"activityLog\""
+        },
+        "pick": [
+          "flightId",
+          "number=iataIdent",
+          "airline=airline.shortName",
+          "status=flightStatus",
+          "cancelled",
+          "diverted",
+          "from=origin.iata",
+          "fromName=origin.friendlyName",
+          "fromCity=origin.friendlyLocation",
+          "fromTerminal=origin.terminal",
+          "fromGate=origin.gate",
+          "fromZone=origin.TZ~^:?(.+)$",
+          "to=destination.iata",
+          "toName=destination.friendlyName",
+          "toCity=destination.friendlyLocation",
+          "toTerminal=destination.terminal",
+          "toGate=destination.gate",
+          "toZone=destination.TZ~^:?(.+)$",
+          "departsScheduled=gateDepartureTimes.scheduled",
+          "departsExpected=gateDepartureTimes.estimated",
+          "departsActual=gateDepartureTimes.actual",
+          "arrivesScheduled=gateArrivalTimes.scheduled",
+          "arrivesExpected=gateArrivalTimes.estimated",
+          "arrivesActual=gateArrivalTimes.actual",
+          "aircraft=aircraft.friendlyType"
+        ]
+      },
+      "params": [
+        {
+          "name": "flight",
+          "type": "string",
+          "required": true,
+          "description": "Three-letter airline code and number: BAW286 for BA286, UAL1 for UA1, DAL1 for DL1.",
+          "example": "BAW286",
+          "pattern": "^[A-Z]{3}\\d{1,4}[A-Z]?$",
+          "hint": "the three-letter (ICAO) airline code and the number, BAW286"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "flight": "DAL1"
+          },
+          "expect": "result",
+          "purpose": "another airline"
+        }
+      ]
+    },
+    {
+      "name": "listFlightDays",
+      "description": "The same flight over the coming and past days: gate times, gates, status and aircraft of each, to judge how punctual it is.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.flightaware.com/live/flight/%7Bflight%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "flight",
+          "at": [
+            "path:2"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.flightaware.com/live/flight/{flight}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.flightaware.com",
+        "path": "/live/flight/*"
+      },
+      "response": {
+        "format": "embedded",
+        "embedded": {
+          "regex": "\"activityLog\":(\\{)"
+        },
+        "extract": "flights",
+        "pick": [
+          "flightId",
+          "status=flightStatus",
+          "cancelled",
+          "diverted",
+          "from=origin.iata",
+          "fromName=origin.friendlyName",
+          "fromCity=origin.friendlyLocation",
+          "fromTerminal=origin.terminal",
+          "fromGate=origin.gate",
+          "fromZone=origin.TZ~^:?(.+)$",
+          "to=destination.iata",
+          "toName=destination.friendlyName",
+          "toCity=destination.friendlyLocation",
+          "toTerminal=destination.terminal",
+          "toGate=destination.gate",
+          "toZone=destination.TZ~^:?(.+)$",
+          "departsScheduled=gateDepartureTimes.scheduled",
+          "departsExpected=gateDepartureTimes.estimated",
+          "departsActual=gateDepartureTimes.actual",
+          "arrivesScheduled=gateArrivalTimes.scheduled",
+          "arrivesExpected=gateArrivalTimes.estimated",
+          "arrivesActual=gateArrivalTimes.actual",
+          "aircraft=aircraftTypeFriendly"
+        ]
+      },
+      "params": [
+        {
+          "name": "flight",
+          "type": "string",
+          "required": true,
+          "description": "Three-letter airline code and number: BAW286 for BA286, UAL1 for UA1, DAL1 for DL1.",
+          "example": "BAW286",
+          "pattern": "^[A-Z]{3}\\d{1,4}[A-Z]?$",
+          "hint": "the three-letter (ICAO) airline code and the number, BAW286"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "flight": "DAL1"
+          },
+          "expect": "result",
+          "purpose": "another airline"
+        }
+      ]
+    },
+    {
+      "name": "listRouteFlights",
+      "description": "Flights between two airports from yesterday to the day after tomorrow, direct and with one stop: airline, number, local departure and arrival, duration and status.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.flightaware.com/live/findflight?origin=%7Borigin%7D&destination=%7Bdestination%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        }
+      },
+      "slots": [
+        {
+          "param": "origin",
+          "at": [
+            "query:origin"
+          ]
+        },
+        {
+          "param": "destination",
+          "at": [
+            "query:destination"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.flightaware.com/live/findflight?origin={origin}&destination={destination}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.flightaware.com",
+        "path": "/live/findflight"
+      },
+      "response": {
+        "format": "embedded",
+        "embedded": {
+          "regex": "FA\\.findflight\\.resultsContent = (\\[)"
+        },
+        "pick": [
+          "flight=flightIdent~>(\\w+)<",
+          "airline=airlineName",
+          "from=origin",
+          "to=destination",
+          "departDay=flightDepartureDay~>(\\w+)<",
+          "departs=flightDepartureTime~^([\\d:APM]+)",
+          "departZone=flightDepartureTime~tz\">(\\w+)<",
+          "arriveDay=flightArrivalDay~>(\\w+)<",
+          "arrives=flightArrivalTime~^([\\d:APM]+)",
+          "arriveZone=flightArrivalTime~tz\">(\\w+)<",
+          "status=flightStatus",
+          "aircraft=aircraftType"
+        ]
+      },
+      "params": [
+        {
+          "name": "origin",
+          "type": "string",
+          "required": true,
+          "description": "Airport code, IATA or ICAO: SEA or KSEA.",
+          "example": "KSEA",
+          "pattern": "^[A-Z]{3,4}$",
+          "hint": "an upper-case airport code"
+        },
+        {
+          "name": "destination",
+          "type": "string",
+          "required": true,
+          "description": "Airport code, IATA or ICAO.",
+          "example": "KSFO",
+          "pattern": "^[A-Z]{3,4}$",
+          "hint": "an upper-case airport code"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "origin": "EGLL",
+            "destination": "LFPG"
+          },
+          "expect": "result",
+          "purpose": "another route, by ICAO codes"
+        }
+      ]
+    }
+  ]
+}

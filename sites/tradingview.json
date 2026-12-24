@@ -2,7 +2,7 @@
   "name": "tradingview",
   "displayName": "TradingView",
   "baseUrl": "https://www.tradingview.com",
-  "description": "Public instrument metadata and U.S. sector stock discovery from TradingView documents.",
+  "description": "Stock screener over any country's listings, side-by-side comparison of named stocks, headlines, instrument details and U.S. sector lists from TradingView.",
   "operations": [
     {
       "name": "getInstrument",
@@ -161,6 +161,457 @@
           },
           "expect": "result",
           "purpose": "Held-out health-sector collection differs from both learning examples."
+        }
+      ]
+    },
+    {
+      "name": "screenStocks",
+      "description": "Screen stocks of one country or the world by any mix of price, valuation, growth, margin, size and technical conditions, sorted, with currency.",
+      "request": {
+        "method": "POST",
+        "url": "https://scanner.tradingview.com/%7Bmarket%7D/scan",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"columns\":[\"description\",\"exchange\",\"type\",\"close\",\"currency\",\"change\",\"volume\",\"update_mode\",\"market_cap_basic\",\"fundamental_currency_code\",\"price_earnings_ttm\",\"price_sales_current\",\"enterprise_value_ebitda_ttm\",\"total_revenue_ttm\",\"total_revenue_yoy_growth_ttm\",\"earnings_per_share_diluted_ttm\",\"earnings_per_share_diluted_yoy_growth_ttm\",\"gross_margin_ttm\",\"operating_margin_ttm\",\"net_margin_ttm\",\"return_on_equity_fq\",\"debt_to_equity_fq\",\"dividends_yield_current\",\"sector\",\"industry\",\"recommendation_mark\",\"Perf.Y\",\"earnings_release_next_date\",\"fiscal_period_end_current\"],\"options\":{\"lang\":\"en\"},\"filter\":[],\"sort\":{\"sortBy\":\"market_cap_basic\",\"sortOrder\":\"desc\"},\"range\":[0,25]}"
+      },
+      "slots": [
+        {
+          "param": "market",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "filter",
+          "at": [
+            "body",
+            "json:/filter"
+          ]
+        },
+        {
+          "param": "sortBy",
+          "at": [
+            "body",
+            "json:/sort/sortBy"
+          ]
+        },
+        {
+          "param": "order",
+          "at": [
+            "body",
+            "json:/sort/sortOrder"
+          ]
+        },
+        {
+          "param": "from",
+          "at": [
+            "body",
+            "json:/range/0"
+          ]
+        },
+        {
+          "param": "to",
+          "at": [
+            "body",
+            "json:/range/1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.tradingview.com/screener/"
+      },
+      "match": {
+        "method": "POST",
+        "host": "scanner.tradingview.com",
+        "path": "/*/scan"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "symbol=s",
+          "name=d[0]",
+          "exchange=d[1]",
+          "type=d[2]",
+          "price=d[3]",
+          "currency=d[4]",
+          "changePercent=d[5]",
+          "volume=d[6]",
+          "dataDelay=d[7]",
+          "marketCap=d[8]",
+          "statementCurrency=d[9]",
+          "pe=d[10]",
+          "priceToSales=d[11]",
+          "evToEbitda=d[12]",
+          "revenueTtm=d[13]",
+          "revenueGrowthPercent=d[14]",
+          "epsTtm=d[15]",
+          "epsGrowthPercent=d[16]",
+          "grossMarginPercent=d[17]",
+          "operatingMarginPercent=d[18]",
+          "netMarginPercent=d[19]",
+          "roePercent=d[20]",
+          "debtToEquity=d[21]",
+          "dividendYieldPercent=d[22]",
+          "sector=d[23]",
+          "industry=d[24]",
+          "analystRating=d[25]",
+          "yearChangePercent=d[26]",
+          "nextEarningsSeconds=d[27]",
+          "lastFiscalPeriodEndSeconds=d[28]"
+        ],
+        "shape": {
+          "data[].s": "string",
+          "data[].d": "array"
+        },
+        "key": "symbol"
+      },
+      "params": [
+        {
+          "name": "market",
+          "type": "string",
+          "required": false,
+          "description": "Country of listing: america, india, uk, germany, france, japan, canada, australia, brazil, hongkong, korea, or global for all.",
+          "default": "america",
+          "pattern": "[a-z]+",
+          "hint": "a market in lower case, such as america"
+        },
+        {
+          "name": "filter",
+          "type": "array",
+          "required": false,
+          "description": "Conditions that must all hold: a JSON array of {\"left\": field, \"operation\": greater, less, egreater, eless, equal, nequal, in_range, \"right\": value or [low, high]}. Amounts are plain numbers, percents such as 20.",
+          "default": [],
+          "example": [
+            {
+              "left": "market_cap_basic",
+              "operation": "greater",
+              "right": 10000000000
+            },
+            {
+              "left": "price_earnings_ttm",
+              "operation": "in_range",
+              "right": [
+                5,
+                15
+              ]
+            },
+            {
+              "left": "total_revenue_yoy_growth_ttm",
+              "operation": "greater",
+              "right": 20
+            }
+          ]
+        },
+        {
+          "name": "sortBy",
+          "type": "string",
+          "required": false,
+          "description": "Field to sort by.",
+          "default": "market_cap_basic",
+          "pattern": "[A-Za-z0-9_.|]+",
+          "hint": "one field name"
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "description": "desc puts the largest first.",
+          "default": "desc",
+          "enum": [
+            "desc",
+            "asc"
+          ]
+        },
+        {
+          "name": "from",
+          "type": "number",
+          "required": false,
+          "description": "First row, counted from 0.",
+          "default": 0,
+          "min": 0
+        },
+        {
+          "name": "to",
+          "type": "number",
+          "required": false,
+          "description": "Row to stop before: from 0 to 25 gives 25 rows.",
+          "default": 25,
+          "min": 1,
+          "max": 10000,
+          "example": 5
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "market": "india",
+            "sortBy": "total_revenue_yoy_growth_ttm",
+            "order": "asc",
+            "from": 3,
+            "to": 6
+          },
+          "expect": "result",
+          "purpose": "another market, sort, direction and page"
+        }
+      ]
+    },
+    {
+      "name": "countStocks",
+      "description": "How many stocks meet a set of screener conditions.",
+      "request": {
+        "method": "POST",
+        "url": "https://scanner.tradingview.com/%7Bmarket%7D/scan",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"columns\":[\"name\"],\"filter\":[],\"range\":[0,1]}"
+      },
+      "slots": [
+        {
+          "param": "market",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "filter",
+          "at": [
+            "body",
+            "json:/filter"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.tradingview.com/screener/"
+      },
+      "match": {
+        "method": "POST",
+        "host": "scanner.tradingview.com",
+        "path": "/*/scan"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "total=totalCount"
+        ],
+        "shape": {
+          "totalCount": "number"
+        }
+      },
+      "params": [
+        {
+          "name": "market",
+          "type": "string",
+          "required": false,
+          "description": "Country of listing: america, india, uk, germany, france, japan, canada, australia, brazil, hongkong, korea, or global for all.",
+          "default": "america",
+          "pattern": "[a-z]+",
+          "hint": "a market in lower case, such as america"
+        },
+        {
+          "name": "filter",
+          "type": "array",
+          "required": false,
+          "description": "Conditions that must all hold: a JSON array of {\"left\": field, \"operation\": greater, less, egreater, eless, equal, nequal, in_range, \"right\": value or [low, high]}. Amounts are plain numbers, percents such as 20.",
+          "default": [],
+          "example": [
+            {
+              "left": "market_cap_basic",
+              "operation": "greater",
+              "right": 10000000000
+            },
+            {
+              "left": "price_earnings_ttm",
+              "operation": "in_range",
+              "right": [
+                5,
+                15
+              ]
+            },
+            {
+              "left": "total_revenue_yoy_growth_ttm",
+              "operation": "greater",
+              "right": 20
+            }
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "market": "india"
+          },
+          "expect": "result",
+          "purpose": "every stock listed in India"
+        }
+      ]
+    },
+    {
+      "name": "compareStocks",
+      "description": "The same figures for the tickers you name, side by side: price, valuation, growth, margins, returns, debt and sector.",
+      "request": {
+        "method": "POST",
+        "url": "https://scanner.tradingview.com/global/scan",
+        "headers": {
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "body": "{\"columns\":[\"description\",\"exchange\",\"type\",\"close\",\"currency\",\"change\",\"volume\",\"update_mode\",\"market_cap_basic\",\"fundamental_currency_code\",\"price_earnings_ttm\",\"price_sales_current\",\"enterprise_value_ebitda_ttm\",\"total_revenue_ttm\",\"total_revenue_yoy_growth_ttm\",\"earnings_per_share_diluted_ttm\",\"earnings_per_share_diluted_yoy_growth_ttm\",\"gross_margin_ttm\",\"operating_margin_ttm\",\"net_margin_ttm\",\"return_on_equity_fq\",\"debt_to_equity_fq\",\"dividends_yield_current\",\"sector\",\"industry\",\"recommendation_mark\",\"Perf.Y\",\"earnings_release_next_date\",\"fiscal_period_end_current\"],\"options\":{\"lang\":\"en\"},\"symbols\":{\"tickers\":[\"NASDAQ:AAPL\"]}}"
+      },
+      "slots": [
+        {
+          "param": "tickers",
+          "at": [
+            "body",
+            "json:/symbols/tickers"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.tradingview.com/screener/"
+      },
+      "match": {
+        "method": "POST",
+        "host": "scanner.tradingview.com",
+        "path": "/global/scan"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "symbol=s",
+          "name=d[0]",
+          "exchange=d[1]",
+          "type=d[2]",
+          "price=d[3]",
+          "currency=d[4]",
+          "changePercent=d[5]",
+          "volume=d[6]",
+          "dataDelay=d[7]",
+          "marketCap=d[8]",
+          "statementCurrency=d[9]",
+          "pe=d[10]",
+          "priceToSales=d[11]",
+          "evToEbitda=d[12]",
+          "revenueTtm=d[13]",
+          "revenueGrowthPercent=d[14]",
+          "epsTtm=d[15]",
+          "epsGrowthPercent=d[16]",
+          "grossMarginPercent=d[17]",
+          "operatingMarginPercent=d[18]",
+          "netMarginPercent=d[19]",
+          "roePercent=d[20]",
+          "debtToEquity=d[21]",
+          "dividendYieldPercent=d[22]",
+          "sector=d[23]",
+          "industry=d[24]",
+          "analystRating=d[25]",
+          "yearChangePercent=d[26]",
+          "nextEarningsSeconds=d[27]",
+          "lastFiscalPeriodEndSeconds=d[28]"
+        ],
+        "shape": {
+          "data[].s": "string",
+          "data[].d": "array"
+        },
+        "key": "symbol"
+      },
+      "params": [
+        {
+          "name": "tickers",
+          "type": "array",
+          "required": true,
+          "description": "JSON array of tickers with their exchange: [\"NASDAQ:NVDA\",\"NYSE:KO\"].",
+          "example": [
+            "NASDAQ:NVDA",
+            "NYSE:KO",
+            "XETR:SAP"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false
+    },
+    {
+      "name": "getNews",
+      "description": "Latest headlines about an instrument, newest first, with provider and time.",
+      "request": {
+        "method": "GET",
+        "url": "https://news-mediator.tradingview.com/public/view/v1/symbol?filter=lang:en&filter=symbol:%7Bticker%7D&client=overview",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "ticker",
+          "at": [
+            "query[1]:filter"
+          ],
+          "template": "symbol:{ticker}"
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.tradingview.com/symbols/{ticker}/news/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "news-mediator.tradingview.com",
+        "path": "/public/view/v1/symbol"
+      },
+      "response": {
+        "format": "json",
+        "extract": "items",
+        "pick": [
+          "title",
+          "publishedSeconds=published",
+          "provider=provider.name",
+          "path=storyPath",
+          "link",
+          "paywall"
+        ],
+        "shape": {
+          "items[].title": "string",
+          "items[].published": "number"
+        }
+      },
+      "params": [
+        {
+          "name": "ticker",
+          "type": "string",
+          "required": true,
+          "description": "Exchange and ticker, as symbol in the screener.",
+          "example": "NASDAQ:NVDA",
+          "pattern": "[A-Z0-9_]+:[A-Z0-9.!/_-]+",
+          "hint": "EXCHANGE:TICKER, such as NASDAQ:NVDA"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "ticker": "NYSE:KO"
+          },
+          "expect": "result",
+          "purpose": "another company"
         }
       ]
     }

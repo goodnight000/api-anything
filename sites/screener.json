@@ -1,0 +1,912 @@
+{
+  "name": "screener",
+  "displayName": "Screener.in",
+  "baseUrl": "https://www.screener.in",
+  "description": "Financials of Indian listed companies: ten years of profit and loss, balance sheet, cash flow and ratios, quarterly results, shareholding, peers, price and valuation history, and public stock screens.",
+  "operations": [
+    {
+      "name": "searchCompanies",
+      "description": "Find an Indian listed company by name or symbol. The first 8 matches.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.screener.in/api/company/search/?q=%7Bq%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "q",
+          "at": [
+            "query:q"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.screener.in/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.screener.in",
+        "path": "/api/company/search/"
+      },
+      "response": {
+        "format": "json",
+        "extract": ".",
+        "pick": [
+          "company=url~^/company/(.+)/$",
+          "name",
+          "id"
+        ],
+        "key": "company"
+      },
+      "params": [
+        {
+          "name": "q",
+          "type": "string",
+          "required": true,
+          "description": "Company name or symbol.",
+          "example": "infosys"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "q": "tata"
+          },
+          "expect": "result",
+          "purpose": "several companies"
+        },
+        {
+          "args": {
+            "q": "zzqqxxnomatch"
+          },
+          "expect": "empty",
+          "purpose": "nothing has this name"
+        }
+      ],
+      "links": [
+        {
+          "from": "company",
+          "to": {
+            "op": "getCompany",
+            "arg": "company"
+          }
+        },
+        {
+          "from": "company",
+          "to": {
+            "op": "getProfitAndLoss",
+            "arg": "company"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "getHistory",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getCompany",
+      "description": "A company's price with its date, market cap, P/E, book value, dividend yield, ROCE and ROE, what it does, and the site's list of pros and cons.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.screener.in/company/%7Bcompany%7D/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.screener.in/company/{company}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.screener.in",
+        "path": "/company/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "main",
+          "fields": {
+            "name": "h1",
+            "priceAsOf": "#top .font-size-11.ink-600",
+            "dayChange": "#top .font-size-12",
+            "ratios": "all:#top-ratios li",
+            "about": ".company-profile .about",
+            "keyPoints": ".company-profile .commentary",
+            "pros": "all:#analysis .pros li",
+            "cons": "all:#analysis .cons li",
+            "growth": "all:.ranges-table",
+            "links": "all:.company-links a@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "Company as searchCompanies returns it: SYMBOL/consolidated for group figures, or SYMBOL alone for standalone ones. Use the form the search gives.",
+          "example": "TCS/consolidated",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9&_-]{0,24}(?:/consolidated)?",
+          "hint": "a company from searchCompanies, such as TCS/consolidated or TATAELXSI"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "INFY/consolidated"
+          },
+          "expect": "result",
+          "purpose": "another company"
+        },
+        {
+          "args": {
+            "company": "ZZZZ"
+          },
+          "expect": "input",
+          "purpose": "no such symbol"
+        }
+      ]
+    },
+    {
+      "name": "getQuarterlyResults",
+      "description": "Sales, expenses, operating profit and margin, net profit and EPS for about the last 13 quarters.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.screener.in/company/%7Bcompany%7D/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.screener.in/company/{company}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.screener.in",
+        "path": "/company/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "#quarters div:has(> p.sub), #quarters table.data-table tr",
+          "fields": {
+            "label": "p.sub, td:first-child",
+            "p1": "td:nth-child(2), th:nth-child(2)",
+            "p2": "td:nth-child(3), th:nth-child(3)",
+            "p3": "td:nth-child(4), th:nth-child(4)",
+            "p4": "td:nth-child(5), th:nth-child(5)",
+            "p5": "td:nth-child(6), th:nth-child(6)",
+            "p6": "td:nth-child(7), th:nth-child(7)",
+            "p7": "td:nth-child(8), th:nth-child(8)",
+            "p8": "td:nth-child(9), th:nth-child(9)",
+            "p9": "td:nth-child(10), th:nth-child(10)",
+            "p10": "td:nth-child(11), th:nth-child(11)",
+            "p11": "td:nth-child(12), th:nth-child(12)",
+            "p12": "td:nth-child(13), th:nth-child(13)",
+            "p13": "td:nth-child(14), th:nth-child(14)",
+            "p14": "td:nth-child(15), th:nth-child(15)",
+            "p15": "td:nth-child(16), th:nth-child(16)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "Company as searchCompanies returns it: SYMBOL/consolidated for group figures, or SYMBOL alone for standalone ones. Use the form the search gives.",
+          "example": "TCS/consolidated",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9&_-]{0,24}(?:/consolidated)?",
+          "hint": "a company from searchCompanies, such as TCS/consolidated or TATAELXSI"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "TATAELXSI"
+          },
+          "expect": "result",
+          "purpose": "a company with standalone figures only"
+        }
+      ]
+    },
+    {
+      "name": "getProfitAndLoss",
+      "description": "Yearly sales, expenses, operating profit and margin, net profit, EPS and dividend payout for about 12 years, plus the trailing twelve months.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.screener.in/company/%7Bcompany%7D/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.screener.in/company/{company}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.screener.in",
+        "path": "/company/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "#profit-loss div:has(> p.sub), #profit-loss table.data-table tr",
+          "fields": {
+            "label": "p.sub, td:first-child",
+            "p1": "td:nth-child(2), th:nth-child(2)",
+            "p2": "td:nth-child(3), th:nth-child(3)",
+            "p3": "td:nth-child(4), th:nth-child(4)",
+            "p4": "td:nth-child(5), th:nth-child(5)",
+            "p5": "td:nth-child(6), th:nth-child(6)",
+            "p6": "td:nth-child(7), th:nth-child(7)",
+            "p7": "td:nth-child(8), th:nth-child(8)",
+            "p8": "td:nth-child(9), th:nth-child(9)",
+            "p9": "td:nth-child(10), th:nth-child(10)",
+            "p10": "td:nth-child(11), th:nth-child(11)",
+            "p11": "td:nth-child(12), th:nth-child(12)",
+            "p12": "td:nth-child(13), th:nth-child(13)",
+            "p13": "td:nth-child(14), th:nth-child(14)",
+            "p14": "td:nth-child(15), th:nth-child(15)",
+            "p15": "td:nth-child(16), th:nth-child(16)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "Company as searchCompanies returns it: SYMBOL/consolidated for group figures, or SYMBOL alone for standalone ones. Use the form the search gives.",
+          "example": "TCS/consolidated",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9&_-]{0,24}(?:/consolidated)?",
+          "hint": "a company from searchCompanies, such as TCS/consolidated or TATAELXSI"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "TATAELXSI"
+          },
+          "expect": "result",
+          "purpose": "a company with standalone figures only"
+        }
+      ]
+    },
+    {
+      "name": "getBalanceSheet",
+      "description": "Yearly equity, reserves, borrowings, liabilities, fixed assets, investments and total assets for about 12 years.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.screener.in/company/%7Bcompany%7D/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.screener.in/company/{company}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.screener.in",
+        "path": "/company/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "#balance-sheet div:has(> p.sub), #balance-sheet table.data-table tr",
+          "fields": {
+            "label": "p.sub, td:first-child",
+            "p1": "td:nth-child(2), th:nth-child(2)",
+            "p2": "td:nth-child(3), th:nth-child(3)",
+            "p3": "td:nth-child(4), th:nth-child(4)",
+            "p4": "td:nth-child(5), th:nth-child(5)",
+            "p5": "td:nth-child(6), th:nth-child(6)",
+            "p6": "td:nth-child(7), th:nth-child(7)",
+            "p7": "td:nth-child(8), th:nth-child(8)",
+            "p8": "td:nth-child(9), th:nth-child(9)",
+            "p9": "td:nth-child(10), th:nth-child(10)",
+            "p10": "td:nth-child(11), th:nth-child(11)",
+            "p11": "td:nth-child(12), th:nth-child(12)",
+            "p12": "td:nth-child(13), th:nth-child(13)",
+            "p13": "td:nth-child(14), th:nth-child(14)",
+            "p14": "td:nth-child(15), th:nth-child(15)",
+            "p15": "td:nth-child(16), th:nth-child(16)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "Company as searchCompanies returns it: SYMBOL/consolidated for group figures, or SYMBOL alone for standalone ones. Use the form the search gives.",
+          "example": "TCS/consolidated",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9&_-]{0,24}(?:/consolidated)?",
+          "hint": "a company from searchCompanies, such as TCS/consolidated or TATAELXSI"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "TATAELXSI"
+          },
+          "expect": "result",
+          "purpose": "a company with standalone figures only"
+        }
+      ]
+    },
+    {
+      "name": "getCashFlow",
+      "description": "Yearly cash from operating, investing and financing activity, and free cash flow.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.screener.in/company/%7Bcompany%7D/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.screener.in/company/{company}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.screener.in",
+        "path": "/company/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "#cash-flow div:has(> p.sub), #cash-flow table.data-table tr",
+          "fields": {
+            "label": "p.sub, td:first-child",
+            "p1": "td:nth-child(2), th:nth-child(2)",
+            "p2": "td:nth-child(3), th:nth-child(3)",
+            "p3": "td:nth-child(4), th:nth-child(4)",
+            "p4": "td:nth-child(5), th:nth-child(5)",
+            "p5": "td:nth-child(6), th:nth-child(6)",
+            "p6": "td:nth-child(7), th:nth-child(7)",
+            "p7": "td:nth-child(8), th:nth-child(8)",
+            "p8": "td:nth-child(9), th:nth-child(9)",
+            "p9": "td:nth-child(10), th:nth-child(10)",
+            "p10": "td:nth-child(11), th:nth-child(11)",
+            "p11": "td:nth-child(12), th:nth-child(12)",
+            "p12": "td:nth-child(13), th:nth-child(13)",
+            "p13": "td:nth-child(14), th:nth-child(14)",
+            "p14": "td:nth-child(15), th:nth-child(15)",
+            "p15": "td:nth-child(16), th:nth-child(16)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "Company as searchCompanies returns it: SYMBOL/consolidated for group figures, or SYMBOL alone for standalone ones. Use the form the search gives.",
+          "example": "TCS/consolidated",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9&_-]{0,24}(?:/consolidated)?",
+          "hint": "a company from searchCompanies, such as TCS/consolidated or TATAELXSI"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "TATAELXSI"
+          },
+          "expect": "result",
+          "purpose": "a company with standalone figures only"
+        }
+      ]
+    },
+    {
+      "name": "getRatios",
+      "description": "Yearly debtor, inventory and payable days, cash conversion cycle, working capital days and ROCE.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.screener.in/company/%7Bcompany%7D/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.screener.in/company/{company}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.screener.in",
+        "path": "/company/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "#ratios table.data-table tr",
+          "fields": {
+            "label": "p.sub, td:first-child",
+            "p1": "td:nth-child(2), th:nth-child(2)",
+            "p2": "td:nth-child(3), th:nth-child(3)",
+            "p3": "td:nth-child(4), th:nth-child(4)",
+            "p4": "td:nth-child(5), th:nth-child(5)",
+            "p5": "td:nth-child(6), th:nth-child(6)",
+            "p6": "td:nth-child(7), th:nth-child(7)",
+            "p7": "td:nth-child(8), th:nth-child(8)",
+            "p8": "td:nth-child(9), th:nth-child(9)",
+            "p9": "td:nth-child(10), th:nth-child(10)",
+            "p10": "td:nth-child(11), th:nth-child(11)",
+            "p11": "td:nth-child(12), th:nth-child(12)",
+            "p12": "td:nth-child(13), th:nth-child(13)",
+            "p13": "td:nth-child(14), th:nth-child(14)",
+            "p14": "td:nth-child(15), th:nth-child(15)",
+            "p15": "td:nth-child(16), th:nth-child(16)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "Company as searchCompanies returns it: SYMBOL/consolidated for group figures, or SYMBOL alone for standalone ones. Use the form the search gives.",
+          "example": "TCS/consolidated",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9&_-]{0,24}(?:/consolidated)?",
+          "hint": "a company from searchCompanies, such as TCS/consolidated or TATAELXSI"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "TATAELXSI"
+          },
+          "expect": "result",
+          "purpose": "a company with standalone figures only"
+        }
+      ]
+    },
+    {
+      "name": "getShareholding",
+      "description": "Percent held by promoters, foreign and domestic institutions, government and the public, by quarter, with the number of shareholders.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.screener.in/company/%7Bcompany%7D/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "company",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.screener.in/company/{company}/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.screener.in",
+        "path": "/company/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "#quarterly-shp tr",
+          "fields": {
+            "label": "td:first-child",
+            "p1": "td:nth-child(2), th:nth-child(2)",
+            "p2": "td:nth-child(3), th:nth-child(3)",
+            "p3": "td:nth-child(4), th:nth-child(4)",
+            "p4": "td:nth-child(5), th:nth-child(5)",
+            "p5": "td:nth-child(6), th:nth-child(6)",
+            "p6": "td:nth-child(7), th:nth-child(7)",
+            "p7": "td:nth-child(8), th:nth-child(8)",
+            "p8": "td:nth-child(9), th:nth-child(9)",
+            "p9": "td:nth-child(10), th:nth-child(10)",
+            "p10": "td:nth-child(11), th:nth-child(11)",
+            "p11": "td:nth-child(12), th:nth-child(12)",
+            "p12": "td:nth-child(13), th:nth-child(13)",
+            "p13": "td:nth-child(14), th:nth-child(14)",
+            "p14": "td:nth-child(15), th:nth-child(15)",
+            "p15": "td:nth-child(16), th:nth-child(16)"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "Company as searchCompanies returns it: SYMBOL/consolidated for group figures, or SYMBOL alone for standalone ones. Use the form the search gives.",
+          "example": "TCS/consolidated",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9&_-]{0,24}(?:/consolidated)?",
+          "hint": "a company from searchCompanies, such as TCS/consolidated or TATAELXSI"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "company": "INFY/consolidated"
+          },
+          "expect": "result",
+          "purpose": "a company with few promoters"
+        }
+      ]
+    },
+    {
+      "name": "getHistory",
+      "description": "Daily price with moving averages and volume, or a valuation measure with its median, over days or years.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.screener.in/api/company/%7Bid%7D/chart/?q=%7Bmetrics%7D&days=%7Bdays%7D&consolidated=%7Bconsolidated%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:2"
+          ]
+        },
+        {
+          "param": "metrics",
+          "at": [
+            "query:q"
+          ]
+        },
+        {
+          "param": "days",
+          "at": [
+            "query:days"
+          ]
+        },
+        {
+          "param": "consolidated",
+          "at": [
+            "query:consolidated"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.screener.in/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.screener.in",
+        "path": "/api/company/*/chart/"
+      },
+      "response": {
+        "format": "json",
+        "extract": "datasets",
+        "pick": [
+          "metric",
+          "label",
+          "values"
+        ],
+        "shape": {
+          "datasets[].metric": "string",
+          "datasets[].values": "array"
+        }
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "number",
+          "required": true,
+          "description": "The id searchCompanies returns.",
+          "example": 3365
+        },
+        {
+          "name": "metrics",
+          "type": "string",
+          "required": false,
+          "description": "Which series.",
+          "default": "Price-DMA50-DMA200-Volume",
+          "enum": [
+            "Price-DMA50-DMA200-Volume",
+            "Price to Earning-Median PE-EPS",
+            "GPM-OPM-NPM-Quarter Sales",
+            "EV Multiple-Median EV Multiple-EBITDA",
+            "Price to book value-Median PBV-Book value",
+            "Market Cap to Sales-Median Market Cap to Sales-Sales"
+          ]
+        },
+        {
+          "name": "days",
+          "type": "number",
+          "required": false,
+          "description": "Days back from today.",
+          "default": 30,
+          "min": 1,
+          "max": 10000
+        },
+        {
+          "name": "consolidated",
+          "type": "string",
+          "required": false,
+          "description": "true for group figures, false for standalone.",
+          "default": "true",
+          "enum": [
+            "true",
+            "false"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": 1489,
+            "metrics": "Price to Earning-Median PE-EPS",
+            "days": 1095,
+            "consolidated": "false"
+          },
+          "expect": "result",
+          "purpose": "another company, a valuation measure, three years, standalone"
+        }
+      ]
+    },
+    {
+      "name": "listScreens",
+      "description": "The site's popular ready-made stock screens with what each looks for.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.screener.in/screens/",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.screener.in/screens/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.screener.in",
+        "path": "/screens/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "li:has(> a[href^=\"/screens/\"])",
+          "fields": {
+            "name": "strong",
+            "description": "span.sub",
+            "url": "a@href"
+          }
+        },
+        "pick": [
+          "screen=url~/screens/(\\d+/[^/]+)/",
+          "name",
+          "description"
+        ]
+      },
+      "params": [],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [],
+      "links": [
+        {
+          "from": "screen",
+          "to": {
+            "op": "getScreen",
+            "arg": "screen"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getScreen",
+      "description": "The companies a public screen finds now, 25 a page, with price, P/E, market cap, dividend yield, quarterly profit and sales and their growth, and ROCE.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.screener.in/screens/%7Bscreen%7D/?page=%7Bpage%7D",
+        "headers": {
+          "accept": "text/html"
+        }
+      },
+      "slots": [
+        {
+          "param": "screen",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.screener.in/screens/{screen}/?page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.screener.in",
+        "path": "/screens/*/"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html",
+        "html": {
+          "items": "div:has(> [data-page-info]), table.data-table tr",
+          "fields": {
+            "found": "[data-page-info]",
+            "rank": "td:first-child",
+            "name": "td:nth-child(2) a",
+            "url": "td:nth-child(2) a@href",
+            "c1": "td:nth-child(3), th:nth-child(3)",
+            "c2": "td:nth-child(4), th:nth-child(4)",
+            "c3": "td:nth-child(5), th:nth-child(5)",
+            "c4": "td:nth-child(6), th:nth-child(6)",
+            "c5": "td:nth-child(7), th:nth-child(7)",
+            "c6": "td:nth-child(8), th:nth-child(8)",
+            "c7": "td:nth-child(9), th:nth-child(9)",
+            "c8": "td:nth-child(10), th:nth-child(10)",
+            "c9": "td:nth-child(11), th:nth-child(11)",
+            "c10": "td:nth-child(12), th:nth-child(12)",
+            "c11": "td:nth-child(13), th:nth-child(13)",
+            "c12": "td:nth-child(14), th:nth-child(14)"
+          }
+        },
+        "pick": [
+          "found",
+          "rank",
+          "name",
+          "company=url~/company/(.+)/$",
+          "c1",
+          "c2",
+          "c3",
+          "c4",
+          "c5",
+          "c6",
+          "c7",
+          "c8",
+          "c9",
+          "c10",
+          "c11",
+          "c12"
+        ]
+      },
+      "params": [
+        {
+          "name": "screen",
+          "type": "string",
+          "required": true,
+          "description": "Screen as listScreens returns it, or the part of any public screen's address after /screens/.",
+          "example": "71064/all-stocks",
+          "pattern": "\\d+/[a-z0-9-]+",
+          "hint": "number/name, such as 71064/all-stocks"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 1.",
+          "default": 1,
+          "min": 1,
+          "example": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "screen": "59/magic-formula"
+          },
+          "expect": "result",
+          "purpose": "another screen"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    }
+  ]
+}

@@ -10,7 +10,7 @@ import { type Proof, recordCases } from "./checks.js";
 import { botWall, consentReason, judge } from "./classify.js";
 import { cleanCall } from "./clean.js";
 import { asText } from "./codec.js";
-import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
+import { DEADLINE, DeadlineExceeded, within, withinArgs } from "./deadline.js";
 import { siteOf, slugOf } from "./domain.js";
 import { call, type NextCall } from "./execute.js";
 import { capOutput, extract } from "./extract.js";
@@ -132,6 +132,8 @@ export interface LearnSiteResult {
   /** the page after `data`: pass it as the paging param (see CallResult.nextPage) */
   nextPage?: string | number;
   hasMore?: boolean;
+  /** see CallResult.total */
+  total?: number;
   alternatives?: Choice[];
   proof?: {
     holdout: { args: Args; ok: boolean; class: string; tier?: 1 | 2 | 3; reason?: string };
@@ -316,13 +318,13 @@ function asExample(op: Operation, args: Args): Operation {
   const params = { ...op, slots: op.slots.filter((s) => s.param !== undefined) };
   return {
     ...op,
-    request: within(() => buildRequest(params, args, none), DEADLINE.args),
+    request: withinArgs(() => buildRequest(params, args, none)),
     // a lookup carries the args too: run 1's would say what the user asked
     slots: op.slots.map((s) =>
       s.from
         ? {
             ...s,
-            from: { ...s.from, request: within(() => buildRequest(lookupOp(op, s.from!), args, none), DEADLINE.args) },
+            from: { ...s.from, request: withinArgs(() => buildRequest(lookupOp(op, s.from!), args, none)) },
           }
         : s,
     ),
@@ -1057,6 +1059,7 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
     ...(paged ? { paging: { ...paged.paging, auto: paged.auto } } : {}),
     ...(j.nextPage !== undefined ? { nextPage: j.nextPage } : {}),
     ...(j.hasMore !== undefined ? { hasMore: j.hasMore } : {}),
+    ...(j.total !== undefined ? { total: j.total } : {}),
     alternatives,
     proof,
     shared,

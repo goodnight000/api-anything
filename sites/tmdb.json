@@ -2,7 +2,7 @@
   "name": "tmdb",
   "displayName": "The Movie Database",
   "baseUrl": "https://www.themoviedb.org",
-  "description": "Search public movie, television and person listings on The Movie Database.",
+  "description": "Films, series and people on The Movie Database: search, details with scores and votes, cast, where to watch by country, episodes, popular and top rated lists, and reviews.",
   "operations": [
     {
       "name": "search",
@@ -81,6 +81,617 @@
           "expect": "input"
         }
       ]
+    },
+    {
+      "name": "getTitle",
+      "description": "One film or series: name, overview, release or first and last air date, running time or episode count, genres, countries, score out of 10 with its vote count, director, leading actors, and its IMDb and other pages.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.themoviedb.org/%7BmediaType%7D/%7Bid%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "mediaType",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.themoviedb.org/{mediaType}/{id}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.themoviedb.org",
+        "path": "/*/*"
+      },
+      "response": {
+        "format": "embedded",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "name",
+          "type=[\"@type\"]",
+          "overview=description",
+          "released=datePublished",
+          "firstAired=startDate",
+          "lastAired=endDate",
+          "duration",
+          "episodes=numberOfEpisodes",
+          "genres=genre",
+          "countries=countryOfOrigin[*].name",
+          "score=aggregateRating.ratingValue",
+          "votes=aggregateRating.ratingCount",
+          "directors=director[*].name",
+          "actors=actor[*].name",
+          "links=sameAs",
+          "url"
+        ],
+        "embedded": {
+          "regex": "<script type=\"application/ld\\+json\">(\\{\"@context\":\"https://schema.org\",\"@type\":\"(?:Movie|TVSeries)\")"
+        }
+      },
+      "params": [
+        {
+          "name": "mediaType",
+          "type": "string",
+          "required": true,
+          "description": "movie or tv, as a result's address says (/movie/... or /tv/...)",
+          "example": "movie",
+          "enum": [
+            "movie",
+            "tv"
+          ]
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "TMDB id: the number in a result's address, /movie/<id>-... or /tv/<id>-...",
+          "example": "496243",
+          "pattern": "\\d{1,8}",
+          "hint": "a numeric TMDB id such as 496243"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "mediaType": "tv",
+            "id": "1396"
+          },
+          "expect": "result",
+          "purpose": "A series: Breaking Bad."
+        },
+        {
+          "args": {
+            "mediaType": "movie",
+            "id": "99999999"
+          },
+          "expect": "input",
+          "purpose": "An id TMDB does not have."
+        }
+      ]
+    },
+    {
+      "name": "getCast",
+      "description": "A film's or series' whole cast in billing order, then the crew: name, character or job, person address; for a series the role ends with the number of episodes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.themoviedb.org/%7BmediaType%7D/%7Bid%7D/cast",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "mediaType",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.themoviedb.org/{mediaType}/{id}/cast"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.themoviedb.org",
+        "path": "/*/*/cast"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": "ol.people.credits li",
+          "fields": {
+            "name": ".info p a",
+            "role": ".character, .episode_count_or_job",
+            "url": ".info p a@href"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "mediaType",
+          "type": "string",
+          "required": true,
+          "description": "movie or tv, as a result's address says (/movie/... or /tv/...)",
+          "example": "movie",
+          "enum": [
+            "movie",
+            "tv"
+          ]
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "TMDB id: the number in a result's address, /movie/<id>-... or /tv/<id>-...",
+          "example": "496243",
+          "pattern": "\\d{1,8}",
+          "hint": "a numeric TMDB id such as 496243"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "mediaType": "tv",
+            "id": "1396"
+          },
+          "expect": "result",
+          "purpose": "A series' cast."
+        }
+      ]
+    },
+    {
+      "name": "whereToWatch",
+      "description": "Where a film or series can be watched in one country, by way: Stream, Free, Ads, Rent or Buy, each with the services' names as the page words them. Data from JustWatch.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.themoviedb.org/%7BmediaType%7D/%7Bid%7D/watch?locale=%7Bcountry%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "mediaType",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "country",
+          "at": [
+            "query:locale"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.themoviedb.org/{mediaType}/{id}/watch?locale={country}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.themoviedb.org",
+        "path": "/*/*/watch"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "html": {
+          "items": ".ott_provider",
+          "fields": {
+            "way": "h3",
+            "services": "all:li.ott_filter_best_price a@title"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "mediaType",
+          "type": "string",
+          "required": true,
+          "description": "movie or tv, as a result's address says (/movie/... or /tv/...)",
+          "example": "movie",
+          "enum": [
+            "movie",
+            "tv"
+          ]
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "TMDB id: the number in a result's address, /movie/<id>-... or /tv/<id>-...",
+          "example": "496243",
+          "pattern": "\\d{1,8}",
+          "hint": "a numeric TMDB id such as 496243"
+        },
+        {
+          "name": "country",
+          "type": "string",
+          "required": true,
+          "description": "Country, ISO 3166-1 code in capitals",
+          "example": "US",
+          "pattern": "[A-Z]{2}",
+          "hint": "two capital letters such as US"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "mediaType": "movie",
+            "id": "496243",
+            "country": "GB"
+          },
+          "expect": "result",
+          "purpose": "Another country has other services."
+        },
+        {
+          "args": {
+            "mediaType": "tv",
+            "id": "1396",
+            "country": "US"
+          },
+          "expect": "result",
+          "purpose": "A series."
+        }
+      ]
+    },
+    {
+      "name": "listEpisodes",
+      "description": "A season's episodes: number, title, air date, running time, score in percent and overview.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.themoviedb.org/tv/%7Bid%7D/season/%7Bseason%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "season",
+          "at": [
+            "path:3"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.themoviedb.org/tv/{id}/season/{season}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.themoviedb.org",
+        "path": "/tv/*/season/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "number",
+          "title",
+          "aired",
+          "runtime",
+          "scorePercent=scorePercent~(\\d+)",
+          "overview"
+        ],
+        "html": {
+          "items": ".card:has(.episode_number)",
+          "fields": {
+            "number": ".episode_number",
+            "title": ".episode_title h3 a",
+            "aired": "span.date",
+            "runtime": ".runtime",
+            "scorePercent": ".rating",
+            "overview": ".overview p"
+          }
+        },
+        "key": "number"
+      },
+      "params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "TMDB series id: the number in /tv/<id>-...",
+          "example": "1396",
+          "pattern": "\\d{1,8}",
+          "hint": "a numeric TMDB id such as 496243"
+        },
+        {
+          "name": "season",
+          "type": "number",
+          "required": true,
+          "description": "Season number; 0 for specials",
+          "example": 1,
+          "min": 0,
+          "max": 200
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "id": "1399",
+            "season": 3
+          },
+          "expect": "result",
+          "purpose": "Another series: Game of Thrones, season 3."
+        }
+      ]
+    },
+    {
+      "name": "listTitles",
+      "description": "TMDB's lists, 20 a page: popular, top rated, in cinemas or coming films; popular, top rated, on the air or airing today series. Name, date, id and address; getTitle has the score.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.themoviedb.org/%7BmediaType%7D/%7Blist%7D?page=1",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "mediaType",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "list",
+          "at": [
+            "path:1"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.themoviedb.org/{mediaType}/{list}?page={page}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.themoviedb.org",
+        "path": "/*/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "id=url~/(?:movie|tv)/(\\d+)",
+          "name",
+          "date",
+          "url"
+        ],
+        "html": {
+          "items": ".media-list-results > div",
+          "fields": {
+            "name": "h2",
+            "date": ".release_date",
+            "url": "a@href"
+          }
+        },
+        "key": "id"
+      },
+      "params": [
+        {
+          "name": "mediaType",
+          "type": "string",
+          "required": true,
+          "description": "movie or tv, as a result's address says (/movie/... or /tv/...)",
+          "example": "movie",
+          "enum": [
+            "movie",
+            "tv"
+          ]
+        },
+        {
+          "name": "list",
+          "type": "string",
+          "required": true,
+          "description": "For movie: top-rated, now-playing, upcoming; for tv: top-rated, on-the-air, airing-today",
+          "example": "top-rated",
+          "enum": [
+            "top-rated",
+            "now-playing",
+            "upcoming",
+            "on-the-air",
+            "airing-today"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number",
+          "default": 1,
+          "min": 1,
+          "max": 500
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "mediaType": "tv",
+            "list": "airing-today"
+          },
+          "expect": "result",
+          "purpose": "Series, another list."
+        }
+      ],
+      "paging": {
+        "param": "page"
+      },
+      "links": [
+        {
+          "from": "id",
+          "to": {
+            "op": "getTitle",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "whereToWatch",
+            "arg": "id"
+          }
+        },
+        {
+          "from": "id",
+          "to": {
+            "op": "getCast",
+            "arg": "id"
+          }
+        }
+      ]
+    },
+    {
+      "name": "getReviews",
+      "description": "User reviews of a film or series, the first page: score in percent, date and the opening of the text, with the address of the whole review.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.themoviedb.org/%7BmediaType%7D/%7Bid%7D/reviews",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml",
+          "accept-language": "en-US,en;q=0.9"
+        }
+      },
+      "slots": [
+        {
+          "param": "mediaType",
+          "at": [
+            "path:0"
+          ]
+        },
+        {
+          "param": "id",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.themoviedb.org/{mediaType}/{id}/reviews"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.themoviedb.org",
+        "path": "/*/*/reviews"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=utf-8",
+        "pick": [
+          "scorePercent=scorePercent~(\\d+)",
+          "date=written~ on (.+)$",
+          "text",
+          "url"
+        ],
+        "html": {
+          "items": "[class*=review-card-for-media]",
+          "fields": {
+            "scorePercent": ".rating_border",
+            "written": "h5",
+            "text": ".teaser",
+            "url": "h3 a@href"
+          }
+        },
+        "key": "url"
+      },
+      "params": [
+        {
+          "name": "mediaType",
+          "type": "string",
+          "required": true,
+          "description": "movie or tv, as a result's address says (/movie/... or /tv/...)",
+          "example": "movie",
+          "enum": [
+            "movie",
+            "tv"
+          ]
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "TMDB id: the number in a result's address, /movie/<id>-... or /tv/<id>-...",
+          "example": "496243",
+          "pattern": "\\d{1,8}",
+          "hint": "a numeric TMDB id such as 496243"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "mediaType": "tv",
+            "id": "1396"
+          },
+          "expect": "result",
+          "purpose": "Reviews of a series."
+        }
+      ]
     }
-  ]
+  ],
+  "pace": {
+    "minIntervalMs": 2000
+  }
 }

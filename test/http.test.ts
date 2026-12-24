@@ -108,6 +108,78 @@ test("buildRequest: defaults, missing required params, bad types, missing sessio
   assert.throws(() => buildRequest(op(), { text: "a", tweet_id: "1", dark: "yes" }, session), /must be boolean/);
 });
 
+test("a slot marked omit takes its key out of the query or form when its param is not given; every other byte stays", () => {
+  const none = { cookies: [], values: {} };
+  const list = (over: Record<string, unknown> = {}) =>
+    op({
+      request: {
+        method: "GET",
+        url: "https://x.com/api/s?a=%7e1&set_aside={set_aside}&tag=x&tag=y&&flag&pageToken=p2#top",
+        headers: {},
+      },
+      slots: [
+        { param: "set_aside", at: ["query:set_aside"], omit: true },
+        { param: "tag1", at: ["query:tag"], omit: true },
+        { param: "tag2", at: ["query[1]:tag"], omit: true },
+        { param: "pageToken", at: ["query:pageToken"], omit: true },
+      ],
+      params: ["set_aside", "tag1", "tag2", "pageToken"].map((name) => ({ name, required: false })),
+      paging: { param: "pageToken", next: "nextPageToken" },
+      readOnly: true,
+      ...over,
+    });
+  const url = (args: Record<string, unknown>, o = list()) => buildRequest(o, args, none).url;
+  assert.equal(url({}), "https://x.com/api/s?a=%7e1&&flag#top");
+  // a repeated key keeps its own slot's value, whichever of them went
+  assert.equal(url({ tag2: "b c" }), "https://x.com/api/s?a=%7e1&tag=b%20c&&flag#top");
+  assert.equal(url({ tag1: "b", pageToken: "p3" }), "https://x.com/api/s?a=%7e1&tag=b&&flag&pageToken=p3#top");
+  // an empty value the caller gave is a value; a default is one too
+  assert.equal(url({ set_aside: "" }), "https://x.com/api/s?a=%7e1&set_aside=&&flag#top");
+  const withDefault = list({
+    params: [
+      { name: "set_aside", required: false, default: "SBA" },
+      ...["tag1", "tag2", "pageToken"].map((name) => ({ name, required: false })),
+    ],
+  });
+  assert.equal(url({}, withDefault), "https://x.com/api/s?a=%7e1&set_aside=SBA&&flag#top");
+  const only = list({ request: { method: "GET", url: "https://x.com/api/s?set_aside=", headers: {} } });
+  assert.equal(url({}, only), "https://x.com/api/s");
+
+  // without omit the key goes as before: the text the template holds, and an emptied cursor
+  const before = list();
+  for (const s of before.slots) delete s.omit;
+  assert.equal(url({}, before), "https://x.com/api/s?a=%7e1&set_aside={set_aside}&tag=x&tag=y&&flag&pageToken=#top");
+
+  const form = (type: string, body: string) =>
+    list({
+      request: { method: "POST", url: "https://x.com/api/s?", headers: { "content-type": type }, body },
+      slots: [
+        { param: "set_aside", at: ["form:set_aside"], omit: true },
+        { param: "tag1", at: ["form:tag"], omit: true },
+      ],
+    });
+  const encoded = form("application/x-www-form-urlencoded", "a=%7e1&set_aside=&tag=x&b=+");
+  assert.equal(buildRequest(encoded, {}, none).body, "a=%7e1&b=+");
+  assert.equal(buildRequest(encoded, {}, none).url, "https://x.com/api/s?");
+  assert.equal(buildRequest(encoded, { tag1: "z" }, none).body, "a=%7e1&tag=z&b=+");
+  const part = (name: string, value: string) =>
+    `--B\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+  const multipart = form(
+    "multipart/form-data; boundary=B",
+    `${part("a", "1")}${part("set_aside", "")}${part("b", "2")}${part("tag", "x")}--B--\r\n`,
+  );
+  assert.equal(buildRequest(multipart, {}, none).body, `${part("a", "1")}${part("b", "2")}--B--\r\n`);
+
+  // one whole query or form key, and one param's: anything else has nothing to leave out
+  for (const slot of [
+    { param: "tag1", at: ["path:1"], omit: true },
+    { param: "tag1", at: ["query:v", "json:/a"], omit: true },
+    { ref: "cookie:ct0", at: ["query:t"], omit: true },
+    { param: "tag1", at: ["query:t"], template: "{tag1}-{tag2}", omit: true },
+  ])
+    assert.throws(() => list({ slots: [slot] }), /omit is for one param's whole query or form key/);
+});
+
 test("buildRequest: an arg outside the param's enum or min/max is refused, so nothing is sent", () => {
   const limited = op({
     params: [

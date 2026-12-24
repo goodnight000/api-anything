@@ -6,10 +6,10 @@
   "operations": [
     {
       "name": "search",
-      "description": "Search the first page of stays for a place, dates, and adult guests",
+      "description": "Stays for a place, dates and adults, 18 a page, with the total price for the dates (taxes and fees included), guest score, rooms and coordinates. Filter by the most the whole stay may cost and by bedrooms.",
       "request": {
         "method": "POST",
-        "url": "https://www.airbnb.com/api/v3/StaysSearch/a607fc0d39cdab40dece08de7ba484a17ec5ebb81b355bc5c9816f8d7fb0cf23?operationName=StaysSearch&locale=en&currency=USD",
+        "url": "https://www.airbnb.com/api/v3/StaysSearch/a607fc0d39cdab40dece08de7ba484a17ec5ebb81b355bc5c9816f8d7fb0cf23?operationName=StaysSearch&locale=en&currency=%7Bcurrency%7D",
         "headers": {
           "accept": "*/*",
           "accept-language": "en-US,en;q=0.9",
@@ -36,7 +36,7 @@
           "x-csrf-token": "",
           "x-csrf-without-token": ""
         },
-        "body": "{\"operationName\":\"StaysSearch\",\"variables\":{\"staysSearchRequest\":{\"metadataOnly\":false,\"requestedPageType\":\"STAYS_SEARCH\",\"treatmentFlags\":[\"upfront_pricing_enabled\",\"feed_map_decouple_m11_treatment\",\"recommended_amenities_2024_treatment_b\",\"filter_redesign_2024_treatment\",\"filter_reordering_2024_roomtype_treatment\",\"p2_category_bar_removal_treatment\",\"selected_filters_2024_treatment\",\"recommended_filters_2024_treatment_b\",\"\",\"\",\"m13_2025_experiences_p2_treatment\",\"homes_p25_refresh_2025_treatment\"],\"maxMapItems\":9999,\"rawParams\":[{\"filterName\":\"adults\",\"filterValues\":[\"{adults}\"]},{\"filterName\":\"cdnCacheSafe\",\"filterValues\":[\"false\"]},{\"filterName\":\"checkin\",\"filterValues\":[\"{checkin}\"]},{\"filterName\":\"checkout\",\"filterValues\":[\"{checkout}\"]},{\"filterName\":\"itemsPerGrid\",\"filterValues\":[\"18\"]},{\"filterName\":\"query\",\"filterValues\":[\"{loc}\"]},{\"filterName\":\"refinementPaths\",\"filterValues\":[\"/homes\"]},{\"filterName\":\"screenSize\",\"filterValues\":[\"large\"]},{\"filterName\":\"tabId\",\"filterValues\":[\"home_tab\"]},{\"filterName\":\"version\",\"filterValues\":[\"1.8.8\"]}]},\"staysMapSearchRequestV2\":{\"metadataOnly\":false,\"requestedPageType\":\"STAYS_SEARCH\",\"treatmentFlags\":[\"upfront_pricing_enabled\",\"feed_map_decouple_m11_treatment\",\"recommended_amenities_2024_treatment_b\",\"filter_redesign_2024_treatment\",\"filter_reordering_2024_roomtype_treatment\",\"p2_category_bar_removal_treatment\",\"selected_filters_2024_treatment\",\"recommended_filters_2024_treatment_b\",\"\",\"\",\"m13_2025_experiences_p2_treatment\",\"homes_p25_refresh_2025_treatment\"],\"rawParams\":[{\"filterName\":\"adults\",\"filterValues\":[\"{adults}\"]},{\"filterName\":\"cdnCacheSafe\",\"filterValues\":[\"false\"]},{\"filterName\":\"checkin\",\"filterValues\":[\"{checkin}\"]},{\"filterName\":\"checkout\",\"filterValues\":[\"{checkout}\"]},{\"filterName\":\"query\",\"filterValues\":[\"{loc}\"]},{\"filterName\":\"refinementPaths\",\"filterValues\":[\"/homes\"]},{\"filterName\":\"screenSize\",\"filterValues\":[\"large\"]},{\"filterName\":\"tabId\",\"filterValues\":[\"home_tab\"]},{\"filterName\":\"version\",\"filterValues\":[\"1.8.8\"]}]}},\"extensions\":{\"persistedQuery\":{\"version\":1,\"sha256Hash\":\"a607fc0d39cdab40dece08de7ba484a17ec5ebb81b355bc5c9816f8d7fb0cf23\"}}}"
+        "body": "{\"operationName\":\"StaysSearch\",\"variables\":{\"staysSearchRequest\":{\"metadataOnly\":false,\"requestedPageType\":\"STAYS_SEARCH\",\"treatmentFlags\":[\"upfront_pricing_enabled\",\"feed_map_decouple_m11_treatment\",\"recommended_amenities_2024_treatment_b\",\"filter_redesign_2024_treatment\",\"filter_reordering_2024_roomtype_treatment\",\"p2_category_bar_removal_treatment\",\"selected_filters_2024_treatment\",\"recommended_filters_2024_treatment_b\",\"\",\"\",\"m13_2025_experiences_p2_treatment\",\"homes_p25_refresh_2025_treatment\"],\"maxMapItems\":9999,\"rawParams\":[{\"filterName\":\"adults\",\"filterValues\":[\"{adults}\"]},{\"filterName\":\"cdnCacheSafe\",\"filterValues\":[\"false\"]},{\"filterName\":\"checkin\",\"filterValues\":[\"{checkin}\"]},{\"filterName\":\"checkout\",\"filterValues\":[\"{checkout}\"]},{\"filterName\":\"itemsPerGrid\",\"filterValues\":[\"18\"]},{\"filterName\":\"query\",\"filterValues\":[\"{loc}\"]},{\"filterName\":\"refinementPaths\",\"filterValues\":[\"/homes\"]},{\"filterName\":\"screenSize\",\"filterValues\":[\"large\"]},{\"filterName\":\"tabId\",\"filterValues\":[\"home_tab\"]},{\"filterName\":\"version\",\"filterValues\":[\"1.8.8\"]},{\"filterName\":\"price_max\",\"filterValues\":[\"{maxPrice}\"]},{\"filterName\":\"min_bedrooms\",\"filterValues\":[\"{minBedrooms}\"]},{\"filterName\":\"price_filter_num_nights\",\"filterValues\":[\"1\"]}],\"cursor\":\"{cursor}\"},\"staysMapSearchRequestV2\":{\"metadataOnly\":false,\"requestedPageType\":\"STAYS_SEARCH\",\"treatmentFlags\":[\"upfront_pricing_enabled\",\"feed_map_decouple_m11_treatment\",\"recommended_amenities_2024_treatment_b\",\"filter_redesign_2024_treatment\",\"filter_reordering_2024_roomtype_treatment\",\"p2_category_bar_removal_treatment\",\"selected_filters_2024_treatment\",\"recommended_filters_2024_treatment_b\",\"\",\"\",\"m13_2025_experiences_p2_treatment\",\"homes_p25_refresh_2025_treatment\"],\"rawParams\":[{\"filterName\":\"adults\",\"filterValues\":[\"{adults}\"]},{\"filterName\":\"cdnCacheSafe\",\"filterValues\":[\"false\"]},{\"filterName\":\"checkin\",\"filterValues\":[\"{checkin}\"]},{\"filterName\":\"checkout\",\"filterValues\":[\"{checkout}\"]},{\"filterName\":\"query\",\"filterValues\":[\"{loc}\"]},{\"filterName\":\"refinementPaths\",\"filterValues\":[\"/homes\"]},{\"filterName\":\"screenSize\",\"filterValues\":[\"large\"]},{\"filterName\":\"tabId\",\"filterValues\":[\"home_tab\"]},{\"filterName\":\"version\",\"filterValues\":[\"1.8.8\"]},{\"filterName\":\"price_max\",\"filterValues\":[\"{maxPrice}\"]},{\"filterName\":\"min_bedrooms\",\"filterValues\":[\"{minBedrooms}\"]},{\"filterName\":\"price_filter_num_nights\",\"filterValues\":[\"1\"]}]}},\"extensions\":{\"persistedQuery\":{\"version\":1,\"sha256Hash\":\"a607fc0d39cdab40dece08de7ba484a17ec5ebb81b355bc5c9816f8d7fb0cf23\"}}}"
       },
       "slots": [
         {
@@ -140,6 +140,47 @@
             "body",
             "json:/variables/staysMapSearchRequestV2/treatmentFlags/9"
           ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "body",
+            "json:/variables/staysSearchRequest/rawParams/10/filterValues/0"
+          ]
+        },
+        {
+          "param": "minBedrooms",
+          "at": [
+            "body",
+            "json:/variables/staysSearchRequest/rawParams/11/filterValues/0"
+          ]
+        },
+        {
+          "param": "maxPrice",
+          "at": [
+            "body",
+            "json:/variables/staysMapSearchRequestV2/rawParams/9/filterValues/0"
+          ]
+        },
+        {
+          "param": "minBedrooms",
+          "at": [
+            "body",
+            "json:/variables/staysMapSearchRequestV2/rawParams/10/filterValues/0"
+          ]
+        },
+        {
+          "param": "cursor",
+          "at": [
+            "body",
+            "json:/variables/staysSearchRequest/cursor"
+          ]
+        },
+        {
+          "param": "currency",
+          "at": [
+            "query:currency"
+          ]
         }
       ],
       "volatile": [
@@ -183,7 +224,12 @@
           "id=demandStayListing.id",
           "name=demandStayListing.description.name.localizedStringWithTranslationPreference",
           "price=structuredDisplayPrice.primaryLine.accessibilityLabel",
-          "rating=avgRatingLocalized"
+          "rating=avgRatingLocalized",
+          "listing=demandStayListing.id~^RGVtYW5kU3RheUxpc3Rpbmc6(.+)$",
+          "kind=title",
+          "rooms=structuredContent.primaryLine[*].body",
+          "latitude=demandStayListing.location.coordinate.latitude",
+          "longitude=demandStayListing.location.coordinate.longitude"
         ]
       },
       "params": [
@@ -215,6 +261,51 @@
           "default": "1",
           "example": "3",
           "description": "Number of adult guests"
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": false,
+          "default": "USD",
+          "pattern": "^[A-Z]{3}$",
+          "hint": "a three-letter ISO 4217 code such as EUR",
+          "description": "Currency of the prices, as an ISO 4217 code; default USD.",
+          "example": "USD"
+        },
+        {
+          "name": "maxPrice",
+          "type": "string",
+          "required": false,
+          "default": "100000",
+          "pattern": "^\\d+$",
+          "hint": "a whole number",
+          "description": "Highest total price for the whole stay, in the chosen currency; default no limit.",
+          "example": "100000"
+        },
+        {
+          "name": "minBedrooms",
+          "type": "string",
+          "required": false,
+          "default": "0",
+          "pattern": "^\\d+$",
+          "hint": "a whole number",
+          "description": "Fewest bedrooms; default any.",
+          "example": "0"
+        },
+        {
+          "name": "cursor",
+          "type": "string",
+          "required": false,
+          "default": "",
+          "enum": [
+            "",
+            "eyJzZWN0aW9uX29mZnNldCI6MCwiaXRlbXNfb2Zmc2V0IjoxOCwidmVyc2lvbiI6MX0=",
+            "eyJzZWN0aW9uX29mZnNldCI6MCwiaXRlbXNfb2Zmc2V0IjozNiwidmVyc2lvbiI6MX0=",
+            "eyJzZWN0aW9uX29mZnNldCI6MCwiaXRlbXNfb2Zmc2V0Ijo1NCwidmVyc2lvbiI6MX0=",
+            "eyJzZWN0aW9uX29mZnNldCI6MCwiaXRlbXNfb2Zmc2V0Ijo3MiwidmVyc2lvbiI6MX0="
+          ],
+          "description": "Page of 18: empty for the first page, then these values in order for pages 2, 3, 4 and 5.",
+          "example": ""
         }
       ],
       "readOnly": true,
@@ -233,6 +324,30 @@
           },
           "expect": "result",
           "purpose": "Dated Porto search with four adults"
+        },
+        {
+          "args": {
+            "loc": "Porto, Portugal",
+            "checkin": "2027-07-10",
+            "checkout": "2027-07-14",
+            "adults": "2",
+            "currency": "EUR",
+            "maxPrice": "700",
+            "minBedrooms": "2"
+          },
+          "expect": "result",
+          "purpose": "two or more bedrooms for at most 700 EUR in total"
+        },
+        {
+          "args": {
+            "loc": "Porto, Portugal",
+            "checkin": "2027-07-10",
+            "checkout": "2027-07-14",
+            "adults": "2",
+            "cursor": "eyJzZWN0aW9uX29mZnNldCI6MCwiaXRlbXNfb2Zmc2V0IjoxOCwidmVyc2lvbiI6MX0="
+          },
+          "expect": "result",
+          "purpose": "page 2 has other stays than page 1"
         }
       ]
     },
@@ -316,6 +431,637 @@
           },
           "expect": "result",
           "purpose": "Public Porto listing"
+        }
+      ]
+    },
+    {
+      "name": "getQuote",
+      "description": "What one stay costs for given dates and adults: the total, the lines it is made of (nights, fees, taxes, discounts), whether it is available, and the free cancellation date.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.airbnb.com/api/v3/StaysPdpBookItQuery/dd6194802b0b46e031bb011b401ca00809ba59c87d378c63cea551c93f72adc3?operationName=StaysPdpBookItQuery&locale=en&currency=%7Bcurrency%7D&variables=%7B%22id%22%3A%22RGVtYW5kU3RheUxpc3Rpbmc6%7Blisting%7D%22%2C%22dateRange%22%3A%7B%22startDate%22%3A%222027-07-10%22%2C%22endDate%22%3A%222027-07-14%22%7D%2C%22guestCounts%22%3A%7B%22numberOfAdults%22%3A2%7D%2C%22includePdpMigrationBookItCalendarSheetFragment%22%3Atrue%2C%22includePdpMigrationBookItFloatingFooterFragment%22%3Atrue%2C%22includePdpMigrationBookItNavFragment%22%3Atrue%2C%22includePdpMigrationBookItSidebarFragment%22%3Atrue%2C%22includeGalleryBookItCtaFragment%22%3Atrue%2C%22includeGalleryBookItCalendarSheetFragment%22%3Atrue%2C%22includeOverviewMerchandisingTipsFragment%22%3Atrue%2C%22includeStaysPdpPriceHeatmapFragment%22%3Afalse%2C%22priceHeatmapDateRange%22%3A%7B%22startDate%22%3A%222027-07-10%22%2C%22endDate%22%3A%222027-07-14%22%7D%2C%22p3ImpressionId%22%3Anull%2C%22selectedCancellationPolicyId%22%3Anull%2C%22causeId%22%3Anull%2C%22selectedGuestOptionId%22%3Anull%2C%22selectedBookableOptionId%22%3Anull%2C%22federatedSearchId%22%3Anull%2C%22interactionType%22%3Anull%2C%22logEntityPricingViewEvent%22%3Afalse%7D&extensions=%7B%22persistedQuery%22%3A%7B%22version%22%3A1%2C%22sha256Hash%22%3A%22dd6194802b0b46e031bb011b401ca00809ba59c87d378c63cea551c93f72adc3%22%7D%7D",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "x-airbnb-api-key": "d306zoyjsyarp7ifhu67rjxn52tv0t20",
+          "x-airbnb-graphql-platform": "web",
+          "x-airbnb-graphql-platform-client": "minimalist-niobe"
+        }
+      },
+      "slots": [
+        {
+          "param": "currency",
+          "at": [
+            "query:currency"
+          ]
+        },
+        {
+          "param": "listing",
+          "at": [
+            "query:variables"
+          ],
+          "template": "{\"id\":\"RGVtYW5kU3RheUxpc3Rpbmc6{listing}\",\"dateRange\":{\"startDate\":\"2027-07-10\",\"endDate\":\"2027-07-14\"},\"guestCounts\":{\"numberOfAdults\":2},\"includePdpMigrationBookItCalendarSheetFragment\":true,\"includePdpMigrationBookItFloatingFooterFragment\":true,\"includePdpMigrationBookItNavFragment\":true,\"includePdpMigrationBookItSidebarFragment\":true,\"includeGalleryBookItCtaFragment\":true,\"includeGalleryBookItCalendarSheetFragment\":true,\"includeOverviewMerchandisingTipsFragment\":true,\"includeStaysPdpPriceHeatmapFragment\":false,\"priceHeatmapDateRange\":{\"startDate\":\"2027-07-10\",\"endDate\":\"2027-07-14\"},\"p3ImpressionId\":null,\"selectedCancellationPolicyId\":null,\"causeId\":null,\"selectedGuestOptionId\":null,\"selectedBookableOptionId\":null,\"federatedSearchId\":null,\"interactionType\":null,\"logEntityPricingViewEvent\":false}"
+        },
+        {
+          "param": "listing",
+          "at": [
+            "query:variables",
+            "json:/id"
+          ],
+          "template": "RGVtYW5kU3RheUxpc3Rpbmc6{listing}"
+        },
+        {
+          "param": "checkin",
+          "at": [
+            "query:variables",
+            "json:/dateRange/startDate"
+          ]
+        },
+        {
+          "param": "checkin",
+          "at": [
+            "query:variables",
+            "json:/priceHeatmapDateRange/startDate"
+          ]
+        },
+        {
+          "param": "checkout",
+          "at": [
+            "query:variables",
+            "json:/dateRange/endDate"
+          ]
+        },
+        {
+          "param": "checkout",
+          "at": [
+            "query:variables",
+            "json:/priceHeatmapDateRange/endDate"
+          ]
+        },
+        {
+          "param": "adults",
+          "at": [
+            "query:variables",
+            "json:/guestCounts/numberOfAdults"
+          ]
+        }
+      ],
+      "volatile": [
+        {
+          "at": [
+            "path:3"
+          ],
+          "shape": {
+            "charset": "hex",
+            "length": 64
+          },
+          "anchor": "StaysPdpBookItQuery"
+        },
+        {
+          "at": [
+            "query:extensions",
+            "json:/persistedQuery/sha256Hash"
+          ],
+          "shape": {
+            "charset": "hex",
+            "length": 64
+          },
+          "anchor": "StaysPdpBookItQuery"
+        }
+      ],
+      "trigger": {
+        "url": "https://www.airbnb.com/rooms/31315228?check_in=2027-07-10&check_out=2027-07-14&adults=2"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.airbnb.com",
+        "path": "/api/v3/StaysPdpBookItQuery/*",
+        "operationName": "StaysPdpBookItQuery"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data.node.pdpPresentation.bookIt",
+        "pick": [
+          "total=structuredDisplayPrice.primaryLine.accessibilityLabel",
+          "lines=structuredDisplayPrice.explanationData.priceDetails[*].items[*].description",
+          "amounts=structuredDisplayPrice.explanationData.priceDetails[*].items[*].priceString",
+          "available=availability.isAvailable",
+          "unavailable=availability.unavailabilityMessage",
+          "instant=availability.canInstantBook",
+          "cancellation=availabilityDetailsKicker",
+          "dates=selectedDates"
+        ]
+      },
+      "params": [
+        {
+          "name": "listing",
+          "type": "string",
+          "required": true,
+          "description": "The stay's listing value from search (the base64 of its room number).",
+          "example": "MzgzNTAwMTY=",
+          "pattern": "^[A-Za-z0-9+/=]+$",
+          "hint": "the listing value a search result carries"
+        },
+        {
+          "name": "checkin",
+          "type": "string",
+          "required": true,
+          "description": "Check-in date.",
+          "example": "2027-07-10",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "checkout",
+          "type": "string",
+          "required": true,
+          "description": "Check-out date.",
+          "example": "2027-07-14",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "adults",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "min": 1,
+          "max": 16,
+          "description": "Number of adults; default 1.",
+          "example": 2
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": false,
+          "default": "USD",
+          "pattern": "^[A-Z]{3}$",
+          "hint": "a three-letter ISO 4217 code such as EUR",
+          "description": "Currency of the prices, as an ISO 4217 code; default USD.",
+          "example": "USD"
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "x-airbnb-api-key"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "listing": "MTY2NDcwODc=",
+            "checkin": "2027-03-10",
+            "checkout": "2027-03-13",
+            "adults": 1,
+            "currency": "EUR"
+          },
+          "expect": "result",
+          "purpose": "another stay, other dates, in EUR"
+        }
+      ]
+    },
+    {
+      "name": "getCalendar",
+      "description": "Which nights a stay is free, day by day, with the minimum stay, for one to twelve months from a month you name.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.airbnb.com/api/v3/StaysPdpAtomicAvailabilityCalendarV2Query/5243dc1d86e9862e69b2dde8ca0dbe7ae8e19134baa8d9272064cb5e183d93bd?operationName=StaysPdpAtomicAvailabilityCalendarV2Query&locale=en&currency=USD&variables=%7B%22listingId%22%3A%22RGVtYW5kU3RheUxpc3Rpbmc6%7Blisting%7D%22%2C%22input%22%3A%7B%22month%22%3A7%2C%22year%22%3A2027%2C%22count%22%3A1%2C%22returnPropertyLevelCalendarIfApplicable%22%3Afalse%7D%7D&extensions=%7B%22persistedQuery%22%3A%7B%22version%22%3A1%2C%22sha256Hash%22%3A%225243dc1d86e9862e69b2dde8ca0dbe7ae8e19134baa8d9272064cb5e183d93bd%22%7D%7D",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "x-airbnb-api-key": "d306zoyjsyarp7ifhu67rjxn52tv0t20",
+          "x-airbnb-graphql-platform": "web",
+          "x-airbnb-graphql-platform-client": "minimalist-niobe"
+        }
+      },
+      "slots": [
+        {
+          "param": "listing",
+          "at": [
+            "query:variables"
+          ],
+          "template": "{\"listingId\":\"RGVtYW5kU3RheUxpc3Rpbmc6{listing}\",\"input\":{\"month\":7,\"year\":2027,\"count\":1,\"returnPropertyLevelCalendarIfApplicable\":false}}"
+        },
+        {
+          "param": "listing",
+          "at": [
+            "query:variables",
+            "json:/listingId"
+          ],
+          "template": "RGVtYW5kU3RheUxpc3Rpbmc6{listing}"
+        },
+        {
+          "param": "month",
+          "at": [
+            "query:variables",
+            "json:/input/month"
+          ]
+        },
+        {
+          "param": "year",
+          "at": [
+            "query:variables",
+            "json:/input/year"
+          ]
+        },
+        {
+          "param": "months",
+          "at": [
+            "query:variables",
+            "json:/input/count"
+          ]
+        }
+      ],
+      "volatile": [
+        {
+          "at": [
+            "path:3"
+          ],
+          "shape": {
+            "charset": "hex",
+            "length": 64
+          },
+          "anchor": "StaysPdpAtomicAvailabilityCalendarV2Query"
+        },
+        {
+          "at": [
+            "query:extensions",
+            "json:/persistedQuery/sha256Hash"
+          ],
+          "shape": {
+            "charset": "hex",
+            "length": 64
+          },
+          "anchor": "StaysPdpAtomicAvailabilityCalendarV2Query"
+        }
+      ],
+      "trigger": {
+        "url": "https://www.airbnb.com/rooms/31315228?check_in=2027-07-10&check_out=2027-07-14&adults=2"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.airbnb.com",
+        "path": "/api/v3/StaysPdpAtomicAvailabilityCalendarV2Query/*",
+        "operationName": "StaysPdpAtomicAvailabilityCalendarV2Query"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data.node.pdpAvailabilityCalendar.calendarMonths[*].days",
+        "pick": [
+          "date=calendarDate",
+          "available",
+          "checkinOk=availableForCheckin",
+          "checkoutOk=availableForCheckout",
+          "minNights"
+        ]
+      },
+      "params": [
+        {
+          "name": "listing",
+          "type": "string",
+          "required": true,
+          "description": "The stay's listing value from search (the base64 of its room number).",
+          "example": "MzgzNTAwMTY=",
+          "pattern": "^[A-Za-z0-9+/=]+$",
+          "hint": "the listing value a search result carries"
+        },
+        {
+          "name": "year",
+          "type": "number",
+          "required": true,
+          "min": 2024,
+          "max": 2100,
+          "description": "First year, four digits.",
+          "example": 2027
+        },
+        {
+          "name": "month",
+          "type": "number",
+          "required": true,
+          "min": 1,
+          "max": 12,
+          "description": "First month, 1 to 12.",
+          "example": 7
+        },
+        {
+          "name": "months",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "min": 1,
+          "max": 12,
+          "description": "How many months; default 1.",
+          "example": 1
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "x-airbnb-api-key"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "listing": "MTY2NDcwODc=",
+            "year": 2027,
+            "month": 3,
+            "months": 2
+          },
+          "expect": "result",
+          "purpose": "another stay, March and April"
+        }
+      ]
+    },
+    {
+      "name": "getReviews",
+      "description": "Guest reviews of a stay, 24 at a time, by relevance, newest, best or worst first.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.airbnb.com/api/v3/StaysPdpReviewsQuery/cfdc3ffbe997a618795fc5a8f9a9b484054ce9be68c8788cd2ffda999934c5ae?operationName=StaysPdpReviewsQuery&locale=en&currency=USD&variables=%7B%22id%22%3A%22U3RheUxpc3Rpbmc6%7Blisting%7D%22%2C%22pdpReviewsRequest%22%3A%7B%22fieldSelector%22%3A%22for_p3_translation_only%22%2C%22forPreview%22%3Afalse%2C%22limit%22%3A24%2C%22offset%22%3A%220%22%2C%22showingTranslationButton%22%3Afalse%2C%22first%22%3A24%2C%22sortingPreference%22%3A%22BEST_QUALITY%22%2C%22numberOfAdults%22%3A%221%22%2C%22numberOfChildren%22%3A%220%22%2C%22numberOfInfants%22%3A%220%22%2C%22numberOfPets%22%3A0%2C%22amenityFilters%22%3Anull%7D%7D&extensions=%7B%22persistedQuery%22%3A%7B%22version%22%3A1%2C%22sha256Hash%22%3A%22cfdc3ffbe997a618795fc5a8f9a9b484054ce9be68c8788cd2ffda999934c5ae%22%7D%7D",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "x-airbnb-api-key": "d306zoyjsyarp7ifhu67rjxn52tv0t20",
+          "x-airbnb-graphql-platform": "web",
+          "x-airbnb-graphql-platform-client": "minimalist-niobe"
+        }
+      },
+      "slots": [
+        {
+          "param": "listing",
+          "at": [
+            "query:variables"
+          ],
+          "template": "{\"id\":\"U3RheUxpc3Rpbmc6{listing}\",\"pdpReviewsRequest\":{\"fieldSelector\":\"for_p3_translation_only\",\"forPreview\":false,\"limit\":24,\"offset\":\"0\",\"showingTranslationButton\":false,\"first\":24,\"sortingPreference\":\"BEST_QUALITY\",\"numberOfAdults\":\"1\",\"numberOfChildren\":\"0\",\"numberOfInfants\":\"0\",\"numberOfPets\":0,\"amenityFilters\":null}}"
+        },
+        {
+          "param": "listing",
+          "at": [
+            "query:variables",
+            "json:/id"
+          ],
+          "template": "U3RheUxpc3Rpbmc6{listing}"
+        },
+        {
+          "param": "sort",
+          "at": [
+            "query:variables",
+            "json:/pdpReviewsRequest/sortingPreference"
+          ]
+        },
+        {
+          "param": "offset",
+          "at": [
+            "query:variables",
+            "json:/pdpReviewsRequest/offset"
+          ]
+        }
+      ],
+      "volatile": [
+        {
+          "at": [
+            "path:3"
+          ],
+          "shape": {
+            "charset": "hex",
+            "length": 64
+          },
+          "anchor": "StaysPdpReviewsQuery"
+        },
+        {
+          "at": [
+            "query:extensions",
+            "json:/persistedQuery/sha256Hash"
+          ],
+          "shape": {
+            "charset": "hex",
+            "length": 64
+          },
+          "anchor": "StaysPdpReviewsQuery"
+        }
+      ],
+      "trigger": {
+        "url": "https://www.airbnb.com/rooms/31315228?check_in=2027-07-10&check_out=2027-07-14&adults=2"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.airbnb.com",
+        "path": "/api/v3/StaysPdpReviewsQuery/*",
+        "operationName": "StaysPdpReviewsQuery"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data.presentation.stayProductDetailPage.reviews.reviews",
+        "pick": [
+          "rating",
+          "date=createdAt",
+          "text=comments",
+          "language",
+          "stay=reviewHighlight"
+        ]
+      },
+      "params": [
+        {
+          "name": "listing",
+          "type": "string",
+          "required": true,
+          "description": "The stay's listing value from search (the base64 of its room number).",
+          "example": "MzgzNTAwMTY=",
+          "pattern": "^[A-Za-z0-9+/=]+$",
+          "hint": "the listing value a search result carries"
+        },
+        {
+          "name": "sort",
+          "type": "string",
+          "required": false,
+          "default": "BEST_QUALITY",
+          "enum": [
+            "BEST_QUALITY",
+            "MOST_RECENT",
+            "RATING_DESC",
+            "RATING_ASC"
+          ],
+          "description": "BEST_QUALITY (default, most relevant), MOST_RECENT, RATING_DESC or RATING_ASC.",
+          "example": "BEST_QUALITY"
+        },
+        {
+          "name": "offset",
+          "type": "string",
+          "required": false,
+          "default": "0",
+          "pattern": "^\\d+$",
+          "hint": "a whole number",
+          "description": "Reviews to skip, in steps of 24; default 0.",
+          "example": "0"
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "x-airbnb-api-key"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "listing": "MTY2NDcwODc=",
+            "sort": "RATING_ASC"
+          },
+          "expect": "result",
+          "purpose": "another stay, lowest ratings first"
+        },
+        {
+          "args": {
+            "listing": "MzgzNTAwMTY=",
+            "sort": "MOST_RECENT",
+            "offset": "24"
+          },
+          "expect": "result",
+          "purpose": "newest first, second 24"
+        }
+      ]
+    },
+    {
+      "name": "getPolicies",
+      "description": "Check-in and check-out times, house rules, safety notes and the cancellation deadlines of a stay for given dates.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.airbnb.com/api/v3/StaysPdpPoliciesQuery/adedf8bcd5360b57482fd7b976e31c9c731f433f03a2e6e87539a6e06d2983a9?operationName=StaysPdpPoliciesQuery&locale=en&currency=USD&variables=%7B%22id%22%3A%22RGVtYW5kU3RheUxpc3Rpbmc6%7Blisting%7D%22%2C%22checkIn%22%3A%222027-07-10%22%2C%22checkOut%22%3A%222027-07-14%22%2C%22selectedCancellationPolicyId%22%3Anull%2C%22selectedBookableOptionId%22%3Anull%2C%22includeVettedHouseRulesFields%22%3Atrue%7D&extensions=%7B%22persistedQuery%22%3A%7B%22version%22%3A1%2C%22sha256Hash%22%3A%22adedf8bcd5360b57482fd7b976e31c9c731f433f03a2e6e87539a6e06d2983a9%22%7D%7D",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "content-type": "application/json",
+          "x-airbnb-api-key": "d306zoyjsyarp7ifhu67rjxn52tv0t20",
+          "x-airbnb-graphql-platform": "web",
+          "x-airbnb-graphql-platform-client": "minimalist-niobe"
+        }
+      },
+      "slots": [
+        {
+          "param": "listing",
+          "at": [
+            "query:variables"
+          ],
+          "template": "{\"id\":\"RGVtYW5kU3RheUxpc3Rpbmc6{listing}\",\"checkIn\":\"2027-07-10\",\"checkOut\":\"2027-07-14\",\"selectedCancellationPolicyId\":null,\"selectedBookableOptionId\":null,\"includeVettedHouseRulesFields\":true}"
+        },
+        {
+          "param": "listing",
+          "at": [
+            "query:variables",
+            "json:/id"
+          ],
+          "template": "RGVtYW5kU3RheUxpc3Rpbmc6{listing}"
+        },
+        {
+          "param": "checkin",
+          "at": [
+            "query:variables",
+            "json:/checkIn"
+          ]
+        },
+        {
+          "param": "checkout",
+          "at": [
+            "query:variables",
+            "json:/checkOut"
+          ]
+        }
+      ],
+      "volatile": [
+        {
+          "at": [
+            "path:3"
+          ],
+          "shape": {
+            "charset": "hex",
+            "length": 64
+          },
+          "anchor": "StaysPdpPoliciesQuery"
+        },
+        {
+          "at": [
+            "query:extensions",
+            "json:/persistedQuery/sha256Hash"
+          ],
+          "shape": {
+            "charset": "hex",
+            "length": 64
+          },
+          "anchor": "StaysPdpPoliciesQuery"
+        }
+      ],
+      "trigger": {
+        "url": "https://www.airbnb.com/rooms/31315228?check_in=2027-07-10&check_out=2027-07-14&adults=2"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.airbnb.com",
+        "path": "/api/v3/StaysPdpPoliciesQuery/*",
+        "operationName": "StaysPdpPoliciesQuery"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data.node.pdpPresentation",
+        "pick": [
+          "summary=thingsToKnow[*].title",
+          "cancellation=cancellationPolicy.entries[*].accessibilityContent",
+          "rules=rules.groupItems[*].items[*].title",
+          "safety=safety.groupItems[*].items[*].title"
+        ]
+      },
+      "params": [
+        {
+          "name": "listing",
+          "type": "string",
+          "required": true,
+          "description": "The stay's listing value from search (the base64 of its room number).",
+          "example": "MzgzNTAwMTY=",
+          "pattern": "^[A-Za-z0-9+/=]+$",
+          "hint": "the listing value a search result carries"
+        },
+        {
+          "name": "checkin",
+          "type": "string",
+          "required": true,
+          "description": "Check-in date.",
+          "example": "2027-07-10",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        },
+        {
+          "name": "checkout",
+          "type": "string",
+          "required": true,
+          "description": "Check-out date.",
+          "example": "2027-07-14",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "hint": "a date as YYYY-MM-DD"
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "x-airbnb-api-key"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "listing": "MTY2NDcwODc=",
+            "checkin": "2027-03-10",
+            "checkout": "2027-03-13"
+          },
+          "expect": "result",
+          "purpose": "another stay"
         }
       ]
     }

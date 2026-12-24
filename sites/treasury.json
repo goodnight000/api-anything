@@ -1,0 +1,424 @@
+{
+  "name": "treasury",
+  "displayName": "U.S. Treasury rates and debt",
+  "baseUrl": "https://home.treasury.gov",
+  "description": "Official U.S. Treasury data: the daily yield curve, real yields and bill rates, average interest on the debt, and total public debt.",
+  "operations": [
+    {
+      "name": "getYieldCurve",
+      "description": "Daily par yield curve for a month, in percent: every maturity from 1 month to 30 years, oldest day first.",
+      "request": {
+        "method": "GET",
+        "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value_month=%7Bmonth%7D",
+        "headers": {
+          "accept": "application/xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "month",
+          "at": [
+            "query:field_tdr_date_value_month"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value_month={month}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "home.treasury.gov",
+        "path": "/resource-center/data-chart-center/interest-rates/pages/xml"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "application/xml",
+        "html": {
+          "items": "entry",
+          "fields": {
+            "date": "d\\:new_date",
+            "m1": "d\\:bc_1month",
+            "m2": "d\\:bc_2month",
+            "m3": "d\\:bc_3month",
+            "m6": "d\\:bc_6month",
+            "y1": "d\\:bc_1year",
+            "y2": "d\\:bc_2year",
+            "y3": "d\\:bc_3year",
+            "y5": "d\\:bc_5year",
+            "y7": "d\\:bc_7year",
+            "y10": "d\\:bc_10year",
+            "y20": "d\\:bc_20year",
+            "y30": "d\\:bc_30year"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "month",
+          "type": "string",
+          "required": true,
+          "description": "Month, YYYYMM.",
+          "example": "202612",
+          "pattern": "\\d{6}",
+          "hint": "YYYYMM, such as 202612"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "month": "202501"
+          },
+          "expect": "result",
+          "purpose": "an older month"
+        }
+      ]
+    },
+    {
+      "name": "getRealYieldCurve",
+      "description": "Daily inflation-protected (TIPS) par real yields for a month, in percent.",
+      "request": {
+        "method": "GET",
+        "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value_month=%7Bmonth%7D",
+        "headers": {
+          "accept": "application/xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "month",
+          "at": [
+            "query:field_tdr_date_value_month"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_real_yield_curve&field_tdr_date_value_month={month}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "home.treasury.gov",
+        "path": "/resource-center/data-chart-center/interest-rates/pages/xml"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "application/xml",
+        "html": {
+          "items": "entry",
+          "fields": {
+            "date": "d\\:new_date",
+            "y5": "d\\:tc_5year",
+            "y7": "d\\:tc_7year",
+            "y10": "d\\:tc_10year",
+            "y20": "d\\:tc_20year",
+            "y30": "d\\:tc_30year"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "month",
+          "type": "string",
+          "required": true,
+          "description": "Month, YYYYMM.",
+          "example": "202612",
+          "pattern": "\\d{6}",
+          "hint": "YYYYMM, such as 202612"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "month": "202501"
+          },
+          "expect": "result",
+          "purpose": "an older month"
+        }
+      ]
+    },
+    {
+      "name": "getBillRates",
+      "description": "Daily Treasury bill rates for a month, in percent: bank discount and coupon-equivalent yield for 4 to 52 weeks.",
+      "request": {
+        "method": "GET",
+        "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_bill_rates&field_tdr_date_value_month=%7Bmonth%7D",
+        "headers": {
+          "accept": "application/xml"
+        }
+      },
+      "slots": [
+        {
+          "param": "month",
+          "at": [
+            "query:field_tdr_date_value_month"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_bill_rates&field_tdr_date_value_month={month}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "home.treasury.gov",
+        "path": "/resource-center/data-chart-center/interest-rates/pages/xml"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "application/xml",
+        "html": {
+          "items": "entry",
+          "fields": {
+            "date": "d\\:index_date",
+            "discount4w": "d\\:round_b1_close_4wk_2",
+            "yield4w": "d\\:round_b1_yield_4wk_2",
+            "discount13w": "d\\:round_b1_close_13wk_2",
+            "yield13w": "d\\:round_b1_yield_13wk_2",
+            "discount26w": "d\\:round_b1_close_26wk_2",
+            "yield26w": "d\\:round_b1_yield_26wk_2",
+            "discount52w": "d\\:round_b1_close_52wk_2",
+            "yield52w": "d\\:round_b1_yield_52wk_2"
+          }
+        }
+      },
+      "params": [
+        {
+          "name": "month",
+          "type": "string",
+          "required": true,
+          "description": "Month, YYYYMM.",
+          "example": "202612",
+          "pattern": "\\d{6}",
+          "hint": "YYYYMM, such as 202612"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "month": "202501"
+          },
+          "expect": "result",
+          "purpose": "an older month"
+        }
+      ]
+    },
+    {
+      "name": "getAverageRates",
+      "description": "Average interest rate in percent on each kind of Treasury security at each month's end, newest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/avg_interest_rates?sort=-record_date&filter=record_date:gte:%7Bsince%7D&page%5Bsize%5D=%7Blimit%7D&page%5Bnumber%5D=%7Bpage%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "since",
+          "at": [
+            "query:filter"
+          ],
+          "template": "record_date:gte:{since}"
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:page[size]"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page[number]"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://fiscaldata.treasury.gov/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.fiscaldata.treasury.gov",
+        "path": "/services/api/fiscal_service/v2/accounting/od/avg_interest_rates"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "date=record_date",
+          "group=security_type_desc",
+          "security=security_desc",
+          "averageRatePercent=avg_interest_rate_amt"
+        ]
+      },
+      "params": [
+        {
+          "name": "since",
+          "type": "string",
+          "required": true,
+          "description": "First date, YYYY-MM-DD.",
+          "example": "2026-06-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Rows per page.",
+          "default": 30,
+          "min": 1,
+          "max": 1000,
+          "example": 5
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 1.",
+          "default": 1,
+          "min": 1,
+          "example": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "since": "2025-01-01",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "an earlier start, fewer rows"
+        },
+        {
+          "args": {
+            "since": "2090-01-01"
+          },
+          "expect": "empty",
+          "purpose": "a date to come"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    },
+    {
+      "name": "getPublicDebt",
+      "description": "Total U.S. public debt in dollars by day, split into debt held by the public and by government accounts, newest first.",
+      "request": {
+        "method": "GET",
+        "url": "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny?sort=-record_date&filter=record_date:gte:%7Bsince%7D&page%5Bsize%5D=%7Blimit%7D&page%5Bnumber%5D=%7Bpage%7D",
+        "headers": {
+          "accept": "application/json"
+        }
+      },
+      "slots": [
+        {
+          "param": "since",
+          "at": [
+            "query:filter"
+          ],
+          "template": "record_date:gte:{since}"
+        },
+        {
+          "param": "limit",
+          "at": [
+            "query:page[size]"
+          ]
+        },
+        {
+          "param": "page",
+          "at": [
+            "query:page[number]"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://fiscaldata.treasury.gov/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "api.fiscaldata.treasury.gov",
+        "path": "/services/api/fiscal_service/v2/accounting/od/debt_to_penny"
+      },
+      "response": {
+        "format": "json",
+        "extract": "data",
+        "pick": [
+          "date=record_date",
+          "totalDebt=tot_pub_debt_out_amt",
+          "heldByPublic=debt_held_public_amt",
+          "heldByGovernment=intragov_hold_amt"
+        ]
+      },
+      "params": [
+        {
+          "name": "since",
+          "type": "string",
+          "required": true,
+          "description": "First date, YYYY-MM-DD.",
+          "example": "2026-06-01",
+          "pattern": "\\d{4}-\\d{2}-\\d{2}",
+          "hint": "YYYY-MM-DD"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "description": "Rows per page.",
+          "default": 30,
+          "min": 1,
+          "max": 1000,
+          "example": 5
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "description": "Page number, from 1.",
+          "default": 1,
+          "min": 1,
+          "example": 1
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "since": "2025-01-01",
+            "limit": 3
+          },
+          "expect": "result",
+          "purpose": "an earlier start, fewer rows"
+        },
+        {
+          "args": {
+            "since": "2090-01-01"
+          },
+          "expect": "empty",
+          "purpose": "a date to come"
+        }
+      ],
+      "paging": {
+        "param": "page"
+      }
+    }
+  ]
+}

@@ -1,25 +1,21 @@
-No account is needed. This site currently searches profiles, not the full publication directory.
-Some profiles have no primary publication, so its name and subdomain can be absent. The bio is
-the profile's description, and the subscriber count is a display string, sometimes not a number.
-Results are the first page. Reading posts, comments, and paid content is not supported.
+No account is needed.
+
+- Start with `searchPublications` (by name or topic) or `searchPosts`, then pass `publicationId` to `listPosts`
+  and `postId` to `getPost`.
+- `searchPublications` lists writers. One without a publication has no `publicationId`, name or subdomain.
+  `subscribers` is a display string.
+- `audience` is `everyone` for a free post and `only_paid` for a paid one, whose `bodyHtml` is only the preview.
+- `searchPosts` ranks loosely: rare words still return popular, weakly related posts. Check the title.
+- For the next page pass `nextPage` as `cursor`.
+- The text of comments cannot be read, only their count.
 
 ## Maintainer notes
 
-Verified 2026-11-01, logged out.
+2026-12-24, signed out, tier 1, from substack.com's own JSON (`top/search`, `reader/feed/publication/<id>`,
+`posts/by-id/<id>`, `profile/search`). Numeric publication ids avoid the missing host slot noted on 2026-11-01.
 
-| op | learned with | held out |
-|---|---|---|
-| `searchPublications` | `rust`, `climate` | `astronomy`, first result matched the profile-search page's response; a nonsense query returned no profiles |
+Held out: post 230231957. Title, subtitle, 663 likes and 64 comments match its page, and `listPosts` for
+publication 35345 has the order of noahpinion.blog/archive. Failed: `post/<id>/comments` answers 404 on substack.com and works
+only on each publication's own host; `publication/search` answered once, then only empty lists; `post/search` is always empty.
 
-The profile search page fetches `GET https://substack.com/api/v1/profile/search` with the query
-and page zero. It searches profiles, which may or may not have primary publications. The separate
-publication-search endpoint returned no results for `climate`.
-
-The general top-search response mixes posts and other activity, and a nonsense query returned
-unrelated posts; extracting posts also included nulls. It was not bundled as post search.
-Publication archives use each publication's host: the observed Noahpinion subdomain redirected to
-its custom domain before fetching the archive. The request codec has no host slot, so a caller
-cannot select a publication host in a shared operation. A fixed-host profile page fetched a feed
-by numeric profile ID, not a publication archive by handle. Consequently this spec does not
-offer archive, post or comment reads. No paywall was bypassed and no write was exercised. Pages
-sent analytics and challenge-related requests on their own.
+Verified 2026-11-01, signed out: `searchPublications` learned with `rust` and `climate`, held out `astronomy`.
