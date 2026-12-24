@@ -2276,22 +2276,28 @@ export interface PageFetchResult {
   bytes?: Uint8Array;
 }
 
+/** A redirect a page got. No method or body when its request began before the page was watched: it may be anyone's. */
+interface Redirect {
+  method?: string;
+  body?: string;
+  url: string;
+  status: number;
+  headers: Record<string, string>;
+}
+
 /**
- * The redirect a page's manual fetch() got, read from what Playwright saw of it: the page itself is
+ * The redirect a page's manual fetch() got, read from the page's DevTools session: the page itself is
  * told nothing, not even the status. The page (or another call) may have sent the same request at
  * the same moment; when their redirects differ, which one is this call's cannot be told.
  */
-async function redirectOf(seen: Response[], hop: Hop, url: string) {
+async function redirectOf(seen: Redirect[], hop: Hop, url: string) {
   const bare = (u: string) => u.split("#")[0];
   const mine = () =>
-    seen.filter((res) => {
-      const req = res.request();
-      return req.method() === hop.method && bare(req.url()) === bare(url) && (req.postData() ?? hop.body) === hop.body;
-    });
+    seen.filter(
+      (r) => (r.method ?? hop.method) === hop.method && bare(r.url) === bare(url) && (r.body ?? hop.body) === hop.body,
+    );
   for (const end = Date.now() + 1000; !mine().length && Date.now() < end; ) await sleep(20);
-  const answers = await Promise.all(
-    mine().map(async (res) => ({ status: res.status(), headers: await res.allHeaders().catch(() => res.headers()) })),
-  );
+  const answers = mine();
   if (new Set(answers.map((a) => `${a.status} ${a.headers.location ?? ""}`)).size !== 1) {
     const why = answers.length
       ? "the page sent the same request at the same time and their redirects differ, so this one's cannot be told apart"
@@ -2299,7 +2305,8 @@ async function redirectOf(seen: Response[], hop: Hop, url: string) {
     // the origin only: the address is the filled request's, and can hold a session's value
     throw new Error(`not following a redirect from ${new URL(url).origin}: ${why}`);
   }
-  return { ...answers[0]!, body: "", url, location: answers[0]!.headers.location };
+  const { status, headers } = answers[0]!;
+  return { status, headers, body: "", url, location: headers.location };
 }
 
 /** One tier-2 fetch's hold on the requests of the page it runs in. */
@@ -2310,6 +2317,8 @@ interface Watch {
   started: boolean;
   /** given up on before any was let go: each later one is failed in the browser, so none leaves */
   sealed: boolean;
+  /** the redirects the page got meanwhile */
+  redirects: Redirect[];
 }
 
 /** A cached tier-2 page and the fetches watching its requests. */
@@ -2321,6 +2330,8 @@ interface OriginPage {
   pages: Map<string, OriginPage>;
   page: Page;
   watches: Set<Watch>;
+  /** resolves once every redirect the page has got so far is with its watches */
+  reported(): Promise<unknown>;
   retired?: boolean;
 }
 
@@ -2369,9 +2380,15 @@ async function originPage(ctx: BrowserContext, origin: string, left: () => numbe
   // Every request the page sends waits in the browser until it is let go here. So a fetch none of
   // whose requests was let go provably sent nothing, and one given up on can be kept from leaving
   // later, when a stalled page wakes up.
-  const entry: OriginPage = { key, origin, pages, page, watches: new Set() };
   const cdp = await ctx.newCDPSession(page);
-  cdp.on("Fetch.requestPaused", ({ requestId, request }) => {
+  // a round trip through the page on the same session: the fetch's answer comes on another, and can overtake
+  const reported = () => cdp.send("Runtime.evaluate", { expression: "0" });
+  const entry: OriginPage = { key, origin, pages, page, watches: new Set(), reported };
+  /** what each request under way asked for, by network id */
+  const asked = new Map<string, Pick<Redirect, "method" | "body">>();
+  cdp.on("Fetch.requestPaused", ({ requestId, networkId, request }) => {
+    const sent = request.postDataEntries?.map((e) => Buffer.from(e.bytes ?? "", "base64"));
+    if (networkId) asked.set(networkId, { method: request.method, body: sent && Buffer.concat(sent).toString() });
     let drop = false;
     for (const w of entry.watches)
       if (w.mine(request.method, request.url)) {
@@ -2384,6 +2401,16 @@ async function originPage(ctx: BrowserContext, origin: string, left: () => numbe
         : cdp.send("Fetch.continueRequest", { requestId })
     ).catch(() => {}); // the page is gone
   });
+  // Read here and not from Playwright: while anything in the page is routed (another run's guard, the blank
+  // page above) it reports no response for a redirect that is not followed.
+  cdp.on("Network.requestWillBeSent", ({ requestId, redirectResponse: r }) => {
+    if (!r) return;
+    const headers = Object.fromEntries(Object.entries(r.headers).map(([k, v]) => [k.toLowerCase(), v]));
+    for (const w of entry.watches) w.redirects.push({ ...asked.get(requestId), url: r.url, status: r.status, headers });
+  });
+  for (const over of ["Network.loadingFinished", "Network.loadingFailed"] as const)
+    cdp.on(over, ({ requestId }) => void asked.delete(requestId));
+  await cdp.send("Network.enable");
   await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
   // a call that began before this page was up opened one too: only one is kept, and found again to be closed
   const other = pages.get(key);
@@ -2469,11 +2496,9 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
         mine: (method, url) => method === hop.method && URL.parse(url)?.origin === origin,
         started: false,
         sealed: false,
+        redirects: [],
       };
       entry.watches.add(w);
-      const redirects: Response[] = [];
-      const onResponse = (res: Response) => void (res.status() >= 300 && res.status() < 400 && redirects.push(res));
-      page.on("response", onResponse);
       // An event stream is read here as it arrives, to the bounds of stream.ts, inside what is left of the
       // fetch's time (its abort would throw away what arrived), and then closed.
       const stream = {
@@ -2613,7 +2638,8 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
             throw new Error(
               "the upload was answered with a redirect, which a file body does not follow; the write may have run",
             );
-          return await redirectOf(redirects, hop, r.url);
+          await within(entry.reported(), undefined, 1000);
+          return await redirectOf(w.redirects, hop, r.url);
         }
         const { cut, ms, ...sent } = r;
         const { base64, over, ...answer } = { base64: undefined, over: undefined, ...sent };
@@ -2646,7 +2672,6 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
       } finally {
         clearTimeout(timer);
         clearTimeout(quietTimer);
-        page.off("response", onResponse);
         if (!w.sealed) entry.watches.delete(w);
         if (entry.retired) retire(entry);
       }

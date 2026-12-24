@@ -18,9 +18,10 @@ import {
   closeBrowser,
   keepBrowserWarm,
   openBrowser,
+  pageFetch,
 } from "../../src/browser.js";
 import { call } from "../../src/execute.js";
-import { profileDir } from "../../src/heal.js";
+import { capturePage, profileDir } from "../../src/heal.js";
 import { importSession } from "../../src/login.js";
 import { loadSession, saveSession } from "../../src/session.js";
 import { parseSite } from "../../src/spec.js";
@@ -326,6 +327,34 @@ describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser in
       assert.match(r.next ?? "", /check the site first/);
     });
   }
+
+  test("tier 2 follows a redirect while the page's requests are routed: beside a guarded run, and from the blank page of a call that sends no cookies", async () => {
+    site("t2routed", rd("boot", "/hop?s=302&to=/landed", { minTier: 2, response: { format: "json" } }));
+    const o = { maxTier: 2 as const, minIntervalMs: 0, timeoutMs: 30_000 };
+    const ctx = await openBrowser({ profileDir: profileDir() });
+    // a run that waits on its page, its guard in place, until told to go on
+    const url = `${fx.base}/api/items`;
+    const run = capturePage({ url, steps: [{ action: "wait", value: "go on" }], write: true });
+    const opened = () => ctx.pages().find((p) => p.url() === url);
+    try {
+      for (const end = Date.now() + 20_000; !opened(); await new Promise((r) => setTimeout(r, 50)))
+        assert.ok(Date.now() < end, "the run's page never opened");
+      const r = await call("t2routed", "boot", {}, o);
+      assert.equal(r.ok, true, JSON.stringify(r));
+    } finally {
+      await opened()?.evaluate(() => document.body.append("go on"));
+      await run;
+    }
+    const bare = await pageFetch({
+      origin: fx.base,
+      url: `${fx.base}/hop?s=302&to=/landed`,
+      method: "GET",
+      headers: {},
+      profileDir: profileDir(),
+      credentials: "omit",
+    });
+    assert.deepEqual([bare.status, bare.headers.location], [302, "/landed"]);
+  });
 
   test("tier 2 refuses a redirect it cannot tell from another's: the origin page sent the same request at the same time", async () => {
     const waiting: ServerResponse[] = [];
@@ -963,6 +992,65 @@ describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser in
     // past the stall, when the page would run the fetch it was handed
     await new Promise((res) => setTimeout(res, Math.max(0, busy + 800 - Date.now())));
     assert.equal(fx.hits.filter((h) => h.url === "/api/stalled").length, 1, "sent once");
+  });
+
+  test("a write given up on never leaves a page kept open for another call, which still gets its answer", async () => {
+    // closing the page would stop the late write by itself, so another call's read is still waiting in it
+    const held = new Map<string, ServerResponse>();
+    let saves = 0;
+    const kept = createHttpServer((req, res) => {
+      if (req.url === "/api/slow" || req.url === "/stall") return void held.set(req.url, res);
+      if (req.url === "/api/save") saves++;
+      res.writeHead(200, { "content-type": req.url === "/" ? "text/html" : "application/json" });
+      res.end(req.url === "/" ? "<!doctype html><title>kept</title>" : '{"items":[]}');
+    });
+    await new Promise<void>((r) => kept.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(kept.address() as AddressInfo).port}`;
+    const asked = async (url: string) => {
+      for (const end = Date.now() + 20_000; !held.has(url); await new Promise((r) => setTimeout(r, 20)))
+        assert.ok(Date.now() < end, `${url} was never asked for`);
+      return held.get(url)!;
+    };
+    try {
+      const on = (method: string, path: string) => ({ method, url: `${base}${path}`, headers: {} });
+      const slow = rd("slow", "", { minTier: 2, request: on("GET", "/api/slow") });
+      const save = rd("save", "", {
+        minTier: 2,
+        readOnly: false,
+        request: { ...on("POST", "/api/save"), body: "x=1" },
+      });
+      saveSite(parseSite({ name: "t2kept", baseUrl: base, operations: [slow, save] }));
+      const o = { maxTier: 2 as const, minIntervalMs: 0, timeoutMs: 60_000 };
+      const reading = call("t2kept", "slow", {}, o);
+      const answer = await asked("/api/slow");
+      const page = (await openBrowser({ profileDir: profileDir() })).pages().find((p) => p.url() === `${base}/`);
+      assert.ok(page, "the page the read waits in");
+      // a synchronous request: the page runs nothing until it is answered
+      await page.evaluate(
+        () =>
+          void setTimeout(() => {
+            const x = new XMLHttpRequest();
+            x.open("GET", "/stall", false);
+            x.send();
+          }),
+      );
+      const stall = await asked("/stall");
+      const r = await call("t2kept", "save", {}, { ...o, allowWrites: true });
+      assert.equal(r.ok, true, JSON.stringify(r));
+      assert.equal(saves, 1, "sent from a fresh page");
+
+      stall.end();
+      await page.evaluate(() => 0); // it runs again, and the fetch it was handed before this has started
+      await new Promise((res) => setTimeout(res, 500));
+      assert.equal(page.isClosed(), false, "the page was closed: nothing was tested");
+      assert.equal(saves, 1, "the write given up on was sent as well");
+      answer.writeHead(200, { "content-type": "application/json" }).end('{"items":[]}');
+      const read = await reading;
+      assert.equal(read.ok, true, JSON.stringify(read));
+    } finally {
+      kept.closeAllConnections();
+      kept.close();
+    }
   });
 
   test("a second process (CLI next to a running MCP server) can still use tier 2", async () => {
