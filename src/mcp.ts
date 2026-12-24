@@ -21,7 +21,15 @@ import { DeadlineExceeded, withinArgs } from "./deadline.js";
 import { describeOperation, inputSchema } from "./describe.js";
 import { type CallOptions, call, type NextCall } from "./execute.js";
 import { returnedFields } from "./extract.js";
-import { FILTER_OPS, MAX_CONDITIONS, MAX_FIELD_CHARS, MAX_LIMIT, MAX_VALUE_CHARS, MAX_VALUES } from "./filter.js";
+import {
+  FILTER_OPS,
+  MAX_CONDITIONS,
+  MAX_FIELD_CHARS,
+  MAX_FIELDS,
+  MAX_LIMIT,
+  MAX_VALUE_CHARS,
+  MAX_VALUES,
+} from "./filter.js";
 import { PROFILE_HINT } from "./heal.js";
 import { publicAddress } from "./http.js";
 import { localOnlyOff } from "./identity.js";
@@ -107,11 +115,12 @@ const shapeSchema = z.object({
     .describe("JSON data budget; default 20000"),
 });
 /** A read's view also chooses its items. */
+const path = z.string().min(1).max(MAX_FIELD_CHARS);
 const viewSchema = z.object({
   where: z
     .array(
       z.object({
-        field: z.string().min(1).max(MAX_FIELD_CHARS),
+        field: z.union([path, z.array(path).min(1).max(MAX_FIELDS)]),
         op: z.enum(FILTER_OPS),
         value: z
           .union([cell, z.array(cell).min(1).max(MAX_VALUES)])
@@ -123,7 +132,7 @@ const viewSchema = z.object({
     .max(MAX_CONDITIONS)
     .optional()
     .describe(
-      "keep only items holding every condition; field is a pick path (a[*].b: any of them); text ignores case, numbers (also as $1,299) and ISO dates compare as such",
+      "keep only items holding every condition; field is a pick path (a[*].b: any of them), or a list of them for either; text ignores case, numbers (also as $1,299) and ISO dates compare as such",
     ),
   sort: z.string().min(1).max(MAX_FIELD_CHARS).optional().describe("a field, or -field for descending"),
   limit: z

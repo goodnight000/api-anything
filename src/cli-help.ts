@@ -154,8 +154,8 @@ export const HELP: Readonly<Record<string, string>> = {
                      city=London        is           city!=London   is not
                      price<500  price<=500  posted>2026-12-01  rating>=4.5   numbers and ISO dates
                      salary             has a value  !salary        has none
-                   'title~engineer|developer' is either. Quote it: the shell reads < > | ! and $.
-                   Text ignores case; $1,299.00 is a number. An item whose value is missing or cannot
+                   'title~engineer|developer' is either, 'city|office~london' in either field. Quote it:
+                   the shell reads < > | ! and $. Text ignores case; $1,299.00 is a number. An item whose value is missing or cannot
                    be compared matches none. filtered says how many matched of how many were read, and
                    pageOnly that other pages were not searched
   --sort <field>   order the items, -field for descending; those with no value come last

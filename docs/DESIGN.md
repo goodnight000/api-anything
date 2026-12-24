@@ -1940,7 +1940,8 @@ leaves out) and before the cap.
 - *Conditions* are data, not a query language, and all must hold; a list as `value` means any of them.
   No pattern is ever made from one, for the reason `fields` refuses a regex. `field` is a pick path into
   the item, checked by `parsePath`. When it finds a list (`tags`, `teams[*].name`), any of its values may
-  hold the condition; `ne` and `not_contains` are the opposite of `eq` and `contains`, so there none may.
+  hold the condition, as may any of several fields' when `field` is a list of paths (at most 10; a posting's main place and
+  its other places are two fields, and "in London" means either); a field the item lacks adds no value. `ne` and `not_contains` are the opposite of `eq` and `contains`, so there none may.
   `op` is `contains`, `not_contains`, `eq`, `ne`, `gt`, `gte`, `lt`, `lte` or `exists`. `exists` takes no
   value, or `false`; null, `""` and `[]` are not there.
 - *Text* compares without letter case, in Unicode NFC; `eq` ignores spaces at the ends.

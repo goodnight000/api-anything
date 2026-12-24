@@ -938,6 +938,7 @@ MCP and the library take the same as data, in `view`:
 - Every condition must hold. A list as `value` (`title~engineer|developer`; `\|` is a bar) means any of
   them. Quote a `--where` in the shell: `<`, `>`, `|`, `!` and `$` mean something there.
 - `field` is a path into the item, as `--fields` takes: `location.name`, `teams[*].name` (any of the values).
+  A list of paths means any of them: `["location", "offices[*].city"]`, on the CLI `'location|offices[*].city~london'`.
   `where` reads the whole item, so a field `--fields` leaves out can be used.
 - Text ignores letter case. `$1,299.00`, `£415,000`, `20 €`, `4.8` and `12%` compare as numbers;
   `$100 - $200`, `1.2M`, `12,50` and `€1.299` (which two countries read as two numbers) are not guessed at.

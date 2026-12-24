@@ -10,8 +10,8 @@ export type FilterOp = (typeof FILTER_OPS)[number];
 export type FilterValue = string | number | boolean;
 
 export interface Condition {
-  /** a pick path into the item; `[*]`, or a list there, is any of its values */
-  field: string;
+  /** a pick path into the item; `[*]`, or a list there, is any of its values; a list of paths, any of theirs */
+  field: string | string[];
   op: FilterOp;
   /** a list means any of them; `exists` takes none, or false for the items without the field */
   value?: FilterValue | FilterValue[];
@@ -43,6 +43,7 @@ export interface Filtered {
 }
 
 export const MAX_CONDITIONS = 20;
+export const MAX_FIELDS = 10;
 export const MAX_VALUES = 100;
 export const MAX_VALUE_CHARS = 500;
 export const MAX_FIELD_CHARS = 512;
@@ -202,7 +203,9 @@ const steps = (path: unknown): PathStep[] | undefined =>
 
 function conditionProblem(c: Condition | undefined): string | undefined {
   if (!isRecord(c)) return "must be an object {field, op, value}";
-  if (!steps(c.field)) return `needs a field: a pick path into the item, at most ${MAX_FIELD_CHARS} characters`;
+  const fields = listed(c.field);
+  if (!fields.length || fields.length > MAX_FIELDS || !fields.every(steps))
+    return `needs a field: a pick path into the item, at most ${MAX_FIELD_CHARS} characters, or a list of 1 to ${MAX_FIELDS} of them`;
   if (!FILTER_OPS.includes(c.op)) return `needs an op: ${FILTER_OPS.join(", ")}`;
   if (c.op === "exists")
     return c.value === undefined || typeof c.value === "boolean" ? undefined : "exists takes no value, or false";
@@ -279,10 +282,20 @@ function namesIn(items: unknown[]): string {
     : "its items are plain values or lists, with no named fields";
 }
 
+/** `offices[*].city` where every item's `offices` is there and holds nothing: a field, with no value on this page. */
+function emptyList(path: string, items: unknown[]): boolean {
+  const list = path.split("[*]")[0]!;
+  if (!list || list === path || !parsePath(list)) return false;
+  const compiled = compile(list);
+  const held = items.map((item) => readPath(item, compiled)).filter((v) => v !== undefined);
+  return held.length > 0 && held.every((v) => !isThere(v));
+}
+
 /** Why no item can answer for this field, given what each has there. */
 function fieldProblem(path: string, found: unknown[], items: unknown[], use: "compare" | "sort" | "exists") {
   if (!items.length) return undefined;
   const there = found.filter((v) => v !== undefined);
+  if (!there.length && emptyList(path, items)) return undefined;
   if (!there.length) return `no item has ${JSON.stringify(path)}; ${namesIn(items)}`;
   if (use === "exists") return undefined;
   const cells = (use === "compare" ? there.flat() : there).filter((v) => v !== null);
@@ -333,13 +346,22 @@ export function filterAnswer(
     const compiled = compile(path);
     return items.map((item) => readPath(item, compiled));
   };
-  const checks = (where ?? []).map((c) => ({ c, found: read(c.field) }));
+  const checks = (where ?? []).map((c) => {
+    const each = listed(c.field).map((path) => ({ path, found: read(path) }));
+    // what several fields hold is one list of values; a field an item lacks adds none
+    const together = (i: number) => {
+      const cells = each.flatMap(({ found }) => found[i]).filter(isThere);
+      return cells.length ? cells : undefined;
+    };
+    return { c, each, found: each.length === 1 ? each[0]!.found : items.map((_, i) => together(i)) };
+  });
   const by = sort === undefined ? undefined : { ...sortOf(sort), found: read(sortOf(sort).path) };
   if (!lenient) {
-    for (const { c, found } of checks) {
-      const why = fieldProblem(c.field, found, items, c.op === "exists" ? "exists" : "compare");
-      if (why) return { problem: `view.where: ${why}` };
-    }
+    for (const { c, each } of checks)
+      for (const { path, found } of each) {
+        const why = fieldProblem(path, found, items, c.op === "exists" ? "exists" : "compare");
+        if (why) return { problem: `view.where: ${why}` };
+      }
     const why = by && fieldProblem(by.path, by.found, items, "sort");
     if (why) return { problem: `view.sort: ${why}` };
   }
@@ -403,7 +425,7 @@ const typed = (op: FilterOp, text: string): FilterValue =>
 
 /**
  * `field~text` as a condition: the first operator outside a quoted key (`["a=b"]`) ends the field, `|`
- * between values means any of them (`\|` is a bar), and a field alone (`!field`) asks whether it is there.
+ * between values, or between fields, means any of them (`\|` is a bar), and a field alone (`!field`) asks whether it is there.
  * What is not one is left for `filterProblem` to refuse.
  */
 export function whereOf(text: string): Condition {
@@ -418,16 +440,18 @@ export function whereOf(text: string): Condition {
     found = SHORT.find(([sign]) => text.startsWith(sign, at));
     if (found) break;
   }
+  const either = (s: string) => s.split(/(?<!\\)\|/).map((v) => v.replaceAll("\\|", "|").trim());
+  const fields = (s: string) => {
+    const all = s.includes('["') ? [s.trim()] : either(s);
+    return all.length === 1 ? all[0]! : all;
+  };
   if (!found) {
     const field = text.trim();
     return field.startsWith("!")
-      ? { field: field.slice(1).trim(), op: "exists", value: false }
-      : { field, op: "exists" };
+      ? { field: fields(field.slice(1)), op: "exists", value: false }
+      : { field: fields(field), op: "exists" };
   }
   const [sign, op] = found;
-  const values = text
-    .slice(at + sign.length)
-    .split(/(?<!\\)\|/)
-    .map((v) => typed(op, v.replaceAll("\\|", "|").trim()));
-  return { field: text.slice(0, at).trim(), op, value: values.length === 1 ? values[0]! : values };
+  const values = either(text.slice(at + sign.length)).map((v) => typed(op, v));
+  return { field: fields(text.slice(0, at)), op, value: values.length === 1 ? values[0]! : values };
 }

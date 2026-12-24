@@ -225,6 +225,29 @@ describe("sort and limit", () => {
 });
 
 describe("what is not a filter of this answer", () => {
+  test("several fields in a condition: any of them, a field an item lacks counting for nothing", () => {
+    const roles = [
+      { id: 1, at: "London", also: [] },
+      { id: 2, at: "Paris", also: [{ city: "Rome" }, { city: "London" }] },
+      { id: 3, at: "Paris", also: [] },
+      { id: 4, at: null, also: [{ city: "Oslo" }] },
+      { id: 5, at: null, also: [] },
+    ];
+    const field = ["at", "also[*].city"];
+    assert.deepEqual(ids(roles, { where: [{ field, op: "contains", value: "london" }] }), [1, 2]);
+    assert.deepEqual(ids(roles, { where: [{ field, op: "not_contains", value: "london" }] }), [3, 4]);
+    assert.deepEqual(ids(roles, { where: [{ field, op: "exists", value: false }] }), [5]);
+    assert.match(problem(roles, { where: [{ field: ["at", "als"], op: "eq", value: "x" }] }), /no item has "als"/);
+    // a list that is empty on every item is a field with no value, not a wrong name
+    const none = roles.map((r) => ({ ...r, also: [] }));
+    assert.deepEqual(ids(none, { where: [{ field, op: "contains", value: "london" }] }), [1]);
+    assert.deepEqual(ids(none, { where: [{ field: "also[*].city", op: "contains", value: "london" }] }), []);
+    for (const bad of [[], [""], Array(11).fill("at")])
+      assert.match(filterProblem({ where: [{ field: bad, op: "exists" }] }) ?? "", /needs a field/);
+    assert.deepEqual(whereOf("at|also[*].city~london|leeds"), { field, op: "contains", value: ["london", "leeds"] });
+    assert.deepEqual(whereOf("!at|also"), { field: ["at", "also"], op: "exists", value: false });
+  });
+
   test("a field no item has names the fields there are; an empty list has no fields to know", () => {
     const items = [{ id: 1, place: { city: "x" }, teams: [{ name: "y" }], "a.b": 1 }];
     for (const f of [{ where: [{ field: "titel", op: "exists" as const, value: false }] }, { sort: "-titel" }]) {

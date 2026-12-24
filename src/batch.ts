@@ -17,7 +17,7 @@ export const BatchItemSchema = z.object({
       where: z
         .array(
           z.object({
-            field: z.string(),
+            field: z.union([z.string(), z.array(z.string())]),
             op: z.string().describe(FILTER_OPS.join(", ")),
             value: z.unknown().optional(),
           }),
