@@ -769,14 +769,18 @@ async function captureAgain(
   ].join(" ");
 }
 
+/** A flag's comma-separated values, with no blank one; none when it was not given. */
+const list = (text = "") =>
+  text
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
 /** --enum, --min and --max, by param name. */
 function allowedOf(v: Parsed["v"]): Record<string, Pick<Param, "enum" | "min" | "max">> {
   const out: Record<string, Pick<Param, "enum" | "min" | "max">> = {};
   for (const [k, x] of Object.entries(kv(v.enum))) {
-    const values = x
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const values = list(x);
     if (!values.length) throw new Fail(`--enum ${k}= lists no value`, "api-anything add --help");
     out[k] = { ...out[k], enum: values };
   }
@@ -2079,10 +2083,7 @@ async function cmdSetup({ v }: Parsed): Promise<number> {
     process.stderr.write(`${answersSummary({ ...r, ...(dryRun ? { dryRun: true as const } : {}) }).join("\n")}\n`);
     return 0;
   }
-  const agents = v.agents
-    ?.split(",")
-    .map((a) => a.trim())
-    .filter(Boolean);
+  const agents = v.agents === undefined ? undefined : list(v.agents);
   const unknown = agents?.filter((a) => a !== "all" && !(AGENTS as readonly string[]).includes(a));
   if (unknown?.length || agents?.length === 0)
     throw new Fail(
@@ -2152,13 +2153,16 @@ function waitOf(v: Parsed["v"], command: string): number | undefined {
   return ms;
 }
 
+/** --sites for mcp and serve: the only sites it answers for, each one installed. */
+function sitesOf(v: Parsed["v"]): string[] {
+  const sites = list(v.sites);
+  for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "api-anything sites lists them");
+  return sites;
+}
+
 async function cmdMcp({ v }: Parsed): Promise<number> {
   if (v["no-learn"]) (await load(import("./mcp-learn.js"))).learnTool.enabled = false;
-  const sites = (v.sites ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "api-anything sites lists them");
+  const sites = sitesOf(v);
   const waitMs = waitOf(v, "mcp");
   const filesDir = await serverFilesDir(v);
   if (v["print-config"]) {
@@ -2190,11 +2194,7 @@ async function cmdServe({ v }: Parsed): Promise<number> {
     import("./serve.js"),
   );
   if (v["no-learn"]) (await load(import("./mcp-learn.js"))).learnTool.enabled = false;
-  const sites = (v.sites ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "api-anything sites lists them");
+  const sites = sitesOf(v);
   const host = v.host ?? "127.0.0.1";
   const port = v.port === undefined ? DEFAULT_PORT : Number(v.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535)
@@ -2204,10 +2204,7 @@ async function cmdServe({ v }: Parsed): Promise<number> {
     throw new Fail(`--max-concurrent ${v["max-concurrent"]}: not a count`, "a whole number, at least 1");
   const waitMs = waitOf(v, "serve");
   const filesDir = await serverFilesDir(v);
-  const cors = (v.cors ?? [])
-    .flatMap((c) => c.split(","))
-    .map((c) => c.trim())
-    .filter(Boolean);
+  const cors = (v.cors ?? []).flatMap((c) => list(c));
   try {
     cors.forEach(originOf);
     if (v["public-url"]) new URL(v["public-url"]);
