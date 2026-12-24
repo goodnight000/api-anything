@@ -2,7 +2,7 @@ No account is needed. NSE moved its site to nseindia.in; nseindia.com still redi
 
 - Get the symbol and its `series` from `searchSymbols`. Most shares trade in `EQ`; a share in another series (`BE`, `SM`, `ST`) answers only under that one.
 - Dates in args are `DD-MM-YYYY`; option expiries are `DD-Mon-YYYY`. Give `from` and `to` together.
-- `getPriceHistory` answers the newest 70 trading days of the range. For more, call it again with `to` set before the last row. A range over a year is refused.
+- `getPriceHistory` answers the newest 70 trading days of the range. For more, call it again with `to` set before the last row, and keep a range under three years.
 - `getIndexStocks`: the first row is the index. Its names come from `listIndices` (`NIFTY 50`, `NIFTY BANK`, `NIFTY IT`, `NIFTY 500`). In `listIndices`, `pe`, `pb` and `dividendYield` are for the index, `dividendYield` in percent.
 - `getOptionChain`: a side with no contract at that strike is all zeros. Open interest is in contracts. Read `getOptionExpiries` first.
 - `getAnnouncements` with no args gives the latest 20 of the market. `getBoardMeetings` with future dates is the results calendar.
@@ -15,4 +15,4 @@ No account is needed. NSE moved its site to nseindia.in; nseindia.com still redi
 
 Compared with values not used for learning: TCS price, day range, volume and delivered share from `getQuote` equal its row in `getPriceHistory`, a separate endpoint, and Stock Analysis' NSE quote; the last price of the NIFTY IT members equals `getQuote` for TCS.
 
-What failed: the old `/api/quote-equity` answers 403 (Akamai "Access Denied") and `/api/equity-stockIndices`, `/api/option-chain-indices` and `/api/search/autocomplete` answer 404. `/api/results-comparision` still answers but stops at the December 2024 quarter, so it was left out. A headless Chrome is refused with an HTTP/2 error; the capture browser loaded the page. `/api/historicalOR/...` returns an error for ranges over about a year.
+What failed: the old `/api/quote-equity` answers 403 (Akamai "Access Denied") and `/api/equity-stockIndices`, `/api/option-chain-indices` and `/api/search/autocomplete` answer 404. `/api/results-comparision` still answers but stops at the December 2024 quarter, so it was left out. A headless Chrome is refused with an HTTP/2 error; the capture browser loaded the page. `/api/historicalOR/...` answered a range of three years and failed on one of seven.

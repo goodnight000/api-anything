@@ -1,7 +1,7 @@
 No account is needed. For the U.S. ops pass the plain ticker (`KO`, `BRK.B`). `searchSymbols` writes a foreign listing as `exchange/ticker` (`nse/INFY`): split it for `getForeignQuote` and `getForeignFinancials`, or write it `NSE-INFY` for `getForeignPriceHistory`. `type` is `s` U.S. stock, `e` ETF, `sy` other listing.
 
 - **Statements** (`getFinancials`, `getForeignFinancials`): the first row states currency, unit (millions) and fiscal year. `Fiscal Year` or `Fiscal Quarter` and `Period Ending` rows give the period of each position in `values`; they repeat before each section. Per-share rows are not in millions. `-` means not reported. The statement currency can differ from the trading currency (Infosys reports in USD, trades in INR). Free pages show about 5 years or 20 quarters.
-- **Quotes**: `listing` ends with the currency, `asOf` is the time of the price. The second number beside market cap, revenue, income and EPS is the change over a year. London prices are in pence (GBX).
+- **Quotes**: `listing` ends with the currency, `asOf` is the time of the price. The second number beside market cap, revenue, income and EPS is the change over a year. London prices are in pence (GBX) while the market cap is in pounds.
 - `getEstimates`: columns ending in `E` are forecasts; `Upgrade` marks a value the site sells.
 - **Screener**: amounts are in USD, growth, margins and yields in percent. `price` is from `priceDate`; statement figures are for the twelve months up to `lastReportDate`. An unknown field or value in `filters` gives total 0, and an unknown column is left out. In an industry name write ` = ` for ` - ` (`industry-is-Software = Application`).
 - More screener fields: peRatio, psRatio, pbRatio, pegRatio, evSales, evEbit, evFcf, fcfYield, dividendYield, payoutRatio, buybackYield, revenueGrowthQ, revenueGrowth3Y, revenueGrowth5Y, epsGrowth, netIncome, ebitda, fcf, fcfMargin, ebitdaMargin, roe, roic, debtEquity, currentRatio, netCash, beta, rsi, ch1m, ch1y, high52ch, low52ch, averageVolume, shortFloat, analystRatings, priceTargetChange, nextEarningsDate, exchange, country, employees, ipoDate.
@@ -13,7 +13,7 @@ No account is needed. For the U.S. ops pass the plain ticker (`KO`, `BRK.B`). `s
 Compared with values not used for learning:
 
 - PepsiCo's quarterly balance sheet: all 63 rows and 20 columns equal a separate parse of the page.
-- Microsoft ratios, estimates and ratings, JPMorgan quote, statistics and dividends, Toyota (Tokyo) and Shell (London) quotes: the same as the pages.
+- JPMorgan: all 109 statistics, the quote's figures and the latest dividends equal a separate parse of the pages; so do Microsoft's latest ratings and Shell's London quote.
 - Semiconductors: 67 matches, the count on the industry page. Software (Application): 225 against 224 there, because the page drops second share classes.
 
 What failed or was left out:
