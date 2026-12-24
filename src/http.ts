@@ -405,6 +405,17 @@ export function withDefaults(op: Operation, args: Record<string, unknown>): Reco
   return out;
 }
 
+/** The op's stored example args, with defaults; undefined when a required param has none. */
+export function exampleArgs(op: Pick<Operation, "params">): Record<string, unknown> | undefined {
+  const out: Record<string, unknown> = {};
+  for (const p of op.params) {
+    const v = p.example ?? p.default;
+    if (v !== undefined) out[p.name] = v;
+    else if (p.required) return undefined;
+  }
+  return out;
+}
+
 /** Why the args name a param the op doesn't take, or undefined: a misspelled optional arg would silently fall back to its default. */
 export function unknownArgs(op: Operation, args: Record<string, unknown>): string | undefined {
   const file = op.params.find((p) => p.type === "file" && Object.hasOwn(args, p.name));

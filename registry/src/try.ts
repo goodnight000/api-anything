@@ -18,7 +18,7 @@ import { judge } from "../../src/classify.js";
 import { siteOf } from "../../src/domain.js";
 import type { CallResult } from "../../src/execute.js";
 import { capOutput } from "../../src/extract.js";
-import { buildRequest, decodeBody, holdsRef, REDIRECT, unknownArgs } from "../../src/http.js";
+import { buildRequest, decodeBody, exampleArgs, holdsRef, REDIRECT, unknownArgs } from "../../src/http.js";
 import { type Operation, parseSite } from "../../src/spec.js";
 import { badAddress, vetShared } from "../../src/vet.js";
 import { networksOf } from "./auth.js";
@@ -89,17 +89,6 @@ export function limits(env: TryEnv): Limits {
   for (const k of Object.keys(VARS) as (keyof Limits)[]) {
     const v = Number(env[VARS[k]]);
     if (env[VARS[k]] !== undefined && Number.isFinite(v) && v > 0) out[k] = v;
-  }
-  return out;
-}
-
-/** The op's published example args, defaults filled; undefined when a required param has neither. */
-export function exampleArgs(op: Operation): Record<string, unknown> | undefined {
-  const out: Record<string, unknown> = {};
-  for (const p of op.params) {
-    const v = p.example ?? p.default;
-    if (v !== undefined) out[p.name] = v;
-    else if (p.required) return undefined;
   }
   return out;
 }

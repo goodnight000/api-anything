@@ -47,6 +47,7 @@ import {
   BrokenCompression,
   buildRequest,
   carriesSessionRefs,
+  exampleArgs,
   holdsRef,
   MAX_BODY_BYTES,
   nextHop,
@@ -785,17 +786,6 @@ function success(a: Attempt, extra: Partial<Result> = {}): Result {
     ...(a.truncated ? { truncated: a.truncated } : {}),
     ...extra,
   };
-}
-
-/** The op's stored example args, with defaults; undefined when a required param has none. */
-function exampleArgs(op: Operation): Record<string, unknown> | undefined {
-  const out: Record<string, unknown> = {};
-  for (const p of op.params) {
-    const v = p.example ?? p.default;
-    if (v !== undefined) out[p.name] = v;
-    else if (p.required) return undefined;
-  }
-  return out;
 }
 
 const sameArgs = (a: Record<string, unknown>, b: Record<string, unknown>, op: Operation) =>

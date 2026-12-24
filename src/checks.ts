@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { asText, templateRefs } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { type CallOptions, type CallResult, call } from "./execute.js";
-import { buildRequest } from "./http.js";
+import { buildRequest, exampleArgs } from "./http.js";
 import type { Evidence } from "./registry-api.js";
 import { isCredential, REDACTED, redact } from "./secrets.js";
 import { cookieValue, home, loadSession, loggedIn, readJson, type Session, safeName, writePrivate } from "./session.js";
@@ -80,18 +80,6 @@ export function judgeCase(expect: Check["expect"], r: CallResult): { outcome: Ou
   if (!r.ok && (r.class === "blocked" || r.class === "auth" || r.class === "rate" || r.server || r.wall))
     return { outcome: "inconclusive", got };
   return { outcome: got === expect ? "pass" : "fail", got };
-}
-
-/** The op's stored example args, defaults filled; undefined when a required param has neither. */
-function exampleArgs(op: Operation): Record<string, unknown> | undefined {
-  const out: Record<string, unknown> = {};
-  for (const p of op.params) {
-    if (p.type === "file") continue;
-    const v = p.example ?? p.default;
-    if (v !== undefined) out[p.name] = v;
-    else if (p.required) return undefined;
-  }
-  return out;
 }
 
 /**
@@ -346,7 +334,8 @@ function preflight(site: Site, op: Operation, s: Session | undefined, readback: 
       }
     }
   }
-  const example = exampleArgs(op);
+  // a file param never has an example: a stand-in file is sent for it below
+  const example = exampleArgs({ params: op.params.filter((p) => p.type !== "file") });
   let builds = false;
   if (!example) {
     const missing = op.params.filter(

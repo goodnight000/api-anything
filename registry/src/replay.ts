@@ -8,7 +8,7 @@
  * it in review; a version is tried at most `ATTEMPTS` times, a day apart at least, then never again.
  */
 import { judge } from "../../src/classify.js";
-import { buildRequest } from "../../src/http.js";
+import { buildRequest, exampleArgs } from "../../src/http.js";
 import type { Evidence } from "../../src/registry-api.js";
 import type { Operation } from "../../src/spec.js";
 import { vetShared } from "../../src/vet.js";
@@ -25,7 +25,7 @@ import {
   UNREPLAYABLE,
   type VersionRow,
 } from "./store.js";
-import { exampleArgs, fetchCapped, httpsOrigin, limits, OverCap, sendRefusal, type TryEnv, tryEnabled } from "./try.js";
+import { fetchCapped, httpsOrigin, limits, OverCap, sendRefusal, type TryEnv, tryEnabled } from "./try.js";
 import { cleanReplayReason, reviewReasons } from "./upload.js";
 
 const DAY = 86_400_000;
