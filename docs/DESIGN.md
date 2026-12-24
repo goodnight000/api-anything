@@ -3180,7 +3180,8 @@ independent alternative.
     learning a request that a `--write` capture aborted, under any op name: the guard stopped it as a
     write, and that verdict counts, not the method (a POST the capture let through is a read). A HAR 1.2 export
     is one more source of a run (`add --har <file>`): the browser layer's exchanges are built from
-    `log.entries[]` (request headers, body and answer, cookies it sent or set), and the same learner
+    `log.entries[]` (request headers, body and answer, cookies it sent or set; a WebSocket's entry is
+    left out, and still counts in the ids), and the same learner
     runs with no browser and no network. It holds one run, so it cannot feed the two-run diff
     (`--example2`) and is refused with `--write`, since a HAR records a write after it was sent. The
     learner accepts only requests it can validate as reads. Both structured cookies and Set-Cookie
