@@ -949,6 +949,35 @@ function transportFailure(op: Operation, hop: RequestWithFileBody, e: unknown, a
   );
 }
 
+/** A body read to its end; past `max` bytes the stream is cancelled and `over()` thrown, given the bytes read. */
+export async function readCapped(
+  body: ReadableStream<Uint8Array> | null | undefined,
+  max: number,
+  over: (bytes: number) => Error,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = body?.getReader();
+  for (;;) {
+    if (!reader) break;
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      throw over(size);
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
+}
+
 /**
  * The body, refused once it passes `cap`: a declared length is checked before any of it is
  * read, and a streamed body stops at the cap. This is a byte bound, not a time one: the request's
@@ -963,20 +992,7 @@ async function readCappedBody(res: Response, cap = MAX_BODY_BYTES): Promise<Uint
     throw over(declared);
   }
   if (!res.body) return new Uint8Array(await res.arrayBuffer());
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > cap) {
-      await reader.cancel();
-      throw over(total);
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks);
+  return readCapped(res.body, cap, over);
 }
 
 /** What a stream's read leaves of the request's timeout: it stops before the abort would throw away what arrived. */

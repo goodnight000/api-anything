@@ -1,7 +1,7 @@
 /** The registry Worker: the HTTP surface of src/registry-api.ts, the pages, and the daily archive. */
 import { z } from "zod";
 import { siteOf } from "../../src/domain.js";
-import { exampleArgs } from "../../src/http.js";
+import { exampleArgs, readCapped } from "../../src/http.js";
 import {
   anonymous,
   type ClaimResult,
@@ -76,7 +76,7 @@ import {
   wantDomain,
   wantedClaims,
 } from "./store.js";
-import { edgeCache, readCapped, tryApi, tryable } from "./try.js";
+import { edgeCache, tryApi, tryable } from "./try.js";
 import {
   HASH,
   matchSig,

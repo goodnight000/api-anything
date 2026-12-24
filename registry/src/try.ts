@@ -19,7 +19,7 @@ import { holdsRef } from "../../src/codec.js";
 import { siteOf } from "../../src/domain.js";
 import type { CallResult } from "../../src/execute.js";
 import { capOutput } from "../../src/extract.js";
-import { buildRequest, decodeBody, exampleArgs, REDIRECT, unknownArgs } from "../../src/http.js";
+import { buildRequest, decodeBody, exampleArgs, REDIRECT, readCapped, unknownArgs } from "../../src/http.js";
 import { type Operation, parseSite } from "../../src/spec.js";
 import { badAddress, vetShared } from "../../src/vet.js";
 import { networksOf } from "./auth.js";
@@ -255,35 +255,6 @@ export interface Upstream {
 
 export class TooBig extends Error {}
 export class OverCap extends Error {}
-
-/** A body read to its end; past `max` bytes the stream is cancelled and `over()` thrown. */
-export async function readCapped(
-  body: ReadableStream<Uint8Array> | null | undefined,
-  max: number,
-  over: () => Error,
-): Promise<Uint8Array<ArrayBuffer>> {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  const reader = body?.getReader();
-  for (;;) {
-    if (!reader) break;
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > max) {
-      await reader.cancel();
-      throw over();
-    }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const c of chunks) {
-    out.set(c, at);
-    at += c.byteLength;
-  }
-  return out;
-}
 
 /**
  * One GET of `url`, its redirects followed at most MAX_REDIRECTS times and only to `origins`, the whole
