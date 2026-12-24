@@ -835,5 +835,9 @@
         }
       ]
     }
-  ]
+  ],
+  "pace": {
+    "minIntervalMs": 6000,
+    "perHour": 120
+  }
 }
