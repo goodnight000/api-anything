@@ -1,0 +1,267 @@
+{
+  "name": "rome2rio",
+  "displayName": "Rome2Rio",
+  "baseUrl": "https://www.rome2rio.com",
+  "description": "How to get from one place to another by train, bus, plane, ferry, car or taxi: every option with its duration and usual fare, and the operators to buy from.",
+  "operations": [
+    {
+      "name": "findPlaces",
+      "description": "Places matching a few letters: cities, stations, airports and sights, as Rome2Rio names them.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.rome2rio.com/api/1.6/autocomplete?key=jGq3Luw3&query=%7Btext%7D&languageCode=en",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.rome2rio.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "text",
+          "at": [
+            "query:query"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.rome2rio.com/"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.rome2rio.com",
+        "path": "/api/1.6/autocomplete"
+      },
+      "response": {
+        "format": "json",
+        "extract": "results",
+        "pick": [
+          "name=longName",
+          "id=canonicalName",
+          "kind",
+          "countryCode",
+          "country=countryName"
+        ]
+      },
+      "params": [
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "description": "First letters or the full name.",
+          "example": "lisb"
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "key"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "text": "kyoto"
+          },
+          "expect": "result",
+          "purpose": "another place"
+        }
+      ]
+    },
+    {
+      "name": "searchRoutes",
+      "description": "Every way to travel between two places, best first: train, bus, flight, ferry, drive or rideshare, with the door-to-door time in seconds and the usual fare range for one adult. No dates: fares are typical, not quotes.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.rome2rio.com/api/1.5/json/Search?key=jGq3Luw3&oName=%7Borigin%7D&dName=%7Bdestination%7D&currencyCode=%7Bcurrency%7D&languageCode=en",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.rome2rio.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "origin",
+          "at": [
+            "query:oName"
+          ]
+        },
+        {
+          "param": "destination",
+          "at": [
+            "query:dName"
+          ]
+        },
+        {
+          "param": "currency",
+          "at": [
+            "query:currencyCode"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.rome2rio.com/map/{origin}/{destination}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.rome2rio.com",
+        "path": "/api/1.5/json/Search"
+      },
+      "response": {
+        "format": "json",
+        "extract": "routes",
+        "pick": [
+          "option=name",
+          "seconds=duration",
+          "fareLow=indicativePrices[*].priceLow",
+          "fareTypical=indicativePrices[*].price",
+          "fareHigh=indicativePrices[*].priceHigh",
+          "currency=indicativePrices[0].currencyCode"
+        ]
+      },
+      "params": [
+        {
+          "name": "origin",
+          "type": "string",
+          "required": true,
+          "description": "Start: a city, address, station or airport, best as findPlaces spells it.",
+          "example": "Paris"
+        },
+        {
+          "name": "destination",
+          "type": "string",
+          "required": true,
+          "description": "End, in the same form.",
+          "example": "London"
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": false,
+          "default": "USD",
+          "pattern": "^[A-Z]{3}$",
+          "hint": "a three-letter ISO 4217 code",
+          "description": "Currency of the fares; default USD.",
+          "example": "USD"
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "key"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "origin": "Lisbon",
+            "destination": "Porto",
+            "currency": "EUR"
+          },
+          "expect": "result",
+          "purpose": "another pair, fares in EUR"
+        }
+      ]
+    },
+    {
+      "name": "listOperators",
+      "description": "The train, bus, ferry and airline companies on the ways between two places, with website and phone.",
+      "request": {
+        "method": "GET",
+        "url": "https://www.rome2rio.com/api/1.5/json/Search?key=jGq3Luw3&oName=%7Borigin%7D&dName=%7Bdestination%7D&currencyCode=%7Bcurrency%7D&languageCode=en",
+        "headers": {
+          "accept": "application/json",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+          "referer": "https://www.rome2rio.com/"
+        }
+      },
+      "slots": [
+        {
+          "param": "origin",
+          "at": [
+            "query:oName"
+          ]
+        },
+        {
+          "param": "destination",
+          "at": [
+            "query:dName"
+          ]
+        },
+        {
+          "param": "currency",
+          "at": [
+            "query:currencyCode"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://www.rome2rio.com/map/{origin}/{destination}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "www.rome2rio.com",
+        "path": "/api/1.5/json/Search"
+      },
+      "response": {
+        "format": "json",
+        "extract": "carriers",
+        "pick": [
+          "name",
+          "code",
+          "website=url",
+          "phone"
+        ]
+      },
+      "params": [
+        {
+          "name": "origin",
+          "type": "string",
+          "required": true,
+          "description": "Start: a city, address, station or airport, best as findPlaces spells it.",
+          "example": "Paris"
+        },
+        {
+          "name": "destination",
+          "type": "string",
+          "required": true,
+          "description": "End, in the same form.",
+          "example": "London"
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": false,
+          "default": "USD",
+          "pattern": "^[A-Z]{3}$",
+          "hint": "a three-letter ISO 4217 code",
+          "description": "Currency of the fares; default USD.",
+          "example": "USD"
+        }
+      ],
+      "readOnly": true,
+      "public": [
+        "key"
+      ],
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "origin": "Lisbon",
+            "destination": "Porto"
+          },
+          "expect": "result",
+          "purpose": "another pair has other companies"
+        }
+      ]
+    }
+  ]
+}
