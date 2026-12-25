@@ -1772,7 +1772,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
       else {
         ex = { ...sent, id: exchanges.length + 1 };
         exchanges.push(ex);
-        sentAt.set(ex, Date.now());
+        sentAt.set(ex, performance.now());
       }
       byReq.set(req, ex);
     }
@@ -1979,7 +1979,6 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
       exchanges.splice(next < 0 ? exchanges.length : next, 0, ex);
       for (const [i, e] of exchanges.entries()) e.id = i + 1;
       sentAt.set(ex, s.at);
-      if (s.resourceType === "document" && !docs.length) docs.push(ex);
       unreported.add(ex);
       pending.set(ex, Date.now());
       lastActivity = Date.now();
@@ -1994,7 +1993,14 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
         unreported.delete(ex);
         if (pending.delete(ex)) lastActivity = Date.now();
       };
-      bounded(answer());
+      const read = answer();
+      // the first log is the run's first page's
+      if (s.top && logs[0]?.sent.includes(s)) {
+        docs.push(ex);
+        docs.sort((a, b) => a.id - b.id);
+        bodies.set(ex, read);
+      }
+      bounded(read);
     }
     return lost.length;
   };

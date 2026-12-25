@@ -40,6 +40,7 @@ describe("two guarded runs at once", { skip }, () => {
       if (url.pathname === "/item") sent.push(`${req.method} ${url.searchParams.get("id")}`);
       if (url.pathname === "/late") return void setTimeout(() => res.end("{}"), 1500);
       if (url.pathname.startsWith("/busy/")) return void res.end(JSON.stringify({ path: url.pathname }));
+      if (url.pathname === "/moved") return void res.writeHead(302, { location: "/one" }).end();
       if (url.pathname === "/one") {
         res.writeHead(200, { "content-type": "text/html" });
         return void res.end(`<script>fetch("/busy/0")</script>`);
@@ -159,13 +160,17 @@ describe("two guarded runs at once", { skip }, () => {
       }
     })();
     try {
-      for (let i = 0; i < 6; i++) {
-        const { exchanges, wait } = await capturePage({ url: `${base}/one` });
+      for (let i = 0; i < 8; i++) {
+        const moved = i % 2 === 1;
+        const { exchanges, wait } = await capturePage({ url: `${base}/${moved ? "moved" : "one"}` });
+        if (moved) assert.equal(exchanges[0]!.request.url, `${base}/moved`);
         assert.deepEqual(
-          exchanges.map((e) => [e.id, e.resourceType, e.response?.status, (e.response?.body ?? "").slice(0, 9)]),
+          exchanges
+            .slice(moved ? 1 : 0)
+            .map((e) => [e.id, e.resourceType, e.response?.status, (e.response?.body ?? "").slice(0, 9)]),
           [
-            [1, "document", 200, "<script>f"],
-            [2, "fetch", 200, '{"path":"'],
+            [moved ? 2 : 1, "document", 200, "<script>f"],
+            [moved ? 3 : 2, "fetch", 200, '{"path":"'],
           ],
         );
         assert.equal(wait?.status, 200);
