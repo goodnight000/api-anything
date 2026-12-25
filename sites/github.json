@@ -61,7 +61,21 @@
         ],
         "embedded": {
           "regex": "data-target=\"react-app\\.embeddedData\">(\\{)"
-        }
+        },
+        "sample": [
+          {
+            "owner": "text",
+            "name": "text",
+            "description": "text",
+            "stars": 1211,
+            "language": "text",
+            "topics": [
+              "text"
+            ],
+            "updatedAt": "2026-12-10T11:19:15.000Z",
+            "archived": false
+          }
+        ]
       },
       "params": [
         {
@@ -180,6 +194,23 @@
         ],
         "embedded": {
           "regex": "data-target=\"react-app\\.embeddedData\">(\\{)"
+        },
+        "sample": {
+          "owner": "text",
+          "name": "text",
+          "description": "text",
+          "website": "text",
+          "topics": [
+            "text"
+          ],
+          "stars": 46949,
+          "watchers": 339,
+          "forks": 4379,
+          "license": "Apache License 2.0",
+          "archived": false,
+          "fork": false,
+          "releases": 186,
+          "defaultBranch": "text"
         }
       },
       "params": [
@@ -279,7 +310,19 @@
         ],
         "embedded": {
           "regex": "data-target=\"react-app\\.embeddedData\">(\\{)"
-        }
+        },
+        "sample": [
+          {
+            "number": 20000,
+            "title": "text",
+            "state": "text",
+            "author": "text",
+            "createdAt": "2026-12-24T18:04:38Z",
+            "updatedAt": "2026-12-24T18:04:51Z",
+            "url": "text",
+            "comments": 1
+          }
+        ]
       },
       "params": [
         {
@@ -385,7 +428,17 @@
         ],
         "embedded": {
           "regex": "data-target=\"react-app\\.embeddedData\">(\\{)"
-        }
+        },
+        "sample": [
+          {
+            "number": 20008,
+            "title": "text",
+            "state": "text",
+            "author": "text",
+            "createdAt": "2026-12-25T02:28:59Z",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -493,7 +546,14 @@
         ],
         "embedded": {
           "regex": "data-target=\"react-app\\.embeddedData\">(\\{)"
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "path": "text",
+            "type": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -613,7 +673,10 @@
         "extract": "payload[\"codeViewBlobLayoutRoute.StyledBlob\"].rawLines",
         "embedded": {
           "regex": "data-target=\"react-app\\.embeddedData\">(\\{)"
-        }
+        },
+        "sample": [
+          "text"
+        ]
       },
       "params": [
         {
@@ -727,7 +790,16 @@
             "status": "span.Label",
             "summary": ".markdown-body p"
           }
-        }
+        },
+        "sample": [
+          {
+            "tag": "v27.0.0-alpha.0.5.0",
+            "name": "text",
+            "publishedAt": "2026-12-23T15:34:14Z",
+            "status": "text",
+            "summary": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -813,7 +885,22 @@
             "publicRepos": "a[href$=\"?tab=repositories\"] span.Counter",
             "pinnedRepos": "all:.pinned-item-list-item .repo"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "bio": null,
+            "company": "text",
+            "location": "text",
+            "website": null,
+            "followers": "335k followers",
+            "following": "0 following",
+            "publicRepos": "13",
+            "pinnedRepos": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -910,6 +997,18 @@
         ],
         "embedded": {
           "regex": "data-target=\"react-app\\.embeddedData\">(\\{)"
+        },
+        "sample": {
+          "number": 418,
+          "title": "text",
+          "state": "text",
+          "author": "text",
+          "createdAt": "2015-01-14T18:49:41Z",
+          "body": "text",
+          "labels": [
+            "text"
+          ],
+          "comments": 14
         }
       },
       "params": [
@@ -1016,7 +1115,17 @@
             "forks": "a[href$=\"/forks\"]",
             "gained": "span.d-inline-block.float-sm-right"
           }
-        }
+        },
+        "sample": [
+          {
+            "repo": "text",
+            "description": "text",
+            "language": "text",
+            "stars": "14,220",
+            "forks": "1,053",
+            "gained": "3,757 stars this week"
+          }
+        ]
       },
       "params": [
         {
@@ -1108,7 +1217,14 @@
             "profile": "h1 a@href",
             "popularRepo": "h1.h4 a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "username": "text",
+            "popularRepo": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -1216,7 +1332,13 @@
         "shape": {
           "languages.languages[].name": "string",
           "languages.languages[].percentage": "number"
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "percentage": 67.8
+          }
+        ]
       },
       "params": [
         {

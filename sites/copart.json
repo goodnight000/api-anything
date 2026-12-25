@@ -198,7 +198,44 @@
           "keys=hk",
           "slug=ldu"
         ],
-        "key": "lot"
+        "key": "lot",
+        "sample": [
+          {
+            "lot": "59482916",
+            "title": "text",
+            "year": 2026,
+            "make": "text",
+            "model": "text",
+            "trim": "text",
+            "vinMasked": "5YFP4MCE9TP******",
+            "odometer": 16391,
+            "odometerStatus": "text",
+            "titleType": "text",
+            "titleDocument": "text",
+            "condition": "text",
+            "primaryDamage": "text",
+            "estimatedRetailValue": -1,
+            "currency": "text",
+            "currentBid": 12600,
+            "buyNowPrice": 0,
+            "saleStatus": "text",
+            "auctionTime": 1798160000000,
+            "yard": "text",
+            "city": "text",
+            "state": "text",
+            "country": "text",
+            "body": "text",
+            "engine": "2.0L 4",
+            "cylinders": "4",
+            "fuel": "text",
+            "transmission": "text",
+            "drive": "text",
+            "color": "text",
+            "keys": "text",
+            "slug": "text",
+            "secondaryDamage": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -556,7 +593,10 @@
         "extract": "data.results",
         "pick": [
           "total=totalElements"
-        ]
+        ],
+        "sample": {
+          "total": 9893
+        }
       },
       "params": [
         {
@@ -753,6 +793,11 @@
         "extract": "data.results.facetFields[*].facetCounts",
         "pick": [
           "model=query~^lot_model_desc:\"(.+)\"$"
+        ],
+        "sample": [
+          {
+            "model": "0076"
+          }
         ]
       },
       "params": [
@@ -882,7 +927,43 @@
           "sold=lotSold",
           "interiorColor=int_color",
           "lastUpdated=lu"
-        ]
+        ],
+        "sample": {
+          "lot": "76668856",
+          "title": "text",
+          "year": 2015,
+          "make": "text",
+          "model": "text",
+          "vinMasked": "5YFBURHEXFP******",
+          "odometer": 137288,
+          "odometerStatus": "text",
+          "titleType": "text",
+          "titleDocument": "text",
+          "condition": "text",
+          "primaryDamage": "text",
+          "estimatedRetailValue": -1,
+          "currency": "text",
+          "currentBid": 0,
+          "buyNowPrice": 0,
+          "saleStatus": "text",
+          "auctionTime": 1798560000000,
+          "yard": "text",
+          "city": "text",
+          "state": "text",
+          "country": "text",
+          "body": "text",
+          "engine": "1.8L 4",
+          "cylinders": "4",
+          "fuel": "text",
+          "transmission": "text",
+          "drive": "text",
+          "color": "text",
+          "keys": "text",
+          "slug": "text",
+          "sold": false,
+          "interiorColor": "text",
+          "lastUpdated": 1798130000000
+        }
       },
       "params": [
         {

@@ -106,7 +106,29 @@
         "embedded": {
           "regex": "__PRERENDERED_STATE__\\s*=\\s*(\")"
         },
-        "key": "adId"
+        "key": "adId",
+        "sample": [
+          {
+            "adId": "1dxBju",
+            "title": "text",
+            "price": 1199,
+            "currency": "text",
+            "negotiable": true,
+            "priceText": "text",
+            "condition": "text",
+            "city": "text",
+            "citySlug": "text",
+            "region": "text",
+            "isBusiness": false,
+            "posted": "2026-12-01T22:04:57+01:00",
+            "refreshed": "2026-12-01T22:07:10+01:00",
+            "promoted": true,
+            "shipping": true,
+            "sellerId": "text",
+            "sellerSince": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -332,7 +354,29 @@
         "embedded": {
           "regex": "__PRERENDERED_STATE__\\s*=\\s*(\")"
         },
-        "key": "adId"
+        "key": "adId",
+        "sample": [
+          {
+            "adId": "1dOkLH",
+            "title": "text",
+            "price": 850,
+            "currency": "text",
+            "negotiable": true,
+            "priceText": "text",
+            "condition": "text",
+            "city": "text",
+            "citySlug": "text",
+            "region": "text",
+            "isBusiness": false,
+            "posted": "2026-12-21T12:00:52+01:00",
+            "refreshed": "2026-12-23T12:02:16+01:00",
+            "promoted": true,
+            "shipping": false,
+            "sellerId": "text",
+            "sellerSince": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -524,7 +568,37 @@
           "companyName=user.company_name",
           "photos",
           "url"
-        ]
+        ],
+        "sample": {
+          "title": "text",
+          "price": 2900,
+          "currency": "text",
+          "negotiable": true,
+          "priceText": "text",
+          "condition": "text",
+          "description": "text",
+          "attributeNames": [
+            "text"
+          ],
+          "attributeValues": [
+            "iPhone 16 Pro Max"
+          ],
+          "city": "text",
+          "region": "text",
+          "isBusiness": false,
+          "posted": "2026-12-21T19:29:15+01:00",
+          "refreshed": "2026-12-23T19:31:44+01:00",
+          "validTo": "2027-01-20T19:29:16+01:00",
+          "isActive": true,
+          "shipping": false,
+          "sellerId": "text",
+          "sellerSince": "text",
+          "companyName": null,
+          "photos": [
+            "text"
+          ],
+          "url": "text"
+        }
       },
       "params": [
         {
@@ -603,6 +677,30 @@
           "tags=scoreDetails.tags[*].name",
           "tagTypes=scoreDetails.tags[*].type",
           "tagCounts=scoreDetails.tags[*].quantity"
+        ],
+        "sample": [
+          {
+            "dealType": "text",
+            "role": "text",
+            "score": 3,
+            "ratingCount": 2,
+            "stars": {
+              "stars_1": 1,
+              "stars_2": 0,
+              "stars_3": 0,
+              "stars_4": 0,
+              "stars_5": 1
+            },
+            "tags": [
+              "text"
+            ],
+            "tagTypes": [
+              "text"
+            ],
+            "tagCounts": [
+              1
+            ]
+          }
         ]
       },
       "params": [

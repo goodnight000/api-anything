@@ -53,7 +53,16 @@
             "price": ".discount_final_price",
             "releaseDate": ".search_released"
           }
-        }
+        },
+        "sample": [
+          {
+            "itemKey": "App_400",
+            "title": "text",
+            "url": "text",
+            "price": "C$ 2.49",
+            "releaseDate": "10 Oct, 2007"
+          }
+        ]
       },
       "params": [
         {
@@ -141,7 +150,28 @@
             "metacritic": ".score",
             "headerImage": ".game_header_image_full@src"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "shortDescription": "text",
+            "developers": "text",
+            "publishers": "text",
+            "releaseDate": "25 Jan, 2018",
+            "price": null,
+            "finalPrice": "CDN$ 6.49",
+            "initialPrice": "CDN$ 25.99",
+            "discount": "-75%",
+            "platforms": [
+              "text"
+            ],
+            "genres": [
+              "text"
+            ],
+            "metacritic": "88",
+            "headerImage": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -236,6 +266,12 @@
           "query_summary.total_positive": "number",
           "query_summary.total_negative": "number",
           "query_summary.total_reviews": "number"
+        },
+        "sample": {
+          "score": "text",
+          "positive": 69586,
+          "negative": 1960,
+          "total": 71546
         }
       },
       "params": [
@@ -310,7 +346,17 @@
             "discount": ".discount_pct",
             "releaseDate": ".search_released"
           }
-        }
+        },
+        "sample": [
+          {
+            "itemKey": "App_2694490",
+            "title": "text",
+            "url": "text",
+            "price": "C$ 51.99",
+            "discount": "-35%",
+            "releaseDate": "11 Dec, 2026"
+          }
+        ]
       },
       "params": [
         {
@@ -454,7 +500,17 @@
           "reviews[].review": "string",
           "reviews[].timestamp_created": "number",
           "reviews[].voted_up": "boolean"
-        }
+        },
+        "sample": [
+          {
+            "votedUp": false,
+            "text": "text",
+            "playtimeMinutes": 1784,
+            "date": 1798090000,
+            "language": "text",
+            "reviewer": "text"
+          }
+        ]
       },
       "params": [
         {

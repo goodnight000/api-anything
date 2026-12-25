@@ -173,7 +173,34 @@
             "P131": "all:#P131 .wikibase-statementview-mainsnak .wikibase-snakview-value",
             "enwiki": ".wikibase-sitelinkview-enwiki .wikibase-sitelinkview-page a"
           }
-        }
+        },
+        "sample": [
+          {
+            "label": "text",
+            "description": "text",
+            "aliases": [
+              "text"
+            ],
+            "P31": [
+              "text"
+            ],
+            "P31ids": [
+              "text"
+            ],
+            "P569": [
+              "11 March 1952"
+            ],
+            "P19": [
+              "text"
+            ],
+            "P106": [
+              "text"
+            ],
+            "P17": [],
+            "P131": [],
+            "enwiki": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -252,7 +279,22 @@
       "response": {
         "format": "json",
         "contentType": "application/json; charset=utf-8",
-        "extract": "entities"
+        "extract": "entities",
+        "sample": {
+          "P31": {
+            "type": "text",
+            "datatype": "text",
+            "id": "P31",
+            "labels": {},
+            "descriptions": {}
+          },
+          "Q42": {
+            "type": "text",
+            "id": "Q42",
+            "labels": {},
+            "descriptions": {}
+          }
+        }
       },
       "params": [
         {

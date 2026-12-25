@@ -314,6 +314,22 @@
         ],
         "embedded": {
           "regex": "<script type=\"application/ld\\+json\">([{])"
+        },
+        "sample": {
+          "jobId": "8956965",
+          "title": "text",
+          "employer": "text",
+          "datePosted": "2026-12-24T19:35",
+          "validThrough": "2027-12-12T23:59",
+          "employmentType": [
+            "text"
+          ],
+          "places": [
+            "text"
+          ],
+          "industry": "text",
+          "description": "text",
+          "employerUrl": "text"
         }
       },
       "params": [

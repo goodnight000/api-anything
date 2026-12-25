@@ -47,7 +47,14 @@
             "url": "link[rel=canonical]@href",
             "description": "meta[name=description]@content"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "description": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -138,6 +145,33 @@
         ],
         "embedded": {
           "regex": "\"product\":(\\{\"__typename\":\"Product\")"
+        },
+        "sample": {
+          "tcin": "95292928",
+          "title": "text",
+          "brand": "text",
+          "category": "text",
+          "specs": [
+            "text"
+          ],
+          "highlights": [
+            "text"
+          ],
+          "rating": 4.43,
+          "ratingCount": 317,
+          "reviewCount": 110,
+          "ratingBreakdown": {
+            "rating1": 24,
+            "rating2": 7,
+            "rating3": 18,
+            "rating4": 30,
+            "rating5": 238
+          },
+          "recommendedPercent": 77,
+          "popularity": [
+            "text"
+          ],
+          "returns": "text"
         }
       },
       "params": [
@@ -223,7 +257,15 @@
         ],
         "embedded": {
           "regex": "\"product\":(\\{\"__typename\":\"Product\")"
-        }
+        },
+        "sample": [
+          {
+            "tcin": "95265444",
+            "title": "text",
+            "upc": "707849232783",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -318,6 +360,18 @@
           "recommended=is_recommended",
           "helpfulVotes=feedback.helpful",
           "itemTcin=Tcin"
+        ],
+        "sample": [
+          {
+            "rating": 4,
+            "text": "text",
+            "date": "2026-12-24T02:30:35.000+00:00",
+            "verified": true,
+            "recommended": true,
+            "helpfulVotes": 0,
+            "itemTcin": "94981746",
+            "title": "text"
+          }
         ]
       },
       "params": [

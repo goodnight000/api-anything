@@ -56,7 +56,22 @@
             "activityCategories": "all:.poi-teaser.categories h3",
             "sourceURL": "link[rel=\"canonical\"]@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "resortListLabel": "text",
+            "resorts": [
+              "text"
+            ],
+            "language": "text",
+            "currency": "text",
+            "activityCategories": [
+              "text"
+            ],
+            "sourceURL": "text"
+          }
+        ]
       },
       "params": [
         {

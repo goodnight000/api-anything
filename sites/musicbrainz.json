@@ -57,7 +57,19 @@
             "begin": "td:nth-child(6)",
             "end": "td:nth-child(8)"
           }
-        }
+        },
+        "sample": [
+          {
+            "artistUrl": "text",
+            "name": "text",
+            "disambiguation": "text",
+            "sortName": "text",
+            "type": "text",
+            "area": "text",
+            "begin": "1991",
+            "end": "1991"
+          }
+        ]
       },
       "params": [
         {
@@ -135,7 +147,20 @@
             "label": "td:nth-child(6)",
             "catalogNumber": "td:nth-child(7)"
           }
-        }
+        },
+        "sample": [
+          {
+            "releaseUrl": "text",
+            "title": "text",
+            "artistCredit": "text",
+            "format": "text",
+            "tracks": "1",
+            "country": "text",
+            "date": "2021-08-20",
+            "label": "text",
+            "catalogNumber": "TOCP-70716, TOCP-70715"
+          }
+        ]
       },
       "params": [
         {
@@ -362,7 +387,18 @@
             "begin": "#sidebar dd.begin-date",
             "end": "#sidebar dd.end-date"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "disambiguation": null,
+            "type": "text",
+            "gender": null,
+            "area": "text",
+            "begin": "1991 (35 years ago)",
+            "end": null
+          }
+        ]
       },
       "params": [
         {
@@ -444,7 +480,16 @@
             "artistCredit": "td:nth-child(3)",
             "rating": "td:nth-child(4) .current-rating"
           }
-        }
+        },
+        "sample": [
+          {
+            "year": "1993",
+            "title": "text",
+            "releaseGroupUrl": "text",
+            "artistCredit": "text",
+            "rating": "3.25"
+          }
+        ]
       },
       "params": [
         {
@@ -519,7 +564,17 @@
             "release": "td:nth-child(5) a",
             "releaseUrl": "td:nth-child(5) a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "recordingUrl": "text",
+            "title": "text",
+            "length": "3:46",
+            "artistCredit": "text",
+            "release": "OK Computer (8-bit)",
+            "releaseUrl": "text"
+          }
+        ]
       },
       "params": [
         {

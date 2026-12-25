@@ -64,9 +64,11 @@
     "url": "git+https://github.com/goodnight000/api-anything.git"
   },
   "dependencies": {
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "node-html-parser": "9.0.22",
     "playwright-core": "^1.63.0",
+    "quickjs-emscripten-core": "0.32.0",
     "tldts": "^7.4.16",
     "undici": "7.30.5",
     "zod": "^4.6.7"

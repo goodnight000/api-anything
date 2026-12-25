@@ -345,7 +345,13 @@
             "name": "@title",
             "category": "@data-path"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "category": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -429,6 +435,11 @@
         },
         "pick": [
           "total=text~of ([\\d,]+) results"
+        ],
+        "sample": [
+          {
+            "total": "388"
+          }
         ]
       },
       "params": [
@@ -619,7 +630,15 @@
         ],
         "embedded": {
           "regex": "(\\{\"@id\":\"[^\"]*\",\"@context\":\"https://schema.org/\",\"@type\":\"Product\")"
-        }
+        },
+        "sample": [
+          {
+            "rating": "5",
+            "title": "text",
+            "text": "text",
+            "date": "2026-12-21"
+          }
+        ]
       },
       "params": [
         {

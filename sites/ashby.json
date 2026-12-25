@@ -79,7 +79,21 @@
           "data.jobBoard.jobPostings[].employmentType": "string",
           "data.jobBoard.jobPostings[].secondaryLocations": "array",
           "data.jobBoard.jobPostings[].compensationTierSummary": "null"
-        }
+        },
+        "sample": [
+          {
+            "jobId": "text",
+            "title": "text",
+            "teamId": "text",
+            "location": "text",
+            "workplaceType": "text",
+            "employmentType": "text",
+            "secondaryLocations": [
+              {}
+            ],
+            "compensation": null
+          }
+        ]
       },
       "params": [
         {
@@ -208,6 +222,21 @@
           "data.jobPosting.secondaryLocationNames": "array",
           "data.jobPosting.compensationTierSummary": "null",
           "data.jobPosting.compensationTiers": "array"
+        },
+        "sample": {
+          "jobId": "text",
+          "title": "text",
+          "department": "text",
+          "teamNames": [
+            "text"
+          ],
+          "location": "text",
+          "secondaryLocationNames": [],
+          "employmentType": "text",
+          "workplaceType": "text",
+          "descriptionHtml": "text",
+          "compensation": null,
+          "compensationTiers": []
         }
       },
       "params": [
@@ -306,7 +335,24 @@
           "field": "publishedAt",
           "from": "postedFrom",
           "to": "postedTo"
-        }
+        },
+        "sample": [
+          {
+            "jobId": "text",
+            "title": "text",
+            "department": "text",
+            "team": "text",
+            "location": "text",
+            "secondaryLocations": [],
+            "workplaceType": "text",
+            "isRemote": true,
+            "employmentType": "text",
+            "publishedAt": "2021-04-27",
+            "compensation": "text",
+            "salary": "$240K - $320K",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -427,6 +473,13 @@
           "teamId=id",
           "name",
           "parentTeamId"
+        ],
+        "sample": [
+          {
+            "teamId": "text",
+            "name": "text",
+            "parentTeamId": "text"
+          }
         ]
       },
       "params": [

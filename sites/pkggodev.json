@@ -55,7 +55,17 @@
             "published": "[data-test-id=snippet-published]",
             "license": "[data-test-id=snippet-license]"
           }
-        }
+        },
+        "sample": [
+          {
+            "path": "text",
+            "synopsis": "text",
+            "importedBy": "48,574",
+            "version": "v1.5.3",
+            "published": "Jun 14, 2024",
+            "license": "BSD-2-Clause"
+          }
+        ]
       },
       "params": [
         {
@@ -71,7 +81,9 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "q": "yaml" },
+          "args": {
+            "q": "yaml"
+          },
           "expect": "result",
           "purpose": "A different query returns packages."
         }
@@ -131,7 +143,22 @@
             "synopsis": ".Documentation-overview p",
             "repository": ".UnitMeta-repo a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "path": "text",
+            "kind": [
+              "text"
+            ],
+            "version": "Version: go1.27.5",
+            "published": "Published: Dec 8, 2026",
+            "license": "BSD-3-Clause",
+            "imports": "Imports: 45",
+            "importedBy": "text",
+            "synopsis": "text",
+            "repository": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -147,12 +174,16 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "path": "github.com/stretchr/testify" },
+          "args": {
+            "path": "github.com/stretchr/testify"
+          },
           "expect": "result",
           "purpose": "A third-party package returns its metadata."
         },
         {
-          "args": { "path": "example.com/zzqqxx-nonexistent-package-987654321" },
+          "args": {
+            "path": "example.com/zzqqxx-nonexistent-package-987654321"
+          },
           "expect": "input",
           "purpose": "A nonexistent package is an input error."
         }
@@ -205,7 +236,13 @@
             "signature": "a",
             "identifier": "a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "signature": "text",
+            "identifier": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -221,7 +258,9 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "path": "golang.org/x/sync/errgroup" },
+          "args": {
+            "path": "golang.org/x/sync/errgroup"
+          },
           "expect": "result",
           "purpose": "A third-party package returns its index."
         }

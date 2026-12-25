@@ -59,7 +59,29 @@
             "license": "#metadata .sidebar-section:has(h2:contains(License))",
             "requiresPython": "#metadata .sidebar-section:has(h2:contains(Requires))"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "nameVersion": "text",
+            "summary": "text",
+            "released": "2026-05-14T19:25:26+0000",
+            "maintainers": [
+              "text"
+            ],
+            "links": [
+              "text"
+            ],
+            "linkLabels": [
+              "text"
+            ],
+            "classifiers": [
+              "5 - Production/Stable"
+            ],
+            "license": "text",
+            "requiresPython": "Requires Python >=3.10"
+          }
+        ]
       },
       "params": [
         {
@@ -138,7 +160,14 @@
             "released": "time@datetime",
             "status": "a[href*=\"pypi-basics\"]"
           }
-        }
+        },
+        "sample": [
+          {
+            "version": "2.34.2",
+            "released": "2026-05-14T19:25:26+0000",
+            "status": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -218,7 +247,15 @@
             "uploaded": "time@datetime",
             "url": "td a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "filename": "text",
+            "size": "142.9 kB",
+            "uploaded": "2026-05-14T19:25:27+0000",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {

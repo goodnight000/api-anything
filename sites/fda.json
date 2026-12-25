@@ -77,7 +77,28 @@
         "shape": {
           "results[].recall_number": "string",
           "results[].classification": "string"
-        }
+        },
+        "sample": [
+          {
+            "recallNumber": "D-0657-2026",
+            "eventId": "99233",
+            "product": "text",
+            "firm": "text",
+            "reason": "text",
+            "classification": "text",
+            "status": "text",
+            "initiated": "20260612",
+            "classified": "20260630",
+            "reported": "20260708",
+            "distribution": "text",
+            "quantity": "560 bottles",
+            "codes": "Lot 3244413; Exp. 12/31/2028",
+            "voluntary": "text",
+            "state": "text",
+            "country": "text",
+            "terminated": "20260115"
+          }
+        ]
       },
       "params": [
         {
@@ -245,6 +266,9 @@
         ],
         "shape": {
           "meta.results.total": "number"
+        },
+        "sample": {
+          "total": 91
         }
       },
       "params": [
@@ -359,7 +383,29 @@
         "key": "setId",
         "shape": {
           "results[].set_id": "string"
-        }
+        },
+        "sample": [
+          {
+            "setId": "text",
+            "brandNames": [
+              "text"
+            ],
+            "genericNames": [
+              "text"
+            ],
+            "manufacturer": [
+              "text"
+            ],
+            "route": [
+              "text"
+            ],
+            "applicationNumbers": [
+              "ANDA077095"
+            ],
+            "effective": "20261217",
+            "indications": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -486,6 +532,42 @@
           "overdosage=overdosage[0]",
           "mechanism=mechanism_of_action[0]",
           "howSupplied=how_supplied[0]"
+        ],
+        "sample": [
+          {
+            "setId": "text",
+            "brandNames": [
+              "text"
+            ],
+            "genericNames": [
+              "text"
+            ],
+            "manufacturer": [
+              "text"
+            ],
+            "route": [
+              "text"
+            ],
+            "applicationNumbers": [
+              "NDA209637"
+            ],
+            "drugClass": [
+              "text"
+            ],
+            "effective": "20260730",
+            "boxedWarning": "text",
+            "indications": "text",
+            "dosage": "text",
+            "dosageForms": "text",
+            "contraindications": "text",
+            "warnings": "text",
+            "adverseReactions": "text",
+            "interactions": "text",
+            "pregnancy": "text",
+            "overdosage": "text",
+            "mechanism": "text",
+            "howSupplied": "text"
+          }
         ]
       },
       "params": [
@@ -559,6 +641,12 @@
         "pick": [
           "value=term",
           "reports=count"
+        ],
+        "sample": [
+          {
+            "value": "text",
+            "reports": 10184
+          }
         ]
       },
       "params": [
@@ -703,7 +791,29 @@
         "key": "reportId",
         "shape": {
           "results[].safetyreportid": "string"
-        }
+        },
+        "sample": [
+          {
+            "reportId": "27325228",
+            "received": "20260930",
+            "serious": "1",
+            "death": "2",
+            "hospitalization": "1",
+            "country": "text",
+            "age": "32",
+            "reactions": [
+              "text"
+            ],
+            "drugs": [
+              "text"
+            ],
+            "indications": [
+              "Type 2 diabetes mellitus"
+            ],
+            "reporterType": "5",
+            "sex": "2"
+          }
+        ]
       },
       "params": [
         {
@@ -843,6 +953,22 @@
           "discontinued=discontinued_date",
           "note=related_info",
           "category=therapeutic_category"
+        ],
+        "sample": [
+          {
+            "drug": "text",
+            "company": "text",
+            "status": "text",
+            "availability": "text",
+            "presentation": "text",
+            "posted": "10/12/2022",
+            "updated": "12/16/2026",
+            "category": [
+              "text"
+            ],
+            "reason": "text",
+            "note": "text"
+          }
         ]
       },
       "params": [
@@ -946,6 +1072,18 @@
           "sponsor=sponsor_name",
           "products",
           "submissions"
+        ],
+        "sample": [
+          {
+            "applicationNumber": "NDA213051",
+            "sponsor": "text",
+            "products": [
+              {}
+            ],
+            "submissions": [
+              {}
+            ]
+          }
         ]
       },
       "params": [

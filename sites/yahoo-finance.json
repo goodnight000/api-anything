@@ -52,7 +52,20 @@
             "volume": "[data-testid=\"quote-statistics\"] [data-field=\"regularMarketVolume\"]",
             "marketCap": "[data-testid=\"quote-statistics\"] [data-field=\"marketCap\"]"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "price": "345.67",
+            "change": "+3.24",
+            "changePercent": "(+0.95%)",
+            "marketNotice": "text",
+            "dayRange": "342.60 - 345.83",
+            "yearRange": "243.42 - 360.83",
+            "volume": "12,929,927",
+            "marketCap": "5.023T"
+          }
+        ]
       },
       "params": [
         {
@@ -135,7 +148,18 @@
             "adjClose": "td:nth-child(6)",
             "volume": "td:nth-child(7)"
           }
-        }
+        },
+        "sample": [
+          {
+            "date": "Dec 24, 2026",
+            "open": "343.58",
+            "high": "345.83",
+            "low": "342.60",
+            "close": "345.67",
+            "adjClose": "345.67",
+            "volume": "12,929,900"
+          }
+        ]
       },
       "params": [
         {
@@ -214,7 +238,18 @@
         "shape": {
           "quotes[].symbol": "string"
         },
-        "key": "symbol"
+        "key": "symbol",
+        "sample": [
+          {
+            "symbol": "text",
+            "name": "text",
+            "shortName": "text",
+            "type": "text",
+            "exchange": "text",
+            "sector": "text",
+            "industry": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -366,7 +401,10 @@
           "employees=summaryProfile.fullTimeEmployees.raw",
           "website=summaryProfile.website",
           "about=summaryProfile.longBusinessSummary"
-        ]
+        ],
+        "sample": {
+          "symbol": "text"
+        }
       },
       "params": [
         {
@@ -448,7 +486,20 @@
             "p5": "div.column:nth-child(6), td:nth-child(6), th:nth-child(6)",
             "p6": "div.column:nth-child(7), td:nth-child(7), th:nth-child(7)"
           }
-        }
+        },
+        "sample": [
+          {
+            "currency": "text",
+            "unit": "text",
+            "label": "text",
+            "p1": "51,054,000",
+            "p2": "12/31/2025",
+            "p3": "12/31/2024",
+            "p4": "12/31/2023",
+            "p5": "12/31/2022",
+            "p6": null
+          }
+        ]
       },
       "params": [
         {
@@ -535,7 +586,17 @@
             "c3": "td:nth-child(4), th:nth-child(4)",
             "c4": "td:nth-child(5), th:nth-child(5)"
           }
-        }
+        },
+        "sample": [
+          {
+            "table": "text",
+            "label": "text",
+            "c1": "Current Qtr. (Dec 2026)",
+            "c2": "Next Qtr. (Mar 2027)",
+            "c3": "Current Year (2026)",
+            "c4": "Next Year (2027)"
+          }
+        ]
       },
       "params": [
         {
@@ -623,6 +684,41 @@
         "shape": {
           "chart.result[].timestamp": "array",
           "chart.result[].meta.currency": "string"
+        },
+        "sample": {
+          "symbol": "text",
+          "currency": "text",
+          "exchange": "text",
+          "timezone": "text",
+          "price": 94.07,
+          "priceAtSeconds": 1798140000,
+          "atSeconds": [
+            1766380000
+          ],
+          "open": [
+            69.9
+          ],
+          "high": [
+            70.16
+          ],
+          "low": [
+            69.73
+          ],
+          "close": [
+            69.87
+          ],
+          "adjustedClose": [
+            68.1601
+          ],
+          "volume": [
+            10226700
+          ],
+          "dividends": {
+            "1773028800": {},
+            "1781496000": {},
+            "1789358400": {},
+            "1796014800": {}
+          }
         }
       },
       "params": [
@@ -750,7 +846,19 @@
         "shape": {
           "news[].title": "string"
         },
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "title": "text",
+            "publisher": "24/7 Wall St.",
+            "publishedSeconds": 1798150000,
+            "link": "text",
+            "tickers": [
+              "text"
+            ],
+            "id": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -844,7 +952,26 @@
           "analystRating=averageAnalystRating",
           "exchange=fullExchangeName"
         ],
-        "key": "symbol"
+        "key": "symbol",
+        "sample": [
+          {
+            "symbol": "text",
+            "name": "text",
+            "currency": "text",
+            "price": 17.86,
+            "priceAtSeconds": 1798140000,
+            "changePercent": 22.8336,
+            "volume": 12982400,
+            "marketCap": 4323730000,
+            "forwardPE": -23.609,
+            "pbRatio": -0.154222,
+            "epsTtm": -0.6,
+            "yearLow": 5.14,
+            "yearHigh": 19.69,
+            "analystRating": "1.5 - Strong Buy",
+            "exchange": "text"
+          }
+        ]
       },
       "params": [
         {

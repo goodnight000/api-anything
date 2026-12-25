@@ -98,7 +98,26 @@
         "shape": {
           "_embedded.results[]._id": "string",
           "_embedded.results[].title": "string"
-        }
+        },
+        "sample": [
+          {
+            "noticeId": "text",
+            "title": "text",
+            "type": "text",
+            "solicitationNumber": "140D0427QP002",
+            "agency": "text",
+            "office": [
+              "text"
+            ],
+            "published": "2026-12-24T04:54:55+00:00",
+            "modified": "2026-12-24T04:54:55+00:00",
+            "responseDeadline": "2027-01-07T19:00:00+00:00",
+            "isActive": true,
+            "isCanceled": false,
+            "awardee": null,
+            "excerpt": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -320,7 +339,26 @@
         "shape": {
           "_embedded.results[]._id": "string",
           "_embedded.results[].title": "string"
-        }
+        },
+        "sample": [
+          {
+            "noticeId": "text",
+            "title": "text",
+            "type": "text",
+            "solicitationNumber": "80GSFC27R0018",
+            "agency": "text",
+            "office": [
+              "text"
+            ],
+            "published": "2026-12-23T22:42:37+00:00",
+            "modified": "2026-12-23T22:42:37+00:00",
+            "responseDeadline": "2026-11-13T20:00:00+00:00",
+            "isActive": true,
+            "isCanceled": false,
+            "awardee": "text",
+            "excerpt": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -511,7 +549,26 @@
         "shape": {
           "_embedded.results[]._id": "string",
           "_embedded.results[].title": "string"
-        }
+        },
+        "sample": [
+          {
+            "noticeId": "text",
+            "title": "text",
+            "type": "text",
+            "solicitationNumber": "36C26227N0276",
+            "agency": "text",
+            "office": [
+              "text"
+            ],
+            "published": "2026-12-25T02:08:38+00:00",
+            "modified": "2026-12-25T02:08:38+00:00",
+            "responseDeadline": "2026-12-29T18:00:00+00:00",
+            "isActive": true,
+            "isCanceled": false,
+            "awardee": "text",
+            "excerpt": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -687,6 +744,33 @@
         ],
         "shape": {
           "data2.title": "string"
+        },
+        "sample": {
+          "title": "text",
+          "type": "text",
+          "solicitationNumber": "140D0427QP002",
+          "responseDeadline": "2027-01-07T14:00:00-05:00",
+          "setAside": "text",
+          "naics": [
+            "561720"
+          ],
+          "productCode": "S201",
+          "placeOfPerformance": {
+            "streetAddress": null,
+            "streetAddress2": null,
+            "city": {},
+            "state": {},
+            "zip": null,
+            "country": {}
+          },
+          "posted": "2026-12-24T04:54:55.538Z",
+          "modified": "2026-12-24T04:54:55.557Z",
+          "archiveDate": "2027-01-22",
+          "archived": false,
+          "cancelled": false,
+          "organizationId": "100185750",
+          "relatedNotices": {},
+          "description": "text"
         }
       },
       "params": [
@@ -754,6 +838,17 @@
           "accessLevel",
           "url=uri",
           "fileId=resourceId"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "type": "text",
+            "mimeType": "text",
+            "bytes": 12932,
+            "posted": "2026-12-24T04:54:55.538177+00:00",
+            "accessLevel": "text",
+            "fileId": "text"
+          }
         ]
       },
       "params": [
@@ -812,6 +907,19 @@
           "posted=postedDate",
           "latest",
           "cancelNotice"
+        ],
+        "sample": [
+          {
+            "noticeId": "text",
+            "title": "text",
+            "solicitationNumber": "140D0427QP002",
+            "noticeType": "text",
+            "action": "text",
+            "actionDate": "2026-12-24T04:54:55.554544+00",
+            "posted": "2026-12-24T04:54:55.538177+00",
+            "latest": "1",
+            "cancelNotice": "0"
+          }
         ]
       },
       "params": [
@@ -881,6 +989,22 @@
           "assistanceTypes=assistanceTypes[*].hierarchy[*].value",
           "isFunded",
           "published=publishDate"
+        ],
+        "sample": [
+          {
+            "listingId": "text",
+            "number": "15.820",
+            "title": "text",
+            "agency": [
+              "text"
+            ],
+            "objective": "text",
+            "assistanceTypes": [
+              "text"
+            ],
+            "isFunded": true,
+            "published": "2026-11-30T00:20:25-05:00"
+          }
         ]
       },
       "params": [

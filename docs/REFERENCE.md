@@ -135,7 +135,7 @@ or `API_ANYTHING_LOCAL_ONLY=1`) the registry is never asked: search answers from
 with a `localOnly` note saying so, and `pull`, `publish` and a call of a site this machine lacks say
 it is local-only and how to turn that off.
 
-For words or a domain, `find_sites.nextCall` is a complete discovery call: `list_operations {site}` for a match, so the
+For words or a domain, `find_sites.nextCall` is a complete discovery call: `list_operations {sites}` for a match, so the
 agent reads notes before calling, or `list_sites {}` when nothing matched. An interface-only match
 has no next call. `learn_site` still needs a page template and examples supplied by the agent.
 
@@ -1028,7 +1028,8 @@ api-anything result <resultId> --out stories.tsv
 | tool | what it does | hints |
 |---|---|---|
 | `list_sites` | the sites, with how many operations each has | read-only |
-| `list_operations` | a site's operations: args (`inputSchema`), output shape/type hints (`output`), field names (`returns`), operation `links`, paging and readback, and the site's notes; optional `prepare` builds a linked call without executing it | read-only |
+| `run_program` | runs a JavaScript program that reads operations and returns or saves only the result: see [Programs](#programs) | read-only for sites; `save` makes a file |
+| `list_operations` | `{sites: [...]}`: one line per read, `op({args}) -> its answer`; `{sites: [one], full: true}` (or `{site}`): that site's operations as JSON: args (`inputSchema`), output shape/type hints (`output`), field names (`returns`), operation `links`, paging and readback, and the site's notes; optional `prepare` builds a linked call without executing it | read-only |
 | `call_operation` | call a read; a write op is refused and nothing is sent; optional `maxTier` 1..3, as the CLI's `--max-tier`, and `trace`, as its `--trace` | read-only, idempotent |
 | `call_batch` | up to 20 read items, optional `concurrency` 1..4; an item's `each: {param: [value, ...]}` is one read for many values, answered as one list; at most 100 calls; `{ok, results}` in input order, writes rejected | read-only, idempotent |
 | `call_write_operation` | call a write, with `again` and `idempotencyKey`; only with `--allow-writes` | destructive, not idempotent |
@@ -1061,6 +1062,35 @@ api-anything result <resultId> --out stories.tsv
   endpoints under `/v1` that answer as the library's `call()` does (data as records, plus a
   `nextRequest`), and an OpenAPI 3.1 document at `/openapi.json`. See
   [SERVE.md](SERVE.md).
+
+### Programs
+
+A job of more than one read is one `run_program` call. The agent writes the body of an async function:
+
+```js
+const packages = ["react", "request", "lodash"];
+const looked = await each(packages, (name) => api["npm"].getPackage({ name }));
+const failed = looked.filter((x) => x.error);
+if (failed.length) console.log("no answer:", failed);
+return looked
+  .filter((x) => x.data?.deprecated)
+  .map(({ data }) => ({ name: data.name, version: data.latestVersion, notice: data.deprecated }));
+```
+
+- `await api["site"].op({args})` is the operation's whole answer, and throws its reason when the read fails. A list
+  also has `hasMore`, `nextPage` and `total` when the operation pages.
+- `await each(values, fn)` runs `fn` for every value side by side: `[{value, data} or {value, error}]`.
+- `await all(api["site"].op, {args}, maxPages)` follows an operation's pages (20 at most by default).
+- `console.log` is returned as `log`. There is nothing else: no `fetch`, files, imports or timers.
+
+The answer is `{ok, data, log?, healed?}`, or `{ok: false, reason}` with the line of the program that failed. With
+`save: "jobs.csv"` (`.csv`, `.tsv`, `.json` or `.jsonl`) the returned rows go to a new file and the answer is
+`{ok, saved, rows, first}`. The file goes to `--files-dir`, else to the folder the server was started in (never your
+home folder), and never over a file that was already there.
+
+Programs only read, at most 200 times, with the same pacing, sign-ins and cool-downs as `call_operation`. What a
+signed-out read answered in the last 5 minutes is used again unless `fresh` is true. They run in a separate
+JavaScript engine that cannot reach your files, network or environment.
 
 ### Portable operation descriptions and links
 

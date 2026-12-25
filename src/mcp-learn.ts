@@ -5,7 +5,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 import { type LearnSiteInput, type LearnSiteResult, learnSite } from "./learnsite.js";
-import { asTable, mcpNext, mcpNextCall, outputSchema, type Reply, reply } from "./mcp.js";
+import { asTable, listedAs, mcpNext, mcpNextCall, outputSchema, type Reply, reply } from "./mcp.js";
 import { learnSiteSchema } from "./schema.js";
 import { PagingSchema, TriggerStepSchema } from "./spec.js";
 import { badAddress } from "./vet.js";
@@ -24,15 +24,13 @@ const ARGS = z.record(z.string(), z.unknown());
 const LEARN_NOTE = "learning loads the page in a browser for each value, and can take a few minutes";
 
 const DESCRIPTION =
-  "Learn an operation for a website nobody has shared yet, in one call: use it after find_sites found no site or no operation for what the user asked. " +
-  "Give the https page URL on a public host that shows the answer, with {param} placeholders (trigger: https://site.com/search?q={q}), the user's own values (args), and two other real values of the same kind that you pick (args2, args3: other searches, other ids, other places the site has). " +
-  "When the catalog already has an operation for the same page on that domain (one search words do not find while it is unconfirmed), it calls that with args instead and answers with `reused`: no browser, nothing learned; fresh: true learns the page anyway. " +
-  "Otherwise it loads the page in a browser with args and with args2, picks the data request and the fields, and checks the result with args3 and with a replay that sends no cookies. " +
-  "The answer to the user's request is in `data`; `signature` is the new operation, callable from then on with call_operation. " +
-  "`chosen` is the request and recipe it used, and `alternatives` the other candidates: if data is not what the user wanted, call learn_site again with the same args, `captures` from the result (no browser), and pickRequest and/or a recipe (extract and pick for JSON, html or embedded for a page). " +
-  "A list behind a 'Show more' or next-page button: pass steps that click it, so each run loads page 2. The list is then learned with its paging when both runs show it (paging in the result), and data comes with nextPage and hasMore; pass paging to say it yourself (the cursor param is the op's own, never in args). " +
-  "Sharing with the catalog is automatic for a public read when the user turned sharing on; if they never answered whether to share, it asks them once (or `next` tells you to ask). An operation that needed a login is shared only with the user's yes. Only reads: a write is learned with the CLI. " +
-  "On failure follow `next` once (nextCall is the same step as data).";
+  "Learn an operation nobody has shared yet: after find_sites found nothing that answers the user. " +
+  "Give the page that shows the answer (trigger, with {param} placeholders), the user's values (args) and two other real values you pick (args2, args3). " +
+  "It loads the page in a browser, picks the data request, and checks it. data answers the user; signature is the new operation. " +
+  "If data is the wrong part of the page, call again with the same args, the result's captures, and pickRequest from alternatives or a recipe (extract and pick, html, embedded). " +
+  "When someone already shared an operation for the page, that is called instead (reused; fresh: true learns anyway). " +
+  "steps that click to page 2 teach a list's paging. " +
+  "A public read is shared only if the user turned sharing on; ask when next says to. Reads only. On failure follow next once.";
 
 /** `asJob`: the server's deadline, so a learn still loading pages answers with a job, as any slow tool does. */
 export function registerLearn(
@@ -45,52 +43,36 @@ export function registerLearn(
     {
       description: DESCRIPTION,
       inputSchema: {
-        trigger: z.string().describe("the page URL with {param} placeholders, e.g. https://site.com/search?q={q}"),
-        args: ARGS.describe("the user's own values, by param name: their answer comes back in data"),
-        args2: ARGS.describe("another real value of the same kind, chosen by you: it becomes the shared example"),
-        args3: ARGS.describe("a third real value, different from both: the check that the operation works"),
-        site: z.string().optional().describe("site name; default: the trigger's host"),
-        op: z.string().optional().describe("a camelCase operation name, e.g. searchBooks; default: from the URL path"),
-        intent: z
-          .string()
-          .optional()
-          .describe("what the operation is for, in general words (it is shared): 'search books by title'"),
-        pickRequest: z.number().int().optional().describe("a request id from chosen or alternatives"),
-        extract: z.string().optional().describe("a path into a JSON answer: data.items, sections[*].items"),
-        pick: z.array(z.string()).optional().describe("fields kept per item; name=path renames"),
+        trigger: z.string().describe("https://site.com/search?q={q}"),
+        args: ARGS.describe("the user's values"),
+        args2: ARGS.describe("another real value; it becomes the shared example, so nothing of the user's"),
+        args3: ARGS.describe("a third, to check with"),
+        site: z.string().optional(),
+        op: z.string().optional().describe("its name, such as searchBooks"),
+        intent: z.string().optional().describe("what it does, in general words: it is shared"),
+        pickRequest: z.number().int().optional().describe("an id from alternatives"),
+        extract: z.string().optional().describe("path into the JSON: data.items"),
+        pick: z.array(z.string()).optional().describe("fields per item; name=path renames"),
         html: z
           .object({ items: z.string(), fields: z.record(z.string(), z.string()), empty: z.string().optional() })
           .optional()
-          .describe(
-            'a list in the page: {"items":"<css>","fields":{"name":"<css>[@attr]"},"empty":"<css>"}; empty: the element a page with no results shows instead of the list',
-          ),
-        embedded: z.string().optional().describe("a regex for JSON inside the page; group 1 marks where it starts"),
-        responseFile: z
-          .boolean()
-          .optional()
-          .describe("the answer is a file (a PDF, an image, a download): learn the request that returns it, no recipe"),
-        captures: z
-          .array(z.string())
-          .min(2)
-          .max(2)
-          .optional()
-          .describe("an earlier result's captures: learn again from them, with no browser"),
-        fresh: z
-          .boolean()
-          .optional()
-          .describe(
-            "learn the page anew, not calling an op someone shared for it: when a reused answer is not what the user wanted",
-          ),
-        write: z.boolean().optional().describe("not supported: writes are learned with the CLI"),
-        steps: z
-          .array(TriggerStepSchema)
-          .optional()
-          .describe(
-            'UI steps after the page loads, {param} filled: [{"action":"click","selector":"#more"}] loads page 2 of a list. Actions: click, fill, press, wait (ms; or until selector is visible, or value is text on the page), goto (value)',
-          ),
-        paging: PagingSchema.optional().describe(
-          "how the list pages, when the automatic pick is wrong: param takes the next page, next is the path in the whole answer to its value (path~regex keeps group 1 of a string there, e.g. a next-page URL). total is the path to the site's count of the whole list, returned as total. Without next, the pages are numbered: put param in args, args2 and args3",
-        ),
+          .describe('css: {"items":"li.x","fields":{"name":"a@title"},"empty":".none"}'),
+        embedded: z.string().optional().describe("regex for JSON in the page; group 1 is its start"),
+        responseFile: z.boolean().optional().describe("the answer is a file"),
+        captures: z.array(z.string()).min(2).max(2).optional().describe("an earlier result's"),
+        fresh: z.boolean().optional(),
+        write: z.boolean().optional().describe("not supported here"),
+        steps: listedAs(z.array(TriggerStepSchema), {
+          type: "array",
+          items: { type: "object" },
+          description:
+            '[{"action":"click","selector":"#more"}]; actions: click, fill, press, wait (ms, selector or value), goto (value)',
+        }).optional(),
+        paging: listedAs(PagingSchema, {
+          type: "object",
+          description:
+            "{param, next?, total?} when the automatic pick is wrong: next and total are paths in the whole answer",
+        }).optional(),
       },
       outputSchema: outputSchema(learnSiteSchema()),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },

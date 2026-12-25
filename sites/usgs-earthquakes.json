@@ -68,7 +68,22 @@
           "features[].geometry.coordinates": "array",
           "features[].geometry.coordinates[]": "number",
           "features[].id": "string"
-        }
+        },
+        "sample": [
+          {
+            "id": "pr71542103",
+            "magnitude": 3,
+            "place": "text",
+            "time": 1798160000000,
+            "depth": 21.25,
+            "coordinates": [
+              -66.9887
+            ],
+            "tsunami": 0,
+            "alert": null,
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -106,7 +121,10 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "magnitude": "all", "period": "day" },
+          "args": {
+            "magnitude": "all",
+            "period": "day"
+          },
           "expect": "result",
           "purpose": "The worldwide all-magnitude daily feed contains events."
         }
@@ -164,7 +182,23 @@
           "tsunami=properties.tsunami",
           "products=properties.types",
           "url=properties.url"
-        ]
+        ],
+        "sample": {
+          "id": "official20110311054624120_30",
+          "magnitude": 9.1,
+          "type": "text",
+          "place": "text",
+          "time": 1299820000000,
+          "depth": 29,
+          "coordinates": [
+            142.373
+          ],
+          "felt": 1460,
+          "alert": null,
+          "tsunami": 0,
+          "products": "text",
+          "url": "text"
+        }
       },
       "params": [
         {
@@ -180,7 +214,9 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "eventId": "official20110311054624120_30" },
+          "args": {
+            "eventId": "official20110311054624120_30"
+          },
           "expect": "result",
           "purpose": "The historic Tohoku earthquake has event details."
         }
@@ -261,7 +297,22 @@
           "features[].geometry.coordinates": "array",
           "features[].geometry.coordinates[]": "number",
           "features[].id": "string"
-        }
+        },
+        "sample": [
+          {
+            "id": "official20110311054624120_30",
+            "magnitude": 9.1,
+            "place": "text",
+            "time": 1299820000000,
+            "depth": 29,
+            "coordinates": [
+              142.373
+            ],
+            "tsunami": 0,
+            "alert": null,
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -291,12 +342,20 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "starttime": "2011-03-11", "endtime": "2011-03-12", "minmagnitude": "8.0" },
+          "args": {
+            "starttime": "2011-03-11",
+            "endtime": "2011-03-12",
+            "minmagnitude": "8.0"
+          },
           "expect": "result",
           "purpose": "The Tohoku earthquake appears in its historic date and magnitude range."
         },
         {
-          "args": { "starttime": "1900-01-01", "endtime": "1900-01-02", "minmagnitude": "9.9" },
+          "args": {
+            "starttime": "1900-01-01",
+            "endtime": "1900-01-02",
+            "minmagnitude": "9.9"
+          },
           "expect": "empty",
           "purpose": "A historic interval with an extreme magnitude threshold has no matches."
         }

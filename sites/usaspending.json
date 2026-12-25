@@ -102,7 +102,21 @@
         "key": "awardId",
         "shape": {
           "results[].generated_internal_id": "string"
-        }
+        },
+        "sample": [
+          {
+            "awardId": "text",
+            "awardNumber": "W58RGZ05C0338",
+            "recipient": "text",
+            "amountUsd": 566626000,
+            "agency": "text",
+            "subAgency": "text",
+            "startDate": "2005-08-15",
+            "endDate": "2013-08-31",
+            "description": "text",
+            "lastModified": "2015-08-04 00:00:00"
+          }
+        ]
       },
       "params": [
         {
@@ -337,7 +351,21 @@
         "key": "awardId",
         "shape": {
           "results[].generated_internal_id": "string"
-        }
+        },
+        "sample": [
+          {
+            "awardId": "text",
+            "awardNumber": "W58RGZ19C0027",
+            "recipient": "text",
+            "amountUsd": 1896160000,
+            "agency": "text",
+            "subAgency": "text",
+            "startDate": "2019-04-24",
+            "endDate": "2027-04-23",
+            "description": "text",
+            "lastModified": "2026-11-02 14:06:57"
+          }
+        ]
       },
       "params": [
         {
@@ -575,7 +603,21 @@
         "key": "awardId",
         "shape": {
           "results[].generated_internal_id": "string"
-        }
+        },
+        "sample": [
+          {
+            "awardId": "text",
+            "awardNumber": "IND17PC00097",
+            "recipient": "text",
+            "amountUsd": 1797950,
+            "agency": "text",
+            "subAgency": "text",
+            "startDate": "2017-03-07",
+            "endDate": "2019-04-04",
+            "description": "text",
+            "lastModified": "2023-08-24 12:58:19"
+          }
+        ]
       },
       "params": [
         {
@@ -768,6 +810,14 @@
         ],
         "shape": {
           "results.contracts": "number"
+        },
+        "sample": {
+          "contracts": 2035,
+          "contractVehicles": 133,
+          "grants": 1310,
+          "directPayments": 373,
+          "loans": 528,
+          "other": 23
         }
       },
       "params": [
@@ -882,6 +932,56 @@
         ],
         "shape": {
           "generated_unique_award_id": "string"
+        },
+        "sample": {
+          "awardId": "text",
+          "awardNumber": "W912CH26CA009",
+          "category": "text",
+          "type": "text",
+          "description": "text",
+          "recipient": "text",
+          "recipientUei": "H87XAJ4YQJ15",
+          "parentRecipient": "text",
+          "recipientState": "text",
+          "obligatedUsd": 265382000,
+          "exercisedOptionsUsd": 265382000,
+          "potentialUsd": 265382000,
+          "outlayedUsd": 0,
+          "subawardCount": 0,
+          "subawardUsd": null,
+          "signed": "2026-03-09",
+          "startDate": "2026-03-10",
+          "endDate": "2026-10-01",
+          "potentialEndDate": "2026-10-01 00:00:00",
+          "lastModified": "2026-06-22",
+          "awardingAgency": "text",
+          "awardingOffice": "text",
+          "fundingAgency": "text",
+          "fundingOffice": "text",
+          "competition": "text",
+          "offersReceived": "1",
+          "pricing": "text",
+          "setAside": "text",
+          "naics": "text",
+          "productOrService": "text",
+          "placeOfPerformance": {
+            "location_country_code": "text",
+            "country_name": "text",
+            "county_code": "059",
+            "county_name": "text",
+            "city_name": "text",
+            "state_code": "text",
+            "state_name": "text",
+            "congressional_code": "11",
+            "zip4": "4939",
+            "zip5": "22102",
+            "address_line1": null,
+            "address_line2": null,
+            "address_line3": null,
+            "foreign_province": null,
+            "foreign_postal_code": null
+          },
+          "parentAward": null
         }
       },
       "params": [
@@ -969,6 +1069,15 @@
           "modification=modification_number",
           "obligatedUsd=federal_action_obligation",
           "description"
+        ],
+        "sample": [
+          {
+            "date": "2026-06-18",
+            "action": "text",
+            "modification": "P00004",
+            "obligatedUsd": 0,
+            "description": "text"
+          }
         ]
       },
       "params": [
@@ -1109,6 +1218,13 @@
           "recipient=name",
           "uei",
           "obligatedUsd=amount"
+        ],
+        "sample": [
+          {
+            "recipient": "text",
+            "uei": "ZH4NVFG3Z526",
+            "obligatedUsd": 1581730000
+          }
         ]
       },
       "params": [
@@ -1238,6 +1354,18 @@
           "obligatedUsd=obligated_amount",
           "outlayedUsd=outlay_amount",
           "fiscalYear=active_fy"
+        ],
+        "sample": [
+          {
+            "agency": "text",
+            "abbreviation": "text",
+            "code": "247",
+            "slug": "text",
+            "budgetUsd": 0,
+            "obligatedUsd": 0,
+            "outlayedUsd": 0,
+            "fiscalYear": "2026"
+          }
         ]
       },
       "params": [],

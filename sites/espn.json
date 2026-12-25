@@ -67,7 +67,24 @@
         ],
         "embedded": {
           "regex": "window\\['__espnfitt__'\\]=(\\{)"
-        }
+        },
+        "sample": [
+          {
+            "gameId": "401909277",
+            "date": "2026-10-30T23:00Z",
+            "status": "text",
+            "state": "text",
+            "team1": "Philadelphia 76ers",
+            "team1Abbrev": "text",
+            "team1Score": 95,
+            "team1Home": true,
+            "team2": "text",
+            "team2Abbrev": "text",
+            "team2Score": 79,
+            "venue": "text",
+            "note": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -190,6 +207,42 @@
         ],
         "embedded": {
           "regex": "window\\['__espnfitt__'\\]=(\\{)"
+        },
+        "sample": {
+          "gameId": "401909277",
+          "date": "2026-10-30T23:00Z",
+          "status": "text",
+          "home": "text",
+          "homeScore": "95",
+          "homeLinescores": [
+            "22"
+          ],
+          "homeRecord": "3-3",
+          "away": "text",
+          "awayScore": "79",
+          "awayLinescores": [
+            "26"
+          ],
+          "awayRecord": "3-3",
+          "venue": "text",
+          "attendance": 17566,
+          "leaderStats": [
+            "text"
+          ],
+          "homeLeaders": [
+            "text"
+          ],
+          "homeLeaderValues": [
+            "25"
+          ],
+          "awayLeaders": [
+            "text"
+          ],
+          "awayLeaderValues": [
+            "19"
+          ],
+          "headline": "text",
+          "recap": "text"
         }
       },
       "params": [
@@ -272,6 +325,35 @@
         ],
         "embedded": {
           "regex": "window\\['__espnfitt__'\\]=(\\{)"
+        },
+        "sample": {
+          "headers": {
+            "avgpointsagainst": {},
+            "avgpointsfor": {},
+            "differential": {},
+            "divisionwinpercent": {},
+            "gamesbehind": {},
+            "leaguewinpercent": {},
+            "losses": {},
+            "playoffseed": {},
+            "pointdifferential": {},
+            "points": {},
+            "pointsagainst": {},
+            "pointsfor": {},
+            "streak": {},
+            "winpercent": {},
+            "wins": {},
+            "gamesahead": {},
+            "total": {},
+            "home": {},
+            "road": {},
+            "vsdiv": {},
+            "vsconf": {},
+            "lasttengames": {}
+          },
+          "groups": [
+            {}
+          ]
         }
       },
       "params": [
@@ -359,7 +441,17 @@
         ],
         "embedded": {
           "regex": "window\\['__espnfitt__'\\]=(\\{)"
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "position": "text",
+            "jersey": "43",
+            "age": 22,
+            "height": "6' 5\"",
+            "weight": "184 lbs"
+          }
+        ]
       },
       "params": [
         {
@@ -450,7 +542,20 @@
           "abbreviation",
           "active=isActive"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "3139477",
+            "name": "text",
+            "type": "text",
+            "sport": "text",
+            "league": "text",
+            "label": "text",
+            "position": "text",
+            "jersey": "15",
+            "active": true
+          }
+        ]
       },
       "params": [
         {
@@ -578,7 +683,17 @@
         ],
         "embedded": {
           "regex": "window\\['__espnfitt__'\\]=(\\{)"
-        }
+        },
+        "sample": [
+          {
+            "team": "text",
+            "abbrev": "text",
+            "home": false,
+            "groups": [
+              {}
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -676,7 +791,22 @@
         "embedded": {
           "regex": "window\\['__espnfitt__'\\]=(\\{)"
         },
-        "key": "gameId"
+        "key": "gameId",
+        "sample": [
+          {
+            "gameId": "401909092",
+            "date": "2026-10-22T02:00Z",
+            "opponent": "text",
+            "opponentAbbrev": "text",
+            "homeAway": "text",
+            "neutralSite": false,
+            "result": "text",
+            "teamScore": "127",
+            "opponentScore": "105",
+            "recordAfter": "1-0",
+            "seasonType": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -782,7 +912,22 @@
         "embedded": {
           "regex": "window\\['__espnfitt__'\\]=(\\{)"
         },
-        "key": "gameId"
+        "key": "gameId",
+        "sample": [
+          {
+            "gameId": "401909099",
+            "date": "2026-12-25T22:00Z",
+            "opponent": "Philadelphia 76ers",
+            "opponentAbbrev": "text",
+            "homeAway": "text",
+            "neutralSite": false,
+            "timeToBeDecided": false,
+            "networks": [
+              "text"
+            ],
+            "seasonType": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -879,6 +1024,21 @@
           "expectedReturn=details.returnDate",
           "updated=date",
           "comment=shortComment"
+        ],
+        "sample": [
+          {
+            "player": "text",
+            "playerId": "text",
+            "team": "text",
+            "position": "text",
+            "status": "text",
+            "part": "text",
+            "detail": "text",
+            "side": "text",
+            "expectedReturn": "2027-01-10",
+            "updated": "2026-12-19T21:43Z",
+            "comment": "text"
+          }
         ]
       },
       "params": [
@@ -991,6 +1151,32 @@
         ],
         "embedded": {
           "regex": "window\\['__espnfitt__'\\]=(\\{)"
+        },
+        "sample": {
+          "id": "3945274",
+          "name": "text",
+          "team": "text",
+          "position": "text",
+          "number": "#77",
+          "heightWeight": "6' 8\", 230 lbs",
+          "born": "2/28/1999 (27)",
+          "birthplace": "text",
+          "draft": "2018: Rd 1, Pk 3 (ATL)",
+          "experience": "9th Season",
+          "status": "text",
+          "seasonLabel": "text",
+          "seasonStats": [
+            {}
+          ],
+          "injuryStatus": "text",
+          "injury": {
+            "fantasyStatus": {},
+            "type": "text",
+            "location": "text",
+            "side": "text",
+            "returnDate": "2026-12-27T00:00:00.000+00:00"
+          },
+          "injuryNote": "text"
         }
       },
       "params": [
@@ -1095,7 +1281,23 @@
         "embedded": {
           "regex": "window\\['__espnfitt__'\\]=(\\{)"
         },
-        "key": "table"
+        "key": "table",
+        "sample": [
+          {
+            "table": "text",
+            "columns": [
+              {}
+            ],
+            "seasons": [
+              [
+                {}
+              ]
+            ],
+            "career": [
+              "539"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -1182,6 +1384,18 @@
         ],
         "embedded": {
           "regex": "window\\['__espnfitt__'\\]=(\\{)"
+        },
+        "sample": {
+          "season": "2026-27 Regular Season (LAL)",
+          "columns": [
+            "3PT"
+          ],
+          "columnNames": [
+            "text"
+          ],
+          "games": [
+            {}
+          ]
         }
       },
       "params": [

@@ -83,7 +83,26 @@
         "key": "doi",
         "shape": {
           "message.items[].DOI": "string"
-        }
+        },
+        "sample": [
+          {
+            "doi": "10.1007/978-1-4419-0410-2_3",
+            "title": "text",
+            "authors": [
+              "text"
+            ],
+            "journal": "text",
+            "published": [
+              2016
+            ],
+            "type": "text",
+            "publisher": "text",
+            "citedByCount": 4,
+            "referenceCount": 38,
+            "pages": "11-19",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -245,6 +264,9 @@
         ],
         "shape": {
           "message.total-results": "number"
+        },
+        "sample": {
+          "total": 65552
         }
       },
       "params": [
@@ -360,6 +382,41 @@
         "shape": {
           "message.DOI": "string",
           "message.title": "array"
+        },
+        "sample": {
+          "doi": "10.1038/s41586-020-2649-2",
+          "title": "text",
+          "authors": [
+            "text"
+          ],
+          "journal": "text",
+          "published": [
+            2020
+          ],
+          "type": "text",
+          "publisher": "text",
+          "citedByCount": 27524,
+          "referenceCount": 57,
+          "volume": "585",
+          "issue": "7825",
+          "pages": "357-362",
+          "abstract": "text",
+          "issn": [
+            "0028-0836"
+          ],
+          "url": "text",
+          "licenses": [
+            "text"
+          ],
+          "relations": {
+            "has-part": [
+              {}
+            ],
+            "has-review": [
+              {}
+            ]
+          },
+          "language": "text"
         }
       },
       "params": [
@@ -434,6 +491,17 @@
           "year",
           "volume",
           "firstPage=first-page"
+        ],
+        "sample": [
+          {
+            "doi": "10.1103/PhysRevLett.116.061102",
+            "citation": "text",
+            "author": "text",
+            "journal": "text",
+            "year": "2016",
+            "volume": "116",
+            "firstPage": "061102"
+          }
         ]
       },
       "params": [
@@ -506,6 +574,18 @@
           "title=title[0]",
           "published=published.date-parts[0]",
           "updates=update-to"
+        ],
+        "sample": [
+          {
+            "doi": "10.1016/s0140-6736(04)15715-2",
+            "title": "text",
+            "published": [
+              2004
+            ],
+            "updates": [
+              {}
+            ]
+          }
         ]
       },
       "params": [
@@ -568,6 +648,16 @@
           "issn=ISSN",
           "publisher",
           "works=counts.total-dois"
+        ],
+        "sample": [
+          {
+            "title": "text",
+            "issn": [
+              "1078-8956"
+            ],
+            "publisher": "text",
+            "works": 16695
+          }
         ]
       },
       "params": [

@@ -50,6 +50,17 @@
         ],
         "embedded": {
           "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>([\\s\\S]*?)</script>"
+        },
+        "sample": {
+          "title": "text",
+          "jobReference": "JOB_5424955",
+          "reference": "4842339",
+          "employmentType": [
+            "text"
+          ],
+          "industry": "text",
+          "occupationalCategory": "text",
+          "location": "text"
         }
       },
       "params": [

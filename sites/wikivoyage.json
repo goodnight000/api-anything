@@ -66,7 +66,15 @@
           "pages[].key": "string",
           "pages[].title": "string",
           "pages[].description": "string"
-        }
+        },
+        "sample": [
+          {
+            "id": 26799,
+            "key": "text",
+            "title": "text",
+            "description": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -137,7 +145,16 @@
           "description",
           "extract",
           "coordinates"
-        ]
+        ],
+        "sample": {
+          "title": "text",
+          "description": "text",
+          "extract": "text",
+          "coordinates": {
+            "lat": 48.856,
+            "lon": 2.351
+          }
+        }
       },
       "params": [
         {
@@ -208,7 +225,15 @@
             "heading": "h2",
             "paragraphs": "all:p"
           }
-        }
+        },
+        "sample": [
+          {
+            "heading": "text",
+            "paragraphs": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {

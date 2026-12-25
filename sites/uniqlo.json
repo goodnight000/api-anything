@@ -83,6 +83,28 @@
           "colors=colors[*].name",
           "sizes=sizes[*].name",
           "offers=representative.flags.priceFlags[*].name"
+        ],
+        "sample": [
+          {
+            "productId": "E450195-000",
+            "priceGroup": "00",
+            "title": "text",
+            "price": 29.9,
+            "listPrice": 29.9,
+            "currency": "text",
+            "rating": 4.7,
+            "ratingCount": 333,
+            "gender": "text",
+            "colors": [
+              "text"
+            ],
+            "sizes": [
+              "3XL"
+            ],
+            "offers": [
+              "text"
+            ]
+          }
         ]
       },
       "params": [
@@ -302,6 +324,28 @@
           "colors=colors[*].name",
           "sizes=sizes[*].name",
           "offers=representative.flags.priceFlags[*].name"
+        ],
+        "sample": [
+          {
+            "productId": "E450195-000",
+            "priceGroup": "00",
+            "title": "text",
+            "price": 29.9,
+            "listPrice": 29.9,
+            "currency": "text",
+            "rating": 4.7,
+            "ratingCount": 333,
+            "gender": "text",
+            "colors": [
+              "text"
+            ],
+            "sizes": [
+              "3XL"
+            ],
+            "offers": [
+              "text"
+            ]
+          }
         ]
       },
       "params": [
@@ -492,7 +536,34 @@
           "offerNames=aggregations.flags[*].name",
           "priceBands=aggregations.prices",
           "ratingBands=aggregations.ratings"
-        ]
+        ],
+        "sample": {
+          "total": 141,
+          "colorCodes": [
+            "COL00"
+          ],
+          "colorNames": [
+            "text"
+          ],
+          "sizeCodes": [
+            "BNC080"
+          ],
+          "sizeNames": [
+            "text"
+          ],
+          "offerCodes": [
+            "text"
+          ],
+          "offerNames": [
+            "text"
+          ],
+          "priceBands": [
+            {}
+          ],
+          "ratingBands": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -606,7 +677,39 @@
           "composition",
           "care=washingInformation",
           "description=longDescription"
-        ]
+        ],
+        "sample": {
+          "productId": "E478579-000",
+          "title": "text",
+          "price": 159.9,
+          "listPrice": 159.9,
+          "currency": "text",
+          "rating": 4.3,
+          "ratingCount": 93,
+          "ratingBreakdown": {
+            "one": 9,
+            "two": 2,
+            "three": 5,
+            "four": 7,
+            "five": 70
+          },
+          "gender": "text",
+          "colors": [
+            "text"
+          ],
+          "colorCodes": [
+            "69"
+          ],
+          "sizes": [
+            "text"
+          ],
+          "sizeCodes": [
+            "001"
+          ],
+          "composition": "text",
+          "care": "text",
+          "description": "text"
+        }
       },
       "params": [
         {
@@ -694,7 +797,34 @@
           "colorCodes=l2s[*].color.displayCode",
           "sizeCodes=l2s[*].size.displayCode",
           "stock=stocks"
-        ]
+        ],
+        "sample": {
+          "variants": [
+            "08652282"
+          ],
+          "colorCodes": [
+            "09"
+          ],
+          "sizeCodes": [
+            "001"
+          ],
+          "stock": {
+            "08652282": {},
+            "08652283": {},
+            "08652284": {},
+            "08652285": {},
+            "08652286": {},
+            "08652287": {},
+            "08652288": {},
+            "09409407": {},
+            "09409408": {},
+            "09409409": {},
+            "09409410": {},
+            "09409411": {},
+            "09409412": {},
+            "09409413": {}
+          }
+        }
       },
       "params": [
         {
@@ -792,6 +922,18 @@
           "color=purchasedColorName",
           "fit",
           "helpfulVotes=helpfulCount"
+        ],
+        "sample": [
+          {
+            "rating": 5,
+            "title": "text",
+            "text": "text",
+            "date": 1797870000,
+            "size": "text",
+            "color": "69 NAVY",
+            "fit": 3,
+            "helpfulVotes": 0
+          }
         ]
       },
       "params": [
@@ -893,6 +1035,17 @@
         ],
         "embedded": {
           "regex": "\"pdpEntity\":\\{\"[^\"]+\":\\{\"expiryTime\":[^,]+,\"product\":(\\{)"
+        },
+        "sample": {
+          "name": "text",
+          "routeProductId": "E489013-000",
+          "routeSuffix": "00",
+          "displayedProductIds": [
+            "489013"
+          ],
+          "composition": "text",
+          "care": "text",
+          "gender": "text"
         }
       },
       "params": [

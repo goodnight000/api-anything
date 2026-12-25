@@ -59,7 +59,30 @@
           "lon",
           "osmType=osm_type",
           "osmId=osm_id"
-        ]
+        ],
+        "sample": {
+          "displayName": "text",
+          "address": {
+            "amenity": "text",
+            "house_number": "5",
+            "road": "text",
+            "quarter": "text",
+            "suburb": "7th Arrondissement",
+            "city_district": "text",
+            "city": "text",
+            "ISO3166-2-lvl6": "FR-75C",
+            "state": "text",
+            "ISO3166-2-lvl4": "text",
+            "region": "text",
+            "postcode": "75007",
+            "country": "text",
+            "country_code": "text"
+          },
+          "lat": "48.8582276",
+          "lon": "2.2944994",
+          "osmType": "text",
+          "osmId": 14320700000
+        }
       },
       "params": [
         {
@@ -144,6 +167,19 @@
         "shape": {
           "routes[].duration": "number",
           "routes[].distance": "number"
+        },
+        "sample": {
+          "distance": 4316.7,
+          "duration": 635.7,
+          "stepNames": [
+            "text"
+          ],
+          "stepDistances": [
+            436.6
+          ],
+          "stepManeuvers": [
+            {}
+          ]
         }
       },
       "params": [
@@ -245,6 +281,19 @@
         "shape": {
           "routes[].duration": "number",
           "routes[].distance": "number"
+        },
+        "sample": {
+          "distance": 3759.3,
+          "duration": 3010.7,
+          "stepNames": [
+            "text"
+          ],
+          "stepDistances": [
+            164.3
+          ],
+          "stepManeuvers": [
+            {}
+          ]
         }
       },
       "params": [
@@ -346,6 +395,19 @@
         "shape": {
           "routes[].duration": "number",
           "routes[].distance": "number"
+        },
+        "sample": {
+          "distance": 3974,
+          "duration": 1221.2,
+          "stepNames": [
+            "text"
+          ],
+          "stepDistances": [
+            119.9
+          ],
+          "stepManeuvers": [
+            {}
+          ]
         }
       },
       "params": [

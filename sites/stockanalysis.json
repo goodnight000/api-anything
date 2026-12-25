@@ -44,7 +44,15 @@
           "data[].s": "string",
           "data[].n": "string"
         },
-        "key": "symbol"
+        "key": "symbol",
+        "sample": [
+          {
+            "symbol": "text",
+            "name": "text",
+            "type": "text",
+            "subtype": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -159,6 +167,12 @@
         "shape": {
           "data.data": "array",
           "data.resultsCount": "number"
+        },
+        "sample": {
+          "total": 85,
+          "rows": [
+            {}
+          ]
         }
       },
       "params": [
@@ -307,7 +321,36 @@
             "priceTarget": "td:contains(\"Price Target\") + td",
             "earningsDate": "td:contains(\"Earnings Date\") + td"
           }
-        }
+        },
+        "sample": [
+          {
+            "company": "text",
+            "listing": "text",
+            "price": "94.07",
+            "change": "+0.48 (0.51%)",
+            "asOf": "text",
+            "extendedPrice": "94.07",
+            "extendedAsOf": "text",
+            "marketCap": "404.68B +34.6%",
+            "revenueTtm": "51.05B +7.1%",
+            "netIncomeTtm": "14.63B +12.3%",
+            "epsTtm": "3.39 +12.3%",
+            "sharesOut": "4.30B",
+            "peRatio": "27.75",
+            "forwardPE": "27.17",
+            "dividend": "$2.12 (2.25%)",
+            "exDividendDate": "Dec 1, 2026",
+            "volume": "7,075,950",
+            "open": "93.61",
+            "previousClose": "93.59",
+            "daysRange": "93.59 - 94.18",
+            "week52Range": "67.27 - 100.56",
+            "beta": "0.26",
+            "analysts": "text",
+            "priceTarget": "101.04 (+7.41%)",
+            "earningsDate": null
+          }
+        ]
       },
       "params": [
         {
@@ -405,7 +448,36 @@
             "priceTarget": "td:contains(\"Price Target\") + td",
             "earningsDate": "td:contains(\"Earnings Date\") + td"
           }
-        }
+        },
+        "sample": [
+          {
+            "company": "text",
+            "listing": "text",
+            "price": "1,083.50",
+            "change": "-22.50 (-2.03%)",
+            "asOf": "Dec 24, 2026, 3:38 PM IST",
+            "extendedPrice": null,
+            "extendedAsOf": null,
+            "marketCap": "4.39T -35.8%",
+            "revenueTtm": "1.95T +3.5%",
+            "netIncomeTtm": "316.70B +1.2%",
+            "epsTtm": "76.71 +1.5%",
+            "sharesOut": "4.05B",
+            "peRatio": "14.13",
+            "forwardPE": "14.10",
+            "dividend": "52.00 (4.80%)",
+            "exDividendDate": "Nov 3, 2026",
+            "volume": "6,216,949",
+            "open": "1,105.80",
+            "previousClose": "1,106.00",
+            "daysRange": "1,079.00 - 1,109.50",
+            "week52Range": "980.40 - 1,728.00",
+            "beta": "0.02",
+            "analysts": "text",
+            "priceTarget": "1,193.85 (+10.19%)",
+            "earningsDate": "Jan 13, 2027"
+          }
+        ]
       },
       "params": [
         {
@@ -489,7 +561,15 @@
             "label": "th:first-child, td:first-child, div:first-child",
             "values": "all:th:not(:first-child):not(:has(span)), th > span + span, td:not(:first-child)"
           }
-        }
+        },
+        "sample": [
+          {
+            "label": "text",
+            "values": [
+              "FY 2025"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -611,7 +691,15 @@
             "label": "th:first-child, td:first-child, div:first-child",
             "values": "all:th:not(:first-child):not(:has(span)), th > span + span, td:not(:first-child)"
           }
-        }
+        },
+        "sample": [
+          {
+            "label": "text",
+            "values": [
+              "FY 2026"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -711,7 +799,14 @@
             "value": "td:last-child",
             "exact": "td:last-child@title"
           }
-        }
+        },
+        "sample": [
+          {
+            "label": "text",
+            "value": "404.68B",
+            "exact": "404,679,952,653"
+          }
+        ]
       },
       "params": [
         {
@@ -773,7 +868,15 @@
             "label": "th:first-child, td:first-child",
             "values": "all:th:not(:first-child), td:not(:first-child)"
           }
-        }
+        },
+        "sample": [
+          {
+            "label": "text",
+            "values": [
+              "FY 2021"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -840,7 +943,18 @@
             "upside": "td:nth-child(7)",
             "date": "td:last-child"
           }
-        }
+        },
+        "sample": [
+          {
+            "analyst": "text",
+            "firm": "text",
+            "rating": "text",
+            "action": "text",
+            "priceTarget": "$112",
+            "upside": "+11.62%",
+            "date": "Dec 22, 2026"
+          }
+        ]
       },
       "params": [
         {
@@ -904,7 +1018,15 @@
             "recordDate": "td:nth-child(3)",
             "payDate": "td:nth-child(4)"
           }
-        }
+        },
+        "sample": [
+          {
+            "exDividendDate": "Dec 1, 2026",
+            "amount": "$0.530",
+            "recordDate": "Dec 1, 2026",
+            "payDate": "Dec 15, 2026"
+          }
+        ]
       },
       "params": [
         {
@@ -986,7 +1108,19 @@
           "data[].t": "string",
           "data[].c": "number"
         },
-        "key": "date"
+        "key": "date",
+        "sample": [
+          {
+            "date": "2026-12-24",
+            "open": 93.61,
+            "high": 94.18,
+            "low": 93.59,
+            "close": 94.07,
+            "adjustedClose": 94.07,
+            "volume": 7075230,
+            "changePercent": 0.51
+          }
+        ]
       },
       "params": [
         {
@@ -1098,7 +1232,19 @@
           "data[].t": "string",
           "data[].c": "number"
         },
-        "key": "date"
+        "key": "date",
+        "sample": [
+          {
+            "date": "2026-12-24",
+            "open": 1105.8,
+            "high": 1109.5,
+            "low": 1079,
+            "close": 1083.5,
+            "adjustedClose": 1083.5,
+            "volume": 6216950,
+            "changePercent": -2.03
+          }
+        ]
       },
       "params": [
         {

@@ -54,6 +54,19 @@
         ],
         "embedded": {
           "regex": "<script[^>]*id=\"pip-range-json-ld\"[^>]*>([\\s\\S]*?)</script>"
+        },
+        "sample": {
+          "sku": "806.237.16",
+          "name": "text",
+          "url": "text",
+          "description": "text",
+          "category": "text",
+          "price": "59.99",
+          "currency": "text",
+          "country": "text",
+          "width": "13 \"",
+          "height": "15 \"",
+          "depth": "13 \""
         }
       },
       "params": [
@@ -137,7 +150,15 @@
             "description": ".plp-price-module__description",
             "url": ".plp-product__image-link@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "productNumber": "20522046",
+            "name": "text",
+            "description": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -219,7 +240,35 @@
             "closed": "all:.hnf-store__container--four-columns .hnf-store__container__single-column > div:nth-child(1) li",
             "specialStoreHours": "all:.hnf-store__container--four-columns .hnf-store__container__single-column > div:nth-child(2) li"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "url": "text",
+            "address": "text",
+            "storeHours": [
+              "Sunday 10:00 AM - 8:00 PM"
+            ],
+            "clickCollectHours": [
+              "Sunday 9:00 AM - 7:30 PM"
+            ],
+            "smallandHours": [
+              "Saturday 11:00 AM - 9:00 PM"
+            ],
+            "restaurantHours": [
+              "Sunday 10:00 AM - 7:00 PM"
+            ],
+            "bistroHours": [
+              "Sunday 10:00 AM - 8:00 PM"
+            ],
+            "closed": [
+              "12/25/2026 Christmas Day"
+            ],
+            "specialStoreHours": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -291,7 +340,14 @@
             "name": "a",
             "url": "a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "url": "text",
+            "store": "text"
+          }
+        ]
       },
       "params": [],
       "readOnly": true,

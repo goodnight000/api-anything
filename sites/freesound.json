@@ -95,7 +95,28 @@
             "previewMp3": ".bw-player@data-mp3"
           },
           "empty": "main .v-spacing-7 > h5"
-        }
+        },
+        "sample": [
+          {
+            "soundId": "237729",
+            "title": "text",
+            "username": "text",
+            "license": "Creative Commons 0",
+            "url": "text",
+            "description": "text",
+            "durationSeconds": "32.8751",
+            "sampleRate": "44100.0",
+            "rating": "4.4",
+            "ratings": "695",
+            "downloads": "132770",
+            "comments": "1387",
+            "added": "May 13th, 2014",
+            "tags": [
+              "4-channel"
+            ],
+            "previewMp3": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -281,7 +302,33 @@
             "comments": "[title^=\"This sound has received\"]@title",
             "previewMp3": ".bw-player@data-mp3"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "username": "text",
+            "added": "May 31st, 2026",
+            "license": "Creative Commons 0",
+            "licenseUrl": "text",
+            "description": "text",
+            "category": "text",
+            "subcategory": "text",
+            "pack": "text",
+            "packUrl": "text",
+            "tags": [
+              "text"
+            ],
+            "facts": [
+              "Duration 6:00.000"
+            ],
+            "rating": "4.7",
+            "ratings": "160",
+            "downloads": "4,702",
+            "comments": "8",
+            "previewMp3": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -354,7 +401,14 @@
             "html": "select > option:nth-child(2)@value",
             "json": "select > option:nth-child(3)@value"
           }
-        }
+        },
+        "sample": [
+          {
+            "text": "text",
+            "html": "text",
+            "json": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -463,7 +517,28 @@
             "previewMp3": ".bw-player@data-mp3"
           },
           "empty": "main .v-spacing-7 > h5"
-        }
+        },
+        "sample": [
+          {
+            "soundId": "336598",
+            "title": "text",
+            "username": "text",
+            "license": "text",
+            "url": "text",
+            "description": "text",
+            "durationSeconds": "39.8029",
+            "sampleRate": "44100.0",
+            "rating": "4.5",
+            "ratings": "660",
+            "downloads": "159570",
+            "comments": "311",
+            "added": "February 15th, 2016",
+            "tags": [
+              "text"
+            ],
+            "previewMp3": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -635,7 +710,28 @@
             "previewMp3": ".bw-player@data-mp3"
           },
           "empty": "main .v-spacing-7 > h5"
-        }
+        },
+        "sample": [
+          {
+            "soundId": "856405",
+            "title": "text",
+            "username": "text",
+            "license": "Creative Commons 0",
+            "url": "text",
+            "description": "text",
+            "durationSeconds": "360.0",
+            "sampleRate": "48000.0",
+            "rating": "4.7",
+            "ratings": "160",
+            "downloads": "4702",
+            "comments": "8",
+            "added": "May 31st, 2026",
+            "tags": [
+              "text"
+            ],
+            "previewMp3": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -760,7 +856,13 @@
             "text": "p.v-spacing-top-1 + p",
             "posted": "p.text-grey"
           }
-        }
+        },
+        "sample": [
+          {
+            "text": "Very nice ! 5*",
+            "posted": "5 days, 13 hours ago"
+          }
+        ]
       },
       "params": [
         {

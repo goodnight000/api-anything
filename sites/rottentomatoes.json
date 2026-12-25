@@ -54,7 +54,16 @@
             "tomatometer": "@tomatometer-score",
             "cast": "@cast"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "year": "2010",
+            "tomatometer": "86",
+            "cast": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -141,6 +150,23 @@
         ],
         "embedded": {
           "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>([\\s\\S]*?)</script>"
+        },
+        "sample": {
+          "title": "text",
+          "url": "text",
+          "tomatometer": "86",
+          "criticReviews": 364,
+          "dateCreated": "2010-07-16",
+          "contentRating": "PG-13",
+          "genres": [
+            "text"
+          ],
+          "directors": [
+            "text"
+          ],
+          "cast": [
+            "text"
+          ]
         }
       },
       "params": [
@@ -215,6 +241,10 @@
         ],
         "embedded": {
           "regex": "id=\"media-scorecard-json\"[^>]*>\\s*([{])"
+        },
+        "sample": {
+          "criticCount": 155,
+          "audienceCount": "250,000+ Ratings"
         }
       },
       "params": [
@@ -290,6 +320,22 @@
         ],
         "embedded": {
           "regex": "application/ld\\+json[^>]*>\\s*(\\{)(?=[^<]*?\"@type\"\\s*:\\s*\"TVSeries\")"
+        },
+        "sample": {
+          "title": "text",
+          "url": "text",
+          "startDate": "2008-01-20",
+          "genres": [
+            "text"
+          ],
+          "tomatometer": "96",
+          "criticReviews": 250,
+          "seasons": [
+            {}
+          ],
+          "cast": [
+            "text"
+          ]
         }
       },
       "params": [
@@ -362,7 +408,16 @@
             "audienceScore": "rt-text[slot=audienceScore]",
             "releaseInfo": "[data-qa=discovery-media-list-item-start-date]"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "/m/titan_2026_2",
+            "tomatometer": "26%",
+            "audienceScore": "82%",
+            "releaseInfo": "Opened Dec 22, 2026"
+          }
+        ]
       },
       "params": [
         {

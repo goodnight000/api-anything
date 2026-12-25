@@ -67,7 +67,17 @@
           "results[].primaryPublication.subdomain": "null",
           "results[].primaryPublication.name": "null",
           "results[].subscriberCountString": "null"
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "publicationId": 2187430,
+            "subdomain": "rustyolkatlady577721",
+            "handle": "text",
+            "bio": "text",
+            "subscribers": "3.4K+ subscribers"
+          }
+        ]
       },
       "params": [
         {
@@ -161,6 +171,24 @@
           "words=post.wordcount",
           "url=post.canonical_url",
           "preview=post.truncated_body_text"
+        ],
+        "sample": [
+          {
+            "postId": 214485000,
+            "title": "text",
+            "subtitle": "text",
+            "publication": "text",
+            "publicationId": 2896350,
+            "type": "text",
+            "audience": "text",
+            "posted": "2026-09-07T01:29:34.275Z",
+            "likes": 1916,
+            "comments": 100,
+            "restacks": 499,
+            "words": 1894,
+            "url": "text",
+            "preview": "text"
+          }
         ]
       },
       "params": [
@@ -266,6 +294,24 @@
           "words=post.wordcount",
           "url=post.canonical_url",
           "preview=post.truncated_body_text"
+        ],
+        "sample": [
+          {
+            "postId": 225558000,
+            "title": "text",
+            "subtitle": "text",
+            "publication": "text",
+            "publicationId": 35345,
+            "type": "text",
+            "audience": "text",
+            "posted": "2026-12-24T06:02:22.959Z",
+            "likes": 95,
+            "comments": 1,
+            "restacks": 10,
+            "words": 789,
+            "url": "text",
+            "preview": "text"
+          }
         ]
       },
       "params": [
@@ -361,7 +407,28 @@
           "publicationId=publication.id",
           "publicationUrl=publication.base_url",
           "bodyHtml=post.body_html"
-        ]
+        ],
+        "sample": {
+          "postId": 225558000,
+          "title": "text",
+          "subtitle": "text",
+          "authors": [
+            "text"
+          ],
+          "posted": "2026-12-24T06:02:22.959Z",
+          "type": "text",
+          "audience": "text",
+          "likes": 95,
+          "comments": 1,
+          "restacks": 10,
+          "words": 789,
+          "tags": [],
+          "url": "text",
+          "publication": "text",
+          "publicationId": 35345,
+          "publicationUrl": "text",
+          "bodyHtml": "text"
+        }
       },
       "params": [
         {

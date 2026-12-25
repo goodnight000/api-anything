@@ -97,6 +97,23 @@
           "openWeights=is_open_weight",
           "knowledgeCutoff=knowledge_cutoff",
           "created"
+        ],
+        "sample": [
+          {
+            "id": "anthropic/claude-opus-5.6",
+            "author": "text",
+            "model": "claude-opus-5.6",
+            "name": "text",
+            "promptPrice": "0.000004",
+            "completionPrice": "0.00002",
+            "cachedPromptPrice": "0.0000002",
+            "contextLength": 1000000,
+            "maxOutput": 128000,
+            "modality": "text",
+            "openWeights": false,
+            "knowledgeCutoff": null,
+            "created": 1797880000
+          }
         ]
       },
       "params": [
@@ -294,6 +311,23 @@
           "openWeights=is_open_weight",
           "knowledgeCutoff=knowledge_cutoff",
           "created"
+        ],
+        "sample": [
+          {
+            "id": "meta/muse-ember-1.1",
+            "author": "text",
+            "model": "deepseek-v4.1-flash-1214",
+            "name": "text",
+            "promptPrice": "0.0000003",
+            "completionPrice": "0.0000012",
+            "cachedPromptPrice": "0.000000006",
+            "contextLength": 1048580,
+            "maxOutput": 393216,
+            "modality": "text",
+            "openWeights": true,
+            "knowledgeCutoff": null,
+            "created": 1797250000
+          }
         ]
       },
       "params": [
@@ -418,6 +452,26 @@
           "knowledgeCutoff=knowledge_cutoff",
           "created",
           "features=supported_parameters"
+        ],
+        "sample": [
+          {
+            "id": "openai/gpt-6.3-astra",
+            "author": "text",
+            "model": "gpt-6.3-astra",
+            "name": "text",
+            "promptPrice": "0.000008",
+            "completionPrice": "0.00004",
+            "cachedPromptPrice": "0.0000004",
+            "contextLength": 1050000,
+            "maxOutput": 128000,
+            "modality": "text",
+            "openWeights": false,
+            "knowledgeCutoff": null,
+            "created": 1797000000,
+            "features": [
+              "text"
+            ]
+          }
         ]
       },
       "params": [
@@ -556,7 +610,23 @@
           "output=architecture.output_modalities",
           "tokenizer=architecture.tokenizer",
           "providers=endpoints[*].provider_name"
-        ]
+        ],
+        "sample": {
+          "id": "openai/gpt-4o",
+          "name": "text",
+          "description": "text",
+          "created": 1715560000,
+          "input": [
+            "text"
+          ],
+          "output": [
+            "text"
+          ],
+          "tokenizer": "text",
+          "providers": [
+            "text"
+          ]
+        }
       },
       "params": [
         {
@@ -651,6 +721,25 @@
           "latencyLast30m=latency_last_30m",
           "throughputLast30m=throughput_last_30m",
           "features=supported_parameters"
+        ],
+        "sample": [
+          {
+            "provider": "text",
+            "tag": "akashml/fp8",
+            "promptPrice": "0.0000001",
+            "completionPrice": "0.00000032",
+            "discount": 0,
+            "contextLength": 131072,
+            "maxOutput": 16384,
+            "quantization": "fp8",
+            "uptimeLastDay": 99.7211,
+            "latencyLast30m": null,
+            "throughputLast30m": null,
+            "features": [
+              "text"
+            ],
+            "cachedPromptPrice": "0.0000001"
+          }
         ]
       },
       "params": [
@@ -719,6 +808,19 @@
           "privacyPolicy=privacy_policy_url",
           "terms=terms_of_service_url",
           "statusPage=status_page_url"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "slug": "text",
+            "headquarters": "text",
+            "datacenters": [
+              "text"
+            ],
+            "privacyPolicy": "text",
+            "terms": "text",
+            "statusPage": "text"
+          }
         ]
       },
       "params": [],
@@ -767,7 +869,16 @@
             "tokens": "td:nth-child(4)",
             "change": "td:nth-child(5)"
           }
-        }
+        },
+        "sample": [
+          {
+            "rank": "1",
+            "name": "text",
+            "author": "text",
+            "tokens": "110T tokens",
+            "change": "+73%"
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -806,7 +917,16 @@
             "tokens": "td:nth-child(4)",
             "change": "td:nth-child(5)"
           }
-        }
+        },
+        "sample": [
+          {
+            "rank": "1",
+            "name": "text",
+            "author": "text",
+            "tokens": "1.9T",
+            "change": ">999%"
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -844,6 +964,18 @@
           "url=app.origin_url",
           "description=app.description",
           "categories=app.categories"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "tokens": "14800342029131",
+            "requests": 128955000,
+            "url": "text",
+            "description": "text",
+            "categories": [
+              "text"
+            ]
+          }
         ]
       },
       "params": [],

@@ -67,7 +67,25 @@
         ],
         "embedded": {
           "regex": "\"searchResults\":(\\{)"
-        }
+        },
+        "sample": [
+          {
+            "code": "DhSPHUWAZl7",
+            "author": "text",
+            "verified": false,
+            "text": "text",
+            "posted": 1798020000,
+            "likes": 841,
+            "replies": 46,
+            "reposts": 63,
+            "quotes": 3,
+            "shares": 105,
+            "topic": "text",
+            "link": "text",
+            "imageText": null,
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -189,6 +207,16 @@
         ],
         "embedded": {
           "regex": "\"result\":\\{\"data\":\\{\"user\":(\\{)"
+        },
+        "sample": {
+          "username": "text",
+          "name": "text",
+          "bio": "text",
+          "followers": 12816900,
+          "verified": true,
+          "id": "28829152388",
+          "links": [],
+          "image": "text"
         }
       },
       "params": [
@@ -285,7 +313,24 @@
         ],
         "embedded": {
           "regex": "\"mediaData\":(\\{)"
-        }
+        },
+        "sample": [
+          {
+            "code": "DhV9XLaHwIA",
+            "author": "text",
+            "verified": true,
+            "text": "text",
+            "posted": 1798140000,
+            "likes": 1633,
+            "replies": 44,
+            "reposts": 132,
+            "quotes": 18,
+            "shares": 25,
+            "topic": "text",
+            "imageText": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -407,6 +452,21 @@
         ],
         "embedded": {
           "regex": "\"result\":\\{\"data\":\\{\"media\":(\\{)"
+        },
+        "sample": {
+          "code": "DhV9XLaHwIA",
+          "author": "text",
+          "verified": true,
+          "text": "text",
+          "posted": 1798140000,
+          "likes": 1633,
+          "replies": 44,
+          "reposts": 132,
+          "quotes": 18,
+          "shares": 25,
+          "topic": "text",
+          "imageText": "text",
+          "url": "text"
         }
       },
       "params": [
@@ -508,7 +568,17 @@
         ],
         "embedded": {
           "regex": "\"direct_replies\":(\\{)"
-        }
+        },
+        "sample": [
+          {
+            "code": "DhV9wEoH-2m",
+            "text": "text",
+            "posted": 1798140000,
+            "likes": 11,
+            "replies": 1,
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {

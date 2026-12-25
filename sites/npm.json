@@ -60,7 +60,16 @@
         "shape": {
           "objects[].package.name": "string",
           "objects[].package.version": "string"
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "version": "5.3.0",
+            "description": "text",
+            "url": "text",
+            "weeklyDownloads": 222346000
+          }
+        ]
       },
       "params": [
         {
@@ -185,6 +194,23 @@
         "shape": {
           "name": "string",
           "dist-tags": "object"
+        },
+        "sample": {
+          "name": "text",
+          "description": "text",
+          "latestVersion": "5.3.0",
+          "distTags": {
+            "latest-4": "4.22.3",
+            "latest": "5.3.0"
+          },
+          "license": "text",
+          "homepage": "text",
+          "repository": "text",
+          "keywords": [
+            "text"
+          ],
+          "modified": "2026-11-07T17:35:30.254Z",
+          "publishedAt": "2026-10-09T12:56:54.505Z"
         }
       },
       "params": [
@@ -270,6 +296,19 @@
         "shape": {
           "name": "string",
           "version": "string"
+        },
+        "sample": {
+          "name": "text",
+          "version": "4.21.2",
+          "description": "text",
+          "license": "text",
+          "engines": {
+            "node": ">= 0.10.0"
+          },
+          "homepage": "text",
+          "repository": "text",
+          "tarball": "text",
+          "integrity": "text"
         }
       },
       "params": [
@@ -377,6 +416,19 @@
         "shape": {
           "name": "string",
           "version": "string"
+        },
+        "sample": {
+          "name": "text",
+          "version": "7.1.2",
+          "description": "text",
+          "license": "Apache-2.0",
+          "engines": {
+            "node": ">=16.20.0"
+          },
+          "homepage": "text",
+          "repository": "text",
+          "tarball": "text",
+          "integrity": "text"
         }
       },
       "params": [
@@ -442,6 +494,21 @@
         "shape": {
           "name": "string",
           "time": "object"
+        },
+        "sample": {
+          "name": "text",
+          "distTags": {
+            "dev": "3.9.4",
+            "tag-for-publishing-older-releases": "4.1.6",
+            "insiders": "4.6.2-insiders.20220225",
+            "latest": "7.1.2",
+            "beta": "7.1.0-beta",
+            "rc": "7.1.1-rc",
+            "next": "7.2.0-dev.20261217.1"
+          },
+          "time": {
+            "created": "2012-10-01T15:35:39.553Z"
+          }
         }
       },
       "params": [
@@ -517,6 +584,23 @@
         "shape": {
           "name": "string",
           "version": "string"
+        },
+        "sample": {
+          "name": "text",
+          "version": "11.0.0",
+          "dependencies": {
+            "uid": "2.0.2",
+            "tslib": "2.8.1",
+            "iterare": "1.2.1",
+            "path-to-regexp": "8.2.0",
+            "fast-safe-stringify": "2.1.1"
+          },
+          "devDependencies": {},
+          "peerDependencies": {
+            "rxjs": "^7.1.0",
+            "reflect-metadata": "^0.1.12 || ^0.2.0"
+          },
+          "peerDependenciesMeta": {}
         }
       },
       "params": [
@@ -609,6 +693,12 @@
           "downloads": "number",
           "start": "string",
           "end": "string"
+        },
+        "sample": {
+          "package": "text",
+          "downloads": 221732000,
+          "start": "2026-12-17",
+          "end": "2026-12-23"
         }
       },
       "params": [

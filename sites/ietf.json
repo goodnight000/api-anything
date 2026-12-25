@@ -54,7 +54,16 @@
             "status": "td.status",
             "date": "td:nth-child(3)"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "url": "text",
+            "title": "text",
+            "status": "text",
+            "date": "2026-11-15"
+          }
+        ]
       },
       "params": [
         {
@@ -139,7 +148,22 @@
             "updates": "tbody.meta tr:has(th:contains(Type)) td:last-child div:contains(Updates)",
             "updatedBy": "tbody.meta tr:has(th:contains(Type)) td:last-child div:contains(Updated by)"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "authors": [
+              "text"
+            ],
+            "abstract": "text",
+            "typeAndDate": "text",
+            "stream": "text",
+            "obsoletes": "text",
+            "obsoletedBy": null,
+            "updates": "Updates RFC 3864",
+            "updatedBy": null
+          }
+        ]
       },
       "params": [
         {
@@ -249,6 +273,25 @@
           "authors[].name": "string",
           "iesg_state": "string",
           "rfceditor_state": "string"
+        },
+        "sample": {
+          "name": "text",
+          "title": "text",
+          "state": "text",
+          "iesg_state": "text",
+          "rfceditor_state": null,
+          "rev": "21",
+          "expires": "2026-09-18 09:40:37",
+          "abstract": "text",
+          "pages": 42,
+          "group": {
+            "name": "text",
+            "type": "text",
+            "acronym": "text"
+          },
+          "authors": [
+            "text"
+          ]
         }
       },
       "params": [

@@ -58,7 +58,8 @@ const sdk = {
 
 const { metafile } = await build({
   absWorkingDir: ROOT,
-  entryPoints: [...new Set(["src/cli.ts", "src/index.ts", "src/host.ts", ...lazy])],
+  // a program's thread is started from its file (program.ts)
+  entryPoints: [...new Set(["src/cli.ts", "src/index.ts", "src/host.ts", "src/program-worker.ts", ...lazy])],
   outdir: DIST,
   bundle: true,
   splitting: true,
@@ -68,8 +69,9 @@ const { metafile } = await build({
   // tldts names its ES modules only here; its CommonJS build cannot be trimmed
   mainFields: ["module", "main"],
   // Loaded from node_modules when first needed: playwright-core finds its own files by path, and the HTML
-  // parser is a quarter megabyte that a call which reads JSON would only skim over.
-  external: ["playwright-core", "node-html-parser"],
+  // parser is a quarter megabyte that a call which reads JSON would only skim over. QuickJS finds its
+  // WebAssembly beside its own code.
+  external: ["playwright-core", "node-html-parser", "quickjs-emscripten-core", "@jitl/quickjs-wasmfile-release-sync"],
   plugins: [sdk],
   // an ES module has no `require`, and the CommonJS packages in here load Node's modules with it
   banner: {

@@ -552,7 +552,21 @@
           "instant=availability.canInstantBook",
           "cancellation=availabilityDetailsKicker",
           "dates=selectedDates"
-        ]
+        ],
+        "sample": {
+          "total": "$509 USD total",
+          "lines": [
+            "4 nights x $120.70 USD"
+          ],
+          "amounts": [
+            "$482.80 USD"
+          ],
+          "available": true,
+          "unavailable": null,
+          "instant": false,
+          "cancellation": "text",
+          "dates": "text"
+        }
       },
       "params": [
         {
@@ -718,6 +732,15 @@
           "checkinOk=availableForCheckin",
           "checkoutOk=availableForCheckout",
           "minNights"
+        ],
+        "sample": [
+          {
+            "date": "2027-07-01",
+            "available": true,
+            "checkinOk": true,
+            "checkoutOk": true,
+            "minNights": 2
+          }
         ]
       },
       "params": [
@@ -866,6 +889,15 @@
           "text=comments",
           "language",
           "stay=reviewHighlight"
+        ],
+        "sample": [
+          {
+            "rating": 5,
+            "date": "2026-12-22T09:04:49Z",
+            "text": "text",
+            "language": "text",
+            "stay": "text"
+          }
         ]
       },
       "params": [
@@ -1016,7 +1048,18 @@
           "cancellation=cancellationPolicy.entries[*].accessibilityContent",
           "rules=rules.groupItems[*].items[*].title",
           "safety=safety.groupItems[*].items[*].title"
-        ]
+        ],
+        "sample": {
+          "summary": [
+            "text"
+          ],
+          "cancellation": [
+            "text"
+          ],
+          "rules": [
+            "text"
+          ]
+        }
       },
       "params": [
         {

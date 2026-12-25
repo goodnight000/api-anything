@@ -54,7 +54,16 @@
             "unitPriceText": "main [class*=\"ProductPricing_pricePerUnit\"]",
             "sourceUrl": "link[rel=\"canonical\"]@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "packSizeText": "1litre",
+            "itemPriceText": "£1.40",
+            "unitPriceText": "£1.40/litre",
+            "sourceUrl": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -145,7 +154,15 @@
             "title": "h2",
             "sourceUrl": "a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "sourceUrl": "text",
+            "slug": "text",
+            "productId": "035307-17781-17782"
+          }
+        ]
       },
       "params": [
         {

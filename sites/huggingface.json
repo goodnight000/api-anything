@@ -65,7 +65,23 @@
           "lastModified",
           "gated",
           "tags"
-        ]
+        ],
+        "sample": {
+          "id": "text",
+          "author": "text",
+          "task": "text",
+          "library": "text",
+          "license": "apache-2.0",
+          "parameters": 1543490000,
+          "downloads": 3036230,
+          "likes": 6584,
+          "createdAt": "2023-11-07T18:41:14.000Z",
+          "lastModified": "2024-08-12T10:20:10.000Z",
+          "gated": false,
+          "tags": [
+            "text"
+          ]
+        }
       },
       "params": [
         {
@@ -155,7 +171,21 @@
           "datasets[].datasetsServerInfo.numRows": "null",
           "datasets[].datasetsServerInfo.modalities": "null",
           "datasets[].likes": "number"
-        }
+        },
+        "sample": [
+          {
+            "id": "crux82/squad_it",
+            "author": "text",
+            "downloads": 744,
+            "likes": 7,
+            "lastModified": "2026-08-16T17:03:24.000Z",
+            "gated": false,
+            "rows": 7242,
+            "modalities": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -237,7 +267,26 @@
           "sizeCategories=cardData.size_categories",
           "license=cardData.license",
           "lastModified"
-        ]
+        ],
+        "sample": {
+          "id": "openai/gsm8k",
+          "description": "text",
+          "downloads": 2016870,
+          "likes": 2029,
+          "tags": [
+            "text"
+          ],
+          "taskCategories": [
+            "text"
+          ],
+          "sizeCategories": [
+            "1K<n<10K"
+          ],
+          "license": [
+            "text"
+          ],
+          "lastModified": "2026-03-23T10:18:13.000Z"
+        }
       },
       "params": [
         {
@@ -323,7 +372,17 @@
           "spaces[].likes": "number",
           "spaces[].sdk": "string",
           "spaces[].title": "string"
-        }
+        },
+        "sample": [
+          {
+            "id": "Minthy/ToriiGate-0.5-Gradio",
+            "title": "text",
+            "emoji": "text",
+            "sdk": "text",
+            "likes": 201,
+            "lastModified": "2024-09-07T05:22:32.000Z"
+          }
+        ]
       },
       "params": [
         {
@@ -406,7 +465,20 @@
           "models",
           "datasets",
           "lastModified"
-        ]
+        ],
+        "sample": {
+          "id": "text",
+          "title": "text",
+          "emoji": "text",
+          "sdk": "text",
+          "runtimeStage": "text",
+          "hardware": {
+            "current": null,
+            "requested": "text"
+          },
+          "likes": 11,
+          "lastModified": "2026-12-17T23:44:04.000Z"
+        }
       },
       "params": [
         {
@@ -508,7 +580,19 @@
           "models[].lastModified": "string",
           "models[].likes": "number",
           "models[].pipeline_tag": "null"
-        }
+        },
+        "sample": [
+          {
+            "id": "text",
+            "author": "text",
+            "name": "text",
+            "task": "text",
+            "downloads": 27762300,
+            "likes": 2853,
+            "lastModified": "2024-02-19T11:06:12.000Z",
+            "gated": false
+          }
+        ]
       },
       "params": [
         {
@@ -625,7 +709,14 @@
           "[].type": "string",
           "[].size": "number",
           "[].path": "string"
-        }
+        },
+        "sample": [
+          {
+            "path": "text",
+            "size": 0,
+            "type": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -700,6 +791,19 @@
           "gated",
           "createdAt",
           "lastModified"
+        ],
+        "sample": [
+          {
+            "id": "text",
+            "author": "text",
+            "task": "text",
+            "library": "text",
+            "downloads": 27762300,
+            "likes": 2853,
+            "gated": false,
+            "createdAt": "2022-03-02T23:29:04.000Z",
+            "lastModified": "2024-02-19T11:06:12.000Z"
+          }
         ]
       },
       "params": [
@@ -811,6 +915,17 @@
           "gated",
           "createdAt",
           "lastModified"
+        ],
+        "sample": [
+          {
+            "id": "rajpurkar/squad_v2",
+            "author": "text",
+            "downloads": 168942,
+            "likes": 473,
+            "gated": false,
+            "createdAt": "2022-03-02T23:29:22.000Z",
+            "lastModified": "2024-03-04T13:54:37.000Z"
+          }
         ]
       },
       "params": [
@@ -923,6 +1038,18 @@
           "likes",
           "createdAt",
           "lastModified"
+        ],
+        "sample": [
+          {
+            "id": "BlinkDL/RWKV-Gradio-2",
+            "author": "text",
+            "title": "text",
+            "emoji": "text",
+            "sdk": "text",
+            "likes": 670,
+            "createdAt": "2023-03-25T16:40:29.000Z",
+            "lastModified": "2026-12-12T14:10:16.000Z"
+          }
         ]
       },
       "params": [

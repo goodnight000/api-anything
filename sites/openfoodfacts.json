@@ -67,7 +67,29 @@
             "salt": "table[aria-label=\"Nutrition facts\"] tr:has(td:first-child:contains(Salt)) td:nth-child(2)",
             "image": "#og_image@src"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "brands": "text",
+            "quantity": "400 g e",
+            "categories": "text",
+            "ingredients": "text",
+            "allergens": "text",
+            "nutriScore": "text",
+            "nova": "text",
+            "ecoScore": "text",
+            "energy": "2,252 kJ (539 kcal)",
+            "fat": "30.9 g",
+            "saturatedFat": "10.6 g",
+            "carbohydrates": "57.5 g",
+            "sugars": "56.3 g",
+            "fiber": "0 g",
+            "protein": "6.3 g",
+            "salt": "0.107 g",
+            "image": "text"
+          }
+        ]
       },
       "params": [
         {

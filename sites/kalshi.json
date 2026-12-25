@@ -68,7 +68,27 @@
           "current_page[].event_ticker": "string",
           "current_page[].event_title": "string"
         },
-        "key": "event"
+        "key": "event",
+        "sample": [
+          {
+            "event": "KXFEDDECISION-27JAN",
+            "series": "text",
+            "title": "text",
+            "subtitle": "text",
+            "category": "text",
+            "volume": 5594560,
+            "openMarkets": 5,
+            "outcomes": [
+              "Hike 25bps"
+            ],
+            "yesBids": [
+              "0.8700"
+            ],
+            "yesAsks": [
+              "0.8800"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -223,7 +243,16 @@
         "shape": {
           "events[].event_ticker": "string"
         },
-        "key": "event"
+        "key": "event",
+        "sample": [
+          {
+            "event": "KXFED-27JAN",
+            "title": "text",
+            "subtitle": "text",
+            "category": "text",
+            "date": "2027-01-27T19:00:00Z"
+          }
+        ]
       },
       "params": [
         {
@@ -334,6 +363,18 @@
         ],
         "shape": {
           "event.event_ticker": "string"
+        },
+        "sample": {
+          "event": "KXFEDDECISION-27JAN",
+          "series": "text",
+          "title": "text",
+          "subtitle": "text",
+          "category": "text",
+          "date": "2027-01-27T19:00:00Z",
+          "onlyOneCanWin": true,
+          "sources": [
+            {}
+          ]
         }
       },
       "params": [
@@ -421,7 +462,27 @@
           "markets[].ticker": "string",
           "markets[].yes_bid_dollars": "string"
         },
-        "key": "ticker"
+        "key": "ticker",
+        "sample": [
+          {
+            "ticker": "text",
+            "title": "text",
+            "outcome": "Cut >25bps",
+            "status": "text",
+            "yesBid": "0.0000",
+            "yesAsk": "0.0100",
+            "noBid": "0.9900",
+            "noAsk": "1.0000",
+            "lastPrice": "0.0100",
+            "previousPrice": "0.0100",
+            "volume": "170020.79",
+            "volume24h": "1429.78",
+            "openInterest": "154370.87",
+            "openTime": "2025-09-29T14:00:00Z",
+            "closeTime": "2027-01-27T18:59:00Z",
+            "result": null
+          }
+        ]
       },
       "params": [
         {
@@ -525,6 +586,28 @@
         "shape": {
           "market.ticker": "string",
           "market.rules_primary": "string"
+        },
+        "sample": {
+          "ticker": "text",
+          "title": "text",
+          "outcome": "Hike 25bps",
+          "status": "text",
+          "yesBid": "0.8700",
+          "yesAsk": "0.8800",
+          "noBid": "0.1200",
+          "noAsk": "0.1300",
+          "lastPrice": "0.8800",
+          "previousPrice": "0.8700",
+          "volume": "2249726.39",
+          "volume24h": "47287.62",
+          "openInterest": "1199559.36",
+          "openTime": "2025-09-29T14:00:00Z",
+          "closeTime": "2027-01-27T18:59:00Z",
+          "result": null,
+          "event": "KXFEDDECISION-27JAN",
+          "rules": "text",
+          "moreRules": "text",
+          "expectedSettlement": "2027-01-27T19:05:00Z"
         }
       },
       "params": [
@@ -626,7 +709,20 @@
         "shape": {
           "candlesticks[].end_period_ts": "number"
         },
-        "key": "endSeconds"
+        "key": "endSeconds",
+        "sample": [
+          {
+            "endSeconds": 1796100000,
+            "open": "0.5500",
+            "high": "0.5500",
+            "low": "0.5300",
+            "close": "0.5400",
+            "yesBid": "0.5400",
+            "yesAsk": "0.5500",
+            "volume": "2502.86",
+            "openInterest": "131317.35"
+          }
+        ]
       },
       "params": [
         {

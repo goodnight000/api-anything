@@ -55,7 +55,17 @@
             "overview": "div[class^=mt-4] p",
             "knownFor": "p.sub"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "mediaType": "text",
+            "releaseDate": "July 16, 2010",
+            "overview": "text",
+            "knownFor": null
+          }
+        ]
       },
       "params": [
         {
@@ -139,6 +149,31 @@
         ],
         "embedded": {
           "regex": "<script type=\"application/ld\\+json\">(\\{\"@context\":\"https://schema.org\",\"@type\":\"(?:Movie|TVSeries)\")"
+        },
+        "sample": {
+          "name": "text",
+          "type": "text",
+          "overview": "text",
+          "released": "2019-05-30",
+          "duration": "PT2H13M",
+          "genres": [
+            "text"
+          ],
+          "countries": [
+            "text"
+          ],
+          "score": 8.489,
+          "votes": 22029,
+          "directors": [
+            "text"
+          ],
+          "actors": [
+            "text"
+          ],
+          "links": [
+            "text"
+          ],
+          "url": "text"
         }
       },
       "params": [
@@ -229,7 +264,14 @@
             "role": ".character, .episode_count_or_job",
             "url": ".info p a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "role": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -316,7 +358,15 @@
             "way": "h3",
             "services": "all:li.ott_filter_best_price a@title"
           }
-        }
+        },
+        "sample": [
+          {
+            "way": "text",
+            "services": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -429,7 +479,17 @@
             "overview": ".overview p"
           }
         },
-        "key": "number"
+        "key": "number",
+        "sample": [
+          {
+            "number": "1",
+            "title": "text",
+            "aired": "January 20, 2008",
+            "runtime": "59m",
+            "scorePercent": "85",
+            "overview": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -522,7 +582,15 @@
             "url": "a@href"
           }
         },
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "1560520",
+            "name": "text",
+            "date": "August 25, 2026",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -652,7 +720,15 @@
             "url": "h3 a@href"
           }
         },
-        "key": "url"
+        "key": "url",
+        "sample": [
+          {
+            "scorePercent": "100",
+            "date": "December 5, 2026",
+            "text": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {

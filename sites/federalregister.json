@@ -107,7 +107,26 @@
           "results[].document_number": "string",
           "results[].title": "string",
           "results[].publication_date": "string"
-        }
+        },
+        "sample": [
+          {
+            "documentNumber": "2026-10779",
+            "title": "text",
+            "type": "text",
+            "agencies": [
+              "text"
+            ],
+            "publicationDate": "2026-05-29",
+            "effectiveOn": "2026-11-05",
+            "commentsCloseOn": "2026-07-31",
+            "citation": "91 FR 32007",
+            "dockets": [
+              "Docket No.: NIST 2026-0034"
+            ],
+            "abstract": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -346,6 +365,9 @@
         ],
         "shape": {
           "count": "number"
+        },
+        "sample": {
+          "total": 1654
         }
       },
       "params": [
@@ -502,7 +524,27 @@
             "htmlUrl": "link[rel=canonical]@href",
             "pdfUrl": "a[href$=\".pdf\"]@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "type": "text",
+            "agencies": [
+              "text"
+            ],
+            "publicationDate": "2023-08-30",
+            "abstract": "text",
+            "dates": "text",
+            "cfr": [],
+            "docket": [
+              "Docket No. 2023-6"
+            ],
+            "metadata": "text",
+            "rin": null,
+            "htmlUrl": "text",
+            "pdfUrl": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -596,6 +638,42 @@
         "shape": {
           "document_number": "string",
           "title": "string"
+        },
+        "sample": {
+          "documentNumber": "2024-08791",
+          "title": "text",
+          "type": "text",
+          "action": "text",
+          "citation": "89 FR 42602",
+          "publicationDate": "2024-05-15",
+          "effectiveOn": "2024-07-15",
+          "commentsCloseOn": null,
+          "commentUrl": null,
+          "dockets": [
+            "Docket No. BOEM-2023-0005"
+          ],
+          "rins": [
+            "1010-AE04"
+          ],
+          "cfr": [
+            {}
+          ],
+          "agencies": [
+            "text"
+          ],
+          "significant": false,
+          "pages": 161,
+          "abstract": "text",
+          "commentCount": 0,
+          "regulationsGovDocument": "BOEM-2023-0005-0251",
+          "corrections": [],
+          "correctionOf": null,
+          "executiveOrder": null,
+          "president": "text",
+          "signingDate": null,
+          "htmlUrl": "text",
+          "pdfUrl": "text",
+          "textUrl": "text"
         }
       },
       "params": [
@@ -679,7 +757,19 @@
             "publicationDate": "p.metadata a[href*=\"/documents/\"]",
             "url": "h5 a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "documentNumber": "2026-26323",
+            "title": "text",
+            "type": "text",
+            "agencies": [
+              "text"
+            ],
+            "publicationDate": "12/28/2026",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -749,7 +839,23 @@
           "url=html_url",
           "pdfUrl=pdf_url"
         ],
-        "key": "documentNumber"
+        "key": "documentNumber",
+        "sample": [
+          {
+            "documentNumber": "2026-26198",
+            "title": "text",
+            "type": "text",
+            "agencies": [
+              "text"
+            ],
+            "filedAt": "2026-12-22T11:15:00.000-05:00",
+            "publicationDate": "2026-12-28",
+            "dockets": [],
+            "pages": 12,
+            "url": "text",
+            "pdfUrl": "text"
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -786,7 +892,16 @@
           "id",
           "parentId=parent_id"
         ],
-        "key": "agency"
+        "key": "agency",
+        "sample": [
+          {
+            "agency": "text",
+            "name": "text",
+            "shortName": "text",
+            "id": 557,
+            "parentId": 538
+          }
+        ]
       },
       "params": [],
       "readOnly": true,

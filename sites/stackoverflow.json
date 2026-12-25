@@ -84,6 +84,23 @@
           "lastActivity=last_activity_date",
           "closedReason=closed_reason",
           "url=link"
+        ],
+        "sample": [
+          {
+            "questionId": 14455300,
+            "title": "text",
+            "score": 1432,
+            "answers": 26,
+            "isAnswered": true,
+            "acceptedAnswerId": 19986000,
+            "views": 1319210,
+            "tags": [
+              ".net-4.5"
+            ],
+            "created": 1358850000,
+            "lastActivity": 1766070000,
+            "url": "text"
+          }
         ]
       },
       "params": [
@@ -255,7 +272,26 @@
           "edited=last_edit_date",
           "license=content_license",
           "body"
-        ]
+        ],
+        "sample": {
+          "questionId": 11227800,
+          "title": "text",
+          "score": 27550,
+          "answers": 25,
+          "isAnswered": true,
+          "acceptedAnswerId": 11227900,
+          "views": 2092220,
+          "tags": [
+            "text"
+          ],
+          "created": 1340810000,
+          "lastActivity": 1788490000,
+          "url": "text",
+          "author": "text",
+          "edited": 1775630000,
+          "license": "CC BY-SA 4.0",
+          "body": "text"
+        }
       },
       "params": [
         {
@@ -354,6 +390,18 @@
           "edited=last_edit_date",
           "license=content_license",
           "body"
+        ],
+        "sample": [
+          {
+            "answerId": 11227900,
+            "isAccepted": true,
+            "score": 35299,
+            "author": "text",
+            "created": 1340810000,
+            "edited": 1709570000,
+            "license": "CC BY-SA 4.0",
+            "body": "text"
+          }
         ]
       },
       "params": [
@@ -467,6 +515,23 @@
           "lastActivity=last_activity_date",
           "closedReason=closed_reason",
           "url=link"
+        ],
+        "sample": [
+          {
+            "questionId": 70500800,
+            "title": "text",
+            "score": 2,
+            "answers": 1,
+            "isAnswered": true,
+            "views": 482,
+            "tags": [
+              "text"
+            ],
+            "created": 1640640000,
+            "lastActivity": 1640640000,
+            "url": "text",
+            "acceptedAnswerId": 66521600
+          }
         ]
       },
       "params": [
@@ -582,6 +647,23 @@
           "lastActivity=last_activity_date",
           "closedReason=closed_reason",
           "url=link"
+        ],
+        "sample": [
+          {
+            "questionId": 32300100,
+            "title": "text",
+            "score": 462,
+            "answers": 5,
+            "isAnswered": true,
+            "acceptedAnswerId": 32300100,
+            "views": 73912,
+            "tags": [
+              "text"
+            ],
+            "created": 1440960000,
+            "lastActivity": 1722770000,
+            "url": "text"
+          }
         ]
       },
       "params": [
@@ -699,6 +781,12 @@
         "pick": [
           "tag=name",
           "questions=count"
+        ],
+        "sample": [
+          {
+            "tag": "text",
+            "questions": 473717
+          }
         ]
       },
       "params": [

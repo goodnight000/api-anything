@@ -106,7 +106,32 @@
           "studies[].protocolSection.identificationModule.nctId": "string",
           "studies[].protocolSection.identificationModule.briefTitle": "string",
           "studies[].protocolSection.statusModule.overallStatus": "string"
-        }
+        },
+        "sample": [
+          {
+            "nctId": "NCT03777852",
+            "title": "text",
+            "status": "text",
+            "phases": [
+              "PHASE1"
+            ],
+            "studyType": "text",
+            "conditions": [
+              "text"
+            ],
+            "interventions": [
+              "TDM1"
+            ],
+            "sponsor": "text",
+            "enrollment": 110,
+            "startDate": "2019-07-01",
+            "primaryCompletionDate": "2021-02-28",
+            "completionDate": "2022-02-28",
+            "lastUpdated": "2019-04-16",
+            "hasResults": false,
+            "acronym": "P6 and PONV"
+          }
+        ]
       },
       "params": [
         {
@@ -383,6 +408,9 @@
         ],
         "shape": {
           "totalCount": "number"
+        },
+        "sample": {
+          "total": 5552
         }
       },
       "params": [
@@ -567,6 +595,56 @@
           "protocolSection.identificationModule.nctId": "string",
           "protocolSection.identificationModule.briefTitle": "string",
           "protocolSection.statusModule.overallStatus": "string"
+        },
+        "sample": {
+          "nctId": "NCT01110954",
+          "title": "text",
+          "officialTitle": "text",
+          "status": "text",
+          "whyStopped": "text",
+          "phases": [
+            "PHASE2"
+          ],
+          "studyType": "text",
+          "design": {
+            "allocation": "text",
+            "interventionModel": "text",
+            "primaryPurpose": "text",
+            "maskingInfo": {}
+          },
+          "conditions": [
+            "text"
+          ],
+          "interventions": [
+            "PD L 506"
+          ],
+          "arms": [
+            {}
+          ],
+          "eligibility": "text",
+          "sex": "text",
+          "minimumAge": "18 Years",
+          "healthyVolunteers": false,
+          "enrollment": 8,
+          "sponsor": "text",
+          "startDate": "2010-05-31",
+          "primaryCompletionDate": "2012-07-19",
+          "completionDate": "2012-12-20",
+          "lastUpdated": "2017-04-04",
+          "primaryOutcomes": [
+            {}
+          ],
+          "secondaryOutcomes": [
+            {}
+          ],
+          "cities": [
+            "text"
+          ],
+          "countries": [
+            "text"
+          ],
+          "briefSummary": "text",
+          "hasResults": false
         }
       },
       "params": [
@@ -631,6 +709,15 @@
           "state",
           "zip",
           "country"
+        ],
+        "sample": [
+          {
+            "facility": "text",
+            "city": "text",
+            "state": "text",
+            "zip": "36207",
+            "country": "text"
+          }
         ]
       },
       "params": [
@@ -707,6 +794,29 @@
           "denominators=denoms",
           "values=classes",
           "analyses"
+        ],
+        "sample": [
+          {
+            "type": "text",
+            "title": "text",
+            "description": "text",
+            "timeFrame": "After week 68",
+            "statistic": "text",
+            "dispersion": "text",
+            "unit": "text",
+            "groups": [
+              {}
+            ],
+            "denominators": [
+              {}
+            ],
+            "values": [
+              {}
+            ],
+            "analyses": [
+              {}
+            ]
+          }
         ]
       },
       "params": [

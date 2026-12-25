@@ -163,7 +163,33 @@
             "value": 0
           }
         ],
-        "key": "propertyId"
+        "key": "propertyId",
+        "sample": [
+          {
+            "propertyId": 32874800,
+            "listingId": 224594000,
+            "address": "text",
+            "city": "text",
+            "state": "text",
+            "zip": "78729",
+            "price": 530000,
+            "pricePerSqft": 220,
+            "beds": 4,
+            "baths": 2,
+            "sqft": 2414,
+            "lotSqft": 8990,
+            "yearBuilt": 1998,
+            "status": "text",
+            "daysOnMarket": 1,
+            "neighborhood": "Crestview Add Sec 01",
+            "homeType": 1,
+            "latitude": 30.4532,
+            "longitude": -97.7797,
+            "path": "text",
+            "hoaMonthly": 1221,
+            "remarks": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -537,7 +563,33 @@
             "value": 0
           }
         ],
-        "key": "propertyId"
+        "key": "propertyId",
+        "sample": [
+          {
+            "propertyId": 31134100,
+            "listingId": 223175000,
+            "address": "text",
+            "city": "text",
+            "state": "text",
+            "zip": "78758",
+            "price": 115000,
+            "pricePerSqft": 172,
+            "beds": 1,
+            "baths": 1,
+            "sqft": 668,
+            "lotSqft": 3820,
+            "yearBuilt": 2002,
+            "hoaMonthly": 385,
+            "status": "text",
+            "soldDate": 1798010000000,
+            "salePriceHidden": true,
+            "neighborhood": "Allandale West Sec 05",
+            "homeType": 2,
+            "latitude": 30.4039,
+            "longitude": -97.7091,
+            "path": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -867,7 +919,16 @@
             "op": "ne",
             "value": 0
           }
-        ]
+        ],
+        "sample": {
+          "total": 4596,
+          "minPrice": 32000,
+          "maxPrice": 22000000,
+          "avgPrice": 804961,
+          "houses": 2767,
+          "condos": 1188,
+          "other": 641
+        }
       },
       "params": [
         {
@@ -1058,7 +1119,23 @@
             "op": "ne",
             "value": 0
           }
-        ]
+        ],
+        "sample": {
+          "address": "text",
+          "city": "text",
+          "state": "text",
+          "zip": "92128",
+          "type": "text",
+          "beds": 3,
+          "baths": 3,
+          "sqft": 1696,
+          "yearBuilt": 1999,
+          "county": "text",
+          "taxYear": 2025,
+          "taxesDue": 9251.82,
+          "taxableLandValue": 318664,
+          "taxableImprovementValue": 516949
+        }
       },
       "params": [
         {
@@ -1133,6 +1210,15 @@
             "path": "resultCode",
             "op": "ne",
             "value": 0
+          }
+        ],
+        "sample": [
+          {
+            "event": "text",
+            "price": 1085000,
+            "date": "Oct 6, 2026",
+            "dateMs": 1791270000000,
+            "source": "text"
           }
         ]
       },
@@ -1228,7 +1314,25 @@
             "value": 0
           }
         ],
-        "key": "propertyId"
+        "key": "propertyId",
+        "sample": [
+          {
+            "propertyId": 6263120,
+            "listingId": 214526000,
+            "address": "text",
+            "city": "text",
+            "state": "text",
+            "zip": "92127",
+            "price": 1375000,
+            "pricePerSqft": 569,
+            "beds": 4,
+            "baths": 2.5,
+            "sqft": 2415,
+            "soldDate": 1784700000000,
+            "salePriceHidden": false,
+            "path": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -1342,7 +1446,23 @@
             "op": "ne",
             "value": 0
           }
-        ]
+        ],
+        "sample": {
+          "period": "November 2026",
+          "medianSalePrice": "$512K",
+          "medianListPrice": "$498K",
+          "medianSalePerSqFt": "$286",
+          "medianListPerSqFt": "$313",
+          "yoySalePrice": "-4.4%",
+          "yoySalePerSqft": "-0.69%",
+          "saleToList": "96.0%",
+          "homesSold": "515",
+          "homesOnMarket": "4087",
+          "avgDaysOnMarket": "96",
+          "monthsOfSupply": 6.4,
+          "pctSoldAboveList": 10.1548,
+          "avgOffers": "1"
+        }
       },
       "params": [
         {
@@ -1434,6 +1554,14 @@
             "path": "resultCode",
             "op": "ne",
             "value": 0
+          }
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "kind": "text",
+            "regionId": "767004",
+            "path": "text"
           }
         ]
       },

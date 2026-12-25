@@ -156,7 +156,35 @@
           "summary",
           "path=propertyUrl~^([^#]+)"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": 95891400,
+            "address": "text",
+            "price": 509950,
+            "currency": "text",
+            "priceFrequency": "text",
+            "priceQualifier": "text",
+            "bedrooms": 2,
+            "bathrooms": 4,
+            "type": "text",
+            "size": "813 sq. ft.",
+            "tenure": "text",
+            "status": null,
+            "listed": "2026-11-26T16:27:09Z",
+            "lastChange": "text",
+            "lastChangeDate": "2026-11-26T16:33:03Z",
+            "availableFrom": null,
+            "distance": null,
+            "latitude": 52.2215,
+            "longitude": 0.0898,
+            "featured": true,
+            "auction": false,
+            "agent": "text",
+            "summary": "text",
+            "path": "/properties/95891358"
+          }
+        ]
       },
       "params": [
         {
@@ -504,7 +532,14 @@
           "location=location.displayName",
           "description=searchParametersDescription",
           "currency=location.listingCurrency"
-        ]
+        ],
+        "sample": {
+          "total": "1,027",
+          "pages": 42,
+          "location": "text",
+          "description": "text",
+          "currency": "text"
+        }
       },
       "params": [
         {
@@ -727,7 +762,21 @@
           "description",
           "title",
           "url"
-        ]
+        ],
+        "sample": {
+          "address": "text",
+          "price": "£1,950,000",
+          "type": "text",
+          "bedrooms": "3",
+          "bathrooms": "4",
+          "size": "2,459 sq ft",
+          "keyFeatures": [
+            "text"
+          ],
+          "description": "text",
+          "title": "text",
+          "url": "text"
+        }
       },
       "params": [
         {
@@ -834,7 +883,20 @@
             "url": "@href"
           },
           "empty": "[class*=numberOfResults]"
-        }
+        },
+        "sample": [
+          {
+            "address": "text",
+            "type": "text",
+            "bedrooms": "4",
+            "tenure": "text",
+            "lastSold": "30 Oct 2026",
+            "lastPrice": "£567,000",
+            "previousSold": "26 Apr 2019",
+            "previousPrice": "£590,995",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -1034,7 +1096,14 @@
           "place",
           "homes",
           "summary"
-        ]
+        ],
+        "sample": {
+          "place": "text",
+          "homes": "33789 results",
+          "summary": [
+            "text"
+          ]
+        }
       },
       "params": [
         {
@@ -1188,6 +1257,13 @@
           "id",
           "type",
           "displayName"
+        ],
+        "sample": [
+          {
+            "id": "274",
+            "type": "text",
+            "displayName": "text"
+          }
         ]
       },
       "params": [

@@ -102,7 +102,24 @@
         ],
         "embedded": {
           "regex": "window\\.__myx = (\\{)"
-        }
+        },
+        "sample": [
+          {
+            "productId": 32093900,
+            "title": "text",
+            "brand": "text",
+            "price": 1135,
+            "mrp": 2999,
+            "discount": "(62% OFF)",
+            "rating": 4.34819,
+            "ratingCount": 7157,
+            "sizes": "3,4,5,6,7,8,9,10,11",
+            "colour": "text",
+            "gender": "text",
+            "category": "text",
+            "path": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -275,7 +292,18 @@
         ],
         "embedded": {
           "regex": "window\\.__myx = (\\{)"
-        }
+        },
+        "sample": [
+          {
+            "filter": "text",
+            "options": [
+              "UK2"
+            ],
+            "counts": [
+              13
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -407,6 +435,15 @@
         ],
         "embedded": {
           "regex": "window\\.__myx = (\\{)"
+        },
+        "sample": {
+          "total": 18273,
+          "bands": [
+            "275.0 TO 6956.0"
+          ],
+          "bandCounts": [
+            16791
+          ]
         }
       },
       "params": [
@@ -522,6 +559,44 @@
         ],
         "embedded": {
           "regex": "window\\.__myx = (\\{)"
+        },
+        "sample": {
+          "productId": 46802700,
+          "title": "text",
+          "brand": "text",
+          "price": 3436,
+          "mrp": 4295,
+          "outOfStock": false,
+          "sizes": [
+            "6"
+          ],
+          "sizeInStock": [
+            true
+          ],
+          "rating": 4.41758,
+          "ratingCount": 91,
+          "reviewCount": "19",
+          "ratingBreakdown": [
+            {}
+          ],
+          "seller": "text",
+          "colour": "text",
+          "category": "text",
+          "gender": "text",
+          "attributes": {
+            "Character": "text",
+            "Cleats": "text",
+            "Cushioning": "text",
+            "Distance": "text",
+            "Materials": "text",
+            "Sport": "text",
+            "Sustainable": "text",
+            "Technology": "text",
+            "Warranty": "text"
+          },
+          "returnDays": 14,
+          "countryOfOrigin": "text",
+          "path": "46802735"
         }
       },
       "params": [
@@ -622,7 +697,22 @@
         ],
         "embedded": {
           "regex": "window\\.__myx = (\\{)"
-        }
+        },
+        "sample": [
+          {
+            "rating": 5,
+            "text": "text",
+            "updatedAt": "1774774422000",
+            "upvotes": "3",
+            "downvotes": "0",
+            "bought": [
+              {}
+            ],
+            "highlights": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {

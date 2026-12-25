@@ -47,7 +47,15 @@
             "price": ".product-price.is--current-price",
             "url": "a.product-card__link-overlay@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "category": "text",
+            "price": "$115",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -136,6 +144,15 @@
         ],
         "embedded": {
           "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>([\\s\\S]*?)</script>"
+        },
+        "sample": {
+          "name": "text",
+          "description": "text",
+          "url": "text",
+          "style": "FQ1759-200",
+          "color": "text",
+          "price": 165,
+          "currency": "text"
         }
       },
       "params": [
@@ -229,7 +246,15 @@
             "price": ".product-price.is--current-price",
             "url": "a.product-card__link-overlay@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "category": "text",
+            "price": "$140",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -311,6 +336,13 @@
         ],
         "embedded": {
           "regex": "(\\{\"containerType\":\"size_chart\")"
+        },
+        "sample": {
+          "title": null,
+          "description": null,
+          "sizeCharts": [
+            {}
+          ]
         }
       },
       "params": [
@@ -411,7 +443,15 @@
             "url": "@href",
             "color": "img@alt"
           }
-        }
+        },
+        "sample": [
+          {
+            "url": "text",
+            "color": "text",
+            "slug": "text",
+            "style": "IR2012-001"
+          }
+        ]
       },
       "params": [
         {

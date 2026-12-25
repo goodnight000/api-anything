@@ -58,7 +58,19 @@
             "summary": ".seo__itinerary p",
             "canonicalURL": "link[rel=\"canonical\"]@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "canonicalURL": "text",
+            "originCity": "text",
+            "destinationCity": "text",
+            "routeCode": "PP04",
+            "stopCount": "2",
+            "advertisedFastestDuration": "text",
+            "advertisedMaximumServices": "text"
+          }
+        ]
       },
       "params": [
         {

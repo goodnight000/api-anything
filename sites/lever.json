@@ -115,7 +115,23 @@
           "[].country": "string",
           "[].workplaceType": "string",
           "[].hostedUrl": "string"
-        }
+        },
+        "sample": [
+          {
+            "postingId": "text",
+            "title": "text",
+            "team": "text",
+            "location": "text",
+            "allLocations": [
+              "text"
+            ],
+            "commitment": "text",
+            "workplaceType": "text",
+            "country": "text",
+            "createdAt": 1786470000000,
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -287,6 +303,26 @@
           "workplaceType": "string",
           "hostedUrl": "string",
           "applyUrl": "string"
+        },
+        "sample": {
+          "postingId": "text",
+          "title": "text",
+          "team": "text",
+          "location": "text",
+          "allLocations": [
+            "text"
+          ],
+          "commitment": "text",
+          "workplaceType": "text",
+          "country": "text",
+          "createdAt": 1259970000000,
+          "description": "text",
+          "sections": [
+            {}
+          ],
+          "additional": "text",
+          "url": "text",
+          "applyUrl": "text"
         }
       },
       "params": [

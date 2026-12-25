@@ -3,7 +3,9 @@
   "displayName": "IMDb",
   "description": "Find movies, TV series and people on IMDb",
   "baseUrl": "https://v3.sg.media-imdb.com",
-  "aliases": ["imdb.com"],
+  "aliases": [
+    "imdb.com"
+  ],
   "operations": [
     {
       "name": "search",
@@ -60,7 +62,16 @@
           "d[].q": "string",
           "d[].s": "string",
           "d[].y": "null"
-        }
+        },
+        "sample": [
+          {
+            "id": "tt1375666",
+            "name": "text",
+            "year": 2010,
+            "type": "text",
+            "stars": "text"
+          }
+        ]
       },
       "params": [
         {

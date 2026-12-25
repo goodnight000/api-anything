@@ -44,7 +44,7 @@ LangChain and the OpenAI Agents SDK. It also writes typed modules for a site's o
 
 ## The tools
 
-The server serves `find_sites`, `list_operations`, `call_operation`, `call_batch`, `get_job`,
+The server serves `find_sites`, `list_operations`, `run_program`, `call_operation`, `call_batch`, `get_job`,
 `get_result`, `site_status`, `learn_site`, `list_sites` and `login`. `call_write_operation` exists
 only on a server started with `mcp --allow-writes`. [QUICKSTART.md](QUICKSTART.md#the-tools-an-agent-gets)
 says what each one does. A framework may rename them: LangChain's MCP adapters 2 prefix each with

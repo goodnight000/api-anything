@@ -94,7 +94,13 @@
         "pick": [
           "total=totalCount",
           "models=items"
-        ]
+        ],
+        "sample": {
+          "total": 3992,
+          "models": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -291,7 +297,33 @@
           "materials=materials[*].name",
           "nsfw"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "1933682",
+            "name": "text",
+            "slug": "text",
+            "rating": "0",
+            "ratingCount": 0,
+            "likes": 410,
+            "downloads": 587,
+            "makes": 0,
+            "published": "2026-11-28T20:59:31.913162+00:00",
+            "priceUsd": null,
+            "premium": false,
+            "printDurationHours": "0.21",
+            "weightGrams": "3.00",
+            "category": "text",
+            "categoryId": "4",
+            "designer": "text",
+            "designerHandle": "text",
+            "license": "CC0",
+            "materials": [
+              "text"
+            ],
+            "nsfw": false
+          }
+        ]
       },
       "params": [
         {
@@ -466,7 +498,62 @@
           "gcodes",
           "remixOf=remixParents",
           "description"
-        ]
+        ],
+        "sample": {
+          "id": "3161",
+          "name": "text",
+          "slug": "3d-benchy",
+          "summary": "text",
+          "rating": "4.9407459868",
+          "ratingCount": 4236,
+          "likes": 23235,
+          "downloads": 620418,
+          "makes": 9185,
+          "views": 921434,
+          "collections": 8661,
+          "comments": 9899,
+          "published": "2025-02-14T09:26:10+00:00",
+          "firstPublished": "2019-05-23T11:24:37+00:00",
+          "modified": "2025-02-14T09:26:45.114781+00:00",
+          "category": [
+            "3D Printers"
+          ],
+          "designer": "text",
+          "designerHandle": "text",
+          "license": "text",
+          "priceUsd": null,
+          "premium": false,
+          "aiGenerated": false,
+          "nsfw": false,
+          "tags": [
+            "text"
+          ],
+          "materials": [
+            "text"
+          ],
+          "printDurationHours": "2.46",
+          "weightGrams": "29.00",
+          "pieces": 4,
+          "layerHeights": [
+            "0.15"
+          ],
+          "nozzleDiameters": [
+            "0.40"
+          ],
+          "printer": "text",
+          "stls": [
+            {}
+          ],
+          "slaFiles": [],
+          "otherFiles": [],
+          "gcodes": [
+            {}
+          ],
+          "remixOf": [
+            {}
+          ],
+          "description": "text"
+        }
       },
       "params": [
         {
@@ -565,7 +652,31 @@
           "materials=materials[*].name",
           "nsfw"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "1194094",
+            "name": "text",
+            "slug": "3d-benchy",
+            "rating": "0",
+            "ratingCount": 0,
+            "likes": 4,
+            "downloads": 166,
+            "makes": 3,
+            "published": "2025-02-16T14:33:15.261941+00:00",
+            "priceUsd": null,
+            "premium": false,
+            "printDurationHours": null,
+            "weightGrams": null,
+            "category": "text",
+            "categoryId": "40",
+            "designer": "text",
+            "designerHandle": "text",
+            "license": "CC0",
+            "materials": [],
+            "nsfw": false
+          }
+        ]
       },
       "params": [
         {
@@ -639,7 +750,16 @@
           "name",
           "path=path[*].name"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "1",
+            "name": "text",
+            "path": [
+              "3D Printers"
+            ]
+          }
+        ]
       },
       "params": [],
       "readOnly": true,

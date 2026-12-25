@@ -85,6 +85,29 @@
           "section=modelList[0].originPdpUrl~^/[^/]+/([^/]+)/",
           "family=modelList[0].originPdpUrl~^/[^/]+/[^/]+/([^/]+)/",
           "slug=modelList[0].originPdpUrl~^/[^/]+/[^/]+/[^/]+/([^/]+)/$"
+        ],
+        "sample": [
+          {
+            "title": "text",
+            "range": "text",
+            "modelCode": "SM-S741BLGDEUB",
+            "price": "699",
+            "listPrice": "699",
+            "currency": "text",
+            "stock": "text",
+            "rating": "4.822",
+            "reviewCount": "657",
+            "highlights": [
+              "text"
+            ],
+            "modelCodes": [
+              "SM-S741BLGDEUB"
+            ],
+            "path": "text",
+            "section": "text",
+            "family": "text",
+            "slug": "text"
+          }
         ]
       },
       "params": [
@@ -263,6 +286,17 @@
           "filter=categoryFilterName",
           "options=productFinderFilter[*].filterLocalName",
           "codes=productFinderFilter[*].filterSearchCode"
+        ],
+        "sample": [
+          {
+            "filter": "text",
+            "options": [
+              "32GB"
+            ],
+            "codes": [
+              "04i07"
+            ]
+          }
         ]
       },
       "params": [
@@ -355,7 +389,11 @@
         "pick": [
           "total=totalRecord",
           "country=siteCode"
-        ]
+        ],
+        "sample": {
+          "total": "31",
+          "country": "text"
+        }
       },
       "params": [
         {
@@ -460,6 +498,25 @@
           "section=originPdpUrl~^/[^/]+/([^/]+)/",
           "family=originPdpUrl~^/[^/]+/[^/]+/([^/]+)/",
           "slug=originPdpUrl~^/[^/]+/[^/]+/[^/]+/([^/]+)/$"
+        ],
+        "sample": [
+          {
+            "modelCode": "SM-S741BLGDEUB",
+            "title": "text",
+            "options": [
+              "128 GB"
+            ],
+            "price": "699",
+            "listPrice": "699",
+            "currency": "text",
+            "stock": "text",
+            "rating": "4.822",
+            "reviewCount": "657",
+            "path": "text",
+            "section": "text",
+            "family": "text",
+            "slug": "text"
+          }
         ]
       },
       "params": [
@@ -604,7 +661,13 @@
             "name": ".pdd32-product-spec__content-item-title",
             "value": ".pdd32-product-spec__content-item-desc"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "value": "193"
+          }
+        ]
       },
       "params": [
         {
@@ -731,7 +794,15 @@
         ],
         "embedded": {
           "regex": "(\\{\"@type\":\"Product\",\"review\":\\[)"
-        }
+        },
+        "sample": [
+          {
+            "rating": 5,
+            "title": "text",
+            "text": "text",
+            "date": "2026-12-15T15:30:28.000+00:00"
+          }
+        ]
       },
       "params": [
         {

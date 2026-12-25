@@ -59,7 +59,15 @@
             "kind": "a@class",
             "summary": "+ dd"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "url": "text",
+            "kind": "text",
+            "summary": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -75,12 +83,16 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "crate": "rand" },
+          "args": {
+            "crate": "rand"
+          },
           "expect": "result",
           "purpose": "A different crate has a documented root."
         },
         {
-          "args": { "crate": "zzqqxx_no_such_crate_987654" },
+          "args": {
+            "crate": "zzqqxx_no_such_crate_987654"
+          },
           "expect": "input",
           "purpose": "A nonexistent crate returns an input error."
         }
@@ -146,7 +158,16 @@
             "summary": ".docblock > p",
             "methods": "all:.impl-items h4.code-header"
           }
-        }
+        },
+        "sample": [
+          {
+            "signature": "text",
+            "summary": "text",
+            "methods": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -169,7 +190,10 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "crate": "serde", "path": "de/trait.Deserialize.html" },
+          "args": {
+            "crate": "serde",
+            "path": "de/trait.Deserialize.html"
+          },
           "expect": "result",
           "purpose": "A different crate and nested item returns a declaration."
         }
@@ -224,7 +248,17 @@
             "repository": "a[href*=github.com]@href",
             "platforms": "all:#platforms a"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "documentation": "text",
+            "repository": "text",
+            "platforms": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -240,7 +274,9 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "crate": "rand" },
+          "args": {
+            "crate": "rand"
+          },
           "expect": "result",
           "purpose": "A different crate returns a release overview."
         }

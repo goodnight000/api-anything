@@ -64,6 +64,23 @@
           "feedUrl",
           "url=collectionViewUrl",
           "artwork=artworkUrl600"
+        ],
+        "sample": [
+          {
+            "showId": 1497460000,
+            "name": "text",
+            "publisher": "text",
+            "episodes": 2,
+            "latestRelease": "2022-10-22T00:13:00Z",
+            "genre": "text",
+            "genres": [
+              "text"
+            ],
+            "explicit": "text",
+            "feedUrl": "text",
+            "url": "text",
+            "artwork": "text"
+          }
         ]
       },
       "params": [
@@ -213,6 +230,21 @@
           "audioUrl=episodeUrl",
           "feedUrl",
           "url=trackViewUrl"
+        ],
+        "sample": [
+          {
+            "kind": "text",
+            "episodeId": 1000800000000,
+            "showId": 1736400000,
+            "name": "text",
+            "show": "text",
+            "releaseDate": "2026-10-24T09:01:53Z",
+            "durationMs": 3114000,
+            "description": "text",
+            "audioUrl": "text",
+            "feedUrl": "text",
+            "url": "text"
+          }
         ]
       },
       "params": [
@@ -543,6 +575,21 @@
           "audioUrl=episodeUrl",
           "feedUrl",
           "url=trackViewUrl"
+        ],
+        "sample": [
+          {
+            "kind": "text",
+            "episodeId": 1200360000,
+            "showId": 1200360000,
+            "name": "text",
+            "show": "text",
+            "releaseDate": "2026-12-24T10:45:00Z",
+            "durationMs": 1815,
+            "feedUrl": "text",
+            "url": "text",
+            "description": "text",
+            "audioUrl": "text"
+          }
         ]
       },
       "params": [
@@ -662,6 +709,21 @@
         ],
         "embedded": {
           "regex": "<script id=schema:episode type=\"application/ld\\+json\">\\s*(\\{)"
+        },
+        "sample": {
+          "name": "text",
+          "description": "text",
+          "published": "2024-12-19",
+          "duration": "PT33M10S",
+          "genres": [
+            "text"
+          ],
+          "publisher": "text",
+          "episodeNumber": 32,
+          "show": "text",
+          "showUrl": "text",
+          "url": "text",
+          "artwork": "text"
         }
       },
       "params": [
@@ -748,7 +810,16 @@
         ],
         "embedded": {
           "regex": "\"contentType\":\"reviews\"[^\\[]*\"items\":(\\[)"
-        }
+        },
+        "sample": [
+          {
+            "id": "14945875792",
+            "rating": 3,
+            "title": "text",
+            "text": "text",
+            "date": "2026-12-22T17:58:20Z"
+          }
+        ]
       },
       "params": [
         {
@@ -942,6 +1013,18 @@
           "genres",
           "url",
           "artwork=artworkUrl100"
+        ],
+        "sample": [
+          {
+            "showId": "1200361736",
+            "name": "text",
+            "publisher": "text",
+            "genres": [
+              {}
+            ],
+            "url": "text",
+            "artwork": "text"
+          }
         ]
       },
       "params": [
@@ -1063,6 +1146,18 @@
           "genres",
           "url",
           "artwork=artworkUrl100"
+        ],
+        "sample": [
+          {
+            "episodeId": "1000809227485",
+            "name": "text",
+            "publisher": "text",
+            "genres": [
+              {}
+            ],
+            "url": "text",
+            "artwork": "text"
+          }
         ]
       },
       "params": [

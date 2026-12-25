@@ -53,7 +53,28 @@
           "shortForecast=data.weather",
           "detailedForecast=data.text",
           "precipitationProbability=data.pop"
-        ]
+        ],
+        "sample": {
+          "location": "text",
+          "periods": [
+            "text"
+          ],
+          "startTimes": [
+            "2026-12-24T18:00:00-08:00"
+          ],
+          "temperature": [
+            "43"
+          ],
+          "shortForecast": [
+            "text"
+          ],
+          "detailedForecast": [
+            "text"
+          ],
+          "precipitationProbability": [
+            "80"
+          ]
+        }
       },
       "params": [
         {
@@ -149,6 +170,18 @@
           "currentobservation.Gust": "string",
           "currentobservation.Weather": "string",
           "currentobservation.Visibility": "string"
+        },
+        "sample": {
+          "station": "text",
+          "stationId": "text",
+          "observationTime": "24 Dec 06:15 PM PST",
+          "temperature": "45",
+          "humidity": "81",
+          "windSpeed": "6",
+          "windDirection": "160",
+          "windGust": "text",
+          "visibility": "10.0",
+          "conditions": "text"
         }
       },
       "params": [
@@ -256,7 +289,36 @@
             "hour23": "td:nth-child(24)",
             "hour24": "td:nth-child(25)"
           }
-        }
+        },
+        "sample": [
+          {
+            "element": "text",
+            "hour01": "12/24",
+            "hour02": "19",
+            "hour03": "20",
+            "hour04": "21",
+            "hour05": "22",
+            "hour06": "23",
+            "hour07": "12/25",
+            "hour08": "01",
+            "hour09": "02",
+            "hour10": "03",
+            "hour11": "04",
+            "hour12": "05",
+            "hour13": "06",
+            "hour14": "07",
+            "hour15": "08",
+            "hour16": "09",
+            "hour17": "10",
+            "hour18": "11",
+            "hour19": "12",
+            "hour20": "13",
+            "hour21": "14",
+            "hour22": "15",
+            "hour23": "16",
+            "hour24": "17"
+          }
+        ]
       },
       "params": [
         {

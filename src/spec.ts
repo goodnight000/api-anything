@@ -170,6 +170,11 @@ const FailureCondition = z.discriminatedUnion("op", [
 ]);
 
 const ResponseFields = z.object({
+  /**
+   * what an answer looks like, for a program's author: its first record, plain words cut out (`sample.ts`). It
+   * describes and decides nothing
+   */
+  sample: z.unknown().optional(),
   /** "file": the answer is a file's bytes, never read as text (files.ts); reads only */
   format: z.enum(["json", "html", "embedded", "file"]).default("json"),
   /** file: the media types that are the file (`image/*` for any image); without it, anything but HTML and JSON */

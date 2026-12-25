@@ -398,6 +398,44 @@
         "shape": {
           "id": "string",
           "title": "string"
+        },
+        "sample": {
+          "workId": "W3035965352",
+          "doi": "10.1038/s41586-020-2649-2",
+          "title": "text",
+          "type": "text",
+          "published": "2020-09-16",
+          "authors": [
+            "text"
+          ],
+          "source": "text",
+          "citedByCount": 38786,
+          "citationImpact": 21.9971,
+          "referenceCount": 56,
+          "isRetracted": false,
+          "openAccess": "text",
+          "openAccessUrl": "text",
+          "topic": "text",
+          "field": "text",
+          "language": "text",
+          "pmid": "32939066",
+          "institutions": [
+            "text"
+          ],
+          "keywords": [
+            "text"
+          ],
+          "funders": [
+            "text"
+          ],
+          "countsByYear": [
+            {}
+          ],
+          "referencedWorks": [
+            "text"
+          ],
+          "license": "text",
+          "landingPage": "text"
         }
       },
       "params": [
@@ -525,7 +563,29 @@
         "key": "workId",
         "shape": {
           "results[].id": "string"
-        }
+        },
+        "sample": [
+          {
+            "workId": "W3135367836",
+            "doi": "10.48550/arxiv.2103.00020",
+            "title": "text",
+            "type": "text",
+            "published": "2021-07-01",
+            "authors": [
+              "text"
+            ],
+            "source": "text",
+            "citedByCount": 69531,
+            "citationImpact": 1190.53,
+            "referenceCount": 197,
+            "isRetracted": false,
+            "openAccess": "text",
+            "openAccessUrl": "text",
+            "topic": "text",
+            "field": "text",
+            "language": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -692,7 +752,29 @@
         "key": "workId",
         "shape": {
           "results[].id": "string"
-        }
+        },
+        "sample": [
+          {
+            "workId": "W2970971581",
+            "doi": "10.48550/arxiv.1912.01703",
+            "title": "text",
+            "type": "text",
+            "published": "2019-12-08",
+            "authors": [
+              "text"
+            ],
+            "source": "text",
+            "citedByCount": 70574,
+            "citationImpact": 1961.6,
+            "referenceCount": 23,
+            "isRetracted": false,
+            "openAccess": "text",
+            "openAccessUrl": "text",
+            "topic": "text",
+            "field": "text",
+            "language": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -859,7 +941,29 @@
         "key": "workId",
         "shape": {
           "results[].id": "string"
-        }
+        },
+        "sample": [
+          {
+            "workId": "W4391818276",
+            "doi": "10.1007/978-3-031-43725-0_4",
+            "title": "text",
+            "type": "text",
+            "published": "2024-02-15",
+            "authors": [
+              "text"
+            ],
+            "source": "text",
+            "citedByCount": 26,
+            "citationImpact": 44.2548,
+            "referenceCount": 1,
+            "isRetracted": false,
+            "openAccess": "text",
+            "openAccessUrl": "text",
+            "topic": "text",
+            "field": "text",
+            "language": "text"
+          }
+        ]
       },
       "params": [
         {

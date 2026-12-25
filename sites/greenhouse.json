@@ -58,7 +58,14 @@
             "location": ".job__location",
             "description": ".job__description"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "location": null,
+            "description": null
+          }
+        ]
       },
       "params": [
         {
@@ -153,6 +160,20 @@
         ],
         "embedded": {
           "regex": "window\\.__remixContext\\s*=\\s*([[{])"
+        },
+        "sample": {
+          "title": "text",
+          "location": "text",
+          "description": "text",
+          "introduction": "text",
+          "conclusion": "text",
+          "publishedAt": "2024-04-22T10:43:34-04:00",
+          "payRanges": [
+            {}
+          ],
+          "applicationDeadline": null,
+          "company": "text",
+          "url": "text"
         }
       },
       "params": [
@@ -283,7 +304,20 @@
         ],
         "embedded": {
           "regex": "window\\.__remixContext\\s*=\\s*([[{])"
-        }
+        },
+        "sample": [
+          {
+            "jobId": 5183040000,
+            "title": "text",
+            "department": "text",
+            "departmentId": 4002060000,
+            "location": "text",
+            "url": "text",
+            "publishedAt": "2026-04-09T20:28:23-04:00",
+            "updatedAt": "2026-12-24T14:15:09-05:00",
+            "requisitionId": "PIP-11677"
+          }
+        ]
       },
       "params": [
         {
@@ -432,6 +466,10 @@
         ],
         "embedded": {
           "regex": "window\\.__remixContext\\s*=\\s*([[{])"
+        },
+        "sample": {
+          "total": 722,
+          "totalPages": 15
         }
       },
       "params": [
@@ -548,7 +586,26 @@
           "field": "publishedAt",
           "from": "postedFrom",
           "to": "postedTo"
-        }
+        },
+        "sample": [
+          {
+            "jobId": 6280370000,
+            "title": "text",
+            "location": "text",
+            "offices": [
+              "text"
+            ],
+            "departments": [
+              "text"
+            ],
+            "publishedAt": "2026-12-08",
+            "updatedAt": "2026-12-08T20:37:20-05:00",
+            "applicationDeadline": null,
+            "requisitionId": "2761",
+            "company": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -666,7 +723,13 @@
         ],
         "embedded": {
           "regex": "window\\.__remixContext\\s*=\\s*([[{])"
-        }
+        },
+        "sample": [
+          {
+            "departmentId": 78923,
+            "name": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -756,7 +819,16 @@
         ],
         "embedded": {
           "regex": "window\\.__remixContext\\s*=\\s*([[{])"
-        }
+        },
+        "sample": [
+          {
+            "officeId": 673,
+            "name": "text",
+            "children": [
+              {}
+            ]
+          }
+        ]
       },
       "params": [
         {

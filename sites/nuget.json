@@ -64,6 +64,21 @@
           "licenseUrl",
           "deprecation",
           "vulnerabilities"
+        ],
+        "sample": [
+          {
+            "id": "text",
+            "version": "13.0.4",
+            "description": "text",
+            "totalDownloads": 10315200000,
+            "verified": true,
+            "tags": [
+              "text"
+            ],
+            "projectUrl": "text",
+            "licenseUrl": "text",
+            "vulnerabilities": []
+          }
         ]
       },
       "params": [
@@ -192,7 +207,25 @@
             "projectUrl": "a[data-track=\"outbound-project-url\"]@href",
             "repository": "a[data-track=\"outbound-repository-url\"]@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "id": "text",
+            "version": "13.0.4",
+            "updated": "2025-09-16T08:13:09.3130000",
+            "license": "text",
+            "deprecation": null,
+            "alternative": null,
+            "deprecationDetails": null,
+            "vulnerability": null,
+            "advisories": [],
+            "severities": [],
+            "totalDownloads": "10.3B",
+            "versionDownloads": "425.6M",
+            "projectUrl": "text",
+            "repository": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -288,7 +321,29 @@
             "projectUrl": "a[data-track=\"outbound-project-url\"]@href",
             "repository": "a[data-track=\"outbound-repository-url\"]@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "id": "text",
+            "version": "12.0.3",
+            "updated": "2019-11-09T01:27:30.7230000",
+            "license": "text",
+            "deprecation": null,
+            "alternative": null,
+            "deprecationDetails": null,
+            "vulnerability": "text",
+            "advisories": [
+              "text"
+            ],
+            "severities": [
+              "text"
+            ],
+            "totalDownloads": "10.3B",
+            "versionDownloads": "787.1M",
+            "projectUrl": "text",
+            "repository": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -373,7 +428,17 @@
             "vulnerable": "@data-vulnerable",
             "deprecated": "@data-deprecated"
           }
-        }
+        },
+        "sample": [
+          {
+            "version": "14.0.1-beta2",
+            "released": "2026-09-21T10:12:19.9230000",
+            "downloads": "215,742",
+            "prerelease": "text",
+            "vulnerable": "text",
+            "deprecated": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -443,6 +508,12 @@
         "pick": [
           "version",
           "downloads"
+        ],
+        "sample": [
+          {
+            "version": "3.5.8",
+            "downloads": 6057640
+          }
         ]
       },
       "params": [
@@ -521,7 +592,18 @@
             "packages": "all:.dependency-group a",
             "ranges": "all:.dependency-group a + span"
           }
-        }
+        },
+        "sample": [
+          {
+            "framework": ".NETFramework 4.6.2",
+            "packages": [
+              "text"
+            ],
+            "ranges": [
+              "(>= 4.0.0)"
+            ]
+          }
+        ]
       },
       "params": [
         {

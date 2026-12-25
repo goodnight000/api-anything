@@ -57,6 +57,16 @@
         ],
         "embedded": {
           "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>(\\{\"@context\":\"https://schema.org/\",\"@type\":\"Product\"[\\s\\S]*?)</script>"
+        },
+        "sample": {
+          "familyId": "pimprod2007111",
+          "sku": "2551167",
+          "name": "text",
+          "brand": "text",
+          "size": "1.0 oz",
+          "price": "6.00",
+          "currency": "text",
+          "offerUrl": "text"
         }
       },
       "params": [
@@ -144,7 +154,15 @@
             "url": "a[href*=\"/p/\"]@href",
             "sku": "@data-sku-id"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "brand": "text",
+            "url": "text",
+            "sku": "2591018"
+          }
+        ]
       },
       "params": [
         {
@@ -232,7 +250,15 @@
             "url": "a[href*=\"/p/\"]@href",
             "sku": "@data-sku-id"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "brand": "text",
+            "url": "text",
+            "sku": "2651970"
+          }
+        ]
       },
       "params": [
         {

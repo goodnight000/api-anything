@@ -75,7 +75,27 @@
           "resultList.result[].id": "string",
           "resultList.result[].source": "string",
           "resultList.result[].title": "string"
-        }
+        },
+        "sample": [
+          {
+            "id": "43139966",
+            "source": "text",
+            "pmid": "43139966",
+            "doi": "10.1007/s11060-026-05899-4",
+            "title": "text",
+            "authors": "text",
+            "journal": "text",
+            "published": "2026-12-04",
+            "year": "2026",
+            "abstract": "text",
+            "citedByCount": 0,
+            "isOpenAccess": "text",
+            "publicationTypes": [
+              "text"
+            ],
+            "pmcid": "PMC13550685"
+          }
+        ]
       },
       "params": [
         {
@@ -248,6 +268,9 @@
         ],
         "shape": {
           "hitCount": "number"
+        },
+        "sample": {
+          "total": 951
         }
       },
       "params": [
@@ -350,6 +373,41 @@
           "fullTextUrls=fullTextUrlList.fullTextUrl[*].url",
           "commentsAndCorrections=commentCorrectionList.commentCorrection",
           "hasReferences"
+        ],
+        "sample": [
+          {
+            "id": "33567185",
+            "source": "text",
+            "pmid": "33567185",
+            "doi": "10.1056/nejmoa2032183",
+            "title": "text",
+            "authors": "text",
+            "journal": "text",
+            "published": "2021-02-10",
+            "year": "2021",
+            "abstract": "text",
+            "citedByCount": 4223,
+            "isOpenAccess": "text",
+            "publicationTypes": [
+              "text"
+            ],
+            "volume": "384",
+            "issue": "11",
+            "pages": "989-1002",
+            "meshTerms": [
+              "text"
+            ],
+            "grants": [
+              {}
+            ],
+            "fullTextUrls": [
+              "text"
+            ],
+            "commentsAndCorrections": [
+              {}
+            ],
+            "hasReferences": "text"
+          }
         ]
       },
       "params": [
@@ -452,6 +510,18 @@
           "year=pubYear",
           "citedByCount",
           "type=citationType"
+        ],
+        "sample": [
+          {
+            "id": "43206554",
+            "source": "text",
+            "title": "text",
+            "authors": "text",
+            "journal": "text",
+            "year": 2026,
+            "citedByCount": 0,
+            "type": "text"
+          }
         ]
       },
       "params": [
@@ -591,6 +661,18 @@
           "year=pubYear",
           "type=citationType",
           "order=citedOrder"
+        ],
+        "sample": [
+          {
+            "id": "27219496",
+            "source": "text",
+            "title": "text",
+            "authors": "text",
+            "journal": "text",
+            "year": 2016,
+            "type": "text",
+            "order": 1
+          }
         ]
       },
       "params": [

@@ -51,7 +51,14 @@
             "location": ".job-desc",
             "url": "a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "location": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -140,7 +147,18 @@
             "qualifications": "#st-qualifications .wysiwyg",
             "additional": "#st-additionalInformation .wysiwyg"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "location": "text",
+            "workplace": "text",
+            "employmentType": "text",
+            "description": "text",
+            "qualifications": "text",
+            "additional": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -276,6 +294,23 @@
           "releasedDate",
           "reference=refNumber",
           "company=company.name"
+        ],
+        "sample": [
+          {
+            "jobId": "744000168962299",
+            "title": "text",
+            "location": "text",
+            "city": "text",
+            "country": "text",
+            "remote": false,
+            "hybrid": false,
+            "function": "text",
+            "employmentType": "text",
+            "experienceLevel": "text",
+            "releasedDate": "2026-12-25T02:36:11.011Z",
+            "reference": "REF304056T",
+            "company": "text"
+          }
         ]
       },
       "params": [
@@ -452,7 +487,10 @@
         "contentType": "application/json; charset=utf-8",
         "pick": [
           "total=totalFound"
-        ]
+        ],
+        "sample": {
+          "total": 4384
+        }
       },
       "params": [
         {
@@ -573,7 +611,27 @@
           "additional=jobAd.sections.additionalInformation.text",
           "url=postingUrl",
           "applyUrl"
-        ]
+        ],
+        "sample": {
+          "jobId": "744000154491789",
+          "title": "text",
+          "company": "text",
+          "location": "text",
+          "remote": false,
+          "hybrid": false,
+          "department": "text",
+          "function": "text",
+          "employmentType": "text",
+          "experienceLevel": "text",
+          "releasedDate": "2026-10-08T16:42:15.780Z",
+          "reference": "REF6898J",
+          "companyDescription": "text",
+          "description": "text",
+          "qualifications": "text",
+          "additional": "text",
+          "url": "text",
+          "applyUrl": "text"
+        }
       },
       "params": [
         {
@@ -664,6 +722,13 @@
           "departmentId=id",
           "name=label",
           "archived"
+        ],
+        "sample": [
+          {
+            "departmentId": 13861300,
+            "name": "text",
+            "archived": false
+          }
         ]
       },
       "params": [

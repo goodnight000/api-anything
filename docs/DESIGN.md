@@ -2646,7 +2646,7 @@ A local site under a third of the best score matched a stray word and is left ou
 op returns normalized `matched` and `unmatched` words; an op's coverage uses only its own signature
 and description, never another op's text. Domain queries keep their exact registrable-domain rules.
 When all matches are partial, `next` suggests trying their core capabilities or broadening before
-learning. `find_sites.nextCall` is executable: `list_operations {site}` for a match (notes before
+learning. `find_sites.nextCall` is executable: `list_operations {sites}` for a match (notes before
 calling), `list_sites {}` for no match; an interface-only match has none. Learning needs a page and
 examples, so a bare `learn_site` is not a next call.
 
@@ -3413,11 +3413,11 @@ independent alternative.
   - 14 of the bundled reads cannot be found by their page, since it does not hold a required arg
     (`test/url-match.test.ts` lists them, and resolves every other one from its example).
 - **MCP server** (`api-anything mcp`) with fixed meta-tools: `find_context`, `list_sites`, `find_sites`, `list_operations`,
-  `call_operation`, `call_batch`, `get_result` (local result views, above), `get_job`, `site_status`
+  `run_program`, `call_operation`, `call_batch`, `get_result` (local result views, above), `get_job`, `site_status`
   (`status`, see the call log), `login` (so an agent can fix an `auth` failure itself) and `learn_site`
   (`mcp-learn.ts`), plus `call_write_operation` on a server started with `--allow-writes`, so the tool list costs the same at 2 sites or 200. `find_sites` is `search` (see
   Sharing specs): each match's ops with their params, lexical coverage, registry health and local
-  verification, `nextCall` `{tool: "list_operations", args: {site}}` for the best match, or
+  verification, `nextCall` `{tool: "list_operations", args: {sites: [site]}}` for the best match, or
   `{tool: "list_sites", args: {}}` with none;
   `list_operations`, `call_operation` and `call_write_operation` on a site that is not installed pull it from the registry first
   (see "Agents pull"), and `list_operations` shows each op's registry status. `learn_site` (CLI
@@ -3567,6 +3567,41 @@ independent alternative.
     re-imports by itself, so the `login` tool would only import the same cookies once more. The
     prose `next` keeps its rewrite: it carries what the fields do not (check the site first, then
     re-learn), and the other tools' `next` strings have no `nextCall`.
+  - **`run_program`** (`mcp-program.ts`, `program.ts`) is how an agent does a job of more than one read. An
+    agent with a browser writes one script that fetches, joins and filters, and reads only what it prints; with
+    one tool per read it reads every answer itself, writes every call out and copies ids between them. Measured
+    on five jobs, that difference was most of the time and cost. A program is the body of an async function with
+    `api[site].op(args)` (the op's whole answer; a failed read throws its class, reason and next), `each(values,
+    fn)` (side by side, an error kept beside its value), `all(op, args, maxPages)` (every page, by the spec's
+    `paging`), and `console.log`. Its value is the answer, at most 60,000 characters.
+    - *What it can reach.* It runs in QuickJS compiled to WebAssembly, in a worker thread of its own that is ended
+      with it: no Node, file, network, timer or import exists in there, and the thread gets no environment. The
+      only way out is a message that asks for a read, which this side checks as `call_operation` does: writes are
+      refused before anything is sent, on a server that allows them too; an uninstalled site is pulled; pacing,
+      cool-downs and heals are `call()`'s own. Site text can steer an agent into writing a bad program, and the
+      worst it can do is read what the agent could already read.
+    - *Limits.* 200 reads, 20 s of computing, 512 MB, 5 minutes in all, 64 MB an answer. Each is said in the
+      error, as is a wait for something that never happens, and an error names the program's own line.
+    - *Reads.* `Turns` runs up to six signed-out reads of a site side by side, as a batch does (`readsTogether`),
+      and every other site's one at a time, in the order asked. A signed-out answer read in the last 5 minutes is
+      used again by the next program, which is often a second look at the first one's data; `fresh` reads it
+      again. A signed-in answer never is.
+    - *`save`* writes the rows with `format.ts` (csv, tsv, json or jsonl; the formula guard included) and answers
+      with the path, the count and the first three, so an agent never copies a hundred rows out by hand. The file
+      goes to `--files-dir`, else to the folder a stdio server was started in, unless that is the home folder or
+      the root; `serve` has only `--files-dir`. A plain name only, not one that starts with a dot, and never over
+      a file this server did not write itself.
+  - **`list_operations {sites}`** answers text, one line per read (`signature.ts`): `op({args}) -> what an answer
+    looks like // what it is`, a param shared by several ops explained once. It is a third to a fifth of the JSON.
+    What an answer looks like is the spec's `response.sample` (`sample.ts`): its first records with every word
+    cut out, so `"326,664 ratings"` and a list where one record was expected are seen before a program is
+    written. A shared spec's sample is held to that form (`isSample`, in vet.ts): it reaches an agent, so it may
+    hold no sentence and no name. `test/record-samples.ts` records them from the live sites. `{sites: [one],
+    full: true}` is the JSON; `{site}` and `prepare` are still taken and not listed, since an agent shown both
+    chose the long one.
+  - **What the tools' own text costs.** Every session pays for it before it does anything, so it is kept to what
+    changes what an agent does: 23,200 characters became 11,400. `listedAs` lists a rarely used argument in
+    brief and still checks it whole.
   - `call_batch` takes at most 20 `items` and an optional `concurrency` (1..4, default 4). It runs
     `callReads` and returns `{ok, results}`; `ok` is true only when all items succeeded. An item's `each`
     (`each.ts`, `{param: [value, ...]}`) is that read once per value, at most 100 calls in a batch. Its result

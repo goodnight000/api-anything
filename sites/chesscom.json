@@ -46,7 +46,19 @@
           "membership=status",
           "league",
           "url"
-        ]
+        ],
+        "sample": {
+          "username": "text",
+          "playerId": 15448400,
+          "name": "text",
+          "title": "text",
+          "followers": 1475620,
+          "country": "text",
+          "joined": 1389040000,
+          "membership": "text",
+          "league": "text",
+          "url": "text"
+        }
       },
       "params": [
         {
@@ -130,7 +142,49 @@
           "fide",
           "puzzlesHighest=tactics.highest.rating",
           "puzzleRushBest=puzzle_rush.best"
-        ]
+        ],
+        "sample": {
+          "rapid": 2838,
+          "rapidBest": 2927,
+          "rapidBestDate": 1645900000,
+          "rapidRecord": {
+            "win": 206,
+            "loss": 69,
+            "draw": 220
+          },
+          "blitz": 3405,
+          "blitzBest": 3515,
+          "blitzBestDate": 1797090000,
+          "blitzRecord": {
+            "win": 36706,
+            "loss": 5616,
+            "draw": 4438
+          },
+          "bullet": 3412,
+          "bulletBest": 3570,
+          "bulletBestDate": 1605140000,
+          "bulletRecord": {
+            "win": 17645,
+            "loss": 2613,
+            "draw": 1210
+          },
+          "daily": 2239,
+          "dailyBest": 2464,
+          "dailyBestDate": 1397140000,
+          "dailyRecord": {
+            "win": 73,
+            "loss": 11,
+            "draw": 4,
+            "time_per_move": 32755,
+            "timeout_percent": 0
+          },
+          "fide": 2814,
+          "puzzlesHighest": 2746,
+          "puzzleRushBest": {
+            "total_attempts": 126,
+            "score": 123
+          }
+        }
       },
       "params": [
         {
@@ -314,7 +368,20 @@
           "type",
           "status"
         ],
-        "key": "url"
+        "key": "url",
+        "sample": [
+          {
+            "url": "text",
+            "wins": 3,
+            "losses": 3,
+            "draws": 2,
+            "place": 84,
+            "players": 184,
+            "timeClass": "text",
+            "type": "text",
+            "status": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -375,7 +442,39 @@
           "dailyRatings=daily[*].score",
           "puzzlePlayers=tactics[*].username",
           "puzzleRatings=tactics[*].score"
-        ]
+        ],
+        "sample": {
+          "rapidPlayers": [
+            "text"
+          ],
+          "rapidRatings": [
+            2941
+          ],
+          "blitzPlayers": [
+            "text"
+          ],
+          "blitzRatings": [
+            3413
+          ],
+          "bulletPlayers": [
+            "text"
+          ],
+          "bulletRatings": [
+            3602
+          ],
+          "dailyPlayers": [
+            "text"
+          ],
+          "dailyRatings": [
+            2665
+          ],
+          "puzzlePlayers": [
+            "text"
+          ],
+          "puzzleRatings": [
+            4842
+          ]
+        }
       },
       "params": [],
       "readOnly": true,
@@ -413,7 +512,15 @@
           "pgn",
           "image",
           "url"
-        ]
+        ],
+        "sample": {
+          "title": "text",
+          "publishedAt": 1798100000,
+          "fen": "text",
+          "pgn": "text",
+          "image": "text",
+          "url": "text"
+        }
       },
       "params": [],
       "readOnly": true,

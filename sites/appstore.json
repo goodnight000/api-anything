@@ -65,6 +65,19 @@
         ],
         "embedded": {
           "regex": "application/ld\\+json[^>]*>\\s*(\\{)(?=[^<]*?\"@type\"\\s*:\\s*\"SoftwareApplication\")"
+        },
+        "sample": {
+          "name": "text",
+          "developer": "text",
+          "price": 0,
+          "currency": "text",
+          "rating": 4.8,
+          "ratingCount": 43855800,
+          "category": [
+            "text"
+          ],
+          "compatibility": "text",
+          "description": "text"
         }
       },
       "params": [
@@ -90,9 +103,29 @@
       "minTier": 1,
       "learnedLoggedIn": false,
       "checks": [
-        {"args": {"appId": "389801252", "country": "gb"}, "expect": "result", "purpose": "Different app and storefront."},
-        {"args": {"appId": "570060128", "country": "us"}, "expect": "result", "purpose": "Held-out Duolingo listing."},
-        {"args": {"appId": "invalid/path"}, "expect": "input", "purpose": "Reject invalid app ID locally."}
+        {
+          "args": {
+            "appId": "389801252",
+            "country": "gb"
+          },
+          "expect": "result",
+          "purpose": "Different app and storefront."
+        },
+        {
+          "args": {
+            "appId": "570060128",
+            "country": "us"
+          },
+          "expect": "result",
+          "purpose": "Held-out Duolingo listing."
+        },
+        {
+          "args": {
+            "appId": "invalid/path"
+          },
+          "expect": "input",
+          "purpose": "Reject invalid app ID locally."
+        }
       ]
     },
     {
@@ -141,7 +174,14 @@
             "name": "span.title",
             "rating": "ol.stars@aria-label"
           }
-        }
+        },
+        "sample": [
+          {
+            "appId": "6756828162",
+            "name": "text",
+            "rating": "4.6 Stars"
+          }
+        ]
       },
       "params": [
         {
@@ -156,8 +196,20 @@
       "minTier": 1,
       "learnedLoggedIn": false,
       "checks": [
-        {"args": {"term": "weather"}, "expect": "result", "purpose": "Second search differs from music."},
-        {"args": {"term": "chess"}, "expect": "result", "purpose": "Held-out search compared to the page."}
+        {
+          "args": {
+            "term": "weather"
+          },
+          "expect": "result",
+          "purpose": "Second search differs from music."
+        },
+        {
+          "args": {
+            "term": "chess"
+          },
+          "expect": "result",
+          "purpose": "Held-out search compared to the page."
+        }
       ]
     },
     {
@@ -205,7 +257,16 @@
         ],
         "embedded": {
           "regex": "id=\"serialized-server-data\"[^>]*>\\s*([[{])"
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "rating": 5,
+            "date": "2024-11-26T17:10:59.000Z",
+            "text": "text",
+            "reviewer": "Rory123123omglookatme"
+          }
+        ]
       },
       "params": [
         {
@@ -221,9 +282,27 @@
       "minTier": 1,
       "learnedLoggedIn": false,
       "checks": [
-        {"args": {"appId": "389801252"}, "expect": "result", "purpose": "Second captured app has different reviews."},
-        {"args": {"appId": "570060128"}, "expect": "result", "purpose": "Held-out Duolingo review shelf."},
-        {"args": {"appId": "invalid/path"}, "expect": "input", "purpose": "Reject invalid app ID locally."}
+        {
+          "args": {
+            "appId": "389801252"
+          },
+          "expect": "result",
+          "purpose": "Second captured app has different reviews."
+        },
+        {
+          "args": {
+            "appId": "570060128"
+          },
+          "expect": "result",
+          "purpose": "Held-out Duolingo review shelf."
+        },
+        {
+          "args": {
+            "appId": "invalid/path"
+          },
+          "expect": "input",
+          "purpose": "Reject invalid app ID locally."
+        }
       ]
     },
     {
@@ -268,7 +347,13 @@
         ],
         "embedded": {
           "regex": "id=\"serialized-server-data\"[^>]*>\\s*([[{])"
-        }
+        },
+        "sample": [
+          {
+            "appId": "6825611661",
+            "name": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -284,9 +369,27 @@
       "minTier": 1,
       "learnedLoggedIn": false,
       "checks": [
-        {"args": {"developerId": "570060151"}, "expect": "result", "purpose": "Second captured developer differs from Google."},
-        {"args": {"developerId": "324684583"}, "expect": "result", "purpose": "Held-out Spotify developer shelves."},
-        {"args": {"developerId": "invalid/path"}, "expect": "input", "purpose": "Reject invalid developer ID locally."}
+        {
+          "args": {
+            "developerId": "570060151"
+          },
+          "expect": "result",
+          "purpose": "Second captured developer differs from Google."
+        },
+        {
+          "args": {
+            "developerId": "324684583"
+          },
+          "expect": "result",
+          "purpose": "Held-out Spotify developer shelves."
+        },
+        {
+          "args": {
+            "developerId": "invalid/path"
+          },
+          "expect": "input",
+          "purpose": "Reject invalid developer ID locally."
+        }
       ]
     }
   ]

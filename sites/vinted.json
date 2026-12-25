@@ -103,7 +103,20 @@
           "favourites",
           "url=url~^([^?]+)"
         ],
-        "key": "slug"
+        "key": "slug",
+        "sample": [
+          {
+            "slug": "11311193138-lego-star-wars-75256",
+            "title": "text",
+            "brand": "text",
+            "condition": "text",
+            "size": "8",
+            "price": "$15.00",
+            "totalPrice": "$16.45",
+            "favourites": "3",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -267,7 +280,20 @@
           "description",
           "image",
           "url=offers.url"
-        ]
+        ],
+        "sample": {
+          "title": "text",
+          "price": 20,
+          "currency": "text",
+          "availability": "text",
+          "condition": "text",
+          "brand": null,
+          "category": "text",
+          "color": "text",
+          "description": "text",
+          "image": "text",
+          "url": "text"
+        }
       },
       "params": [
         {
@@ -335,7 +361,14 @@
             "description": "meta[name=\"description\"]@content",
             "url": "link[rel=\"canonical\"]@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "pageTitle": "text",
+            "description": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {

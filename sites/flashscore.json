@@ -58,6 +58,17 @@
         ],
         "embedded": {
           "regex": "window\\.environment\\s*=\\s*(\\{)"
+        },
+        "sample": {
+          "eventId": "text",
+          "sport": "text",
+          "competition": "FA Cup - 1/32-finals",
+          "competitionPath": "text",
+          "country": "text",
+          "homeId": "4fGZN2oK",
+          "homeName": "text",
+          "awayId": "ppjDR086",
+          "awayName": "text"
         }
       },
       "params": [
@@ -155,7 +166,15 @@
             "label": "",
             "pairUrl": "@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "label": "text",
+            "pairUrl": "text",
+            "first": "everton-KluSTr9s",
+            "second": "leeds-tUxUbLR2"
+          }
+        ]
       },
       "params": [
         {

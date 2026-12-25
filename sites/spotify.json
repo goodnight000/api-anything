@@ -51,6 +51,17 @@
         ],
         "embedded": {
           "regex": "id=\"__NEXT_DATA__\"[^>]*>\\s*([[{])"
+        },
+        "sample": {
+          "id": "4cOdK2wGLETKBW3PvgPWqT",
+          "name": "text",
+          "artists": [
+            {}
+          ],
+          "durationMs": 213560,
+          "releaseDate": "1987-11-12T00:00:00Z",
+          "explicit": false,
+          "previewUrl": "text"
         }
       },
       "params": [
@@ -119,6 +130,14 @@
         ],
         "embedded": {
           "regex": "id=\"__NEXT_DATA__\"[^>]*>\\s*([[{])"
+        },
+        "sample": {
+          "id": "text",
+          "name": "text",
+          "artists": "text",
+          "tracks": [
+            {}
+          ]
         }
       },
       "params": [
@@ -194,6 +213,14 @@
         ],
         "embedded": {
           "regex": "id=\"__NEXT_DATA__\"[^>]*>\\s*([[{])"
+        },
+        "sample": {
+          "id": "text",
+          "name": "text",
+          "owner": "text",
+          "tracks": [
+            {}
+          ]
         }
       },
       "params": [
@@ -267,6 +294,13 @@
         ],
         "embedded": {
           "regex": "id=\"__NEXT_DATA__\"[^>]*>\\s*([[{])"
+        },
+        "sample": {
+          "id": "text",
+          "name": "text",
+          "tracks": [
+            {}
+          ]
         }
       },
       "params": [
@@ -344,6 +378,15 @@
         ],
         "embedded": {
           "regex": "id=\"__NEXT_DATA__\"[^>]*>\\s*([[{])"
+        },
+        "sample": {
+          "id": "text",
+          "title": "text",
+          "show": "text",
+          "durationMs": 9494950,
+          "releaseDate": "2026-10-31T17:00:00Z",
+          "explicit": true,
+          "previewUrl": "text"
         }
       },
       "params": [

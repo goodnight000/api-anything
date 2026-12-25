@@ -56,7 +56,13 @@
         "pick": [
           "total=totalCount",
           "games=nodes"
-        ]
+        ],
+        "sample": {
+          "total": 7,
+          "games": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -166,7 +172,13 @@
         "pick": [
           "total=totalCount",
           "mods=nodes"
-        ]
+        ],
+        "sample": {
+          "total": 334,
+          "mods": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -300,7 +312,13 @@
         "pick": [
           "total=totalCount",
           "mods=nodes"
-        ]
+        ],
+        "sample": {
+          "total": 35326,
+          "mods": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -423,7 +441,33 @@
           "requiresDlc=modRequirements.dlcRequirements",
           "requiresMods=modRequirements.nexusRequirements.nodes",
           "description"
-        ]
+        ],
+        "sample": {
+          "modId": 12604,
+          "name": "text",
+          "summary": "text",
+          "author": "text",
+          "version": "6.12",
+          "downloads": 27066500,
+          "endorsements": 512375,
+          "category": "text",
+          "createdAt": "2017-10-01T11:55:43Z",
+          "updatedAt": "2026-12-06T13:45:35Z",
+          "fileSizeKb": 2624,
+          "game": "text",
+          "gameId": 1704,
+          "gameName": "text",
+          "status": "text",
+          "adult": false,
+          "tags": [
+            "text"
+          ],
+          "requiresDlc": [],
+          "requiresMods": [
+            {}
+          ],
+          "description": "text"
+        }
       },
       "params": [
         {
@@ -520,7 +564,23 @@
           "description",
           "changelog=changelogText"
         ],
-        "key": "fileId"
+        "key": "fileId",
+        "sample": [
+          {
+            "fileId": 35169,
+            "name": "text",
+            "version": "5.1SE",
+            "category": "text",
+            "uploadedAt": 1506820000,
+            "sizeInBytes": "2778523",
+            "totalDownloads": 247333,
+            "uniqueDownloads": 180903,
+            "description": "text",
+            "changelog": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -606,7 +666,13 @@
         "pick": [
           "total=totalCount",
           "collections=nodes"
-        ]
+        ],
+        "sample": {
+          "total": 1801,
+          "collections": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -701,7 +767,28 @@
           "sizeBytes=latestPublishedRevision.totalSize",
           "gameVersions=latestPublishedRevision.gameVersions[*].reference",
           "mods=latestPublishedRevision.modFiles"
-        ]
+        ],
+        "sample": {
+          "slug": "tckf0m",
+          "name": "text",
+          "summary": "text",
+          "rating": "84",
+          "ratingCount": 65837,
+          "endorsements": 5028,
+          "downloads": 792001,
+          "updatedAt": "2026-12-24T23:29:34Z",
+          "game": "text",
+          "gameId": 1303,
+          "revision": 114,
+          "modCount": 105,
+          "sizeBytes": "464703554",
+          "gameVersions": [
+            "1.6.15.24356"
+          ],
+          "mods": [
+            {}
+          ]
+        }
       },
       "params": [
         {

@@ -61,7 +61,19 @@
             "offset": "#tl-tz-i",
             "dst": "all:#tl-ds@title"
           }
-        }
+        },
+        "sample": [
+          {
+            "time": "9:37:47 pm",
+            "date": "Thursday, December 24, 2026",
+            "abbreviation": "text",
+            "timeZone": "text",
+            "offset": "text",
+            "dst": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -149,7 +161,16 @@
             "type": "td:nth-child(4)",
             "details": "td:nth-child(5)"
           }
-        }
+        },
+        "sample": [
+          {
+            "date": "Jan 1",
+            "weekday": "text",
+            "name": "text",
+            "type": "text",
+            "details": "text"
+          }
+        ]
       },
       "params": [
         {

@@ -76,7 +76,33 @@
           "ratingCounts=DETAILED_SELLER_RATING_SUMMARY.ratingDetails[*].ratingCount.textSpans[0].text",
           "memberSince=USER_DETAIL.userHistory.textSpans[0].text~since: (\\S+)",
           "country=USER_DETAIL.userHistory.textSpans[0].text~ in (.+)$"
-        ]
+        ],
+        "sample": {
+          "username": "text",
+          "feedbackScore": "5038315",
+          "positivePercent": "99.7",
+          "topRated": "text",
+          "positive1Month": "97040",
+          "positive6Months": "549013",
+          "positive12Months": "1167544",
+          "neutral1Month": "244",
+          "neutral6Months": "1628",
+          "neutral12Months": "3600",
+          "negative1Month": "200",
+          "negative6Months": "1124",
+          "negative12Months": "2442",
+          "ratingNames": [
+            "text"
+          ],
+          "ratingValues": [
+            4.8
+          ],
+          "ratingCounts": [
+            "(74181)"
+          ],
+          "memberSince": "text",
+          "country": "text"
+        }
       },
       "params": [
         {
@@ -182,7 +208,18 @@
           "price=feedbackInfo.item.itemPrice.textSpans[0].text",
           "when=feedbackInfo.contextTime.textSpans[0].text"
         ],
-        "key": "feedbackId"
+        "key": "feedbackId",
+        "sample": [
+          {
+            "feedbackId": "3008924096011",
+            "rating": "text",
+            "comment": "text",
+            "item": "text",
+            "itemId": "198650189816",
+            "price": "US $9.79",
+            "when": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -343,7 +380,18 @@
           "price=feedbackInfo.item.itemPrice.textSpans[0].text",
           "when=feedbackInfo.contextTime.textSpans[0].text"
         ],
-        "key": "feedbackId"
+        "key": "feedbackId",
+        "sample": [
+          {
+            "feedbackId": "3000828548011",
+            "rating": "text",
+            "comment": "text",
+            "item": "text",
+            "itemId": "147379281903",
+            "price": "US $4.77",
+            "when": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -449,7 +497,15 @@
           "categoryId=url~/b/[^/]+/(\\d+)/",
           "browseId=url~/(bn_\\d+)"
         ],
-        "key": "browseId"
+        "key": "browseId",
+        "sample": [
+          {
+            "name": "text",
+            "slug": "text",
+            "categoryId": "6028",
+            "browseId": "bn_569479"
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -546,7 +602,18 @@
           "productId=url~epid=(\\d+)",
           "url=url~^([^?]+)"
         ],
-        "key": "itemId"
+        "key": "itemId",
+        "sample": [
+          {
+            "itemId": "298566958187",
+            "title": "text",
+            "price": 0,
+            "currency": "text",
+            "productRating": "4.41",
+            "productId": "170013921",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -642,7 +709,18 @@
             "badge": ".dne-itemcard-badge-text"
           }
         },
-        "key": "itemId"
+        "key": "itemId",
+        "sample": [
+          {
+            "itemId": "116737736806",
+            "title": "text",
+            "price": "$349.99",
+            "currency": "text",
+            "originalPrice": "$149.99",
+            "discount": "37% off",
+            "badge": "text"
+          }
+        ]
       },
       "params": [
         {

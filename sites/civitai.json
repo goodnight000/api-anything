@@ -85,6 +85,33 @@
           "latestVersion=modelVersions[0].name",
           "published=modelVersions[0].publishedAt",
           "mature=nsfw"
+        ],
+        "sample": [
+          {
+            "modelId": 551903,
+            "name": "text",
+            "type": "text",
+            "baseModels": [
+              "Krea 2"
+            ],
+            "creator": "text",
+            "creditNotRequired": true,
+            "commercialUse": [
+              "text"
+            ],
+            "derivativesAllowed": false,
+            "otherLicenceAllowed": true,
+            "downloads": 16091,
+            "thumbsUp": 987,
+            "comments": 7,
+            "tags": [
+              "midjourney v6"
+            ],
+            "latestVersionId": 1843040,
+            "latestVersion": "FluxMJ7",
+            "published": "2025-06-13T16:05:10.133Z",
+            "mature": false
+          }
         ]
       },
       "params": [
@@ -313,6 +340,33 @@
           "latestVersion=modelVersions[0].name",
           "published=modelVersions[0].publishedAt",
           "mature=nsfw"
+        ],
+        "sample": [
+          {
+            "modelId": 1662740,
+            "name": "text",
+            "type": "text",
+            "baseModels": [
+              "Qwen 2.1"
+            ],
+            "creator": "text",
+            "creditNotRequired": false,
+            "commercialUse": [
+              "text"
+            ],
+            "derivativesAllowed": false,
+            "otherLicenceAllowed": false,
+            "downloads": 249811,
+            "thumbsUp": 6252,
+            "comments": 190,
+            "tags": [
+              "text"
+            ],
+            "latestVersionId": 3511690,
+            "latestVersion": "v1.0 Ideogram4.6",
+            "published": "2026-12-11T00:21:58.497Z",
+            "mature": false
+          }
         ]
       },
       "params": [
@@ -516,7 +570,40 @@
           "latestFiles=modelVersions[0].files",
           "mature=nsfw",
           "description"
-        ]
+        ],
+        "sample": {
+          "modelId": 16014,
+          "name": "text",
+          "type": "text",
+          "creator": "text",
+          "creditNotRequired": true,
+          "commercialUse": [],
+          "derivativesAllowed": true,
+          "otherLicenceAllowed": true,
+          "downloads": 210270,
+          "thumbsUp": 21469,
+          "comments": 66,
+          "tags": [
+            "text"
+          ],
+          "versionIds": [
+            28907
+          ],
+          "versionNames": [
+            "text"
+          ],
+          "versionBaseModels": [
+            "SD 1.5"
+          ],
+          "latestTriggerWords": [
+            "text"
+          ],
+          "latestFiles": [
+            {}
+          ],
+          "mature": false,
+          "description": "text"
+        }
       },
       "params": [
         {
@@ -605,7 +692,27 @@
           "usageControl",
           "files",
           "notes=description"
-        ]
+        ],
+        "sample": {
+          "versionId": 28907,
+          "modelId": 16014,
+          "model": "text",
+          "name": "text",
+          "type": "text",
+          "baseModel": "SD 1.5",
+          "triggerWords": [
+            "text"
+          ],
+          "published": "2023-03-25T13:39:23.464Z",
+          "downloads": 180800,
+          "thumbsUp": 16486,
+          "air": "text",
+          "usageControl": "text",
+          "files": [
+            {}
+          ],
+          "notes": null
+        }
       },
       "params": [
         {
@@ -715,6 +822,31 @@
           "latestVersion=modelVersions[0].name",
           "published=modelVersions[0].publishedAt",
           "mature=nsfw"
+        ],
+        "sample": [
+          {
+            "modelId": 58390,
+            "name": "text",
+            "type": "text",
+            "baseModels": [
+              "SD 1.5"
+            ],
+            "creator": "text",
+            "creditNotRequired": true,
+            "commercialUse": [],
+            "derivativesAllowed": true,
+            "otherLicenceAllowed": true,
+            "downloads": 589302,
+            "thumbsUp": 33582,
+            "comments": 150,
+            "tags": [
+              "text"
+            ],
+            "latestVersionId": 62833,
+            "latestVersion": "v1.0",
+            "published": "2023-05-05T07:28:19.122Z",
+            "mature": false
+          }
         ]
       },
       "params": [
@@ -864,6 +996,21 @@
           "posted=createdAt",
           "postId",
           "type"
+        ],
+        "sample": [
+          {
+            "imageId": 109071000,
+            "url": "text",
+            "width": 1480,
+            "height": 2224,
+            "baseModel": "text",
+            "likes": 354,
+            "hearts": 91,
+            "comments": 0,
+            "posted": "2025-11-05T18:33:21.812Z",
+            "postId": 24152500,
+            "type": "text"
+          }
         ]
       },
       "params": [
