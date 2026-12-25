@@ -39,7 +39,13 @@ describe("two guarded runs at once", { skip }, () => {
       const url = new URL(req.url!, "http://x");
       if (url.pathname === "/item") sent.push(`${req.method} ${url.searchParams.get("id")}`);
       if (url.pathname === "/late") return void setTimeout(() => res.end("{}"), 1500);
-      if (url.pathname.startsWith("/busy/")) return void res.end("{}");
+      if (url.pathname.startsWith("/busy/")) return void res.end(JSON.stringify({ path: url.pathname }));
+      if (url.pathname === "/deletes") {
+        res.writeHead(200, { "content-type": "text/html" });
+        return void res.end(
+          `<script>fetch(new URLSearchParams(location.search).get("to"), { method: "DELETE" }).catch(() => {})</script>`,
+        );
+      }
       if (url.pathname === "/busy") {
         res.writeHead(200, { "content-type": "text/html" });
         return void res.end(
@@ -112,7 +118,7 @@ describe("two guarded runs at once", { skip }, () => {
     }
   });
 
-  // Without a route of its own a run lost some of them: the server had the request, the capture did not
+  // Playwright never reports some of them: the server had the request, the capture did not
   test("a run with no guard records everything its page sends while guarded runs come and go beside it", async () => {
     const reading = capturePage({ url: `${base}/busy` });
     const ctx = await openBrowser({ profileDir: profileDir() });
@@ -125,11 +131,33 @@ describe("two guarded runs at once", { skip }, () => {
       await ctx.unroute("**/*", passOn).catch(() => {});
       await new Promise((r) => setTimeout(r, 15));
     }
-    const recorded = new Set((await reading).exchanges.map((e) => new URL(e.request.url).pathname));
+    const recorded = (await reading).exchanges.slice(1).map((e) => {
+      const path = new URL(e.request.url).pathname;
+      return `${path} ${e.response?.status} ${e.response?.body === `{"path":"${path}"}`} ${e.request.headers.accept}`;
+    });
     assert.deepEqual(
-      Array.from({ length: BUSY }, (_, i) => `/busy/${i}`).filter((p) => !recorded.has(p)),
-      [],
+      recorded.sort(),
+      Array.from({ length: BUSY }, (_, i) => `/busy/${i} 200 true */*`).sort(),
+      "each once, with its answer",
     );
+  });
+
+  // With a route on, Playwright answers every preflight itself, and what the site refuses would be sent
+  test("a run with no guard leaves a preflight to the site, which refuses the write", async () => {
+    await closeBrowser();
+    const asked: string[] = [];
+    const api = createServer((req, res) => {
+      asked.push(req.method!);
+      res.writeHead(403).end();
+    });
+    await new Promise<void>((r) => api.listen(0, "127.0.0.1", r));
+    try {
+      const to = `http://127.0.0.1:${(api.address() as AddressInfo).port}/item`;
+      await capturePage({ url: `${base}/deletes?to=${encodeURIComponent(to)}` });
+      assert.deepEqual(asked, ["OPTIONS"]);
+    } finally {
+      api.close();
+    }
   });
 
   test("a guarded run that starts while other runs' pages close runs as if alone", async () => {

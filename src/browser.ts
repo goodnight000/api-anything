@@ -46,6 +46,7 @@ import { bodyOver, decodeBody, MAX_BODY_BYTES } from "./http.js";
 import { claim, lockPath } from "./lock.js";
 import { browserProxy, proxied } from "./proxy.js";
 import { SIGN_IN_AUTOCOMPLETE, SIGN_IN_REFUSAL } from "./secrets.js";
+import { sentLog } from "./sent.js";
 import { home, siteOf, writePrivate } from "./session.js";
 import type { Request as Hop } from "./spec.js";
 import { carriesField, isEventStream, STREAM_IDLE_MS, STREAM_MAX_MS, type StreamCut, streamCut } from "./stream.js";
@@ -1001,11 +1002,15 @@ async function askAgain(add: () => Promise<unknown>, undo?: () => Promise<void>)
 }
 
 type Handler = (route: Route) => unknown;
-export const routeAll = (ctx: BrowserContext, handler: Handler) =>
-  askAgain(
+/** how often a route was asked for in a context that runs share: each time can lose another run a request (sent.ts) */
+const routings = new WeakMap<BrowserContext, number>();
+export const routeAll = (ctx: BrowserContext, handler: Handler) => {
+  routings.set(ctx, (routings.get(ctx) ?? 0) + 1);
+  return askAgain(
     () => ctx.route("**/*", handler),
     () => ctx.unroute("**/*", handler),
   );
+};
 
 /**
  * The guards of the messages pages send over WebSockets, once the route that asks them is in: one for the
@@ -1236,6 +1241,7 @@ export function keepPiece(s: Streaming, buf: Buffer): Buffer {
 export async function streamTap(ctx: Pick<BrowserContext, "newCDPSession">, page: Page) {
   const cdp = await ctx.newCDPSession(page);
   const methods = new Map<string, string>();
+  const sent = sentLog(cdp);
   const streams = new Map<string, Streaming>();
   const decoders = new Map<string, TextDecoder>();
   const add = (id: string, data: string | undefined) => {
@@ -1303,6 +1309,7 @@ export async function streamTap(ctx: Pick<BrowserContext, "newCDPSession">, page
   });
   await cdp.send("Network.enable");
   return {
+    sent,
     /** the stream answering this request, once the session has seen its response (up to a second later) */
     async find(method: string, url: string): Promise<Streaming | undefined> {
       for (const end = Date.now() + 1000; Date.now() < end; await sleep(20))
@@ -1572,10 +1579,8 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     uncarry = await seed(ctx, o.url, o.jar, Math.max(0, deadline - Date.now()));
     // a guarded run does not start without the browser's record of who opens which tab
     if (o.intercept) tabs = await tabsOf(ctx);
-    // Before the page exists: one being created as the context's first route goes in is never intercepted.
-    // A run with no guard takes one too: Playwright never reports a request that is on its way as another
-    // run's guard turns routing on, and the capture would be without it.
-    if (!theirs.has(ctx)) {
+    // before the page exists: one being created as the context's first route goes in is never intercepted
+    if (o.intercept && !theirs.has(ctx)) {
       const c = ctx;
       const passOn = (route: Route) => route.fallback();
       const end = uncarry;
@@ -1734,7 +1739,10 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   page.on("framenavigated", onNavigated);
   const byReq = new Map<Request, Exchange>();
   const reads: Promise<unknown>[] = [];
-  const pending = new Map<Request, number>();
+  const pending = new Map<Request | Exchange, number>();
+  const routedBefore = routings.get(ctx) ?? 0;
+  /** exchanges Playwright did not report, joined from the page's own session: its report can still come, late */
+  const unreported = new Set<Exchange>();
   /** requests no answer will come to: they failed, or their page is gone */
   const dead = new Set<Exchange>();
   // Resolves when the first page starts its next document: the old one's requests never finish then.
@@ -1752,8 +1760,12 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   const record = (req: Request): Exchange => {
     let ex = byReq.get(req);
     if (!ex) {
-      ex = { ...describe(req), id: exchanges.length + 1 };
-      exchanges.push(ex);
+      ex = [...unreported].find((e) => e.request.method === req.method() && e.request.url === req.url());
+      if (ex) unreported.delete(ex);
+      else {
+        ex = { ...describe(req), id: exchanges.length + 1 };
+        exchanges.push(ex);
+      }
       byReq.set(req, ex);
     }
     return ex;
@@ -1935,9 +1947,46 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
 
   const quiet = () =>
     ![...pending.values()].some((t) => Date.now() - t < LONG_MS) && Date.now() - lastActivity >= QUIET_MS;
+  /**
+   * Take in what Playwright did not report (sent.ts), and how many there were. Only a run with no guard can have
+   * any, once another run's guard has turned routing on: a guarded one has had it on since before its page.
+   */
+  const joinUnreported = async () => {
+    if (intercept || (routings.get(ctx) ?? 0) === routedBefore) return 0;
+    let n = 0;
+    for (const p of own) {
+      const sent = (await within(Promise.resolve(streamTaps.get(p)), undefined))?.sent;
+      for (const s of sent?.missing(exchanges) ?? []) {
+        n++;
+        const ex: Exchange = {
+          id: exchanges.length + 1,
+          resourceType: s.resourceType,
+          request: s.request,
+          ...(s.redirected ? { redirected: true } : {}),
+        };
+        exchanges.push(ex);
+        unreported.add(ex);
+        pending.set(ex, Date.now());
+        lastActivity = Date.now();
+        bounded(
+          (async () => {
+            while (!s.ended && !dead.has(ex) && Date.now() < deadline) await sleep(50);
+            if (s.ended) {
+              const got = await sent!.read(s);
+              if (!ex.response) Object.assign(ex, got);
+              if (got.failed) dead.add(ex);
+            }
+            if (pending.delete(ex)) lastActivity = Date.now();
+          })(),
+        );
+      }
+    }
+    return n;
+  };
   const idle = async (capMs = timeout) => {
     const end = Math.min(deadline, Date.now() + capMs);
-    while (Date.now() < end && !quiet()) await sleep(50);
+    do while (Date.now() < end && !quiet()) await sleep(50);
+    while (await joinUnreported());
   };
   const answered = () => exchanges.some((e) => o.match!(e) && (e.response || e.aborted));
   /** sent, and still without an answer that was read; an event stream is read to its own bounds instead */

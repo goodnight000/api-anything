@@ -20,6 +20,7 @@ holds the evidence behind it, including the api-anything bugs that must not come
 | `src/filter.ts` | a view's `where`, `sort` and `limit`: the items of an answer's list to return, what a cell compares as, and the CLI's `--where`; pure |
 | `src/format.ts` | `--format` and `--out`: an answer's rows as csv, tsv, jsonl or json, the formula guard, and the file they go to |
 | `src/stream.ts` | server-sent event streams: the bounds every read of one keeps to, and their decoding into a list of events |
+| `src/sent.ts` | the data requests a page sent, from its DevTools session: the ones Playwright never reports when another run turns routing on beside it |
 | `src/deadline.ts` | the time limit on reading an answer and on testing a call's args: synchronous work stopped from outside (Node's `vm` timeout); Node only, so no module the registry Worker bundles imports it |
 | `src/http.ts` | tier 1: fill the template, send with Node fetch |
 | `src/browser.ts` | Chrome via playwright-core: trigger capture, tier 2 page fetch, login; or a context of its own in an attached browser; or, with `API_ANYTHING_CDP_SESSIONS=user`, tabs of its own in that browser's own context for the user's own specs |
