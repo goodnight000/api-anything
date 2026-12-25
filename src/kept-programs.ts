@@ -7,8 +7,9 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import * as z from "zod";
+import { canonical } from "./changes.js";
 import { PROGRAM_CODE_CHARS } from "./program.js";
-import { home, writePrivate } from "./session.js";
+import { home, withLock, writePrivate } from "./session.js";
 
 export const PROGRAM_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export const INPUT_CHARS = 64 * 1024;
@@ -99,26 +100,37 @@ export function newRows(
   rows: unknown[],
   key?: string,
 ): { fresh: unknown[]; first: boolean; seen: () => void } {
+  // by what it holds, whatever order its fields come in
   const hash = (v: unknown) =>
     createHash("sha256")
-      .update(JSON.stringify(v) ?? "null")
+      .update(canonical(v) ?? "null")
       .digest("base64url")
       .slice(0, 16);
   const file = fileOf(name, "seen");
   // one record for each input: this week's roles in London are not last week's in Paris
   const run = hash([input, key ?? null]);
-  let all: Record<string, string[]> = {};
-  try {
-    all = JSON.parse(readFileSync(file, "utf8")) as Record<string, string[]>;
-  } catch (e) {
-    if (!missing(e) && !(e instanceof SyntaxError)) throw e;
-  }
-  const before = all[run];
-  const seen = new Set(before);
+  const read = (): Record<string, string[]> => {
+    try {
+      return JSON.parse(readFileSync(file, "utf8")) as Record<string, string[]>;
+    } catch (e) {
+      if (missing(e) || e instanceof SyntaxError) return {};
+      throw e;
+    }
+  };
+  const before = read()[run];
+  const known = new Set(before);
   const id = (row: unknown) =>
     hash(key !== undefined && row && typeof row === "object" ? (row as Record<string, unknown>)[key] : row);
-  const fresh = rows.filter((row) => !seen.has(id(row)));
-  // what an earlier run had stays known, so a row that leaves and comes back is not new again
-  all[run] = [...new Set([...(before ?? []), ...rows.map(id)])].slice(-50_000);
-  return { fresh, first: before === undefined, seen: () => writePrivate(file, JSON.stringify(all)) };
+  return {
+    fresh: rows.filter((row) => !known.has(id(row))),
+    first: before === undefined,
+    // read again under the lock: another run of the program may have ended since
+    seen: () =>
+      withLock(file, () => {
+        const all = read();
+        // what an earlier run had stays known, so a row that leaves and comes back is not new again
+        all[run] = [...new Set([...(all[run] ?? []), ...rows.map(id)])];
+        writePrivate(file, JSON.stringify(all));
+      }),
+  };
 }

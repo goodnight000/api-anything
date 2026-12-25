@@ -1,5 +1,6 @@
 /** A program an agent keeps, and what runs it again: another agent, and the user's own command line. */
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { keepProgram, keptProgram, keptPrograms, newRows, removeProgram } from "../src/kept-programs.js";
 import { createServer, createToolset } from "../src/mcp.js";
-import { cli } from "./fixture/cli-run.js";
+import { CLI, cli, ROOT } from "./fixture/cli-run.js";
 
 const root = mkdtempSync(join(tmpdir(), "api-anything-kept-"));
 after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
@@ -107,6 +108,11 @@ describe("api-anything run", () => {
     const file = join(home, "new.csv");
     const none = await run("run", "count", "--new", "--out", file);
     assert.deepEqual([none.code, none.out.rows, existsSync(file)], [0, 0, false]);
+    assert.equal(
+      (await run("run", "count", "--new", "--format", "jsonl")).out,
+      "",
+      "no rows, and no line that looks like one",
+    );
     // a run that could not write its file leaves its rows new
     writeFileSync(file, "mine");
     assert.equal((await run("run", "count", "n=4", "--new")).out.first, true, "another input is another list");
@@ -114,6 +120,27 @@ describe("api-anything run", () => {
     assert.equal((await run("run", "count", "--new", "--out", file)).code, 1);
     assert.equal(readFileSync(file, "utf8"), "mine");
     assert.equal((await run("run", "count", "--new")).out.new, 2);
+  });
+
+  test("rows a reader never took are still new", async () => {
+    keepProgram({
+      name: "big",
+      code: "return Array.from({ length: 40000 }, (_, i) => ({ i, text: 'some words to fill a pipe' }))",
+    });
+    const child = spawn(process.execPath, ["--import", "tsx", CLI, "run", "big", "--new", "--format", "jsonl"], {
+      cwd: ROOT,
+      env: { ...process.env, API_ANYTHING_HOME: home },
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    child.stdout.once("data", () => child.stdout.destroy());
+    await new Promise((resolve) => child.once("close", resolve));
+    assert.equal((await run("run", "big", "--new")).out.first, true);
+  });
+
+  test("the input is held to one size, however it comes", async () => {
+    keepProgram({ name: "count", code: COUNT });
+    const r = await run("run", "count", "--json", JSON.stringify({ x: "y".repeat(65_537) }));
+    assert.deepEqual([r.code, /input is over/.test(JSON.stringify(r))], [1, true]);
   });
 
   test("a program that fails, and one that is not there, exit 1 and say what to do", async () => {
@@ -144,8 +171,21 @@ test("new rows: told apart by all they hold, or by one field; one that comes bac
   assert.deepEqual(go([{ id: 1, n: 1 }]), [{ id: 1, n: 1 }]);
   assert.deepEqual(go([{ id: 1, n: 2 }]), [{ id: 1, n: 2 }]);
   assert.deepEqual(go([{ id: 1, n: 1 }]), []);
+  assert.deepEqual(go([{ n: 1, id: 1 }]), [], "the order of its fields says nothing");
   assert.deepEqual(go([{ id: 1, n: 1 }], "id"), [{ id: 1, n: 1 }]);
   assert.deepEqual(go([{ id: 1, n: 9 }, { id: 2 }], "id"), [{ id: 2 }]);
+});
+
+test("runs that overlap keep each other's record, and a long history is kept whole", () => {
+  const london = newRows("p", { city: "London" }, [{ id: 1 }]);
+  const paris = newRows("p", { city: "Paris" }, [{ id: 2 }]);
+  london.seen();
+  paris.seen();
+  assert.deepEqual(newRows("p", { city: "London" }, [{ id: 1 }]).fresh, []);
+  assert.deepEqual(newRows("p", { city: "Paris" }, [{ id: 2 }]).fresh, []);
+  const many = Array.from({ length: 50_001 }, (_, id) => ({ id }));
+  newRows("p", {}, many).seen();
+  assert.equal(newRows("p", {}, many).fresh.length, 0);
 });
 
 test("a kept file that cannot be read is no program, and other names stay out of reach", () => {

@@ -110,6 +110,11 @@ const oneLine = (m: string) =>
     .trim();
 
 const out = (v: unknown) => process.stdout.write(`${JSON.stringify(v)}\n`);
+/** Writes to stdout and waits until it is taken; a reader that went away rejects. */
+const written = (text: string) =>
+  new Promise<void>((resolve, reject) => {
+    process.stdout.write(text, (e) => (e ? reject(e) : resolve()));
+  });
 
 class Fail extends Error {
   constructor(
@@ -1118,11 +1123,13 @@ async function cmdRun({ v, pos }: Parsed): Promise<number> {
     value = isNew.fresh;
   }
   const news = isNew ? { new: isNew.fresh.length, of: (r.value as unknown[]).length, first: isNew.first } : {};
-  if (!plan) out({ ok: true, data: value ?? null, ...news, ...about });
-  else if (isNew && !isNew.fresh.length) out({ ok: true, rows: 0, ...news, ...about });
-  else {
+  if (!plan) await written(`${JSON.stringify({ ok: true, data: value ?? null, ...news, ...about })}\n`);
+  // no file for nothing new; rows on stdout are then no rows, and nothing else
+  else if (isNew && !isNew.fresh.length) {
+    if (plan.out !== undefined) out({ ok: true, rows: 0, ...news, ...about });
+  } else {
     const { text, rows } = render(value, plan.format);
-    if (plan.out === undefined) process.stdout.write(text);
+    if (plan.out === undefined) await written(text);
     else {
       writeExport(plan.out, text, plan.overwrite);
       out({ ok: true, out: plan.out, rows, ...news, ...about });

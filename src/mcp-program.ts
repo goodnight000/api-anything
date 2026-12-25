@@ -116,6 +116,8 @@ export function programRunner(deps: ProgramDeps) {
 
   /** Runs a program to its value, with what it logged and what was repaired on the way. */
   async function execute(code: string, input: Record<string, unknown>, fresh = false) {
+    if (JSON.stringify(input).length > INPUT_CHARS)
+      throw new ExportError(`input is over ${INPUT_CHARS} characters`, "pass less");
     const turns = new Turns(deps.width);
     const installed = new Map<string, Promise<string | undefined>>();
     const healed: Record<string, unknown>[] = [];
@@ -192,8 +194,6 @@ export function programRunner(deps: ProgramDeps) {
       );
     const code = known ? known.code : asked.code!;
     const input = { ...(known ? known.input : {}), ...asked.input };
-    if (JSON.stringify(input).length > INPUT_CHARS)
-      throw new ExportError(`input is over ${INPUT_CHARS} characters`, "pass less");
     const to = save === undefined ? undefined : target(save);
     const { r, about: ran } = await execute(code, input, fresh);
     if (!r.ok) return { ok: false, class: "error", reason: r.error, ...ran, next: "fix the program and run it again" };

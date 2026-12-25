@@ -3565,7 +3565,7 @@ independent alternative.
       to its end is kept, and one that takes another's name says `replaced`. A server names those it has in its
       instructions. `run --new` answers only the rows no earlier `--new` run with the same input had (`newRows`:
       hashes in `<name>.seen`, by the whole row or by `--key`), which is what a job run every week is for; the
-      record moves on only after the rows were printed or written, and a changed program starts it again.
+      record moves on only after the rows were taken or written, under a lock, and a changed program starts it again.
   - **`list_operations {sites}`** answers text, one line per read (`signature.ts`): `op({args}) -> what an answer
     looks like // what it is`, a param shared by several ops explained once. It is a third to a fifth of the JSON.
     What an answer looks like is the spec's `response.sample` (`sample.ts`): its first records with every word
