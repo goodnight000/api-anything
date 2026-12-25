@@ -77,3 +77,5 @@ Ignored evidence root: `bench/explore/state/discovery/meetup-discovery-qualified
 - Retained D navigation grounding: `574836f6112ff533d80a66fb4a435d5fbe692992dc6aa424b3a1659557a0886d`
 
 Parent owns registry/lint/type/count gates and acceptance of the PID receipt issue. No shared check or accepted addition count is claimed by this worker.
+
+The cold receipt serialized the response headers with `Object.fromEntries`, which keeps only the last `Set-Cookie`. It therefore shows `SIFT_SESSION_ID` and not the `MEETUP_BROWSER_ID` cookie set before it.

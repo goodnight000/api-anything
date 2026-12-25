@@ -177,7 +177,7 @@ print(Runner.run_sync(agent, "Top HN stories about sqlite").final_output)
 
 `openai_agents.tools(client, sites)` returns `FunctionTool`s, not in strict mode since most arguments
 are optional. With `writes=True`, a write tool needs the run's approval. The full script is
-[examples/python-agent.py](../examples/python-agent.py).
+[examples/integrations/openai-agents-sdk/agent.py](../examples/integrations/openai-agents-sdk/agent.py).
 
 Other frameworks (CrewAI, LlamaIndex, Pydantic AI, smolagents) take a function plus a JSON Schema in
 one form or another: build them from `client.tools(format="json_schema")` and `client.run_tool`, with

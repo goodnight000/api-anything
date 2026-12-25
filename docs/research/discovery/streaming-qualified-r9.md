@@ -2,7 +2,7 @@
 
 2026-10-26 UTC. **PASS for two worker-qualified public metadata operations**, pending the parent's receipt audit and focused registry gate. Saved `sites/netflix.json`, `sites/netflix.md`, `sites/disneyplus.json` and `sites/disneyplus.md`. Neither site is an integrated catalog addition yet.
 
-Worked on shared dirty branch `t3/reverse-engineer-high-leverage-apis`, source HEAD `f5bcd5b99716fde0c910cbdf63d02f63e9a722fd`. Read AGENTS.md, DESIGN.md, CONTRIBUTING.md, the repository API Anything skill, discovery runbook, current coordinator state, `streaming-source-prep-r1.md` and r8. The current state assigned only these two sites to this worker. Earlier remote source preparation supplied the exact title links and reserved held-out examples; all evidence below is fresh local r9 evidence. No nested delegation, source/dependency edits, shared state/runbook/catalog changes, git mutation or publication.
+Worked on shared dirty branch `t3/reverse-engineer-high-leverage-apis`, source HEAD `f5bcd5b99716fde0c910cbdf63d02f63e9a722fd`. Read AGENTS.md, DESIGN.md, CONTRIBUTING.md, the repository API Anything skill, discovery runbook, current coordinator state, the earlier streaming source preparation and r8. The current state assigned only these two sites to this worker. Earlier remote source preparation supplied the exact title links and reserved held-out examples; all evidence below is fresh local r9 evidence. No nested delegation, source/dependency edits, shared state/runbook/catalog changes, git mutation or publication.
 
 Evidence root is ignored `bench/explore/state/discovery/streaming-qualified-r9/`. Its `home`, `fresh-netflix` and `fresh-disneyplus` were absolute isolated API_ANYTHING_HOME paths. No everyday browser import, account login or private session was used.
 
@@ -95,7 +95,7 @@ Full SHA-256 values are kept here for audit; caller notes contain no provenance 
 | `bench/discovery/resource_gate.py` | `a6bb0f70e385196a6c4dbb71f884ad0e6693d067bb6f56fa2a253add162d1c08` |
 | `bench/discovery/capture-document.mjs` | `a5c2c869126c523e9a6c2dd950b35be146d4f9692afb805e521a4cff045e7663` |
 | `bench/explore/state/discovery/streaming-coordinator-r4/scout.mjs` | `4f93ed80fcde35e1af1018ef7c324a31536ade84bab50d786bf8b0a649b813a9` |
-| `docs/research/discovery/streaming-source-prep-r1.md` | `090e14cdb1e958443090c8c41c33dfbe76acd19a413ee54aff348fca2c285389` |
+| `docs/research/discovery/streaming-source-prep-r1.md` (since removed, in git history) | `090e14cdb1e958443090c8c41c33dfbe76acd19a413ee54aff348fca2c285389` |
 | Capture `cmvpfuhl116d1bb.json` | `fbbafb94c63a29b791181b57a056f6571d195b7caa1c7eff00500d57990a1b76` |
 | Captured document `cmvpfuhl116d1bb:1` body | `76f75f6d3fe4452e47e4ca07b6fd7de86bf03f67daabb910f2e5406c782e64d2` |
 | Capture `cmvpfvhbp4381e7.json` | `685051f637bc83b1b624e615d9f61301d915c6634e0b7f62cef3f590946eb080` |

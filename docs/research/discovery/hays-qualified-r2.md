@@ -6,7 +6,7 @@ Saved files: `sites/hays.json`, `sites/hays.md`. Only those assigned site files,
 
 ## Official access screen
 
-Read the prior primary-source screen in [global-recruiters-source-prep-r1.md](global-recruiters-source-prep-r1.md) before qualification, together with [hays-qualified-r1.md](hays-qualified-r1.md), AGENTS.md, DESIGN.md, CONTRIBUTING.md, the repository skill, discovery README and current Hays ledger entries. The official Hays applicant app, employer recruitment-technology ATS/VMS services and corporate partner/internal consultant tooling do not establish a readily usable anonymous posting-read API/MCP/feed contract. Access scheme and wider coverage remain unresolved. This is inherited source evidence, not a fresh exhaustive API-absence finding. No app, speculative API, account or partner service was invoked.
+Read the prior primary-source screen in [global-recruiters-source-prep-r1.md](global-recruiters-source-prep-r1.md) before qualification, together with the report of the first round, which ended without an operation, AGENTS.md, DESIGN.md, CONTRIBUTING.md, the repository skill, discovery README and current Hays ledger entries. The official Hays applicant app, employer recruitment-technology ATS/VMS services and corporate partner/internal consultant tooling do not establish a readily usable anonymous posting-read API/MCP/feed contract. Access scheme and wider coverage remain unresolved. This is inherited source evidence, not a fresh exhaustive API-absence finding. No app, speculative API, account or partner service was invoked.
 
 ## Operation and meaning
 

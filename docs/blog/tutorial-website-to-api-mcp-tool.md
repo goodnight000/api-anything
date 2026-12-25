@@ -52,6 +52,8 @@ Ask something like "What does Goodreads rate Piranesi?" The agent gets these too
 
 ## 4. Teach it a site it has never seen
 
+*As of December 24, 2026, this example no longer learns in one step. The same command works on its tag pages: `api-anything learn 'https://lobste.rs/t/{tag}' --args tag=python --args2 tag=rust --args3 tag=security`.*
+
 Take Lobsters. Its domain pages list the stories for a domain, at `https://lobste.rs/domains/github.com`. There is no bundled spec for it, so this is a clean test. I used a fresh home directory and `API_ANYTHING_LOCAL_ONLY=1` so nothing touched the shared catalog.
 
 ```sh

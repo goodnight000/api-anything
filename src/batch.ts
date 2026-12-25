@@ -1,18 +1,38 @@
 /** Bounded, ordered reads. Every attempt uses call()'s pacing, cool-downs and tier ladder. */
 import * as z from "zod";
-import { type CallOptions, type CallResult, call } from "./execute.js";
+import { type CallOptions, type CallResult, call, readsTogether } from "./execute.js";
+import { FILTER_OPS } from "./filter.js";
+import type { ResultView } from "./results.js";
 
 export const BATCH_MAX = 200;
 export const BATCH_CONCURRENCY = 4;
+/** The most signed-out reads of one site a batch runs at once: as many connections as a browser opens to a host. */
+export const SITE_WIDTH = 6;
 export const BatchItemSchema = z.object({
   id: z.union([z.string(), z.number()]).optional(),
   site: z.string().min(1),
   op: z.string().min(1),
   args: z.record(z.string(), z.unknown()).optional(),
   /** shapes this item's answer, as call_operation's view: checked by call() */
-  view: z.object({ fields: z.array(z.string()).optional(), maxChars: z.number().optional() }).optional(),
+  view: z
+    .object({
+      where: z
+        .array(
+          z.object({
+            field: z.union([z.string(), z.array(z.string())]),
+            op: z.string().describe(FILTER_OPS.join(", ")),
+            value: z.unknown().optional(),
+          }),
+        )
+        .optional(),
+      sort: z.string().optional(),
+      limit: z.number().optional(),
+      fields: z.array(z.string()).optional(),
+      maxChars: z.number().optional(),
+    })
+    .optional(),
 });
-export type BatchItem = z.infer<typeof BatchItemSchema>;
+export type BatchItem = Omit<z.infer<typeof BatchItemSchema>, "view"> & { view?: ResultView };
 export type BatchResult = CallResult & { id: string | number; site: string; op: string };
 
 export interface BatchOptions
@@ -28,8 +48,12 @@ export interface BatchOptions
     | "minIntervalMs"
     | "filesDir"
   > {
-  /** Default 1; at most 4, and only across different sites. */
+  /** How many different sites run at once: default 1; at most 4. */
   concurrency?: number;
+  /** How many signed-out reads of one site run at once (`readsTogether`), `minIntervalMs` unset: default 1; at most 6. */
+  siteWidth?: number;
+  /** whether item `index` is one value of an `each`: its record is a row to `view.where` (each.ts) */
+  oneRow?: (index: number) => boolean;
   /** Default 200; may only lower the cap. The whole batch is checked before any call. */
   maxItems?: number;
 }
@@ -57,10 +81,11 @@ function identity(value: unknown, index: number): Pick<BatchResult, "id" | "site
 /**
  * Yield one result per item, in input order; absent ids are 1-based positions. Invalid items fail
  * individually. Invalid bounds or an oversized batch throw before sending anything. Stopping
- * iteration starts no more calls, but lets the at most four already running finish.
+ * iteration starts no more calls, but lets those already running finish.
  */
 export async function* callReads(items: readonly BatchItem[], opts: BatchOptions = {}): AsyncGenerator<BatchResult> {
   const { concurrency = 1, maxItems = BATCH_MAX } = opts;
+  const siteWidth = Math.min(SITE_WIDTH, Math.max(1, Math.trunc(opts.siteWidth ?? 1) || 1));
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > BATCH_CONCURRENCY)
     throw new Error(`batch concurrency must be an integer from 1 to ${BATCH_CONCURRENCY}`);
   if (!Number.isInteger(maxItems) || maxItems < 1 || maxItems > BATCH_MAX)
@@ -90,7 +115,9 @@ export async function* callReads(items: readonly BatchItem[], opts: BatchOptions
         watch: opts.watch,
         minIntervalMs: opts.minIntervalMs,
         filesDir: opts.filesDir,
-        ...(parsed.data.view ? { view: parsed.data.view } : {}),
+        ...(parsed.data.view
+          ? { view: { ...(parsed.data.view as ResultView), ...(opts.oneRow?.(item.index) ? { oneRow: true } : {}) } }
+          : {}),
         allowWrites: false,
       });
       return {
@@ -116,18 +143,39 @@ export async function* callReads(items: readonly BatchItem[], opts: BatchOptions
     }
   };
 
-  const activeSites = new Set<string>();
+  // Case variants resolve to the same store key.
+  const siteOf = (item: { site: string }) => item.site.toLowerCase();
+  // asked before each start: an answer may have signed the session in
+  const mayOverlap = (item: { site: string; op: string }): boolean =>
+    opts.minIntervalMs === undefined && siteWidth > 1 && readsTogether(item.site, item.op);
+  /** the calls a site has running, and whether they are all ones that may overlap */
+  const active = new Map<string, { calls: number; overlap: boolean }>();
+  /** sites that refused a call or needed a browser for one: the rest of theirs go one at a time */
+  const oneAtATime = new Set<string>();
+  const startable = (item: { site: string; op: string }): boolean => {
+    const now = active.get(siteOf(item));
+    if (!now) return active.size < concurrency;
+    return now.overlap && now.calls < siteWidth && !oneAtATime.has(siteOf(item)) && mayOverlap(item);
+  };
   const running = new Map<number, Promise<{ index: number; result: BatchResult }>>();
   const finished = new Map<number, BatchResult>();
   let next = 0;
   try {
     while (next < count) {
-      while (running.size < concurrency) {
-        // Case variants resolve to the same store key. Keep that site's input order too.
-        const at = pending.findIndex((item) => !activeSites.has(item.site.toLowerCase()));
+      for (;;) {
+        // a site's calls start in input order: its first pending one is the only one that may start
+        const seen = new Set<string>();
+        const at = pending.findIndex((item) => {
+          const site = siteOf(item);
+          if (seen.has(site)) return false;
+          seen.add(site);
+          return startable(item);
+        });
         if (at < 0) break;
         const item = pending.splice(at, 1)[0]!;
-        activeSites.add(item.site.toLowerCase());
+        const now = active.get(siteOf(item));
+        if (now) now.calls++;
+        else active.set(siteOf(item), { calls: 1, overlap: !oneAtATime.has(siteOf(item)) && mayOverlap(item) });
         running.set(
           item.index,
           run(item).then((result) => ({ index: item.index, result })),
@@ -135,7 +183,9 @@ export async function* callReads(items: readonly BatchItem[], opts: BatchOptions
       }
       const { index, result } = await Promise.race(running.values());
       running.delete(index);
-      activeSites.delete(result.site.toLowerCase());
+      const site = siteOf(result);
+      if (result.class === "rate" || result.class === "blocked" || (result.tier ?? 1) > 1) oneAtATime.add(site);
+      if (!--active.get(site)!.calls) active.delete(site);
       finished.set(index, result);
       while (finished.has(next)) {
         const ready = finished.get(next)!;

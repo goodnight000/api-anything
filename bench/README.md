@@ -57,7 +57,7 @@ with the current checkout's installed dependencies. Each engine number is the me
 alternating round medians, with seven samples per round after warmup. Every workload asserts its
 output. The path baseline `a6f6403` is from before the second pass. Each path has three trials per
 revision and uses Chrome for Testing 156 where the scenario calls for it. The shared catalog
-was disabled. See the [performance audit](../docs/PERFORMANCE-AUDIT.md) for the original passes.
+was disabled. The [performance audit](../docs/PERFORMANCE-AUDIT.md) has the second pass and the later ones.
 
 | Engine workload | Before | Current |
 | --- | ---: | ---: |
@@ -142,8 +142,10 @@ scenario runs in a cgroup of its own), uses a localhost site, and takes the same
 medians. Calls are 5 s apart, as an agent's are, so it shows whether a browser is started again for each.
 
 `node --import tsx bench/import.mjs` measures a pinned import from disposable synthetic browser
-databases. Both scripts assert their results and use no real accounts or live websites. See
-[the audit](../docs/PERFORMANCE-AUDIT.md) for the before/after protocol and measured limits.
+databases, 15 samples after three warmups. These scripts assert their results and use no real accounts or live
+websites. To compare two revisions, build both, alternate them for three rounds and compare the medians of the
+round medians, as in [Reproduce the rerun](#reproduce-the-rerun). The [audit](../docs/PERFORMANCE-AUDIT.md) has
+what was measured and what was rejected.
 
 ## Popular-site results, 2026-10-31
 

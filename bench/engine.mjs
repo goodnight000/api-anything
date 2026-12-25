@@ -1,7 +1,7 @@
 // Offline engine latency, with assertions before timing and after each batch. No accounts or live sites.
 // node --import tsx bench/engine.mjs [--repo /path/to/baseline] [--samples 7]
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -217,23 +217,17 @@ try {
     const r = await call("bulk", "rows", { name: "bob" }, { maxTier: 1, minIntervalMs: 0 });
     retainedFullAnswer = typeof r.resultId === "string";
   }
-  await measure(
-    "cli-cold-localhost",
-    1,
-    async () => {
-      // Async child keeps the fixture's HTTP server responsive.
-      const { execFile } = await import("node:child_process");
-      return new Promise((accept, reject) =>
-        execFile(
-          process.execPath,
-          [join(repo, "dist/cli.js"), "call", "perf", "rows", "name=bob", "--max-tier", "1"],
-          { env: { ...process.env, API_ANYTHING_HOME: state } },
-          (error, stdout) => (error ? reject(error) : accept(JSON.parse(stdout))),
-        ),
-      );
-    },
-    checkCall,
-  );
+  // Async child keeps the fixture's HTTP server responsive.
+  const coldCall = (home) =>
+    new Promise((accept, reject) =>
+      execFile(
+        process.execPath,
+        [join(repo, "dist/cli.js"), "call", "perf", "rows", "name=bob", "--max-tier", "1"],
+        { env: { ...process.env, API_ANYTHING_HOME: home } },
+        (error, stdout) => (error ? reject(error) : accept(JSON.parse(stdout))),
+      ),
+    );
+  await measure("cli-cold-localhost", 1, () => coldCall(state), checkCall);
   // The workload above runs every process on one home, so each waits out the site's pacing slot that the
   // one before it took (about a second). A first call has no slot to wait for: each gets a home of its own,
   // copied before the clock starts from the seed, which no call has used.
@@ -244,23 +238,7 @@ try {
       homes.push(fresh);
     }
   let nextHome = 1;
-  await measure(
-    "cli-cold-first-call",
-    1,
-    async () => {
-      const { execFile } = await import("node:child_process");
-      const fresh = homes[nextHome++];
-      return new Promise((accept, reject) =>
-        execFile(
-          process.execPath,
-          [join(repo, "dist/cli.js"), "call", "perf", "rows", "name=bob", "--max-tier", "1"],
-          { env: { ...process.env, API_ANYTHING_HOME: fresh } },
-          (error, stdout) => (error ? reject(error) : accept(JSON.parse(stdout))),
-        ),
-      );
-    },
-    checkCall,
-  );
+  await measure("cli-cold-first-call", 1, () => coldCall(homes[nextHome++]), checkCall);
   assert.ok(summary.length, "no workload matched --only");
   console.log(
     JSON.stringify(

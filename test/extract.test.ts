@@ -135,6 +135,17 @@ test("getPath [*]: results split across sections (an ad section first) are all c
   assert.deepEqual(getPath({ a: [{ b: 1 }, { c: 2 }, { b: 3 }] }, "a[*].b"), [1, 3]);
 });
 
+test("[$path] is the key the item's own path holds", () => {
+  const item = { tags: { latest: "2.0" }, time: { "1.0": "old", "2.0": "new" }, gone: { latest: "9" } };
+  assert.equal(getPath(item, "time[$tags.latest]"), "new");
+  assert.equal(getPath({ a: [{ v: 1 }, { v: 2 }], n: 1 }, "a[$n].v"), 2);
+  assert.equal(getPath(item, "time[$gone.latest]"), undefined);
+  assert.equal(getPath(item, "time[$tags]"), undefined, "an object is no key");
+  assert.deepEqual(pick(item, ["published=time[$tags.latest]"]), { published: "new" });
+  assert.deepEqual(parsePath("time[$tags.latest]"), [{ key: "time" }, { keyAt: "tags.latest" }]);
+  assert.equal(parsePath("time[$]"), undefined);
+});
+
 test("lenient path reads the same through getPath and readPath(compile)", () => {
   const obj = { a: { b: 1 } };
   const path = "a..b";
