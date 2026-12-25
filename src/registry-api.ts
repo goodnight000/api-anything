@@ -20,7 +20,8 @@ export const MAX_SEARCH_QUERY = 200;
  * - archived: a candidate or degraded version with no ok report in 30 days, or a degraded one a newer live version replaced; never served (a live version is never archived)
  * - blocked: a maintainer's kill switch; never served
  */
-export type Status = "candidate" | "live" | "degraded" | "review" | "archived" | "blocked";
+export const STATUSES = ["candidate", "live", "degraded", "review", "archived", "blocked"] as const;
+export type Status = (typeof STATUSES)[number];
 
 /** A call's outcome as a report: the class of `CallResult`, with `wrong` for data an agent saw contradict the page. */
 export type Outcome = "ok" | "fail" | "wrong" | "auth" | "blocked" | "rate" | "input" | "error";
@@ -186,12 +187,6 @@ export interface ServedInterface {
   confirmations: number;
 }
 
-/** POST /v1/interfaces (signed): a site offers its own agent interface at `url`. */
-export interface InterfaceReport {
-  kind: "mcp" | "openapi";
-  url: string;
-}
-
 /** GET /v1/sites/:name */
 export interface ServedSite extends SiteContext {
   operations: ServedOp[];
@@ -201,7 +196,7 @@ export interface ServedSite extends SiteContext {
 /** One op in a search answer: enough to call it without another round trip. */
 export interface FoundOp {
   name: string;
-  /** `name(params) -> fields`, as `summarize` in registry.ts writes it */
+  /** `name(params) -> fields`, as `summarize` in search.ts writes it */
   signature: string;
   description?: string;
   status: Status;

@@ -506,18 +506,18 @@ function seedOf(g: Graph, query: string): Seed {
       const k = weight(w);
       const c = contains.get(w)!;
       if (n.kind === "site") {
-        bump(n.id, hit(w, label, 12, 6, 5, c), `${w} in the site's name`, w, true);
-        bump(n.id, k * hit(w, about, 3, 1, 5, c), `${w} in the site's description`, w);
+        bump(n.id, hit(w, label, 12, 6, c), `${w} in the site's name`, w, true);
+        bump(n.id, k * hit(w, about, 3, 1, c), `${w} in the site's description`, w);
       } else if (n.kind === "op") {
-        bump(n.id, k * hit(w, label, 6, 2.5, 5, c), `${w} in ${n.label}`, w, true);
+        bump(n.id, k * hit(w, label, 6, 2.5, c), `${w} in ${n.label}`, w, true);
         // An op's own description is its text too, but a word it shares with the site's name says
         // where it lives, not what it does: that is not a capability match.
-        const own = hit(w, about, 2, 0.8, 5, c);
+        const own = hit(w, about, 2, 0.8, c);
         bump(n.id, k * own, `${w} in ${n.label}'s description`, w, own > 0 && !site.includes(w));
       } else if (n.kind === "param") {
-        bump(n.id, hit(w, label, 2.5, 1, 5, c), `${w} is an arg of ${n.site}/${n.op}`, w, true);
+        bump(n.id, hit(w, label, 2.5, 1, c), `${w} is an arg of ${n.site}/${n.op}`, w, true);
       } else if (n.kind === "field") {
-        bump(n.id, hit(w, label, 2.5, 1, 5, c), `${w} is a field of ${n.label}`, w, true);
+        bump(n.id, hit(w, label, 2.5, 1, c), `${w} is a field of ${n.label}`, w, true);
       }
     }
   }
