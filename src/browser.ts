@@ -46,7 +46,7 @@ import { bodyOver, decodeBody, MAX_BODY_BYTES } from "./http.js";
 import { claim, lockPath } from "./lock.js";
 import { browserProxy, proxied } from "./proxy.js";
 import { SIGN_IN_AUTOCOMPLETE, SIGN_IN_REFUSAL } from "./secrets.js";
-import { sentLog } from "./sent.js";
+import { missing, sameRequest, sentLog } from "./sent.js";
 import { home, siteOf, writePrivate } from "./session.js";
 import type { Request as Hop } from "./spec.js";
 import { carriesField, isEventStream, STREAM_IDLE_MS, STREAM_MAX_MS, type StreamCut, streamCut } from "./stream.js";
@@ -1005,9 +1005,13 @@ type Handler = (route: Route) => unknown;
 /** how often a route was asked for in a context that runs share: each time can lose another run a request (sent.ts) */
 const routings = new WeakMap<BrowserContext, number>();
 export const routeAll = (ctx: BrowserContext, handler: Handler) => {
-  routings.set(ctx, (routings.get(ctx) ?? 0) + 1);
+  const count = () => void routings.set(ctx, (routings.get(ctx) ?? 0) + 1);
   return askAgain(
-    () => ctx.route("**/*", handler),
+    // before and after: a run that starts in between has it going in beside it too
+    () => {
+      count();
+      return ctx.route("**/*", handler).finally(count);
+    },
     () => ctx.unroute("**/*", handler),
   );
 };
@@ -1558,6 +1562,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   let ctx: BrowserContext;
   let page: Page;
   let tabs: Tabs | undefined;
+  let routedBefore: number;
   try {
     for (let fresh = false; ; fresh = true) {
       const opening = openBrowser(o);
@@ -1590,6 +1595,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
       };
       await routeAll(c, passOn);
     }
+    routedBefore = routings.get(ctx) ?? 0;
     page = await openTab(ctx);
   } catch (e) {
     release();
@@ -1740,7 +1746,6 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   const byReq = new Map<Request, Exchange>();
   const reads: Promise<unknown>[] = [];
   const pending = new Map<Request | Exchange, number>();
-  const routedBefore = routings.get(ctx) ?? 0;
   /** exchanges Playwright did not report, joined from the page's own session: its report can still come, late */
   const unreported = new Set<Exchange>();
   /** requests no answer will come to: they failed, or their page is gone */
@@ -1760,10 +1765,11 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   const record = (req: Request): Exchange => {
     let ex = byReq.get(req);
     if (!ex) {
-      ex = [...unreported].find((e) => e.request.method === req.method() && e.request.url === req.url());
+      const sent = describe(req);
+      ex = [...unreported].find((e) => sameRequest(e, sent));
       if (ex) unreported.delete(ex);
       else {
-        ex = { ...describe(req), id: exchanges.length + 1 };
+        ex = { ...sent, id: exchanges.length + 1 };
         exchanges.push(ex);
       }
       byReq.set(req, ex);
@@ -1953,40 +1959,42 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
    */
   const joinUnreported = async () => {
     if (intercept || (routings.get(ctx) ?? 0) === routedBefore) return 0;
-    let n = 0;
-    for (const p of own) {
-      const sent = (await within(Promise.resolve(streamTaps.get(p)), undefined))?.sent;
-      for (const s of sent?.missing(exchanges) ?? []) {
-        n++;
-        const ex: Exchange = {
-          id: exchanges.length + 1,
-          resourceType: s.resourceType,
-          request: s.request,
-          ...(s.redirected ? { redirected: true } : {}),
-        };
-        exchanges.push(ex);
-        unreported.add(ex);
-        pending.set(ex, Date.now());
-        lastActivity = Date.now();
-        bounded(
-          (async () => {
-            while (!s.ended && !dead.has(ex) && Date.now() < deadline) await sleep(50);
-            if (s.ended) {
-              const got = await sent!.read(s);
-              if (!ex.response) Object.assign(ex, got);
-              if (got.failed) dead.add(ex);
-            }
-            if (pending.delete(ex)) lastActivity = Date.now();
-          })(),
-        );
-      }
+    const left = () => Math.max(0, deadline - Date.now());
+    const logs = await Promise.all([...own].map((p) => within(Promise.resolve(streamTaps.get(p)), undefined, left())));
+    const lost = missing(
+      logs.flatMap((t) => t?.sent ?? []),
+      exchanges,
+    );
+    for (const s of lost) {
+      const ex: Exchange = {
+        id: exchanges.length + 1,
+        resourceType: s.resourceType,
+        request: s.request,
+        ...(s.redirected ? { redirected: true } : {}),
+      };
+      exchanges.push(ex);
+      unreported.add(ex);
+      pending.set(ex, Date.now());
+      lastActivity = Date.now();
+      const answer = async () => {
+        while (!s.ended && !dead.has(ex) && !isEventStream(s.response?.contentType) && left()) await sleep(50);
+        if (isEventStream(s.response?.contentType)) ex.response = { ...s.response!, truncated: streamCut("unread", 0) };
+        else if (s.ended) {
+          const got = await s.read();
+          if (!ex.response) Object.assign(ex, got);
+          if (got.failed) dead.add(ex);
+        }
+        unreported.delete(ex);
+        if (pending.delete(ex)) lastActivity = Date.now();
+      };
+      bounded(answer());
     }
-    return n;
+    return lost.length;
   };
   const idle = async (capMs = timeout) => {
     const end = Math.min(deadline, Date.now() + capMs);
     do while (Date.now() < end && !quiet()) await sleep(50);
-    while (await joinUnreported());
+    while ((await joinUnreported()) && Date.now() < end);
   };
   const answered = () => exchanges.some((e) => o.match!(e) && (e.response || e.aborted));
   /** sent, and still without an answer that was read; an event stream is read to its own bounds instead */

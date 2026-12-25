@@ -7,16 +7,38 @@
 import type { CDPSession } from "playwright-core";
 import type { Exchange } from "./types.js";
 
-type Sent = Pick<Exchange, "resourceType" | "request" | "response" | "redirected" | "failed"> & {
-  id: string;
+export type Sent = Pick<Exchange, "resourceType" | "request" | "response" | "redirected" | "failed"> & {
   ended: boolean;
+  /** what it sent, and the answer it got; without one when it failed */
+  read(): Promise<Pick<Exchange, "request" | "response" | "failed">>;
 };
 
 const lower = (headers: Record<string, string>) =>
   Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), String(v)]));
-const keyOf = (r: { method: string; url: string }) => `${r.method} ${r.url}`;
 
-export function sentLog(cdp: Pick<CDPSession, "on" | "send">) {
+type Asked = Pick<Exchange, "resourceType" | "request">;
+const sameAddress = (a: Asked, b: Asked) =>
+  a.request.url === b.request.url && a.request.method === b.request.method && a.resourceType === b.resourceType;
+/** Whether two are the same data request, as far as what was sent tells. */
+export const sameRequest = (a: Asked, b: Asked) =>
+  sameAddress(a, b) && (a.request.body ?? "") === (b.request.body ?? "");
+
+/** The requests of `sent` that are not among `reported`, each as often as it is missing there. */
+export function missing(sent: Sent[], reported: Exchange[]): Sent[] {
+  const lost = [...sent];
+  let rest = reported.filter((e) => e.resourceType === "xhr" || e.resourceType === "fetch");
+  // by address alone second: a compressed body is reported decoded, and a large one may not be told here
+  for (const same of [sameRequest, sameAddress])
+    rest = rest.filter((e) => {
+      const at = lost.findIndex((s) => same(s, e));
+      if (at >= 0) lost.splice(at, 1);
+      return at < 0;
+    });
+  return lost;
+}
+
+/** Every data request the session's page sends from now on, in order. */
+export function sentLog(cdp: Pick<CDPSession, "on" | "send">): Sent[] {
   const all: Sent[] = [];
   /** the hop each request is at */
   const latest = new Map<string, Sent>();
@@ -38,11 +60,20 @@ export function sentLog(cdp: Pick<CDPSession, "on" | "send">) {
     }
     const { method, url, headers, postData } = e.request;
     const s: Sent = {
-      id: e.requestId,
       resourceType: e.type.toLowerCase(),
       request: { method, url, headers: lower(headers), ...(postData === undefined ? {} : { body: postData }) },
       ...(e.redirectResponse ? { redirected: true } : {}),
       ended: false,
+      async read() {
+        const { request, response, failed } = s;
+        // a redirect has no body, and what went on the wire since is the next hop's
+        if (latest.get(e.requestId) !== s) return { request, response };
+        const sent = { ...request, headers: { ...request.headers, ...wire.get(e.requestId) } };
+        if (failed) return { request: sent, failed };
+        const r = await cdp.send("Network.getResponseBody", { requestId: e.requestId }).catch(() => undefined);
+        const body = r && (r.base64Encoded ? Buffer.from(r.body, "base64").toString("utf8") : r.body);
+        return { request: sent, ...(response ? { response: { ...response, body } } : {}) };
+      },
     };
     latest.set(e.requestId, s);
     all.push(s);
@@ -61,25 +92,5 @@ export function sentLog(cdp: Pick<CDPSession, "on" | "send">) {
   cdp.on("Network.loadingFinished", (e) => end(e.requestId));
   cdp.on("Network.loadingFailed", (e) => end(e.requestId, e.errorText || "failed"));
 
-  return {
-    /** the requests sent that are not among `reported`, each as often as it is missing there */
-    missing(reported: Exchange[]): Sent[] {
-      const left = new Map<string, number>();
-      for (const e of reported) left.set(keyOf(e.request), (left.get(keyOf(e.request)) ?? 0) + 1);
-      return all.filter((s) => {
-        const n = left.get(keyOf(s.request)) ?? 0;
-        left.set(keyOf(s.request), n - 1);
-        return n <= 0;
-      });
-    },
-    /** what a request sent, and the answer it got; without one when it failed */
-    async read(s: Sent): Promise<Pick<Exchange, "request" | "response" | "failed">> {
-      const request = { ...s.request, headers: { ...s.request.headers, ...wire.get(s.id) } };
-      if (s.failed) return { request, failed: s.failed };
-      if (latest.get(s.id) !== s) return { request, response: s.response }; // a redirect has no body
-      const r = await cdp.send("Network.getResponseBody", { requestId: s.id }).catch(() => undefined);
-      const body = r && (r.base64Encoded ? Buffer.from(r.body, "base64").toString("utf8") : r.body);
-      return { request, ...(s.response ? { response: { ...s.response, body } } : {}) };
-    },
-  };
+  return all;
 }
