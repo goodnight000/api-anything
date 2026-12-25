@@ -10,6 +10,14 @@ Every release is on [npm](https://www.npmjs.com/package/api-anything). The check
 - **Paste a page's address and get its answer.** `call <url>` stopped and listed the choices when several operations read the page, which is so on 110 of the 200 sites. It now calls the likeliest one (a GitHub repository, not its languages; the jobs, not their count) and gives the commands of the others in `resolved.also`. `resolve <url>`, `find_sites` and `find_context` list the likeliest first.
 - An address copied from the browser works with the page's title in it: `goodreads.com/book/show/35959740-circe`, `store.steampowered.com/app/504230/Celeste/`, `stackoverflow.com/questions/11227809/why-is-...`.
 
+### Fixed
+
+- **Learning on a slow machine or site no longer saves the page in place of its data request.** When that request took more than about 3 s to answer, `add` ended without it and saved the page, and every call then answered `ok` with no data. It now waits for the answer, up to the run's 30 s, and for the request the page sends because of it. If none is read it saves nothing and says which request went unanswered.
+- `add --pick` learns from the request that has the picked fields, as `--extract` already did, not from the best-ranked one whatever it holds.
+- `add` refuses `--extract` or `--pick` on a page or text, which they cannot read, instead of saving an operation that always answers `ok` with no data.
+- A browser call or a repair waits for the operation's own request when it takes more than about 3 s to answer.
+- A call made from inside a browser page no longer fails when the site answers with a redirect while requests in that page are being watched: for a call that sends no cookies, a site whose front page leads to another address, a browser behind `API_ANYTHING_PROXY`, or a call beside a learning run. It ended with "its answer was not seen, so where it leads is unknown", and a redirected write was reported as one that may have run (#406).
+
 ## 0.12.0, 2026-12-25
 
 Agents do much more with each step. Restart your agent after updating, so that it sees the new tools. As before, the sites that came with an older version change only with the update.
@@ -81,7 +89,6 @@ Update to get the deeper versions of sites you already have. An install keeps it
 - Cookies imported from Firefox 142 and later keep their real expiry (#417, thanks @abhiishek-sharma).
 - `clinicaltrials` answers again: the site refused the requests it used. It now has status, phase and place filters.
 - `greenhouse.listJobs` finds the jobs of companies whose board leads to their own careers page (Stripe, Databricks, Airbnb).
-- A call made from inside a browser page no longer fails when the site answers with a redirect while requests in that page are being watched: for a call that sends no cookies, a site whose front page leads to another address, a browser behind `API_ANYTHING_PROXY`, or a call beside a learning run. It ended with "its answer was not seen, so where it leads is unknown", and a redirected write was reported as one that may have run (#406).
 
 ## 0.10.1, 2026-12-23
 

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { browserAvailable, closeBrowser } from "../src/browser.js";
 import { call } from "../src/execute.js";
-import { addOperation, type CaptureFile, refPart } from "../src/heal.js";
+import { addOperation, type CaptureFile, loadCapture, refPart } from "../src/heal.js";
 import { parseSite } from "../src/spec.js";
 import { loadSite, markStale, saveSite, staleMark } from "../src/store.js";
 import type { Exchange } from "../src/types.js";
@@ -177,6 +177,147 @@ describe("add: what it refuses to save, and what it doubts", () => {
       /refusing to save .*sign-in page.*api-anything login '[^']+\/stores\?city=x' --site walled-add, then add again/,
     );
     assert.equal(loadSite("walled-add"), undefined);
+  });
+
+  test("the page is not learned in place of its request whose answer was not read", async () => {
+    // the page's address carries the example too, so it is the one candidate left
+    const unread = async (response?: Exchange["response"]) => {
+      const capture = await captureOf(fx, "/stores?city=Sydney", "/api/stores?city=Sydney");
+      capture.exchanges[1] = { ...capture.exchanges[1]!, response };
+      return capture;
+    };
+    const lost = { status: 200, headers: {}, contentType: "application/json" };
+    const add = (capture: CaptureFile, over: Partial<Parameters<typeof addOperation>[0]> = {}) =>
+      addOperation({
+        site: "unread",
+        op: "near",
+        examples: [{ city: "Sydney" }],
+        from: { capture },
+        response: { extract: "stores" },
+        ...over,
+      });
+    const said = (why: RegExp) => (e: Error) => {
+      assert.match(e.message, /The page sent GET \/api\/stores, but its answer was not read/);
+      assert.match(e.message, why);
+      assert.match(e.message, /capture the page again/);
+      return true;
+    };
+    await assert.rejects(add(await unread()), said(/none came before the run ended/));
+    await assert.rejects(add(await unread(lost)), said(/the browser gave no body for it/));
+    await assert.rejects(add(await unread(), { response: { pick: ["name"] } }), said(/none came/));
+    // pinned: the op's own request, and nothing was learned about its answer
+    await assert.rejects(add(await unread(), { response: {}, match: { path: "/api/stores" } }), said(/none came/));
+    assert.equal(loadSite("unread"), undefined, "nothing was saved");
+
+    // no recipe says what the answer is, so the page may be it: saved, and the add says what it did not see
+    const r = await add(await unread(), { response: {} });
+    assert.ok(
+      r.warnings.some((w) => /The page sent GET \/api\/stores, but its answer was not read/.test(w)),
+      r.warnings.join(" | "),
+    );
+  });
+
+  test("a recipe the data request does not have is saved with both doubts, not blamed on another request", async () => {
+    const add = async (site: string, other: Partial<Exchange>) => {
+      const capture = await captureOf(fx, "/stores?city=Sydney", "/api/stores?city=Sydney");
+      const request = { method: "GET", url: `${fx.url}/api/hint?city=Sydney`, headers: {} };
+      capture.exchanges.push({ id: 3, resourceType: "fetch", request, ...other });
+      const r = await addOperation({
+        site,
+        op: "near",
+        examples: [{ city: "Sydney" }],
+        from: { capture },
+        response: { extract: "store" },
+      });
+      assert.equal(new URL(r.operation.request.url).pathname, "/api/stores");
+      const said = r.warnings.join(" | ");
+      assert.match(
+        said,
+        /extract path "store" missing\. Fix --extract.*but its answer was not read/,
+        "the recipe first",
+      );
+      return said;
+    };
+    // the page took it back, as a typeahead does: nothing was slow
+    const cancelled = await add("typo-cancelled", { failed: "net::ERR_ABORTED" });
+    assert.match(cancelled, /GET \/api\/hint, but its answer was not read \(it failed or the page cancelled it/);
+    assert.doesNotMatch(cancelled, /slow/);
+    assert.match(await add("typo-open", {}), /GET \/api\/hint, but its answer was not read \(none came/);
+  });
+
+  test("a recipe for JSON is not saved on a page, where every call would answer ok with no data", async () => {
+    const capture = await captureOf(fx, "/stores?city=Sydney", "/api/stores?city=Sydney");
+    capture.exchanges.pop();
+    await assert.rejects(
+      addOperation({
+        site: "page-only",
+        op: "near",
+        examples: [{ city: "Sydney" }],
+        from: { capture },
+        response: { extract: "stores" },
+      }),
+      /was not saved: --extract and --pick read JSON, and request 1 \(GET \/stores\) answered with a page/,
+    );
+    assert.equal(loadSite("page-only"), undefined);
+  });
+
+  test("a page picked by its id is refused naming the request that went unread, as learn_site picks it", async () => {
+    const capture = await captureOf(fx, "/stores?city=Sydney", "/api/stores?city=Sydney");
+    capture.exchanges[1] = { ...capture.exchanges[1]!, response: undefined };
+    await assert.rejects(
+      addOperation({
+        site: "page-picked",
+        op: "near",
+        examples: [{ city: "Sydney" }],
+        from: { capture, id: 1 },
+        response: { extract: "stores" },
+      }),
+      /read JSON, and request 1 .*The page sent GET \/api\/stores, but its answer was not read \(none came/,
+    );
+  });
+
+  test("a JSON recipe on a challenge or a throttled page still says what to do about that", async () => {
+    const add = async (status: number, headers: Record<string, string>, body: string) => {
+      const capture = await captureOf(fx, "/stores?city=Sydney", "/api/stores?city=Sydney");
+      const response = { status, headers: { "content-type": "text/html", ...headers }, body, contentType: "text/html" };
+      capture.exchanges = [{ ...capture.exchanges[0]!, response }];
+      return addOperation({
+        site: "walled-json",
+        op: "near",
+        examples: [{ city: "Sydney" }],
+        from: { capture },
+        response: { extract: "stores" },
+      });
+    };
+    const wall = "<html><head><title>Just a moment...</title></head></html>";
+    await assert.rejects(add(403, { "cf-mitigated": "challenge" }, wall), /is blocked.*api-anything login .*--window/);
+    await assert.rejects(add(429, {}, "<html><body>Too many requests</body></html>"), /is rate.*Wait a few minutes/);
+  });
+
+  test("a write is learned from the request that was stopped, whatever a recipe reads in a read beside it", async () => {
+    const capture = await captureOf(fx, "/chat?to=alice99", "/api/stores?city=alice99");
+    const body = JSON.stringify({ id: "77881234", name: "alice99" });
+    const response = { status: 200, headers: {}, body, contentType: "application/json" };
+    const headers = { "content-type": "application/json" };
+    const sent = JSON.stringify({ to: "alice99", text: "hello there" });
+    capture.write = true;
+    capture.exchanges[1] = { ...capture.exchanges[1]!, response };
+    capture.exchanges.push({
+      id: 3,
+      resourceType: "fetch",
+      request: { method: "POST", url: `${fx.url}/api/send`, headers, body: sent },
+      aborted: true,
+    });
+    const r = await addOperation({
+      site: "picked-write",
+      op: "send",
+      write: true,
+      examples: [{ to: "alice99", text: "hello there" }],
+      from: { capture },
+      response: { pick: ["id"] },
+    });
+    assert.equal(new URL(r.operation.request.url).pathname, "/api/send");
+    assert.equal(r.operation.readOnly, false);
   });
 
   test("a sign-in or challenge hint names the page as typed, never a captured request's signed address", async () => {
@@ -572,6 +713,207 @@ fetch("/api/search?${key}="+encodeURIComponent(p.get("q"))+"&page="+encodeURICom
     assert.match(again.reason ?? "", /stale/);
     assert.ok(between > loads);
     assert.equal(fx.pageLoads, between, "no browser run while stale (the trigger never answered either)");
+  });
+
+  // Longer than a run waits for a page whose requests it knows nothing about (a request open for 3 s is
+  // taken for a long poll), and well inside the run's budget.
+  const SLOW_MS = 8000;
+
+  test("the page's request is learned though its answer comes late, not the page", async () => {
+    let first = true;
+    const { server, base } = await serve((req, res) => {
+      const u = new URL(req.url!, "http://x");
+      if (!u.pathname.startsWith("/api/")) {
+        res.writeHead(200, { "content-type": "text/html" });
+        return void res.end(
+          '<script>fetch("/api/search?q="+new URLSearchParams(location.search).get("q")).then((r) => r.json())</script>',
+        );
+      }
+      const answer = () =>
+        res
+          .writeHead(200, { "content-type": "application/json" })
+          .end(JSON.stringify({ results: [{ q: u.searchParams.get("q") }] }));
+      setTimeout(answer, first ? SLOW_MS : 0);
+      first = false;
+    });
+    servers.push(server);
+    const { operation } = await addOperation({
+      site: "late",
+      op: "search",
+      trigger: { url: `${base}/s?q={q}` },
+      examples: [{ q: "hello" }, { q: "world" }],
+      response: { extract: "results" },
+    });
+    assert.equal(new URL(operation.request.url).pathname, "/api/search");
+    assert.deepEqual((await call("late", "search", { q: "cats" }, fast)).data, [{ q: "cats" }]);
+  });
+
+  /** Learn a page whose script is `script` (`q`: its search); `late` answers `SLOW_MS` late the first time, `hung` never. */
+  const learnPage = async (
+    site: string,
+    script: string,
+    answers: Record<string, (u: URL) => unknown>,
+    response: { extract?: string; pick?: string[] },
+    { late = [], hung = "" }: { late?: string[]; hung?: string },
+  ) => {
+    const slow = new Set(late);
+    const { server, base } = await serve((req, res) => {
+      const u = new URL(req.url!, "http://x");
+      if (u.pathname === hung) return;
+      const body = answers[u.pathname];
+      if (!body) {
+        res.writeHead(200, { "content-type": "text/html" });
+        return void res.end(
+          `<script>const q = new URLSearchParams(location.search).get("q");
+const get = (path) => fetch(path).then((r) => r.json());
+${script}</script>`,
+        );
+      }
+      const answer = () => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body(u)));
+      setTimeout(answer, slow.delete(u.pathname) ? SLOW_MS : 0);
+    });
+    servers.push(server);
+    const r = await addOperation({
+      site,
+      op: "search",
+      trigger: { url: `${base}/page?q={q}` },
+      examples: [{ q: "hello" }, { q: "world" }],
+      response,
+    });
+    return { ...r, learned: new URL(r.operation.request.url).pathname };
+  };
+  // without a few words an answer this small is taken for an acknowledgement
+  const ABOUT = "one of the things this search is for";
+  const found = (u: URL) => ({ data: [{ name: u.searchParams.get("q"), about: ABOUT }] });
+
+  test("an answer that is not the op's does not end the wait for the one that is, whatever the recipe reads in it", async () => {
+    const both = 'get("/api/session"); get("/api/search?q=" + q);';
+    const extract = await learnPage(
+      "beside-extract",
+      both,
+      { "/api/session": () => ({ data: { user: null } }), "/api/search": found },
+      { extract: "data" },
+      { late: ["/api/search"] },
+    );
+    assert.equal(extract.learned, "/api/search");
+    assert.deepEqual((await call("beside-extract", "search", { q: "cats" }, fast)).data, [
+      { name: "cats", about: ABOUT },
+    ]);
+  });
+
+  test("an answer without the picked field does not end the wait for the one that has it", async () => {
+    const pick = await learnPage(
+      "beside-pick",
+      'get("/api/session"); get("/api/search?q=" + q);',
+      { "/api/session": () => ({ user: null }), "/api/search": (u) => ({ name: u.searchParams.get("q") }) },
+      { pick: ["name"] },
+      { late: ["/api/search"] },
+    );
+    assert.equal(pick.learned, "/api/search");
+    assert.deepEqual((await call("beside-pick", "search", { q: "cats" }, fast)).data, { name: "cats" });
+  });
+
+  // The data request carries no example value, only an id that another answer looked up.
+  for (const [site, late, what] of [
+    ["led-to", "/api/lookup", "the request that a late answer leads to is learned, not the late one"],
+    ["led-to-late", "/api/items", "a data request reached by a looked-up id is waited for too"],
+  ] as const)
+    test(what, async () => {
+      const ids: Record<string, string> = { hello: "48213377", world: "90512264", cats: "73350918" };
+      const r = await learnPage(
+        site,
+        // it shows what it looked up first
+        'get("/api/lookup?q=" + q).then((r) => setTimeout(() => get("/api/items?id=" + r.id), 200));',
+        {
+          "/api/lookup": (u) => ({ id: ids[u.searchParams.get("q")!] }),
+          "/api/items": (u) => ({ items: [{ of: u.searchParams.get("id"), about: ABOUT }] }),
+        },
+        { extract: "items" },
+        { late: [late] },
+      );
+      assert.equal(r.learned, "/api/items");
+      assert.deepEqual((await call(site, "search", { q: "cats" }, fast)).data, [{ of: "73350918", about: ABOUT }]);
+    });
+
+  test("an empty list is the answer: a run does not wait for a long poll beside it", async () => {
+    const r = await learnPage(
+      "empty",
+      'get("/api/search?q=" + q); get("/api/poll?q=" + q);',
+      { "/api/search": () => ({ data: [], message: "nothing here is what this search is for" }) },
+      { extract: "data" },
+      { hung: "/api/poll" },
+    );
+    assert.equal(r.learned, "/api/search");
+    assert.deepEqual(
+      r.captures.map((id) => loadCapture(id).wait?.ended),
+      ["quiet", "quiet"],
+    );
+    // it may as well be a sign of the wrong request, so the add names the other
+    assert.ok(
+      r.warnings.some((w) => /GET \/api\/poll, but its answer was not read/.test(w)),
+      r.warnings.join(" | "),
+    );
+  });
+
+  test("a request the page cancelled does not hide that the recipe is wrong", async () => {
+    const r = await learnPage(
+      "cancelled",
+      'get("/api/search?q=" + q); const c = new AbortController(); fetch("/api/hint?q=" + q, { signal: c.signal }).catch(() => {}); setTimeout(() => c.abort(), 200);',
+      { "/api/search": found },
+      { extract: "dat" },
+      { hung: "/api/hint" },
+    );
+    assert.equal(r.learned, "/api/search");
+    assert.ok(
+      r.warnings.some((w) => /extract path "dat" missing/.test(w)),
+      r.warnings.join(" | "),
+    );
+    assert.ok(
+      r.warnings.some((w) =>
+        /GET \/api\/hint, but its answer was not read \(it failed or the page cancelled it/.test(w),
+      ),
+      r.warnings.join(" | "),
+    );
+  });
+
+  test("a tier-3 call waits for its own request's late answer", async () => {
+    const { server, base } = await serve((req, res) => {
+      const u = new URL(req.url!, "http://x");
+      if (u.pathname.startsWith("/api/"))
+        return void setTimeout(
+          () =>
+            res
+              .writeHead(200, { "content-type": "application/json" })
+              .end(JSON.stringify({ data: [{ q: u.searchParams.get("q") }] })),
+          SLOW_MS,
+        );
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end(
+        '<script>fetch("/api/slow?q="+new URLSearchParams(location.search).get("q")).then((r) => r.json())</script>',
+      );
+    });
+    servers.push(server);
+    saveSite(
+      parseSite({
+        name: "slow",
+        baseUrl: base,
+        operations: [
+          {
+            name: "op",
+            readOnly: true,
+            minTier: 3,
+            request: { method: "GET", url: `${base}/api/slow?q=alice`, headers: {} },
+            slots: [{ param: "q", at: ["query:q"] }],
+            params: [{ name: "q", example: "alice" }],
+            match: { method: "GET", path: "/api/slow" },
+            trigger: { url: `${base}/page?q={q}` },
+            response: { extract: "data" },
+          },
+        ],
+      }),
+    );
+    const r = await call("slow", "op", { q: "bob" }, fast);
+    assert.deepEqual([r.ok, r.tier, r.data], [true, 3, [{ q: "bob" }]], JSON.stringify(r));
   });
 
   test("a tier-3 op's heal candidate is validated by replaying it, not by rerunning the site's trigger", async () => {
