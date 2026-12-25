@@ -3,6 +3,9 @@
   "displayName": "Python Package Index",
   "baseUrl": "https://pypi.org",
   "description": "Public Python project metadata, release history and release files from PyPI project pages.",
+  "pace": {
+    "burst": 60
+  },
   "operations": [
     {
       "name": "getProject",

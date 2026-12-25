@@ -17,7 +17,7 @@ and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELE
 
 ### Changed
 
-- **Batches are many times faster.** Up to six reads of a site run side by side, and the first 20 go without a wait (it was one at a time, and five), when you are not signed in to it and it sets no limit of its own. The rate over a longer time is what it was, about one a second. On one busy machine, thirty npm packages took 55 s and now take 2 to 17 s, and nineteen trials took 18 s and now take 0.5 to 3 s.
+- **Batches are many times faster.** Up to six reads of a site run side by side, and the first 20 go without a wait (it was one at a time, and five), when you are not signed in to it and it sets no limit of its own. The rate over a longer time is what it was, about one a second, and sites that publish a stricter limit keep it (Crossref and crates.io: one request at a time). On one busy machine, thirty npm packages took 55 s and now take 2 to 17 s, and nineteen trials took 18 s and now take 0.5 to 3 s.
 - Large JSON answers are read several times faster: numbers are only checked one by one when one is too long for JavaScript.
 - The MCP server's own tool descriptions are half as long, which every session pays for.
 - `list_operations` no longer lists fields a second time to say their type is unknown.

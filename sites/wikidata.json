@@ -3,6 +3,9 @@
   "displayName": "Wikidata",
   "baseUrl": "https://www.wikidata.org",
   "description": "Public Wikidata entity search, selected item claims, and English label resolution.",
+  "pace": {
+    "burst": 5
+  },
   "operations": [
     {
       "name": "searchEntities",

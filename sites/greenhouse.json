@@ -3,6 +3,9 @@
   "displayName": "Greenhouse job boards",
   "baseUrl": "https://job-boards.greenhouse.io",
   "description": "Open jobs of any company that hires through Greenhouse, including those that show them on their own careers page: search by word, department or office, with posting dates, full descriptions and pay ranges.",
+  "pace": {
+    "burst": 60
+  },
   "operations": [
     {
       "name": "getJob",

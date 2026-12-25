@@ -3,6 +3,9 @@
   "displayName": "ClinicalTrials.gov",
   "baseUrl": "https://clinicaltrials.gov",
   "description": "Search the US registry of clinical studies by condition, treatment, place, status and phase, and read records, sites, outcomes and posted results.",
+  "pace": {
+    "burst": 40
+  },
   "operations": [
     {
       "name": "searchStudies",

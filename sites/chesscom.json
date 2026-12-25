@@ -3,6 +3,9 @@
   "displayName": "Chess.com",
   "baseUrl": "https://www.chess.com",
   "description": "Public Chess.com data: a player's profile, ratings and records, their games month by month with results and openings, their tournaments, the leaderboards and the daily puzzle.",
+  "pace": {
+    "minIntervalMs": 1000
+  },
   "operations": [
     {
       "name": "getPlayer",

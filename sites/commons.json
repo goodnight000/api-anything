@@ -3,6 +3,9 @@
   "displayName": "Wikimedia Commons",
   "baseUrl": "https://commons.wikimedia.org",
   "description": "Public Wikimedia Commons image search, file pages and category galleries.",
+  "pace": {
+    "burst": 5
+  },
   "operations": [
     {
       "name": "searchMedia",

@@ -3,6 +3,9 @@
   "displayName": "MusicBrainz",
   "baseUrl": "https://musicbrainz.org",
   "description": "Search public artists, releases and recordings, and inspect artist and release pages.",
+  "pace": {
+    "minIntervalMs": 1000
+  },
   "operations": [
     {
       "name": "searchArtists",

@@ -3,6 +3,9 @@
   "displayName": "Hacker News",
   "baseUrl": "https://news.ycombinator.com",
   "description": "Hacker News front page (HTML) and story search via the Algolia index behind hn.algolia.com. Public, logged out.",
+  "pace": {
+    "burst": 5
+  },
   "operations": [
     {
       "name": "frontPage",

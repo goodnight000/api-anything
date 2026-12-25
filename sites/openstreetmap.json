@@ -3,6 +3,9 @@
   "displayName": "OpenStreetMap",
   "baseUrl": "https://www.openstreetmap.org",
   "description": "Reverse-geocode coordinates and get driving, walking, and cycling directions using OpenStreetMap's public map.",
+  "pace": {
+    "minIntervalMs": 1000
+  },
   "operations": [
     {
       "name": "reverseGeocode",

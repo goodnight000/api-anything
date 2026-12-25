@@ -3,6 +3,9 @@
   "displayName": "Open Food Facts",
   "baseUrl": "https://world.openfoodfacts.org",
   "description": "Look up public food product information by barcode.",
+  "pace": {
+    "burst": 10
+  },
   "operations": [
     {
       "name": "getProduct",

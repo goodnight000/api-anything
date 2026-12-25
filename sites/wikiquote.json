@@ -3,6 +3,9 @@
   "displayName": "English Wikiquote",
   "baseUrl": "https://en.wikiquote.org",
   "description": "Public English Wikiquote title suggestions, selected quotation list items and the current quote of the day.",
+  "pace": {
+    "burst": 5
+  },
   "operations": [
     {
       "name": "searchPages",

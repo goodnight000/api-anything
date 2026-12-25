@@ -3,6 +3,9 @@
   "displayName": "PubMed",
   "baseUrl": "https://pubmed.ncbi.nlm.nih.gov",
   "description": "Search biomedical literature in PubMed and PubMed Central, read abstracts and open-access full text, and follow citations, references and similar articles.",
+  "pace": {
+    "burst": 3
+  },
   "operations": [
     {
       "name": "searchArticles",

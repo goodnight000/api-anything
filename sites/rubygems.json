@@ -3,6 +3,9 @@
   "displayName": "RubyGems",
   "baseUrl": "https://rubygems.org",
   "description": "Ruby gems: search, latest version, licences, release history, dependencies of any version, downloads and reverse dependencies.",
+  "pace": {
+    "burst": 10
+  },
   "operations": [
     {
       "name": "searchGems",

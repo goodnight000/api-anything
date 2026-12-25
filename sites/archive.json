@@ -3,6 +3,9 @@
   "displayName": "Internet Archive",
   "baseUrl": "https://archive.org",
   "description": "Search Internet Archive items and inspect Wayback Machine capture summaries without an account.",
+  "pace": {
+    "burst": 5
+  },
   "operations": [
     {
       "name": "searchItems",

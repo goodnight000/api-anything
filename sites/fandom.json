@@ -3,6 +3,9 @@
   "displayName": "Fandom",
   "baseUrl": "https://www.fandom.com",
   "description": "Fandom's fan wikis (games, films, series, anime, books): find a wiki, search pages on one wiki or all, and read pages, infoboxes and categories of the Star Wars, One Piece, Marvel and Minecraft wikis.",
+  "pace": {
+    "burst": 5
+  },
   "operations": [
     {
       "name": "searchWikis",

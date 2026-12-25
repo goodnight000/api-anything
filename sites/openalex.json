@@ -3,6 +3,9 @@
   "displayName": "OpenAlex",
   "baseUrl": "https://openalex.org",
   "description": "Search 250 million scholarly works of every field, count them by year or field, and follow citations and references.",
+  "pace": {
+    "burst": 10
+  },
   "operations": [
     {
       "name": "searchWorks",

@@ -3,6 +3,9 @@
   "displayName": "Wikivoyage",
   "baseUrl": "https://en.wikivoyage.org",
   "description": "English Wikivoyage destination search, summaries and travel-guide sections, available logged out.",
+  "pace": {
+    "burst": 5
+  },
   "operations": [
     {
       "name": "searchDestinations",

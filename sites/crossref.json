@@ -3,6 +3,9 @@
   "displayName": "Crossref",
   "baseUrl": "https://www.crossref.org",
   "description": "Search metadata of 160 million scholarly works, resolve DOIs, list references, and find corrections and retractions.",
+  "pace": {
+    "minIntervalMs": 1000
+  },
   "operations": [
     {
       "name": "searchWorks",

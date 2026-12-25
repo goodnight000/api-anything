@@ -3,6 +3,9 @@
   "displayName": "Open Library",
   "baseUrl": "https://openlibrary.org",
   "description": "Open Library (the Internet Archive's book catalog): book search from the site's search page, and a work's or an author's record from the site's own JSON. Public, logged out.",
+  "pace": {
+    "minIntervalMs": 1000
+  },
   "operations": [
     {
       "name": "searchBooks",

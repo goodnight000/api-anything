@@ -1095,7 +1095,10 @@ slower by default. `minIntervalMs` replaces the 1 s default pacing interval when
 own `minIntervalMs` cannot go below it). A spec's `perHour` is a whole number from 1 to 3600 and its
 `minIntervalMs` at most an hour (spec.ts), so the count kept is never shorter than the cap. `burst` (1
 to 100) takes `BURST`'s place where the site is known to take it: a public API made for programs, such as
-npm's registry (100). Under an interval or a cap, the spec's or the user's, nothing goes at once whatever
+npm's registry (100). It also makes the burst smaller where a site publishes a limit (PubMed takes 3 a
+second), and a site that asks for one request at a time or one a second has `minIntervalMs: 1000`, which allows
+no overlap: Crossref, crates.io, OpenStreetMap's Nominatim, MusicBrainz, Open Library and Chess.com. Look for a
+site's published limit before adding it. Under an interval or a cap, the spec's or the user's, nothing goes at once whatever
 `burst` says. The rate over time stays one per interval.
 
 The budget is held at every request a call actually sends: tier 1 and each lookup, a tier-2 fetch
@@ -3597,7 +3600,7 @@ independent alternative.
     cut out, so `"326,664 ratings"` and a list where one record was expected are seen before a program is
     written. A shared spec's sample is held to that form (`isSample`, in vet.ts): it reaches an agent, so it may
     hold no sentence and no name. `test/record-samples.ts` records them from the live sites. `{sites: [one],
-    full: true}` is the JSON; `{site}` and `prepare` are still taken and not listed, since an agent shown both
+    full: true}` is the JSON; it, `{site}` and `prepare` are taken and not listed, since an agent shown both forms
     chose the long one.
   - **What the tools' own text costs.** Every session pays for it before it does anything, so it is kept to what
     changes what an agent does: 23,200 characters became 11,400. `listedAs` lists a rarely used argument in

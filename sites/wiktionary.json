@@ -3,6 +3,9 @@
   "displayName": "English Wiktionary",
   "baseUrl": "https://en.wiktionary.org",
   "description": "Public dictionary entry definitions, title suggestions, and English IPA pronunciations from English Wiktionary.",
+  "pace": {
+    "burst": 5
+  },
   "operations": [
     {
       "name": "searchWords",

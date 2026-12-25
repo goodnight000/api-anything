@@ -3,6 +3,9 @@
   "displayName": "Lever job boards",
   "baseUrl": "https://api.lever.co",
   "description": "Public job boards hosted on Lever (jobs.lever.co/<company>), read through Lever's public postings API: a company's open postings, all or by team, department, location and type, and one posting's full description and salary range.",
+  "pace": {
+    "burst": 60
+  },
   "operations": [
     {
       "name": "listJobs",

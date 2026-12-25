@@ -453,6 +453,7 @@ export const outputSchema = (schema: JsonSchema) => z.looseObject({}).meta(schem
  */
 const LIST_UNLISTED = z.looseObject({
   site: z.string().optional(),
+  full: z.boolean().optional(),
   prepare: z
     .object({
       op: z.string(),
@@ -469,10 +470,9 @@ const INPUT = {
     site: z.string().optional(),
     budget: z.number().int().min(200).max(4000).optional().describe("characters; default 1600"),
   },
-  // `site` (one site as JSON) and `prepare` are taken and not listed: agents chose the long answer when they saw it
+  // `full` and `site` (one site as JSON) and `prepare` are taken and not listed: agents chose the long answer when they saw it
   listOperations: z.looseObject({
     sites: z.array(z.string()).min(1).max(12).optional().describe("all the sites the job needs"),
-    full: z.boolean().optional().describe("one site as JSON: schemas, links, notes, and writes where allowed"),
   }),
   callOperation: {
     site: z.string(),
@@ -1071,9 +1071,9 @@ export function createToolset({
       guard(async () => {
         const given = LIST_UNLISTED.safeParse(input);
         if (!given.success) return reply({ ok: false, class: "input", reason: z.prettifyError(given.error) }, true);
-        const { site = input.full && input.sites?.length === 1 ? input.sites[0] : undefined, prepare } = given.data;
+        const { full, prepare, site = full && input.sites?.length === 1 ? input.sites[0] : undefined } = given.data;
         if (site === undefined) {
-          if (input.sites && !input.full) return lines(await Promise.all([...new Set(input.sites)].map(inLines)));
+          if (input.sites && !full) return lines(await Promise.all([...new Set(input.sites)].map(inLines)));
           return reply(
             {
               ok: false,

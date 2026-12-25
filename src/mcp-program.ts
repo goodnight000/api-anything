@@ -13,7 +13,9 @@ import { loadSite } from "./store.js";
 const RESULT_CHARS = 60_000;
 /** A program is often the second look at what the first one read: a signed-out answer this fresh is used again. */
 const REUSE_MS = 5 * 60_000;
-const REUSED = 20;
+/** Kept answers together, in JSON characters: one job's boards must outlast the hundred details it reads next. */
+const KEPT_CHARS = 100_000_000;
+const KEPT_ANSWERS = 500;
 
 export const PROGRAM_INPUT = {
   code: z.string().min(1).max(PROGRAM_CODE_CHARS),
@@ -46,7 +48,7 @@ export interface ProgramDeps {
 }
 
 export function programRunner(deps: ProgramDeps) {
-  const kept = new Map<string, { at: number; answer: Promise<Answer> }>();
+  const kept = new Map<string, { at: number; answer: Promise<Answer>; chars: number }>();
   /** files this server wrote: only those may be written over */
   const written = new Set<string>();
   const callOp = deps.callOp ?? call;
@@ -57,10 +59,22 @@ export function programRunner(deps: ProgramDeps) {
     const held = kept.get(key);
     if (held && !fresh) return held.answer;
     const answer = make();
-    kept.set(key, { at: now, answer });
-    // a failure is no answer to use again
-    answer.catch(() => kept.get(key)?.answer === answer && kept.delete(key));
-    while (kept.size > REUSED) kept.delete(kept.keys().next().value!);
+    const entry = { at: now, answer, chars: 0 };
+    kept.delete(key);
+    kept.set(key, entry);
+    answer.then(
+      (a) => {
+        entry.chars = JSON.stringify(a.data).length;
+        let chars = [...kept.values()].reduce((n, e) => n + e.chars, 0);
+        for (const [k, e] of kept) {
+          if (chars <= KEPT_CHARS && kept.size <= KEPT_ANSWERS) break;
+          kept.delete(k);
+          chars -= e.chars;
+        }
+      },
+      // a failure is no answer to use again
+      () => kept.get(key) === entry && kept.delete(key),
+    );
     return answer;
   }
 
