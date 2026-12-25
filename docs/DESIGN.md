@@ -1047,7 +1047,7 @@ the site's slot on by `minIntervalMs` times a random 0.7 to 1.3: about a second 
 period. A caller's `minIntervalMs` (`--min-interval 0|50ms|2s|1m` on `call` and `batch`) takes the
 1 s default's place, and a spec's `pace.minIntervalMs` sets a floor under either. A call-only call keeps its own floor,
 `CALL_ONLY_MIN_INTERVAL_MS` (about 1.43 s), so its shortest jittered gap is still a second and a
-lower ask is raised to it. Up to five tier-1 reads in a row (`BURST`) go at once when nobody's account is
+lower ask is raised to it. Up to 20 tier-1 reads in a row (`BURST`) go at once when nobody's account is
 behind them: no login on record, no sign-in cookie, no stored value the op sends, not learned signed in,
 no budget, no `minIntervalMs` asked for (learning and `verify` ask for theirs). A browser
 opening one page sends more. They run ahead of the interval and it catches up, so the rate over time is
@@ -1086,14 +1086,17 @@ verification for a candidate with an operation or site hold.
 **A site's budget** (`budget.ts`). Pacing and cool-downs keep one burst polite and leave a site alone
 once it says stop. A scheduled caller (cron every 10 minutes, five fare searches each) never bursts
 and never hears stop until the wall comes: Google serves its anti-bot page after about 50 automated
-requests (issue #84). So a site may carry a budget, `pace: {minIntervalMs?, perHour?}` in its spec,
+requests (issue #84). So a site may carry a budget, `pace: {minIntervalMs?, perHour?, burst?}` in its spec,
 which `API_ANYTHING_PACE` overrides: entries `interval=<duration>` (at most 1h) and `perHour=<n>` (1
 to 3600) for every site, or prefixed `<site>:` for one (its own entry wins), with 0 turning either
 off. An entry that does not parse makes every call `error`, saying so, rather than run unbudgeted;
 that is the user's own setting, so it is reported to nobody. No bundled site has one, so nothing is
 slower by default. `minIntervalMs` replaces the 1 s default pacing interval when larger (a caller's
 own `minIntervalMs` cannot go below it). A spec's `perHour` is a whole number from 1 to 3600 and its
-`minIntervalMs` at most an hour (spec.ts), so the count kept is never shorter than the cap.
+`minIntervalMs` at most an hour (spec.ts), so the count kept is never shorter than the cap. `burst` (1
+to 100) takes `BURST`'s place where the site is known to take it: a public API made for programs, such as
+npm's registry (100). Under an interval or a cap, the spec's or the user's, nothing goes at once whatever
+`burst` says. The rate over time stays one per interval.
 
 The budget is held at every request a call actually sends: tier 1 and each lookup, a tier-2 fetch
 (and its resend after the page navigated), a tier-3 run, and every retry inside the call (the
@@ -3245,10 +3248,17 @@ independent alternative.
     override. A write's refusal becomes `input`, `"writes are not batched"`, `write: "not_sent"`;
     no batch entry point takes `allowWrites`. Results are `{id, site, op, ...callResult}`, in input
     order, with every retry, paging and truncation field intact, never the input args. An omitted id
-    becomes its 1-based input position. The default is sequential; concurrency is at most four
-    different sites, and one site's items (case variants included) never overlap or change order.
-    This keeps `store.ts`'s send slots and lets a call record its cool-down before that site's next
-    item checks it. Valid reads during a cool-down answer from it without sending. Other failures
+    becomes its 1-based input position. `concurrency` is how many different sites run at once, one by
+    default and at most four. One site's items (case variants included) start in input order, and up to
+    `siteWidth` of them run side by side when nobody's account is behind them (`readsTogether`: tier 1 now, no
+    login, no stored value, no budget, no `minIntervalMs` asked for; asked again before each one starts, since an
+    answer may have signed the session in). The library's default is
+    one; the CLI and MCP ask for six (`SITE_WIDTH`), the connections a browser opens to one host. Waiting for
+    each answer before the next request made a batch of thirty as slow as thirty calls. Every other site's
+    items never overlap, so a session's cookies rotate in order. Once an item answers `rate` or `blocked`, or
+    needed a browser, the rest of that site's go one at a time, so each sees the cool-down the last one recorded.
+    One already waiting for its send slot looks again before it goes (`afterWait`), so only requests already at the
+    site were sent too: at most five. Valid reads during a cool-down answer from it without sending. Other failures
     do not stop later items. `--max-age`, `--changes`, `--changes-only` and `--watch` apply to every item, as for
     `call`, and so do `--where` and `--sort`, under each item's own `view`, whose keys win. `--limit` is the batch's
     own, so an item's limit is in its `view`. No automatic pagination or retry of an entire batch.
@@ -3316,7 +3326,8 @@ independent alternative.
     spec, the user's copy first, up to its `## Maintainer notes` heading; the rest of the file is
     for people working on the spec), `heal <site> <op>`, `export <site>`, `mcp`
   - `ops <site> <op> --schema` describes the stored operation without a call:
-    `{site, op, description?, readOnly, params, output: {cardinality, fields}, links?}`. `params` is the same JSON
+    `{site, op, description?, readOnly, params, output: {cardinality, fields}, links?}` (MCP's `list_operations`
+    leaves out of `output` what is unknown, since `returns` already names the fields). `params` is the same JSON
     Schema MCP advertises. Cardinality is `list`, `one` or `unknown`, derived from the response
     recipe and stored learned shape, never the op's name or prose. A field has an optional `type`
     and `source` (`declared` by an HTML/pick recipe, `observed` in the stored learned shape, or
@@ -3556,9 +3567,15 @@ independent alternative.
     re-imports by itself, so the `login` tool would only import the same cookies once more. The
     prose `next` keeps its rewrite: it carries what the fields do not (check the site first, then
     re-learn), and the other tools' `next` strings have no `nextCall`.
-  - `call_batch` takes at most 20 `items` and an optional `concurrency` (1..4). It runs
-    `callReads` with that lower cap and returns `{ok, results}`; `ok` is true only when all items
-    succeeded. It has read-only, idempotent, non-destructive, open-world hints even on a
+  - `call_batch` takes at most 20 `items` and an optional `concurrency` (1..4, default 4). It runs
+    `callReads` and returns `{ok, results}`; `ok` is true only when all items succeeded. An item's `each`
+    (`each.ts`, `{param: [value, ...]}`) is that read once per value, at most 100 calls in a batch. Its result
+    is one list of every value's rows, the value under the param's name (`<param>Arg` when the rows' own field
+    of that name says something else), with `failed`, `partial` (cut, or with more pages) and `omitted` (past
+    the size cap) naming the values they are about. `view.where` treats an answer that is one record as one row,
+    and `sort` and `limit` are over every value's rows. An agent writes and reads every item it sends: thirty
+    npm look-ups cost 7,400 characters of input as items and 450 as one `each`. It does not combine with
+    `changes`, which compares one call's answers. A server with `permits` runs one call of a site at a time. It has read-only, idempotent, non-destructive, open-world hints even on a
     writes-enabled server. Each item's data uses `asTable`, and its `next`/`nextCall` use MCP
     terms; a retry names `call_operation` with that item's args, never a repeat of the batch.
     As with `call_operation`, a batch still running at the deadline answers with a job, and

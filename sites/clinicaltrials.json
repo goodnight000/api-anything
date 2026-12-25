@@ -3,13 +3,10 @@
   "displayName": "ClinicalTrials.gov",
   "baseUrl": "https://clinicaltrials.gov",
   "description": "Search the US registry of clinical studies by condition, treatment, place, status and phase, and read records, sites, outcomes and posted results.",
-  "pace": {
-    "minIntervalMs": 1000
-  },
   "operations": [
     {
       "name": "searchStudies",
-      "description": "Search studies by condition, terms, intervention, location, sponsor, status, phase, type and results. Returns up to limit studies (at most 1000); countStudies gives the total.",
+      "description": "Search studies by condition, terms, intervention, location, sponsor, status, phase, type and results. Returns every match up to limit (at most 1000): fewer than limit back means that is all of them, with no need to count.",
       "request": {
         "method": "GET",
         "url": "https://clinicaltrials.gov/api/v2/studies?query.cond=%7Bcondition%7D&query.term=%7Bterm%7D&query.intr=%7Bintervention%7D&query.locn=%7Blocation%7D&query.spons=%7Bsponsor%7D&filter.overallStatus=%7Bstatus%7D&aggFilters=phase:%7Bphase%7D,studyType:%7BstudyType%7D,results:%7Bresults%7D&sort=%7Bsort%7D&pageSize=%7Blimit%7D&fields=NCTId,BriefTitle,Acronym,OverallStatus,Phase,StudyType,Condition,InterventionName,LeadSponsorName,EnrollmentCount,StartDate,PrimaryCompletionDate,CompletionDate,LastUpdatePostDate,HasResults",

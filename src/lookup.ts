@@ -3,7 +3,7 @@
  * at tiers 1 and 2, whose JSON answer holds the value (a slug's numeric id).
  */
 
-import { BudgetSpent } from "./budget.js";
+import { BudgetSpent, StoppedWaiting } from "./budget.js";
 import { type Class, judge, type Observed } from "./classify.js";
 import { asText, setAt, walk } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
@@ -87,6 +87,7 @@ export async function derive(op: Operation, fetchOne: (lookup: Operation) => Pro
         if (
           e instanceof AddressRefused ||
           e instanceof BudgetSpent ||
+          e instanceof StoppedWaiting ||
           e instanceof ReadWrites ||
           e instanceof CleartextRefused
         )

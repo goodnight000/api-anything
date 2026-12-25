@@ -334,6 +334,23 @@ test("a body nested past the JSON reviver's stack fails in the body's terms, not
   assert.doesNotThrow(() => parseJson("[".repeat(1_000) + "]".repeat(1_000)), "a body that parses still parses");
 });
 
+test("parseJson keeps the digits of a number a double cannot hold, wherever it stands", () => {
+  for (const [text, value] of [
+    ['{"id":1234567890123456789}', { id: "1234567890123456789" }],
+    ["[-9007199254740993, 1]", ["-9007199254740993", 1]],
+    ["9007199254740993", "9007199254740993"],
+    ['{"n":12e30}', { n: "12e30" }],
+    ['{"n":1.5E3,"s":"a \\" } 1"}', { n: 1500, s: 'a " } 1' }],
+    ['{"n":0.1234567890123456}', { n: 0.1234567890123456 }],
+  ] as const)
+    assert.deepEqual(parseJson(text), value, text);
+  // brackets inside strings are not nesting, and an even run of backslashes does not escape the quote
+  assert.deepEqual(parseJson(`["${"]".repeat(900)}\\\\","${"[".repeat(900)}"]`), [
+    `${"]".repeat(900)}\\`,
+    "[".repeat(900),
+  ]);
+});
+
 test("walk reads a deeply nested JSON body once per byte, with the leaves a value-by-value reading gives", () => {
   let deep: unknown = {
     target: 'leaf "quoted" \\ value',
