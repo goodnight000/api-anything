@@ -417,7 +417,7 @@ describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser in
         return void setTimeout(() => res.writeHead(303, { location: "/mine" }).end(), 200);
       }
       landed.push(req.url!);
-      res.writeHead(200, { "content-type": "application/json" }).end("{}");
+      res.writeHead(200, { "content-type": "application/json" }).end('{"items":[{"id":1}]}');
     });
     await new Promise<void>((r) => near.listen(0, "127.0.0.1", r));
     const base = `http://127.0.0.1:${(near.address() as AddressInfo).port}`;
@@ -427,7 +427,8 @@ describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser in
       const first = { ...op("first", "GET"), request: { method: "GET", url: `${base}/first`, headers: {} } };
       saveSite(parseSite({ name: "near", baseUrl: base, operations: [first, op("save", "POST")] }));
       const o = { maxTier: 2 as const, minIntervalMs: 0 };
-      assert.equal((await call("near", "first", {}, o)).ok, true, "its page is up");
+      const up = await call("near", "first", {}, o);
+      assert.equal(up.ok, true, JSON.stringify(up));
       const page = (await openBrowser({ profileDir: profileDir() })).pages().find((p) => p.url() === `${base}/`);
       await page!.evaluate(() => void fetch("/save", { method: "PUT", body: "own" }).catch(() => {}));
       for (const end = Date.now() + 20_000; !held.length; await new Promise((r) => setTimeout(r, 20)))
