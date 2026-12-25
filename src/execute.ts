@@ -21,6 +21,7 @@ import { asText, fillTemplate, templateRefs } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within, withinArgs } from "./deadline.js";
 import { getPath, MAX_PAGE_ELEMENTS, withinRange } from "./extract.js";
 import { answersFile, type FileData, fileCap, hideName, isFileRead, tierTwoOnly } from "./files.js";
+import { filterAnswer } from "./filter.js";
 import {
   type Attempt,
   challengePage,
@@ -67,6 +68,10 @@ import { derive, LookupFailed, sendDerived } from "./lookup.js";
 import { profileHolds } from "./profile-state.js";
 import { CleartextRefused, refuseCleartext } from "./proxy.js";
 import {
+  type AnswerLimits,
+  type FilterNote,
+  filterNote,
+  keepResult,
   projectView,
   type ResultCursor,
   type ResultSlice,
@@ -275,6 +280,8 @@ export interface CallResult {
   /** the same cut as counts, so a program need not read the sentence: shown against total and cap */
   truncation?: Truncation;
   resultId?: string;
+  /** with the view's where, sort or limit: how many items matched out of how many were read, and whether that was one page */
+  filtered?: FilterNote;
   /** Local continuation of this answer, not the site's nextPage. */
   more?: ResultCursor;
   /**
@@ -1797,6 +1804,26 @@ interface Keep {
 }
 
 /**
+ * A read that answered, and a view that names what the answer does not hold. The site's answer is kept, so
+ * the corrected view costs no request; the call log and the registry have it as the ok answer it was.
+ */
+function unanswerable(out: CallResult, reason: string, opts: CallOptions, limits: AnswerLimits): CallResult {
+  const { data, ...rest } = out;
+  const resultId = opts.callOnly ? undefined : keepResult(data, limits);
+  return {
+    ...rest,
+    ok: false,
+    class: "input",
+    reason,
+    next: resultId
+      ? `correct the view and pass it to get_result with this resultId (CLI: api-anything result ${resultId}): the answer is kept, so no site request is needed`
+      : "correct the view and call again",
+    retry: "after_fix",
+    ...(resultId ? { resultId } : {}),
+  };
+}
+
+/**
  * An ok answer as the caller asked for it: kept as the cache entry, compared with its watcher's
  * baseline and kept in its place, then shaped by its view. `hit`: the cache entry this answer is,
  * served from it (not kept again). Only a `changes` call moves a baseline. `unkept`: why this answer
@@ -1811,56 +1838,65 @@ function shape(
   unkept?: string,
 ): CallResult {
   let changes: Changes | undefined;
+  const limits: AnswerLimits = {
+    // the stream's own cut (the view's is added below)
+    ...(out.truncated ? { truncated: out.truncated } : {}),
+    ...(out.nextPage !== undefined ? { nextPage: out.nextPage } : {}),
+    ...(out.hasMore !== undefined ? { hasMore: out.hasMore } : {}),
+    ...(out.total !== undefined ? { total: out.total } : {}),
+  };
+  const at = hit?.at ?? clock.now();
+  if (keep && !unkept && !hit)
+    saveSnapshot(keep.cache, { at, op: keep.op, ...(out.tier ? { tier: out.tier } : {}), data: out.data, ...limits });
+  if (op.paging) limits.paged = true;
+  // what a write answered is the record of what it did: nothing in a view hides it
+  if (!op.readOnly) limits.ofWrite = true;
+  const { where, sort, limit, ...rest } = opts.view ?? {};
+  const unfiltered = !op.readOnly && (where || sort !== undefined || limit !== undefined);
+  const view: ResultView | undefined = op.readOnly ? opts.view : rest;
+  if (unfiltered) {
+    const note = "view.where, sort and limit are for reads: this write's answer is not filtered";
+    out = { ...out, warning: out.warning ? `${out.warning}; ${note}` : note };
+  }
+  const chosen = filterAnswer(out.data, view);
+  // before the baseline moves: a caller who saw no changes must still be told of them
+  if ("problem" in chosen) return unanswerable(out, chosen.problem, opts, limits);
+  const filtered = chosen.filtered ? { filtered: filterNote(chosen.filtered, view, limits) } : {};
   if (keep && unkept) {
     if (keep.watch) changes = { first: true, retained: false, reason: unkept };
-  } else if (keep) {
-    const kept = {
-      data: out.data,
-      ...(out.nextPage !== undefined ? { nextPage: out.nextPage } : {}),
-      ...(out.hasMore !== undefined ? { hasMore: out.hasMore } : {}),
-      ...(out.total !== undefined ? { total: out.total } : {}),
-      // the stream's own cut (the view's is added below): an answer kept, and served, says it
-      ...(out.truncated ? { truncated: out.truncated } : {}),
-    };
-    const at = hit?.at ?? clock.now();
-    if (!hit) saveSnapshot(keep.cache, { at, op: keep.op, ...(out.tier ? { tier: out.tier } : {}), ...kept });
-    if (keep.watch) {
-      const now = { full: out.data, shown: projectView(out.data, opts.view) };
-      const swapped = swapSnapshot(keep.watch, (prev) => {
-        // a baseline of another recipe answers another shape: no comparison, a new start
-        const base = prev && prev.op === keep.recipe ? prev : undefined;
-        // a cache entry older than the baseline would move it back
-        const compared = base && {
-          ...changesOf(asAnswer(base, opts), now, base.at, op.response.key),
-          // what a cut baseline lacked shows as added: the comparison says it was cut
-          ...(base.truncated ? { sinceTruncated: base.truncated } : {}),
-        };
-        if (compared && base.at > at) return { out: compared };
-        return { out: compared || { first: true as const }, next: { at, op: keep.recipe, ...kept } };
-      });
-      changes = swapped.out;
-      if (swapped.saved && !swapped.saved.kept)
-        changes = {
-          ...changes,
-          retained: false,
-          reason: `this answer was not kept as the baseline: ${swapped.saved.reason}; the next call compares with the one before it`,
-        };
-      changes = capChanges(changes, opts.view?.maxChars);
-    }
+  } else if (keep?.watch) {
+    const { paged: _paged, ofWrite: _write, ...kept } = limits;
+    const now = { full: chosen.value, shown: projectView(chosen.value, view) };
+    const swapped = swapSnapshot(keep.watch, (prev) => {
+      // a baseline of another recipe answers another shape: no comparison, a new start
+      const base = prev && prev.op === keep.recipe ? prev : undefined;
+      const before = base && asAnswer(base, view);
+      // a cache entry older than the baseline would move it back
+      const compared = before && {
+        ...changesOf(before, now, base.at, op.response.key),
+        // what a cut baseline lacked shows as added: the comparison says it was cut
+        ...(base.truncated ? { sinceTruncated: base.truncated } : {}),
+      };
+      if (compared && base.at > at) return { out: compared };
+      return { out: compared || { first: true as const }, next: { at, op: keep.recipe, data: out.data, ...kept } };
+    });
+    changes = swapped.out;
+    if (swapped.saved && !swapped.saved.kept)
+      changes = {
+        ...changes,
+        retained: false,
+        reason: `this answer was not kept as the baseline: ${swapped.saved.reason}; the next call compares with the one before it`,
+      };
+    changes = capChanges(changes, view?.maxChars);
   }
   // a write keeps its data: changesOnly is a read's
   if (opts.changesOnly && op.readOnly) {
     const { data: _data, ...rest } = out;
-    return { ...rest, ...(changes ? { changes } : {}) };
+    return { ...rest, ...filtered, ...(changes ? { changes } : {}) };
   }
   const viewed: ResultSlice = opts.whole
-    ? { data: projectView(out.data, opts.view) }
-    : resultView(out.data, opts.view, undefined, opts.callOnly, {
-        truncated: out.truncated,
-        nextPage: out.nextPage,
-        hasMore: out.hasMore,
-        total: out.total,
-      });
+    ? { data: projectView(chosen.value, view), ...filtered }
+    : resultView(out.data, view, undefined, opts.callOnly, limits, chosen);
   if (viewed.truncated && out.total !== undefined) viewed.truncated += `; the site counts ${out.total} in all`;
   if (viewed.truncated && out.nextPage !== undefined)
     viewed.truncated += `; nextPage starts after the last item of this page, cut or not${opts.callOnly ? "" : "; more stays on this page"}`;
@@ -1889,7 +1925,11 @@ const notWritable = (why: string, sent: string): Result => ({
   retry: "after_fix",
 });
 
-const asAnswer = (s: Snapshot, opts: CallOptions) => ({ full: s.data, shown: projectView(s.data, opts.view) });
+/** A baseline as the view reads it; undefined when it held no list to filter as this one is. */
+function asAnswer(s: Snapshot, view?: ResultView) {
+  const chosen = filterAnswer(s.data, view, true);
+  return "problem" in chosen ? undefined : { full: chosen.value, shown: projectView(chosen.value, view) };
+}
 
 /** Call one operation. Never throws for site-side failures; the result carries class, reason and next. */
 export async function call(
@@ -1917,7 +1957,7 @@ async function callOperation(
       ok: false,
       class: "input",
       reason: problem,
-      next: "check view.fields and view.maxChars; do not put them in the site's args",
+      next: "check view.where, sort, limit, fields and maxChars; do not put them in the site's args",
       retry: "after_fix",
       ms: Date.now() - t0,
     };
@@ -2155,6 +2195,13 @@ async function run(
   } catch (e) {
     return done(unsendable(siteName, op, e));
   }
+  if (isFileRead(op) && (opts.view?.where || opts.view?.sort !== undefined || opts.view?.limit !== undefined))
+    return done({
+      ok: false,
+      class: "input",
+      reason: `view.where, sort and limit choose from a list, and ${op.name} answers a file`,
+      next: "leave them off; nothing was sent",
+    });
   if (isFileRead(op) && opts.filesDir !== undefined)
     try {
       filesDirectory(opts.filesDir);

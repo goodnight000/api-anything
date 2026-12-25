@@ -19,12 +19,14 @@ export {
   type Tier,
   type WriteStatus,
 } from "./execute.js";
+export type { Condition, Filter, Filtered, FilterOp, FilterValue } from "./filter.js";
 export { type AddInput, addOperation, capturePage, healOperation } from "./heal.js";
 export { learnOperation, rankCandidates } from "./learn.js";
 export { prepareLink } from "./links.js";
 export { pull, search } from "./registry.js";
 export { shutdown } from "./report.js";
 export {
+  type FilterNote,
   type GetResultOptions,
   getResult,
   type ResultCursor,

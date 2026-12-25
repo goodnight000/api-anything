@@ -186,6 +186,9 @@ function resultsRequest(a: Record<string, unknown>): NextRequest | undefined {
   if (typeof a.resultId !== "string") return undefined;
   const q = new URLSearchParams();
   if (typeof a.offset === "number") q.set("offset", String(a.offset));
+  if (Array.isArray(a.where)) q.set("where", JSON.stringify(a.where));
+  if (typeof a.sort === "string") q.set("sort", a.sort);
+  if (typeof a.limit === "number") q.set("limit", String(a.limit));
   if (Array.isArray(a.fields) && a.fields.length) q.set("fields", a.fields.join(","));
   if (typeof a.maxChars === "number") q.set("maxChars", String(a.maxChars));
   if (typeof a.format === "string") q.set("format", a.format);
@@ -514,9 +517,18 @@ export async function serve(o: ServeOptions = {}): Promise<Served> {
         ?.split(",")
         .map((f) => f.trim())
         .filter(Boolean);
+      let where: unknown;
+      try {
+        where = q.has("where") ? JSON.parse(q.get("where")!) : undefined;
+      } catch {
+        throw new HttpError(400, "where must be a JSON list of conditions {field, op, value}");
+      }
       return runTool(res, "get_result", {
         resultId: a,
         ...(q.has("offset") ? { offset: num("offset") } : {}),
+        ...(where !== undefined ? { where } : {}),
+        ...(q.has("sort") ? { sort: q.get("sort") } : {}),
+        ...(q.has("limit") ? { limit: num("limit") } : {}),
         ...(q.has("maxChars") ? { maxChars: num("maxChars") } : {}),
         ...(fields?.length ? { fields } : {}),
         ...(q.has("format") ? { format: q.get("format") } : {}),

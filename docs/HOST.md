@@ -176,7 +176,7 @@ reason and recovery step, rather than an approval-mismatch message.
 
 The only call options are `allowWrites`, `maxTier`, `timeoutMs`, `fetchImpl`, `minIntervalMs`,
 `view`, `maxAgeMs`, `changes`, `changesOnly` and `watch`; for a read that answers a file,
-`filesDir` (where it is saved) or `fileBytes` (its bytes back in the result). `view` (`fields`, `maxChars`) shapes only the answer
+`filesDir` (where it is saved) or `fileBytes` (its bytes back in the result). `view` (`where`, `sort`, `limit`, `fields`, `maxChars`) shapes only the answer
 after extraction, never the request, so it is not part of the plan or its approval. `maxAgeMs`,
 `changes`, `changesOnly` and `watch` work on reads only, as for `call` (DESIGN.md, "Watching"): a cached answer
 sends nothing, so it needs no approval beyond the plan's, and is only ever served to the session it
@@ -202,8 +202,8 @@ Host calls always set `CallOptions.callOnly`. Direct library callers can also se
 - Site spec files remain byte-identical. Calls still update local sessions, pacing, cool-downs,
   remembered tiers, the write ledger and call log.
 - An answer over the cap is cut as for `call()`, but none is kept: there is no `resultId`, `more` or
-  `get_result` to continue it. The `truncated` note names only what the host can change: `view.fields`
-  or the arguments.
+  `get_result` to continue it. The `truncated` note names only what the host can change: `view.where`,
+  `view.fields` or the arguments.
 - The HTTP, page-fetch and own-profile trigger-run tiers remain available. Those transports may
   make the operation's derived lookups and readback requests. Browser tiers load the site's pages
   and resources as before. No example-argument probes are sent in call-only mode.
