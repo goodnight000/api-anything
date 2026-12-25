@@ -32,6 +32,10 @@ const script = new Script("work()");
  * done belongs here; the work may itself call `within`.
  */
 export function within<T>(work: () => T, ms: number): T {
+  return withinOnce(work, ms);
+}
+
+function withinOnce<T>(work: () => T, ms: number, onStart?: () => void): T {
   // inside another limit, that one's caller loads the parser
   if (hold.on) return limited(work, ms);
   Object.assign(hold, { on: true, wanted: false });
@@ -45,6 +49,7 @@ export function within<T>(work: () => T, ms: number): T {
   }
   // the work met a page first (it may have caught that): load the parser with no limit on it, and begin again
   loadHtml();
+  onStart?.();
   return limited(work, ms);
 }
 
@@ -62,8 +67,9 @@ function limited<T>(work: () => T, ms: number): T {
   }
 }
 
-/** What one try at the args may take, in lots of `DEADLINE.args`. */
-const TRIES = [1, 4, 10];
+/** What one try may take, in lots of its limit: 7.5 s at worst for args (15 lots), 30 s for a read (6 lots). */
+const ARGS_TRIES = [1, 4, 10];
+const READ_TRIES = [1, 2, 3];
 /** This thread's CPU time so far, in ms; the whole process's where Node has no count per thread (22.13), which is never less. */
 const cpuMs = (): number => {
   const { user, system } = (process.threadCpuUsage ?? process.cpuUsage).call(process);
@@ -71,24 +77,30 @@ const cpuMs = (): number => {
 };
 
 /**
- * `work()`, which tests a call's args against a spec's patterns, held to `DEADLINE.args`. The limit is
- * wall-clock time, and on a machine with far more work than cores the thread can wait all of it for its
- * turn: a try that got less than half the limit in CPU time says nothing of the pattern, and the work is
- * run again from its start with longer to wait. A pattern that is slow uses its CPU and is stopped on
- * the first try that lets it. At worst, on a machine that gives the thread next to nothing, the three
- * tries add up to 15 limits (7.5 s) and end as a stop.
+ * `work()`, held to `limit` ms of work. The vm limit is wall-clock time, and on a machine with far more
+ * work than cores the thread can wait all of it for its turn: a try that got less than half of `limit` in
+ * CPU time says nothing of the work, and it runs again from its start with longer to wait. Work that is
+ * slow uses its CPU and is stopped on the first try that lets it, reporting the base limit.
  */
-export function withinArgs<T>(work: () => T): T {
+function withinCpu<T>(work: () => T, limit: number, tries: readonly number[]): T {
   let stop: DeadlineExceeded | undefined;
-  for (const lots of TRIES) {
-    const before = cpuMs();
+  for (const lots of tries) {
+    let before = cpuMs();
     try {
-      return within(work, DEADLINE.args * lots);
+      return withinOnce(work, limit * lots, () => {
+        before = cpuMs();
+      });
     } catch (e) {
       if (!(e instanceof DeadlineExceeded)) throw e;
       stop ??= e;
-      if (cpuMs() - before >= DEADLINE.args / 2) break;
+      if (cpuMs() - before >= limit / 2) break;
     }
   }
   throw stop;
 }
+
+/** `work()`, which tests a call's args against a spec's patterns, held to `DEADLINE.args` of CPU time. */
+export const withinArgs = <T>(work: () => T): T => withinCpu(work, DEADLINE.args, ARGS_TRIES);
+
+/** `work()`, which reads a site's answer against a spec's regexes and selectors, held to `DEADLINE.read` of CPU time. */
+export const withinRead = <T>(work: () => T): T => withinCpu(work, DEADLINE.read, READ_TRIES);
