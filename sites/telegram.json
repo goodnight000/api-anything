@@ -52,7 +52,22 @@
             "counterValues": "all:.tgme_channel_info_counter .counter_value",
             "counterNames": "all:.tgme_channel_info_counter .counter_type"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "handle": "text",
+            "url": "text",
+            "verified": "text",
+            "description": "text",
+            "counterValues": [
+              "8.9M"
+            ],
+            "counterNames": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -166,7 +181,28 @@
             "reactions": "all:.tgme_reaction"
           },
           "empty": ".tme_no_messages_found"
-        }
+        },
+        "sample": [
+          {
+            "id": "419",
+            "channel": "text",
+            "url": "text",
+            "date": "2025-12-15T08:21:52+00:00",
+            "text": "text",
+            "views": "2.65M",
+            "links": [
+              "text"
+            ],
+            "photos": [
+              "text"
+            ],
+            "pollOptions": [],
+            "reactions": [],
+            "linkPreviewUrl": "text",
+            "linkPreviewTitle": "text",
+            "videoDuration": "0:06"
+          }
+        ]
       },
       "params": [
         {
@@ -312,7 +348,27 @@
             "reactions": "all:.tgme_reaction"
           },
           "empty": ".tme_no_messages_found"
-        }
+        },
+        "sample": [
+          {
+            "id": "314",
+            "channel": "text",
+            "url": "text",
+            "date": "2024-07-09T12:42:12+00:00",
+            "text": "text",
+            "views": "3.13M",
+            "links": [
+              "text"
+            ],
+            "photos": [],
+            "videoDuration": "0:06",
+            "pollOptions": [],
+            "reactions": [],
+            "edited": "text",
+            "linkPreviewUrl": "text",
+            "linkPreviewTitle": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -459,7 +515,24 @@
             "replyTo": "a.tgme_widget_message_reply@href",
             "reactions": "all:.tgme_reaction"
           }
-        }
+        },
+        "sample": [
+          {
+            "id": "441",
+            "channel": "text",
+            "url": "text",
+            "date": "2026-05-14T16:08:31+00:00",
+            "text": "text",
+            "views": "1.88M",
+            "links": [
+              "text"
+            ],
+            "photos": [],
+            "videoDuration": "0:06",
+            "pollOptions": [],
+            "reactions": []
+          }
+        ]
       },
       "params": [
         {

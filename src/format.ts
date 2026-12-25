@@ -35,7 +35,7 @@ export interface ExportPlan {
  */
 export function planExport(
   o: { format?: string; out?: string; overwrite?: boolean },
-  command: "call" | "result",
+  command: "call" | "result" | "run",
 ): ExportPlan | undefined {
   const help = `api-anything ${command} --help`;
   const named = o.format as Format | undefined;

@@ -38,6 +38,14 @@ describe("reserveSend", () => {
         );
     });
 
+  test("no two sends are closer than the interval, whatever the jitter: a site's published limit is a limit", (t) => {
+    t.mock.method(Math, "random", () => 0);
+    const strict = waits(5, 0);
+    for (let i = 1; i < 5; i++) assert.ok(strict[i]! - strict[i - 1]! >= 1000);
+    // three a second: the fourth is a second after the first
+    assert.ok(waits(4, 3, "three")[3]! >= 1000);
+  });
+
   test("a burst never moves a slot another send reserved back, an older version's included", () => {
     const strict = () => reserveSend("s", 1000, T, undefined, 0) - T;
     assert.equal(strict(), 0);

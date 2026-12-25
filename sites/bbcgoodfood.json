@@ -7,7 +7,14 @@
     {
       "name": "search",
       "links": [
-        { "from": "url", "to": { "op": "getRecipe", "arg": "slug" }, "transform": "lastPathSegment" }
+        {
+          "from": "url",
+          "to": {
+            "op": "getRecipe",
+            "arg": "slug"
+          },
+          "transform": "lastPathSegment"
+        }
       ],
       "description": "Search signed-out Good Food recipes on the first results page.",
       "request": {
@@ -56,7 +63,15 @@
             "rating": ".rating__values > span",
             "ratings": ".rating__count-text"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "rating": "text",
+            "ratings": "3094 ratings"
+          }
+        ]
       },
       "params": [
         {
@@ -142,6 +157,33 @@
         ],
         "embedded": {
           "regex": "<script[^>]*data-testid=\"page-schema\"[^>]*>([\\s\\S]*?)</script>"
+        },
+        "sample": {
+          "title": "text",
+          "url": "text",
+          "description": "text",
+          "ingredients": [
+            "1 …"
+          ],
+          "instructions": [
+            "text"
+          ],
+          "prepTime": "…10M",
+          "cookTime": "…45M",
+          "totalTime": "…55M",
+          "servings": 4,
+          "nutrition": {
+            "calories": "445 …",
+            "fatContent": "10 …",
+            "saturatedFatContent": "3 …",
+            "carbohydrateContent": "64 …",
+            "sugarContent": "7 …",
+            "fiberContent": "2 …",
+            "proteinContent": "30 …",
+            "sodiumContent": "1.2 … of …"
+          },
+          "category": "text",
+          "cuisine": "text"
         }
       },
       "params": [

@@ -80,7 +80,15 @@
         ],
         "embedded": {
           "regex": "var ytInitialData = (\\{)"
-        }
+        },
+        "sample": [
+          {
+            "id": "y0…5…",
+            "title": "text",
+            "channel": "text",
+            "views": "29,741,715 views"
+          }
+        ]
       },
       "params": [
         {
@@ -176,6 +184,18 @@
         ],
         "embedded": {
           "regex": "var ytInitialPlayerResponse = (\\{)"
+        },
+        "sample": {
+          "title": "text",
+          "channel": "text",
+          "channelId": "text",
+          "views": "452510384",
+          "durationSeconds": "19",
+          "description": "text",
+          "keywords": [
+            "text"
+          ],
+          "publishDate": "2005-04-23T20:31:52-07:00"
         }
       },
       "params": [
@@ -266,6 +286,11 @@
         ],
         "embedded": {
           "regex": "var ytInitialData = (\\{)"
+        },
+        "sample": {
+          "name": "text",
+          "description": "text",
+          "channelId": "text"
         }
       },
       "params": [
@@ -357,7 +382,15 @@
         ],
         "embedded": {
           "regex": "var ytInitialData = (\\{)"
-        }
+        },
+        "sample": [
+          {
+            "id": "…3u2…",
+            "title": "text",
+            "views": "145 … views",
+            "published": "2 days ago"
+          }
+        ]
       },
       "params": [
         {
@@ -444,6 +477,11 @@
         ],
         "embedded": {
           "regex": "var ytInitialData = (\\{)"
+        },
+        "sample": {
+          "title": "text",
+          "owner": "text",
+          "count": "13 …"
         }
       },
       "params": [
@@ -533,7 +571,15 @@
         ],
         "embedded": {
           "regex": "var ytInitialData = (\\{)"
-        }
+        },
+        "sample": [
+          {
+            "videoId": "V4…30…4",
+            "title": "text",
+            "channel": "text",
+            "duration": "1:30"
+          }
+        ]
       },
       "params": [
         {
@@ -615,7 +661,10 @@
         "extract": "[1][*][0]",
         "embedded": {
           "regex": "window\\.google\\.ac\\.h\\((\\[)"
-        }
+        },
+        "sample": [
+          "text"
+        ]
       },
       "params": [
         {

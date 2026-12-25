@@ -33,6 +33,16 @@
           "label",
           "category",
           "aliases"
+        ],
+        "sample": [
+          {
+            "product": "text",
+            "label": "text",
+            "category": "text",
+            "aliases": [
+              "text"
+            ]
+          }
         ]
       },
       "params": [],
@@ -92,6 +102,18 @@
           "label",
           "aliases",
           "tags"
+        ],
+        "sample": [
+          {
+            "product": "text",
+            "label": "text",
+            "aliases": [
+              "text"
+            ],
+            "tags": [
+              "text"
+            ]
+          }
         ]
       },
       "params": [
@@ -178,7 +200,30 @@
           "supportPhases=labels",
           "page=links.html",
           "releasePolicy=links.releasePolicy"
-        ]
+        ],
+        "sample": {
+          "product": "text",
+          "label": "text",
+          "category": "text",
+          "aliases": [
+            "text"
+          ],
+          "tags": [
+            "text"
+          ],
+          "versionCommand": "text",
+          "identifiers": [
+            "text"
+          ],
+          "supportPhases": {
+            "eoas": "text",
+            "discontinued": null,
+            "eol": "text",
+            "eoes": "text"
+          },
+          "page": "text",
+          "releasePolicy": "text"
+        }
       },
       "params": [
         {
@@ -265,6 +310,23 @@
           "isMaintained",
           "latestVersion=latest.name",
           "latestDate=latest.date"
+        ],
+        "sample": [
+          {
+            "release": "26",
+            "label": "text",
+            "codename": null,
+            "releaseDate": "2026-05-05",
+            "isLts": true,
+            "ltsFrom": "2026-10-28",
+            "activeSupportEnds": "2027-10-27",
+            "isEol": false,
+            "eolFrom": "2029-04-30",
+            "extendedSupportEnds": null,
+            "isMaintained": true,
+            "latestVersion": "26.15.1",
+            "latestDate": "2026-12-17"
+          }
         ]
       },
       "params": [
@@ -351,7 +413,22 @@
           "isMaintained",
           "latestVersion=latest.name",
           "latestDate=latest.date"
-        ]
+        ],
+        "sample": {
+          "release": "20",
+          "label": "text",
+          "codename": null,
+          "releaseDate": "2023-04-18",
+          "isLts": true,
+          "ltsFrom": "2023-10-24",
+          "activeSupportEnds": "2024-10-22",
+          "isEol": true,
+          "eolFrom": "2026-04-30",
+          "extendedSupportEnds": null,
+          "isMaintained": true,
+          "latestVersion": "20.20.2",
+          "latestDate": "2026-03-24"
+        }
       },
       "params": [
         {

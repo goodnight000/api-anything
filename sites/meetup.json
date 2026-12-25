@@ -52,7 +52,14 @@
             "start": "time@datetime",
             "schedule": "time"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "start": "2026-11-05T17:30:00-08:00",
+            "schedule": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -137,7 +144,16 @@
             "url": "@href",
             "schedule": "time"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "schedule": "text",
+            "namespace": "text",
+            "eventId": "317230485"
+          }
+        ]
       },
       "params": [
         {
@@ -237,6 +253,23 @@
           "status=eventStatus~schema\\.org/Event(\\w+)",
           "description",
           "url"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "startDate": "2027-01-16T17:00:00.000Z",
+            "endDate": null,
+            "namespace": "text",
+            "eventId": "316204967",
+            "group": "text",
+            "venue": "1229 …",
+            "address": "text",
+            "city": "text",
+            "mode": "text",
+            "status": "text",
+            "description": "text",
+            "url": "text"
+          }
         ]
       },
       "params": [

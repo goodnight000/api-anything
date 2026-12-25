@@ -54,7 +54,16 @@
             "date": "[data-testid=card-metadata-lastupdated]",
             "topic": "[data-testid=card-metadata-tag]"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "summary": "text",
+            "url": "text",
+            "date": "9 hrs ago",
+            "topic": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -130,7 +139,21 @@
             "topics": "all:article a[href*=\"/news/topics/\"]",
             "paragraphs": "all:article [data-component=text-block] p"
           }
-        }
+        },
+        "sample": [
+          {
+            "headline": "text",
+            "published": "2026-11-01T22:28:04.600Z",
+            "updated": "2026-11-02T14:35:01.322Z",
+            "byline": "text",
+            "topics": [
+              "text"
+            ],
+            "paragraphs": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -204,7 +227,16 @@
             "date": "[data-testid=card-metadata-lastupdated]",
             "topic": "[data-testid=card-metadata-tag]"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "summary": "text",
+            "url": "text",
+            "date": "9 hrs ago",
+            "topic": "text"
+          }
+        ]
       },
       "params": [
         {

@@ -62,7 +62,23 @@
             "durations": "all:[class*=\"-mod-small\"] > [class$=\"-primary-text\"]",
             "stops": "all:[class*=\"-mod-small\"] > [class$=\"-supporting-text\"]"
           }
-        }
+        },
+        "sample": [
+          {
+            "dates": "text",
+            "airline": "text",
+            "price": "$94",
+            "times": [
+              "8:09 am - 9:57 am"
+            ],
+            "durations": [
+              "1h 48m"
+            ],
+            "stops": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -143,7 +159,14 @@
         ],
         "embedded": {
           "regex": "application/ld\\+json[^>]*>\\s*(\\[)\\s*\\{\\s*\"@type\"\\s*:\\s*\"Dataset\""
-        }
+        },
+        "sample": [
+          {
+            "month": "text",
+            "price": "192.0",
+            "currency": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -223,6 +246,19 @@
           "longitude=lng",
           "stayId=hid",
           "airport=ap"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "kind": "text",
+            "cityId": 2172,
+            "country": "text",
+            "region": "text",
+            "timezone": "text",
+            "latitude": 38.7156,
+            "longitude": -9.13726,
+            "airport": "text"
+          }
         ]
       },
       "params": [
@@ -300,6 +336,29 @@
           "phone=telephone",
           "description",
           "link"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "stayId": "1071140066",
+            "nightUSD": 85,
+            "lowest": "$72",
+            "score": 89,
+            "reviews": 3479,
+            "stars": 4,
+            "kind": "text",
+            "neighborhood": "text",
+            "address": "text",
+            "postalCode": "2685-869",
+            "latitude": 38.7892,
+            "longitude": -9.12598,
+            "features": [
+              "text"
+            ],
+            "phone": "text",
+            "description": "text",
+            "link": "text"
+          }
         ]
       },
       "params": [

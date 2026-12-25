@@ -79,6 +79,13 @@
           "query",
           "label",
           "type"
+        ],
+        "sample": [
+          {
+            "query": "text",
+            "label": "text",
+            "type": "text"
+          }
         ]
       },
       "params": [

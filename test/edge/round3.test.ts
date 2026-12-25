@@ -487,7 +487,7 @@ describe("agent surface", () => {
   test("MCP next hints name MCP tools, and CLI-only commands say so", () => {
     assert.equal(
       mcpNext("check the args against: api-anything ops linkedin; do not heal or re-add"),
-      'check the args against: list_operations {"site":"linkedin"}; do not heal or re-add',
+      'check the args against: list_operations {"sites":["linkedin"]}; do not heal or re-add',
     );
     // x was never imported: the login tool could not refresh it (mcp.test.ts has the imported case)
     assert.match(
@@ -547,7 +547,7 @@ describe("agent surface", () => {
         }),
       );
       assert.equal(bad.class, "input");
-      assert.equal(bad.next, 'check the args against: list_operations {"site":"notes"}');
+      assert.equal(bad.next, 'check the args against: list_operations {"sites":["notes"]}');
       assert.equal(loadSite("notes")!.site.name, "notes");
     } finally {
       await client.close();

@@ -54,6 +54,16 @@
           "favers",
           "repository",
           "abandoned"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "description": "text",
+            "downloads": 1178990000,
+            "favers": 22261,
+            "repository": "text",
+            "abandoned": true
+          }
         ]
       },
       "params": [
@@ -188,6 +198,15 @@
           "favers",
           "repository",
           "abandoned"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "description": "text",
+            "downloads": 302160000,
+            "favers": 2927,
+            "repository": "text"
+          }
         ]
       },
       "params": [
@@ -301,7 +320,25 @@
           "openIssues=github_open_issues",
           "dependents",
           "suggesters"
-        ]
+        ],
+        "sample": {
+          "name": "text",
+          "description": "text",
+          "type": "text",
+          "repository": "text",
+          "language": "text",
+          "created": "2011-09-27T00:35:19+00:00",
+          "downloads": {
+            "total": 1180040000,
+            "monthly": 43909000,
+            "daily": 1534720
+          },
+          "favers": 22261,
+          "githubStars": 21390,
+          "openIssues": 32,
+          "dependents": 8696,
+          "suggesters": 721
+        }
       },
       "params": [
         {
@@ -395,6 +432,26 @@
         ],
         "embedded": {
           "regex": "\"packages\":\\s*\\{\"[^\"]+\":\\s*\\[(\\{)"
+        },
+        "sample": {
+          "name": "text",
+          "version": "3.14.0",
+          "released": "2026-12-15T21:55:19+00:00",
+          "license": [
+            "text"
+          ],
+          "type": "text",
+          "require": {
+            "php": ">=8.1"
+          },
+          "requireDev": {
+            "ext-json": "text"
+          },
+          "homepage": "text",
+          "source": "text",
+          "keywords": [
+            "…-3"
+          ]
         }
       },
       "params": [
@@ -474,7 +531,13 @@
         ],
         "embedded": {
           "regex": "\"packages\":\\s*\\{\"[^\"]+\":\\s*(\\[)"
-        }
+        },
+        "sample": [
+          {
+            "version": "3.14.0",
+            "released": "2026-12-15T21:55:19+00:00"
+          }
+        ]
       },
       "params": [
         {
@@ -541,7 +604,18 @@
         ],
         "embedded": {
           "regex": "\"advisories\":\\s*(?:\\{\"[^\"]+\":\\s*)?(\\[)"
-        }
+        },
+        "sample": [
+          {
+            "advisoryId": "…-9324-b785-…",
+            "title": "text",
+            "cve": "…-2026-149628",
+            "severity": "text",
+            "affectedVersions": "text",
+            "reportedAt": "2026-12-16 08:16:58",
+            "link": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -619,6 +693,17 @@
           "favers",
           "abandoned",
           "replacement=replacementPackage"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "description": "text",
+            "require": "^3.10",
+            "downloads": 667767000,
+            "favers": 35923,
+            "abandoned": 0,
+            "replacement": "text"
+          }
         ]
       },
       "params": [

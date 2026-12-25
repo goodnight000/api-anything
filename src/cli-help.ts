@@ -232,6 +232,20 @@ export const HELP: Readonly<Record<string, string>> = {
   fragments and JSON.parse once complete. This recovers oversized single items and objects.
   --format csv, tsv or jsonl, or --out <file>, writes the whole kept answer's rows, as call does.
   Answers expire after 15 minutes, or sooner when 20 newer answers displace them.`,
+  run: `api-anything run <name> [k=v ...] [--json <object | ->] [--new [--key <field>]] [--out <file>] [--format csv|tsv|jsonl] [--overwrite]
+  Runs a program an agent kept (run_program with keep): the whole job again, with no agent.
+  k=v and --json are its input, over the input it was kept with (programs <name> shows it).
+  Prints {ok, data, log?}, or with --out (or --format) writes the rows, as call does.
+  --new       only the rows that no earlier --new run with the same input had; the first run has them
+              all (first: true). With --out nothing is written when there are none
+  --key       the field that tells one row from another; by default a row is new when anything in it is
+  It only reads, in a JavaScript engine of its own with no files, network or environment.
+  For a schedule, use cron or the Task Scheduler, for example every Monday at 9:
+    0 9 * * 1  api-anything run london-jobs --new --out ~/jobs.csv --overwrite
+  Exit 0 when the program ran, otherwise 1.`,
+  programs: `api-anything programs [<name>] [--remove]
+  The programs kept on this machine, with their input; with a name, that one and its code.
+  --remove deletes it.`,
   verify: `api-anything verify [site ...] [--user] [--strict]
   Calls every read operation with its stored example args and its checks, healing as needed (a stale
   mark does not hold a heal back here), and judges each case: pass, fail, or inconclusive (a challenge,
@@ -460,6 +474,7 @@ export const usage = (version: string) =>
   api-anything resolve <url> | call <url>
   api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200]
   api-anything result <resultId> [--offset n] [--where <cond>] [--fields a,b] [--max-chars n] [--format csv|tsv|jsonl] [--out <file>]
+  api-anything run <program> [k=v ...] [--new] [--out <file>] | programs [<name>] [--remove]
   api-anything inspect <captureId> [<requestId>]
   api-anything context "<words | domain | url>" [--budget n] [--site s]
   api-anything search <words|domain> | pull <site> | publish <site> [--yes]

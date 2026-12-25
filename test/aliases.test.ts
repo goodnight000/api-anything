@@ -373,7 +373,7 @@ test("MCP: find_sites and list_sites show a site's aliases, and another region's
     const found = await tool("find_sites", { query: "https://www.imdb.com/title/tt0111161/" });
     assert.equal(found.matches[0].site, "imdb");
     assert.deepEqual(found.matches[0].aliases, ["imdb.com"]);
-    assert.deepEqual(found.nextCall, { tool: "list_operations", args: { site: "imdb" } });
+    assert.deepEqual(found.nextCall, { tool: "list_operations", args: { sites: ["imdb"] } });
     const listed = await tool("list_sites", {});
     assert.deepEqual(listed.find((s: { name: string }) => s.name === "imdb").aliases, ["imdb.com"]);
 

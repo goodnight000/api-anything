@@ -156,7 +156,31 @@
           "dealer=seller.companyName",
           "url"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "text",
+            "title": "text",
+            "make": "text",
+            "model": "320",
+            "version": "320d …",
+            "price": 6900,
+            "priceText": "text",
+            "priceConditional": false,
+            "priceRating": "text",
+            "firstRegistration": "03-2009",
+            "mileageKm": "175000",
+            "fuel": "text",
+            "gearbox": "text",
+            "condition": "text",
+            "country": "text",
+            "city": "text",
+            "zip": "6820",
+            "sellerType": "text",
+            "dealer": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -500,7 +524,12 @@
           "total=numberOfResults",
           "pages=numberOfPages",
           "title=listHeaderTitle"
-        ]
+        ],
+        "sample": {
+          "total": 11654,
+          "pages": 200,
+          "title": "text"
+        }
       },
       "params": [
         {
@@ -726,7 +755,50 @@
           "listed=createdTimestampWithOffset",
           "description",
           "url=webPage"
-        ]
+        ],
+        "sample": {
+          "id": "text",
+          "title": "text",
+          "version": "text",
+          "status": "text",
+          "price": 18900,
+          "priceText": "text",
+          "priceConditional": false,
+          "negotiable": false,
+          "firstRegistration": "2018-08-01",
+          "netPrice": null,
+          "mileageKm": 115000,
+          "fuel": "text",
+          "gearbox": "text",
+          "driveTrain": "text",
+          "powerHp": 190,
+          "body": "text",
+          "color": "text",
+          "doors": 4,
+          "seats": 5,
+          "previousOwners": 1,
+          "hadAccident": false,
+          "fullServiceHistory": false,
+          "condition": [
+            "text"
+          ],
+          "comfort": [
+            "text"
+          ],
+          "safety": [
+            "text"
+          ],
+          "country": "text",
+          "city": "text",
+          "zip": "3550",
+          "sellerType": "text",
+          "dealer": "text",
+          "dealerRating": "4,7",
+          "dealerRatingCount": 3,
+          "listed": "2026-12-23T14:10:02.690Z",
+          "description": "text",
+          "url": "text"
+        }
       },
       "params": [
         {
@@ -802,6 +874,12 @@
         "pick": [
           "model=url~/lst/[^/?]+/([^/?_]+)$",
           "url=url~^(.*/lst/[^/?]+/[^/?_]+)$"
+        ],
+        "sample": [
+          {
+            "model": "x1",
+            "url": "text"
+          }
         ]
       },
       "params": [

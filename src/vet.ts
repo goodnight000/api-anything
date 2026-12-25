@@ -3,11 +3,13 @@
  * `sites/`. A shared spec is someone else's: it names where the user's cookies and session values
  * go, the pages a browser holding the user's sessions opens, and whether an op writes.
  */
+
 import { parse } from "tldts";
 import { templateRefs, type WalkNotes, walk } from "./codec.js";
 import { siteOf } from "./domain.js";
 import { fieldSelector, parsePath, pickName, returnedFields } from "./extract.js";
 import { linkProblems } from "./links.js";
+import { isSample } from "./sample.js";
 import {
   credentialName,
   isCredential,
@@ -902,6 +904,8 @@ export function vetShared(site: Site, notes?: string): Vetted {
     }
     // Nor does it write bytes a stranger's operation chose to the caller's disk.
     if (op.response.format === "file") errors.push(at("answers with a file: a shared spec cannot carry one"));
+    if (op.response.sample !== undefined && !isSample(op.response.sample))
+      errors.push(at("its sample holds words or is too long: a shared spec's shows only shape, numbers and dates"));
     // The match is what a trigger run lets through as the op's own request: one naming no request lets every one through.
     if (!op.match.host && !op.match.path && !op.match.operationName)
       errors.push(at("its match names no host, path or operationName"));

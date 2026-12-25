@@ -47,7 +47,17 @@
             "priceText": ".offer__label__price:not(.transparent)",
             "quality": ".offer__presentation__icons__quality"
           }
-        }
+        },
+        "sample": [
+          {
+            "providers": [
+              "text"
+            ],
+            "monetization": "text",
+            "priceText": "$10.99 / month",
+            "quality": "4K"
+          }
+        ]
       },
       "params": [
         {
