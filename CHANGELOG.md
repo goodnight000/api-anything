@@ -3,6 +3,13 @@
 Every release is on [npm](https://www.npmjs.com/package/api-anything). The checks made before releases 0.2.0 to
 0.5.0 are in [RELEASE-READINESS.md at 0.10.1](https://github.com/goodnight000/api-anything/blob/v0.10.1/docs/RELEASE-READINESS.md).
 
+## Unreleased
+
+### Changed
+
+- **Paste a page's address and get its answer.** `call <url>` stopped and listed the choices when several operations read the page, which is so on 110 of the 200 sites. It now calls the likeliest one (a GitHub repository, not its languages; the jobs, not their count) and gives the commands of the others in `resolved.also`. `resolve <url>`, `find_sites` and `find_context` list the likeliest first.
+- An address copied from the browser works with the page's title in it: `goodreads.com/book/show/35959740-circe`, `store.steampowered.com/app/504230/Celeste/`, `stackoverflow.com/questions/11227809/why-is-...`.
+
 ## 0.12.0, 2026-12-25
 
 Agents do much more with each step. Restart your agent after updating, so that it sees the new tools. As before, the sites that came with an older version change only with the update.

@@ -153,9 +153,9 @@ $ api-anything call https://arxiv.org/abs/2401.12345 --fields title
 ```
 
 `call <url>` takes `call`'s flags, and `k=v` args that add to or replace those the address holds. It
-calls the operation when exactly one read has that page, and the answer's `resolved` says which.
-When several do, or none does, it calls nothing, prints `candidates` and exits 1. `resolve` exits 1
-only when none does.
+calls the likeliest operation of that page, and the answer's `resolved` says which, with the commands of
+the page's other operations in `also`. When none has the page, or operations of two sites do, it calls
+nothing, prints `candidates` and exits 1. `resolve` sends nothing and lists them all, the likeliest first.
 
 - An address is matched with each installed read's page template (`trigger.url`): the host, with or
   without `www.` and by the site's `aliases`; every literal path segment and query param; and the
@@ -165,8 +165,13 @@ only when none does.
 - Path segments at the end can be missing when their params have a default: `reddit.com/r/rust` is
   `reddit.listPosts`. A param takes several segments (`docs/Web/API/fetch`) when it is named `path`
   or its example holds a slash.
-- Several reads can share a page: a GitHub repository's is both `getRepo` and `getLanguages`. All are
-  given, the most specific template first. Writes are never among them.
+- A title that the address bar adds beside a numeric id does not count: `/book/show/35959740-circe`,
+  `/app/504230/Celeste/` and `/app/spotify/id324684580` are the pages of those ids. One
+  lower-case word (`/item/7/reviews`) is another page, and is not taken for a title.
+- Several reads can share a page: a GitHub repository's is both `getRepo` and `getLanguages`. The likeliest is
+  the one whose template says most of the address; then the one whose name the path says (`/release/...` is
+  `getRelease` before `getReleaseTracks`, `/videos` is `listChannelVideos` before `getChannel`); then the one the
+  spec lists first. Counts, filter lists and summaries come last. Writes are never among them.
 - A read whose page does not hold a required arg (a search typed into a box) is not found this way.
 - Over MCP, `find_context` and `find_sites` with an address as the query add the same `candidates`, at
   most 5, and a `nextCall` for `call_operation` when there is exactly one.

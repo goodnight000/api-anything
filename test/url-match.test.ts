@@ -115,7 +115,7 @@ test("every bundled read's page, filled with its example args, is that read agai
   assert.deepEqual(missed.sort(), PACKED);
 });
 
-test("an address the README or the docs call is one read's page, so the command runs as printed", () => {
+test("an address the README or the docs call is a page of one site's reads, so the command runs as printed", () => {
   const docs = ["README.md", "INSTALL.md", ...readdirSync(join(root, "docs")).map((f) => `docs/${f}`)];
   const called = docs
     .filter((f) => f.endsWith(".md"))
@@ -127,7 +127,92 @@ test("an address the README or the docs call is one read's page, so the command 
     .map((m) => m[1]!);
   assert.ok(called.length >= 2, "the README's own example is among them");
   for (const address of new Set(called))
-    assert.equal(matchUrl(address, bundled).length, 1, `${address}: ${matchUrl(address, bundled).map((m) => m.op)}`);
+    assert.equal(new Set(matchUrl(address, bundled).map((m) => m.site)).size, 1, address);
+});
+
+test("of the reads that share a page, the one a person means is first", () => {
+  for (const [address, op] of [
+    ["https://www.google.com/maps/search/ramen+in+vancouver", "searchPlaces"],
+    ["https://github.com/milvus-io/milvus", "getRepo"],
+    ["https://www.goodreads.com/book/show/77566", "getBook"],
+    ["https://en.wikipedia.org/wiki/Ada_Lovelace", "getArticleText"],
+    ["https://finance.yahoo.com/quote/AAPL/", "getQuote"],
+    ["https://pypi.org/project/requests/", "getProject"],
+    ["https://news.ycombinator.com/item?id=8863", "getItem"],
+    ["https://apps.apple.com/us/app/id324684580", "getApp"],
+    ["https://apps.apple.com/us/app/id324684580?see-all=reviews", "getReviews"],
+    // the path says which
+    ["https://www.youtube.com/@NASA/videos", "listChannelVideos"],
+    ["https://musicbrainz.org/release/fba5f8fe-c6c8-4511-8562-c9febf482674", "getRelease"],
+    ["https://www.espn.com/nba/team/schedule/_/name/lal", "teamSchedule"],
+    // a count is never first
+    ["https://www.trustpilot.com/review/www.apple.com", "listReviews"],
+    ["https://www.autotrader.ca/cars/honda/civic", "searchCars"],
+    // an id, not words to search for
+    ["https://www.myntra.com/46802735", "getProduct"],
+    ["https://www.myntra.com/running-shoes", "searchProducts"],
+  ] as const)
+    assert.equal(matchUrl(address, bundled)[0]?.op, op, address);
+});
+
+test("a title beside an id, as a browser's address bar has it, is no part of the page", () => {
+  for (const [address, op, args] of [
+    ["https://www.goodreads.com/book/show/35959740-circe", "getBook", { bookId: "35959740" }],
+    ["https://www.goodreads.com/book/show/11588.The_Shining", "getBook", { bookId: "11588" }],
+    ["https://store.steampowered.com/app/504230/Celeste/?snr=1", "getApp", { appid: "504230" }],
+    ["https://stackoverflow.com/questions/11227809/why-is-it-faster", "getQuestion", { questionId: "11227809" }],
+    ["https://apps.apple.com/us/app/spotify-music/id324684580", "getApp", { country: "us", appId: "324684580" }],
+  ] as const) {
+    const [first] = matchUrl(address, bundled);
+    assert.equal(first?.op, op, address);
+    for (const [k, v] of Object.entries(args)) assert.equal(String(first!.args[k]), v, address);
+  }
+  // beside anything but an id, one more segment is another page
+  const s = siteOf("s", "https://code.example", [
+    { name: "getRepo", trigger: "https://code.example/{owner}/{repo}", params: [{ name: "owner" }, { name: "repo" }] },
+    { name: "getItem", trigger: "https://code.example/item/{id}", params: [{ name: "id", pattern: "[0-9]+" }] },
+    { name: "getNotes", trigger: "https://code.example/item/{id}/notes", params: [{ name: "id" }] },
+    { name: "getSlug", trigger: "https://code.example/post/{slug}", params: [{ name: "slug" }] },
+  ]);
+  const ops = (path: string) => matchUrl(`https://code.example${path}`, [s]).map((m) => m.op);
+  assert.deepEqual(ops("/ann/tool/issues"), []);
+  assert.deepEqual(ops("/item/7/notes"), ["getNotes"]);
+  assert.deepEqual(ops("/item/7/reviews"), [], "a plain word is a page of the site");
+  assert.deepEqual(ops("/item/7/A-Title"), ["getItem"]);
+  assert.deepEqual(ops("/item/7/a-title/more"), []);
+  assert.deepEqual(ops("/item/a-title"), ["getRepo"]);
+  assert.deepEqual(
+    matchUrl("https://code.example/post/7-ways", [s])[0]!.args,
+    { slug: "7-ways" },
+    "text it takes whole",
+  );
+  // a read that takes the address as it stands is before one that cuts a title off it
+  assert.equal(matchUrl("https://www.myntra.com/7-days", bundled)[0]?.op, "searchProducts");
+  // a word is a page of the site however it is encoded, and beside a model or a slug that may be a number
+  assert.deepEqual(matchUrl("https://www.goodreads.com/book/show/35959740/%72eviews", bundled), []);
+  assert.deepEqual(matchUrl("https://www.autoscout24.com/lst/bmw/320/used-cars", bundled), []);
+  // one title at most, before the id or behind it, at the root too, and for an id that is typed a number
+  const ids = siteOf("ids", "https://a.example", [
+    { name: "getArticle", trigger: "https://a.example/article/{id}", params: [{ name: "id", pattern: "[0-9]+" }] },
+    { name: "getRoot", trigger: "https://a.example/{id}", params: [{ name: "id", pattern: "[0-9]+" }] },
+    { name: "getNumber", trigger: "https://a.example/number/{id}", params: [{ name: "id", type: "number" }] },
+  ]);
+  const got = (path: string) => matchUrl(`https://a.example${path}`, [ids]).map((m) => [m.op, m.args.id]);
+  assert.deepEqual(got("/article/7-days-of-summer/234"), [["getArticle", "234"]]);
+  assert.deepEqual(got("/article/7-days-of-summer/reader-comments"), []);
+  assert.deepEqual(got("/A-Title/7"), [["getRoot", "7"]]);
+  assert.deepEqual(got("/7/A-Title"), [["getRoot", "7"]]);
+  assert.deepEqual(got("/number/7-Circe"), [["getNumber", 7]]);
+});
+
+test("no site's page is answered by a count or a filter list while another read has it", () => {
+  for (const site of bundled)
+    for (const op of site.operations) {
+      const examples = Object.fromEntries(op.params.map((p) => [p.name, p.example ?? p.default ?? "1"]));
+      const found = matchUrl(fillTrigger(op.trigger, examples).url, [site]);
+      const last = (name: string) => /^count|(Count|Counts|Filters|Metadata|Summary)$/.test(name);
+      if (found.some((m) => !last(m.op))) assert.ok(!last(found[0]!.op), `${site.name}: ${found.map((m) => m.op)}`);
+    }
 });
 
 test("host, scheme, slash, extra query and fragment", () => {
@@ -394,7 +479,7 @@ after(async () => {
 
 const cli = (...args: string[]) => runCli(home, args);
 
-test("call <url>: the one read is called; several or none are printed, and nothing is sent", async () => {
+test("call <url>: the likeliest read is called and the others named; with none, nothing is sent", async () => {
   seen.length = 0;
   const one = await cliProcess(home, ["call", `${base}/item/42?ref=${TOKEN}`, "--min-interval", "0"]);
   assert.equal(one.code, 0, one.stderr);
@@ -409,13 +494,20 @@ test("call <url>: the one read is called; several or none are printed, and nothi
   );
 
   seen.length = 0;
-  const several = await cli("call", `${base}/user/ann?ref=${TOKEN}`);
-  assert.equal(several.code, 1);
+  // several reads: the likeliest is called, and the others are a command away
+  const several = await cli("call", `${base}/user/ann?ref=${TOKEN}`, "--min-interval", "0");
+  assert.equal(several.code, 0, several.stderr);
+  const picked = JSON.parse(several.stdout);
+  assert.deepEqual(picked.data, { got: "/api/getUser?id=ann" });
+  assert.deepEqual(picked.resolved, {
+    site: "local",
+    op: "getUser",
+    also: ["api-anything call local getPosts id=ann"],
+  });
   assert.deepEqual(
-    JSON.parse(several.stdout).candidates.map((c: { command: string }) => c.command),
-    ["api-anything call local getUser id=ann", "api-anything call local getPosts id=ann"],
+    seen.splice(0).map((x) => x.path),
+    ["/api/getUser?id=ann"],
   );
-  assert.match(several.stderr, /^next: choose the one/m);
   for (const [path, why] of [
     [`/buy/1?ref=${TOKEN}`, "a write's page"],
     [`/nothing?ref=${TOKEN}`, "no op's page"],

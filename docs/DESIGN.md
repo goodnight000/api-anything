@@ -3286,7 +3286,7 @@ independent alternative.
     map of this machine's sites and ops, from the same graph `find_context` uses. It is the one-call
     CLI entry before `ops` and `call`; on a miss, `search` still asks the shared catalog.
   - `resolve <url>` prints the installed reads whose page an address is, each with its ready `command`;
-    `call <url>` calls it when there is exactly one (see A pasted address)
+    `call <url>` calls the likeliest of one site's (see A pasted address)
   - `sites`, `ops <site>` (params with their description and format, `returns` where the recipe names them: the keys a result item
     can carry, read from the op's `pick`, else from an HTML recipe's fields when no `extract` reshapes its
     items, so it cannot disagree with the recipe; a key the site leaves out is absent, and the site's notes: `<site>.md` beside its
@@ -3370,9 +3370,18 @@ independent alternative.
     one), and only when the template has a single such param, so there is one way to read it. Text two
     holes could share out in two ways (`a-b-c` as `{x}-{y}`) is no match. Trailing path params may be
     missing when the call has a default for them.
-  - Every read that fits is returned, ranked by its template: literal segments, then literal query
-    params, then segments with literal text beside a param. Nothing is picked from several: `call` prints
-    them and exits 1, and MCP gives no `nextCall`. Writes are skipped before anything is compared.
+  - A title the address bar adds is left out (`matchTitled`, `idOf`): one segment beside a number in a param
+    whose pattern takes no words, unless it is one lower-case word, which names another page of the site; and
+    what follows the number inside a segment (`35959740-circe`) when the param refuses the whole and takes the
+    number. An address has one title, so never both. A template that fits without this comes first.
+  - Every read that fits is returned, the likeliest first. Counts, filter lists and summaries come last. Then
+    the template decides: literal segments, literal query params, segments with literal text beside a param.
+    110 bundled sites have reads that share a page and tie there, so `likelihood` goes on: how much of the
+    read's name the page's path says, then whether the address had to be an id, then the spec's order. `call`
+    runs the first when all are one site's (its `resolved.also` has the others' commands), since listing them
+    made the README's own first command fail; with two sites it prints them and exits 1. MCP gives the
+    candidates in this order and no `nextCall`: the agent reads their descriptions. Writes are skipped before
+    anything is compared.
   - The address stays on the machine. The registry is asked what it was before, the registrable domain
     (`registryQuery`), and the MCP answers repeat the address without its user name, query and fragment
     (`shownQuery`). A credential-shaped arg (`credentialArgs`) is shown as `[redacted]` and named in

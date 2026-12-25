@@ -139,8 +139,9 @@ export const HELP: Readonly<Record<string, string>> = {
   call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry] [--format csv|tsv|jsonl] [--out <file>] [--overwrite] [--trace]
        api-anything call <url> [k=v ...] [the same flags]
   With a page's address, calls the one read on this machine whose page it is, with the args it holds
-  (k=v adds to them or replaces them); resolved says which. When several reads share the page, or none
-  has it, nothing is called: it prints the candidates, as resolve does, and exits 1.
+  (k=v adds to them or replaces them); resolved says which. When several reads share the page the
+  likeliest is called, and resolved.also has the commands of the others. When none has it, or reads
+  of two sites do, nothing is called: it prints the candidates, as resolve does, and exits 1.
   Calls an operation: {ok, class, data, tier, healed?, heal?, ms, next?}; a failure also says retry
   (safe, after_wait, after_fix, no), retryAfterMs and nextCall, and a write says write (not_sent,
   not_applied, accepted, may_have_applied, applied: its readback found it). A paged read says
