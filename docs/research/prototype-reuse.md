@@ -58,33 +58,6 @@ layout yet.
 | `methods/openapi-import.ts` (362) | **DROP** | none | A documented API is out of scope for "GUI-only" sites. |
 | `methods/index.ts` (9) | **DROP** | none | n/a |
 
-### test/ (79 tests, `node --import tsx --test`)
-
-| File | Verdict | Notes |
-|---|---|---|
-| `core.test.ts` | **COPY** the template/`coerceArg`/`getPath`/`fillValue`/csrf-strip-quotes/`prepareRequest`/`executeOperation`(fake fetch)/write-guard tests. DROP codegen and per-op MCP tests. | The snowflake regression test (l.393-399) goes in verbatim. Add new regression tests for the bugs above: `z.coerce.boolean("false")`, JSON-in-query quote escaping, a numeric-looking path id that must stay a string, and preserved empty query values. |
-| `network-capture.test.ts` | **ADAPT** | Keep its HAR fixture (fetch + GraphQL POST + an image to filter). Assert filtering, XSSI, and the cookie-ref rule. Drop the path-id/param-shape assertions. |
-| `persisted-query.test.ts` | **ADAPT the pattern** | The offline heal test (fake `fetchImpl`: the old id 404s, the new id 200s, asserting exactly one re-learn and `healed:true`) is the template for api-anything's heal test. Swap the resolver for a fake trigger capture. |
-| `share.test.ts` | **ADAPT** | Keep the scrub/no-mutate and the baked-cookie-flag tests. Add a jar exact-match test and the public-bearer false-positive case. |
-| `login.test.ts` | **ADAPT** | Keep `missingCookies`/`cookieHeader`. Drop the env-file tests. |
-| `prepare.test.ts`, `learnings.test.ts`, `features.test.ts`, `doctor.test.ts`, `browser-automation.test.ts`, `bundle-analysis.test.ts`, `graphql-introspect.test.ts`, `openapi-import.test.ts` | **DROP** | They follow their dropped modules. |
-
-### agents/, marketing/, registry/, root
-
-| Path | Verdict | Notes |
-|---|---|---|
-| `agents/skill/SKILL.md` | **ADAPT** heavily | Keep the safety section verbatim in spirit: own accounts only, reads before writes, per-write consent, never put credential values in a spec, `--dry` writes and diff ids byte-for-byte. Replace the 10-step manual loop with the api-anything CLI loop (`login → capture → add → call → verify`). Drop the method-selection table. |
-| `agents/PLAYBOOK.md`, `method-selection.md`, `FEATURE-MAPPING.md`, `RECURSIVE-IMPROVEMENT.md` | **DROP** | Manual reverse-engineering doctrine for agents. The "escalation ladder" (RECURSIVE-IMPROVEMENT) matches DESIGN's tiers. The one line worth keeping: "reproduce the browser's exact request; diff `call --dry` against devtools". |
-| `agents/capture-snippet.js` | **DROP** (lesson kept) | It monkeypatches `fetch`+`XHR` and truncates bodies to 20 000 chars (l.54,69), so big GraphQL responses won't parse. api-anything captures at the Playwright/CDP network layer, which sees XHR, fetch, and beacons with full bodies. |
-| `agents/learnings.jsonl` | **PORT content** | See §2. |
-| `marketing/x/*` | **PORT lessons, not ids** | Operation shapes are useful as fixtures: `UserByScreenName`, `SearchTimeline` variables, the `CreateTweet` body, and reply = the same mutation + `variables.reply`. The queryIds are historic. `x.apispec.json` stores the public bearer in `auth.headers`. |
-| `marketing/instagram/*` | **PORT lessons** | `x-ig-app-id: 936619743392459`, `x-requested-with: XMLHttpRequest`, and the Sec-Fetch set. The endpoint is now login-only (§0). |
-| `marketing/linkedin/*` | **Treat as unverified. Do not port values** | The README calls it "a real, working API", but no live run is recorded anywhere (the ledger has no LinkedIn entry). Both GraphQL `queryId` hashes look fabricated: `voyagerFeedDashMainFeed.6c8f0f4f2f0a9d3e0c1b2a3d4e5f6a7b` and `voyagerSearchDashClusters.1d2c3b4a5e6f7a8b9c0d1e2f3a4b5c6d` are sequential hex patterns. `searchPeople` substitutes `{keywords}` into RestLi without escaping; [verified] that `developer relations, (EU)` produces an unbalanced RestLi structure. Keep only the structural lessons (§2, rows 10-11). |
-| `marketing/*/*.client.ts`, `*.server.ts`, `*.api.md` | **DROP** | Codegen output. |
-| `registry/worker.js`, `wrangler.jsonc`, `docs/REGISTRY.md` | **DROP** | Hosted registry is a non-goal. |
-| `CONTRIBUTING.md`, `PREREQUISITES.md`, `README.md` | **DROP** (rewrite) | They describe the env-var, codegen workflow. |
-| `package.json` | **ADAPT** | Same toolchain works: `type: module`, `tsc` (TS ^7.0.2), `node --import tsx --test`, deps `zod ^3.25.76` + `@modelcontextprotocol/sdk ^1.30.0`. Add `playwright-core` (a regular dependency, not optional as prototype had it). |
-
 ## 2. Hard-won site lessons the generic learner must still handle
 
 Sources: `agents/learnings.jsonl` (16 entries), capsule READMEs and specs, `x.features.json`, and

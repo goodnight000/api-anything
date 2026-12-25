@@ -95,6 +95,7 @@ To run from a checkout instead: `npm ci`, then `npm run cli -- <command>` (for e
 
 | tool | does |
 |---|---|
+| `find_context` | ranks this machine's operations for a question, in one local call ([CONTEXT.md](CONTEXT.md)) |
 | `find_sites` | searches the shared catalog and this machine's sites by words, a domain or a URL |
 | `list_operations` | an operation's params and returned fields, and the site's notes; fetches a shared site on first use |
 | `call_operation` | calls a read; fetches a shared site on first use |
@@ -146,38 +147,9 @@ books and reviews ([how it was explored, tested and compared](../bench/explore/R
 ## Other clients and flags
 
 `setup` covers Claude Code, Codex, Cursor, Claude Desktop, Hermes, Gemini CLI and VS Code. For any
-other client, or when a client can't find `api-anything` or `node`, print its entry with absolute
-paths:
-
-```sh
-api-anything mcp --print-config
-```
-
-To install the command globally and connect a client by hand:
-
-```sh
-npm install -g api-anything
-claude mcp add --scope user api-anything -- api-anything mcp   # Claude Code
-codex mcp add api-anything -- api-anything mcp                 # Codex
-api-anything mcp --print-config                                # any other client
-```
-
-`--print-config` prints the add command for Claude Code, Codex, Gemini CLI and VS Code, the JSON entry for Cursor
-and Claude Desktop, and the mcp_servers entry for Hermes, all pointing at the absolute path of the
-`node` you ran it with and of the installed CLI. Pass the flags you want served (`--allow-writes`,
-`--sites goodreads`) and it adds them. A client started from the Dock or a menu may not get your
-shell's `PATH`, so a bare `api-anything`, or a `node` installed with nvm, is not found there.
-`API_ANYTHING_HOME` and `API_ANYTHING_BROWSER` are copied into the entry when you have them set.
-
-In Claude Code, the repository also installs as a plugin (the MCP server and the skill, without
-setup's other steps): `/plugin marketplace add goodnight000/api-anything`, then
-`/plugin install api-anything@api-anything`. For the Vercel AI SDK, LangChain.js, the OpenAI Agents
-SDK and other frameworks, see [INTEGRATIONS.md](INTEGRATIONS.md).
-
-`api-anything mcp --sites goodreads,hacker-news` also serves each operation of those sites as a tool
-of its own (`goodreads__searchBooks`), with its arguments' schema, so the agent skips
-`list_operations`. Each one adds to the tool list the client sends with every request, so name only
-the sites you use.
+other client, to connect one by hand, or when a client can't find `api-anything` or `node`, see
+[CLIENTS.md](CLIENTS.md). For the Vercel AI SDK, LangChain.js, the OpenAI Agents SDK and other
+frameworks, see [INTEGRATIONS.md](INTEGRATIONS.md).
 
 ### Client timeouts
 
@@ -295,13 +267,5 @@ in parallel queue up rather than arrive together. Treat `auth`, `rate`, `blocked
 
 ## Writes and limits
 
-The engine supports learning writes by intercepting and aborting requests, then calling the
-saved operation with explicit write permission. Local tests verify different recipients and
-content, no sends during learning, write refusal by default, and ambiguous-response handling.
-No LinkedIn messaging operation ships with this release. Building one requires observing its
-real request flow and verifying delivery to an explicitly authorized recipient.
-
-Calls are local, not a hosted REST service. Sites can change, require login, or block automation.
-The framework attempts recovery; it cannot guarantee every site or every feature. A fallback
-that cannot honor the requested arguments fails instead of returning unrelated data. Read each
-site's notes with `api-anything ops <site>`, particularly the limits on dates, pagination and fields.
+See [Safety and terms of service](REFERENCE.md#safety-and-terms-of-service) and
+[Status and known limits](REFERENCE.md#status-and-known-limits).

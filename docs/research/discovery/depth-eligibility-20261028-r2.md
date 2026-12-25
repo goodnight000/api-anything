@@ -4,7 +4,7 @@
 
 55 registry specs were classified. Historical accepted-run inventory remains45sites/83operations/238cases; the ten pre-existing registry specs are not newly counted.
 
-Classifications: {'eligible': 1, 'host-or-brand-stop': 3, 'publication-frozen': 4, 'stopped-or-parked': 47}. Eligible sites: nike. No live task or claim remained at audit. No website request, resource snapshot, stop clearing or publication occurred.
+Classifications: {'eligible': 1, 'host-or-brand-stop': 3, 'publication-frozen': 4, 'stopped-or-parked': 47}. Eligible sites: nike. Nike was stopped later the same day, after its guide directory failed an exact-export check ([report](nike-guide-directory-qualified-r1.md)), which left zero eligible sites. No live task or claim remained at audit. No website request, resource snapshot, stop clearing or publication occurred.
 
 Every non-Nike site is frozen, stopped or parked. Stopped approaches are not automatically reopened. Nike retains source gaps for product sizes, related products, directory and pagination. Its existing search read still has an explicitly unqualified empty-result branch; this is a useful candidate for coverage testing without adding an operation. Query/vst independent meanings and unsupported hydrated workflows remain outside the assignment.
 

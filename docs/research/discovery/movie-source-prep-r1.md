@@ -6,7 +6,7 @@
 
 Remote research used only `mcp__codex_apps__search_service_web_run`. Local work was inexpensive file reading and this report write. No local browser, local network command, API replay, login, cookie import, site write, nested agent, spec, shared-state edit, dependency change or publication occurred. No raw evidence was saved. CPU/memory was not measured in this preparation pass; no claim about machine-wide peaks is made.
 
-Read `AGENTS.md`, `bench/discovery/README.md`, the design's capture/learning rules, contributing guidance, the repository API Anything skill, `movie-availability-r1.md`, and relevant sections of `bench/discovery/state.json`. The prior batch sent zero website requests. Current state assigns these two sites to this preparation batch and records their prior resource deferral. The parent still owns state and local admission.
+Read `AGENTS.md`, `bench/discovery/README.md`, the design's capture/learning rules, contributing guidance, the repository API Anything skill, the prior movie availability report, and relevant sections of `bench/discovery/state.json`. The prior batch sent zero website requests. Current state assigns these two sites to this preparation batch and records their prior resource deferral. The parent still owns state and local admission.
 
 Evidence labels below distinguish **remote primary** pages opened through the remote tool, **indexed lead** search results, **inference**, and **unverified** behavior. Remote open output sometimes reports a cached crawl date. It is not a raw origin receipt, browser capture, session audit or proof of current frontend requests. All listed sources were consulted on 2026-10-26 UTC.
 

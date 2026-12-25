@@ -5,6 +5,7 @@ Setup: macOS (Darwin 25.2.0), Node v25.1.0, `playwright-core@1.63.0`, installed 
 fresh context per run, read-only GETs and the site's own read queries, 1 to 8 requests per replay
 script. Probe scripts live in `/tmp/api-anything-probe/` (`probe.mjs`, `x-*.mjs`, `ig-*.mjs`, `gf-replay.mjs`,
 `fidelity.mjs`, `sw.mjs`, `reddit2.mjs`). They are scratch files and are not part of the repo.
+Results reflect one US IP on 2026-09-27. Query ids and doc ids rotate.
 
 ## Summary for the design
 
@@ -228,70 +229,3 @@ for logged-out reads. Logged-in behavior is **unverified**. Failure shows up as 
   Use the raw document body, not `page.content()`.
 - Drift detection: check status, content type, and extract-path presence. Treat 200 + HTML-when-JSON-expected and
   Google `ErrorResponse` as drift or auth failure.
-
-## Probe script (`/tmp/api-anything-probe/probe.mjs`, final version)
-
-Run: `node probe.mjs <url> <exampleValue> [--headed] [--fixua] [--out file.json]`. Each line prints
-`status | resourceType | method | content-type | bodyLen | BODYERR | SW | exampleIn{url,post,body} | gqlOp@queryId | url`.
-
-```js
-// usage: node probe.mjs <url> <exampleValue> [--headed] [--fixua] [--out file.json]
-import { chromium } from 'playwright-core';
-import { writeFileSync } from 'node:fs';
-
-const [url, example] = process.argv.slice(2);
-const headed = process.argv.includes('--headed');
-const out = process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : null;
-
-const t0 = Date.now();
-const browser = await chromium.launch({ channel: 'chrome', headless: !headed });
-const tLaunch = Date.now() - t0;
-// --fixua: strip "HeadlessChrome" from the UA (x.com 403s the default headless UA)
-const ua = process.argv.includes('--fixua')
-  ? `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version().split('.')[0]}.0.0.0 Safari/537.36` : undefined;
-const ctx = await browser.newContext(ua ? { userAgent: ua } : {});
-const page = await ctx.newPage();
-
-const rows = [];
-const pending = [];
-page.on('response', (res) => pending.push((async () => {
-  const req = res.request();
-  const type = req.resourceType();
-  if (!['fetch', 'xhr', 'document', 'other'].includes(type)) return;
-  const row = {
-    type, method: req.method(), url: req.url(), status: res.status(),
-    ct: res.headers()['content-type'] || '',
-    reqHeaders: await req.allHeaders().catch((e) => ({ _err: String(e) })),
-    postData: req.postData(),
-    sw: res.fromServiceWorker(),
-  };
-  try { row.body = (await res.body()).toString('utf8'); } catch (e) { row.bodyErr = String(e).slice(0, 200); }
-  const hay = (s) => (s || '').toLowerCase().includes(example.toLowerCase());
-  row.exampleIn = { url: hay(decodeURIComponent(row.url)), post: hay(row.postData), body: hay(row.body) };
-  const m = row.url.match(/graphql\/([^/]+)\/([^?]+)/);
-  if (m) row.gql = { queryId: m[1], op: m[2] };
-  rows.push(row);
-})()));
-
-const t1 = Date.now();
-let gotoErr = null;
-await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch((e) => { gotoErr = String(e).split('\n')[0]; });
-await page.waitForTimeout(8000); // fixed settle window; simpler than guessing when the SPA is done
-await Promise.allSettled(pending);
-const tLoad = Date.now() - t1;
-const title = await page.title();
-const cookies = await ctx.cookies();
-
-console.log(JSON.stringify({ url, headed, tLaunchMs: tLaunch, tLoadMs: tLoad, gotoErr, ua: await page.evaluate(() => navigator.userAgent), title, cookieNames: cookies.map((c) => c.name) }));
-for (const r of rows) {
-  console.log([r.status, r.type, r.method, r.ct.split(';')[0], (r.body || '').length, r.bodyErr ? 'BODYERR' : '',
-    r.sw ? 'SW' : '', JSON.stringify(r.exampleIn), r.gql ? r.gql.op + '@' + r.gql.queryId : '', r.url.slice(0, 160)].join(' | '));
-}
-if (out) writeFileSync(out, JSON.stringify({ url, rows, cookies }, null, 1));
-await browser.close();
-```
-
-Caveats: `probe.mjs` matches the example by substring (case-insensitive), so short values give false positives.
-The GraphQL regex only recognizes X-style `/graphql/<id>/<Op>` URLs. Meta's `/api/graphql` carries its op in the body
-(`fb_api_req_friendly_name`, `doc_id`). Instagram soft-nav (`ig-softnav.mjs`) and X header ablation (`x-ablate.mjs`)
-are separate scripts in the same directory. Results reflect one US IP on 2026-09-27. Queryids and doc_ids will rotate.

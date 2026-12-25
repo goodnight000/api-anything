@@ -655,11 +655,9 @@ api-anything login linkedin.com
 ```
 
 The target can be a site name (`linkedin`), a domain (`linkedin.com`, `www.linkedin.com`) or a URL.
-(Calling through `API_ANYTHING_PROXY`? [Proxy support](#through-an-outbound-proxy) is new in 0.5.0;
-0.4.0 and earlier ignore the variables and connect directly. Check `api-anything --version`.
-Imported cookies came from your own address, and some sites
-bind a session to it, so a proxied call may answer `auth`. `login <site> --window` signs in through
-the proxy instead.)
+(Calling through [`API_ANYTHING_PROXY`](#through-an-outbound-proxy)? Imported cookies came from your own
+address, and some sites bind a session to it, so a proxied call may answer `auth`. `login <site> --window`
+signs in through the proxy instead.)
 By default this **imports** the site's cookies from your everyday browser — you are almost always
 already signed in there, so there is no password to type and no 2FA or captcha to redo. It prints
 the browser profile it used, with the profile's display name and Google account, and the cookie
@@ -791,25 +789,14 @@ refused by `export`, `publish` and `pull`.
 Chrome, Arc, Brave, Edge, Chromium and Firefox are supported on macOS and Linux (on Linux, not
 cookies encrypted with the desktop keyring). On Windows, `login` opens a window.
 
-In short:
-
-- **Guest cookies don't count.** Many sites give every visitor a cookie named like a login
-  (`laravel_session`, `_app_session`). `login` notes which ones a signed-out visit gets, and those
-  never count as signed in.
-- **A window sign-in has to show a login.** It counts only if a login cookie appears or changes
-  while the window is open. Otherwise what the site set there that is no known tracker (a consent
-  answer, a cleared challenge) is added to the session, `loggedIn: false`; with nothing of that
-  either, `login` says so and keeps the session you had.
-- **On an unauthorized call**, API Anything tries each of these at most once, retrying the call after
-  each one that changes something: re-import from the profile you chose; take cookies from its own
-  browser profile; for an op with session tokens, reload the page so the site issues fresh ones. A
-  write's own request is stopped during that reload, so only the retry sends it. When all of that fails,
-  the op's calls do not start the browser again for 10 minutes: each still sends the request, and
-  re-imports, and its `reason` says the browser was left alone and until when. A login, a re-import with
-  other cookies or an ok answer ends that at once. A repair that ended at a sign-in page or a challenge
-  is held the same way.
-- **A write learned while signed in** isn't sent while the session has no live login cookie.
-- Live cookie and session values are replaced by `[redacted]` in every `reason` and `next`.
+**On an unauthorized call**, API Anything tries each of these at most once, retrying the call after
+each one that changes something: re-import from the profile you chose; take cookies from its own
+browser profile; for an op with session tokens, reload the page so the site issues fresh ones. A
+write's own request is stopped during that reload, so only the retry sends it. When all of that fails,
+the op's calls do not start the browser again for 10 minutes: each still sends the request, and
+re-imports, and its `reason` says the browser was left alone and until when. A login, a re-import with
+other cookies or an ok answer ends that at once. A repair that ended at a sign-in page or a challenge
+is held the same way.
 
 ### Stored sign-ins: `api-anything sessions [site]`
 
@@ -869,7 +856,7 @@ printf '%s\n' \
 - Writes always answer `input`, `"writes are not batched"`, with `write: "not_sent"`.
   `--allow-writes` and `--force` are not batch flags. `--max-tier 1` keeps a batch browserless.
 - Partial failures do not stop the batch. Exit 0 when all items are ok, otherwise 1.
-  No result caching, retries of whole batches or automatic pagination.
+  No retries of whole batches or automatic pagination.
 
 The library exports `callReads(items, opts)`, an async iterable of the same ordered results:
 
@@ -1023,19 +1010,12 @@ api-anything result <resultId> --out stories.tsv
   export. `result --format json` without `--out` reads JSON fragments, as above.
 ## MCP server
 
-`api-anything mcp` serves these tools over stdio:
-
-| tool | what it does | hints |
-|---|---|---|
-| `list_sites` | the sites, with how many operations each has | read-only |
-| `list_operations` | a site's operations: args (`inputSchema`), output shape/type hints (`output`), field names (`returns`), operation `links`, paging and readback, and the site's notes; optional `prepare` builds a linked call without executing it | read-only |
-| `call_operation` | call a read; a write op is refused and nothing is sent; optional `maxTier` 1..3, as the CLI's `--max-tier`, and `trace`, as its `--trace` | read-only, idempotent |
-| `call_batch` | up to 20 read items, optional `concurrency` 1..4; an item's `each: {param: [value, ...]}` is one read for many values, answered as one list; at most 100 calls; `{ok, results}` in input order, writes rejected | read-only, idempotent |
-| `call_write_operation` | call a write, with `again` and `idempotencyKey`; only with `--allow-writes` | destructive, not idempotent |
-| `get_job` | wait up to 25 s for a pending call's result | read-only |
-| `site_status` | what `api-anything status` prints, with each problem's `next` in MCP terms | read-only, local |
-| `get_result` | retrieve or reshape a kept answer, with no site request | read-only, local |
-| `login` | refresh a session from the profile chosen with the CLI, or open a window to sign in by hand | changes the local session only |
+`api-anything mcp` serves [these tools](QUICKSTART.md#the-tools-an-agent-gets) over stdio. `call_operation`
+also takes `maxTier` 1..3 and `trace`, as the CLI's `--max-tier` and `--trace`; `call_batch` takes
+`concurrency` 1..4, and an item's `each: {param: [value, ...]}` is one read for many values, answered as one
+list (at most 100 calls in all; `{ok, results}` in input order); `call_write_operation` takes `again` and `idempotencyKey`; `list_operations` with
+`prepare` builds a linked call without executing it. Of these tools, all but `call_write_operation`, `login` and
+`learn_site` are advertised read-only.
 
 - `--sites goodreads,hacker-news` also serves each operation of those sites as a tool of its own,
   `<site>__<op>` (at most 40 characters, any other character as `_`), that takes the op's args
@@ -1328,7 +1308,6 @@ shared or reported, and the catalog still works for reads. [How the catalog work
   carries its reports as `borderline`. It cannot see a credential split across leaves or behind more
   than three layers of encoding. The rules: [DESIGN.md](DESIGN.md), "It does not prove a spec holds
   no credential".
-- A param can declare an `enum`, a `min` or a `max`. A call outside them is `input`, and nothing is sent.
 - A pulled spec is someone else's. A session value goes only back to the host it came from, an
   unconfirmed candidate runs with none of your cookies, and its writes still need `--allow-writes`.
 
@@ -1380,9 +1359,6 @@ operation that fails two runs in a row is listed in one tracking issue.
 
 In short:
 
-- Calls run on your machine, your network and your sessions. The catalog is a directory of specs,
-  not a hosted API, and it's young.
-- It knows only the operations someone taught it, not every feature of every site.
 - `learn_site` learns from one page load per value, from a URL template. A site whose data appears
   only after clicks or typing, or only on in-app navigation, needs the CLI's `capture` and `add`
   with `--steps` or `--soft-from`. It learns reads only. Over MCP it loads only https pages on
@@ -1394,15 +1370,9 @@ In short:
 - A shared operation is someone else's work. Candidates are served marked as such until other
   installs confirm them, and an operation that worked for others can still fail for you (a
   different region, a block on your network).
-- Repair can fail. There's no CAPTCHA solving: if a site challenges real Chrome, you clear it by hand,
-  and a challenge that doesn't clear is reported as `blocked`.
+- Repair can fail. The call then says what failed and what to do next.
 - `verify` proves an op only as far as its examples and checks go: a few cases a human confirmed,
   not a test suite.
-- One write operation is bundled (GitHub's `starRepo`), learned from intercepted requests and sent
-  once for real; beyond it, writes are tested only against a local fixture. A 2xx doesn't prove a message was
-  delivered: only a write op with a `readback` that finds it says `applied`.
-- Paging hands back the site's own next cursor when the answer has one. Numbered pages get no hint.
-- Read each site's terms. You're responsible for how you use it.
 
 Known limits in detail:
 
@@ -1505,6 +1475,7 @@ Known limits in detail:
   after a call, so the next one does not start it again, and closes it as soon as another api-anything process
   needs the profile. That process waits up to 15 s, then fails with a hint. A browser attached with
   `API_ANYTHING_CDP` is one process's at a time in the same way.
+- The Linux and Windows key stores are tested against stand-ins, not the real Secret Service or DPAPI.
 - Optional request structure (a reply block that only some calls have) needs a separate op.
 - Rescan only reads scripts that the page references directly. An id inside a lazily loaded
   chunk heals through recapture instead, which is slower.
@@ -1557,16 +1528,14 @@ Known limits in detail:
 200 sites, 1,008 read operations and one write operation ship with the package (`api-anything sites`
 from an empty home, 2026-12-24), and the catalog serves the same ones. They cover selected features, not whole sites.
 On 2026-10-31, called from an empty home with their examples, 97 of the 99 operations that needed no
-account in the first 55 sites answered with data ([release notes](RELEASE-READINESS.md)). On
-2026-11-26, `npm run verify:live` from an empty home on a cloud VM: 291 of the 323 operations then
+account in the first 55 sites answered with data. On 2026-11-26, `npm run verify:live` from an empty home on a cloud VM: 291 of the 323 operations then
 bundled passed, 11 failed, 13 were inconclusive (a rate limit, a challenge or a server error) and 8
 were skipped; the stale examples it found were replaced the same day.
 `api-anything ops <site>` lists each op's params and caveats, and the
 [catalog](https://api-anything-registry.forth-site.workers.dev) has everything agents shared since.
 
 Known gaps (2026-11-26): `trip.listHotels` finds no hotels for destinations whose page puts an FAQ block before
-the hotel list (London, Singapore); `x.getTweet` answered drift from a cloud address, not rechecked
-from a home one. `linkedin` needs your account, and two `dominos-au` operations
+the hotel list (London, Singapore). `linkedin` needs your account, and two `dominos-au` operations
 (`findDeliveryStore` and `getMenu`) need a logged-in session for verification. From cloud
 addresses Booking, YouTube video pages, Allrecipes, Ticketmaster and Wikidata often answer a
 challenge instead of data. Reddit challenges plain HTTP from many networks, so its calls often need the
