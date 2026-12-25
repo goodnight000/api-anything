@@ -206,34 +206,16 @@ function stepFor(
  * The local records status reads, each file read once and grouped by site: a status of every site
  * would otherwise read the call log once per site.
  */
-interface Records {
+interface SiteRecords {
   stale: ReturnType<typeof staleList>;
   tiers: ReturnType<typeof tierList>;
   cools: ReturnType<typeof coolList>;
   heals: HealRecord[];
   calls: CallRecord[];
   writes: WriteRecord[];
-  bySite: Map<string, SiteRecords>;
 }
 
-interface SiteRecords {
-  stale: Records["stale"];
-  tiers: Records["tiers"];
-  cools: Records["cools"];
-  heals: HealRecord[];
-  calls: CallRecord[];
-  writes: WriteRecord[];
-}
-
-function readRecords(now: number): Records {
-  const r: Omit<Records, "bySite"> = {
-    stale: staleList(now),
-    tiers: tierList(),
-    cools: coolList(now),
-    heals: loadHeals(),
-    calls: loadCalls(undefined, now),
-    writes: loadWrites({ since: now - DAY_MS }),
-  };
+function readRecords(now: number): Map<string, SiteRecords> {
   const bySite = new Map<string, SiteRecords>();
   const of = (site: string) => {
     let s = bySite.get(site);
@@ -243,22 +225,20 @@ function readRecords(now: number): Records {
     }
     return s;
   };
-  for (const x of r.stale) of(x.site).stale.push(x);
-  for (const x of r.tiers) of(x.site).tiers.push(x);
-  for (const x of r.cools) of(x.site).cools.push(x);
-  for (const x of r.heals) of(x.site).heals.push(x);
-  for (const x of r.calls) of(x.site).calls.push(x);
-  for (const x of r.writes) of(x.site).writes.push(x);
-  return { ...r, bySite };
+  for (const x of staleList(now)) of(x.site).stale.push(x);
+  for (const x of tierList()) of(x.site).tiers.push(x);
+  for (const x of coolList(now)) of(x.site).cools.push(x);
+  for (const x of loadHeals()) of(x.site).heals.push(x);
+  for (const x of loadCalls(now)) of(x.site).calls.push(x);
+  for (const x of loadWrites({ since: now - DAY_MS })) of(x.site).writes.push(x);
+  return bySite;
 }
 
 const NONE: SiteRecords = { stale: [], tiers: [], cools: [], heals: [], calls: [], writes: [] };
 
 /** Sites with anything on record here: a status of all 57 bundled sites would be mostly empty. */
-function sitesWithState(r: Records): string[] {
-  const names = new Set<string>();
-  for (const x of [...r.stale, ...r.tiers, ...r.cools, ...r.heals, ...r.calls]) names.add(x.site);
-  for (const w of r.writes) names.add(w.site);
+function sitesWithState(records: Map<string, SiteRecords>): string[] {
+  const names = new Set(records.keys());
   for (const name of jsonNames(join(home(), "checks"))) names.add(name);
   // a site whose upload the registry held for review: the user's own specs only
   for (const name of jsonNames(userSitesDir())) {
@@ -308,8 +288,8 @@ function siteStatus(
       next: stray.fix,
     });
 
-  const stale = new Map(local.stale.flatMap((s) => (s.site === name ? [[s.op, s]] : [])));
-  const tiers = new Map(local.tiers.flatMap((t) => (t.site === name ? [[t.op, t.tier]] : [])));
+  const stale = new Map(local.stale.map((s) => [s.op, s] as const));
+  const tiers = new Map(local.tiers.map((t) => [t.op, t.tier] as const));
   const heals = new Map<string, { at: string; strategy: string }>();
   for (const h of local.heals) heals.set(h.op, { at: h.at, strategy: h.strategy });
   let record: ReturnType<typeof loadRecord> = {};
@@ -320,7 +300,6 @@ function siteStatus(
   }
   const writes = new Map<string, NonNullable<OpStatus["writes"]>>();
   for (const w of local.writes) {
-    if (w.site !== name) continue;
     const key = (
       {
         accepted: "accepted",
@@ -549,7 +528,7 @@ export function status(site?: string, now = Date.now()): Status {
   const sites: SiteStatus[] = [];
   const problems: Problem[] = [];
   for (const n of names) {
-    const r = siteStatus(n, now, !!site, records.bySite.get(n) ?? NONE);
+    const r = siteStatus(n, now, !!site, records.get(n) ?? NONE);
     if (site || r.status.ops.length || r.status.cooling) sites.push(r.status);
     problems.push(...r.problems);
   }

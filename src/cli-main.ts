@@ -522,7 +522,7 @@ async function cmdCapture({ v, pos, steps }: Parsed): Promise<number> {
   const halted = v.write ? undefined : stoppedIn(c, c.url);
   const stopped = halted ? [...halted.site, ...halted.elsewhere] : [];
   const ranked = rankCandidates(c.exchanges, examples, { pages: pageUrls(c.exchanges, capturePages(c)) });
-  const values = Object.values(examples).map(String);
+  const values = Object.values(examples);
   // the URLs shown carry the run's live values as the refs a spec would hold there
   const live = captureLive(c, values);
   const candidates = ranked.slice(0, limit).map((x, i) => {
@@ -615,7 +615,8 @@ async function cmdInspect({ v, pos }: Parsed): Promise<number> {
   const { loadCapture } = await load(import("./heal.js"));
   const c = loadCapture(id);
   // the requests shown carry the run's live values as refs, as capture's candidates do
-  const live = captureLive(c, Object.values(kv(v.example)).map(String));
+  const values = Object.values(kv(v.example));
+  const live = captureLive(c, values);
   const shown = (s: string) => redact(s, live, { named: true });
   if (reqId === undefined) {
     out({
@@ -635,7 +636,7 @@ async function cmdInspect({ v, pos }: Parsed): Promise<number> {
           : {}),
         ...(e.aborted ? { aborted: true } : {}),
       })),
-      ...withPages(await pagesOf(c, Object.values(kv(v.example)).map(String))),
+      ...withPages(await pagesOf(c, values)),
     });
     return 0;
   }
@@ -645,7 +646,7 @@ async function cmdInspect({ v, pos }: Parsed): Promise<number> {
     out({
       id: e.id,
       request: { method: e.request.method, url: shown(e.request.url) },
-      ...outlineOf(e, Object.values(kv(v.example)).map(String), (await import("./outline.js")).outline),
+      ...outlineOf(e, values, (await import("./outline.js")).outline),
     });
     return 0;
   }
@@ -835,7 +836,6 @@ function loadHar(path: string, now: number): CaptureFile {
   }
 }
 
-/** What a repair says it changed: the op was kept, and one thing in it replaced. */
 async function cmdAdd({ v, pos, steps }: Parsed): Promise<number> {
   const [site, name] = pos;
   // one instant for every capture this add reads: a pair is not half-refused at the 24 h edge
@@ -1829,8 +1829,6 @@ async function cmdOps({ pos, v }: Parsed): Promise<number> {
     const server = parsed.href.replace(/\/$/, "");
     const doc = openApiDocument(tools, {
       url: server,
-      version: VERSION,
-      allowWrites: false,
       learn: false,
       sites: [site.name],
     });

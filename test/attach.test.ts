@@ -179,7 +179,7 @@ describe("API_ANYTHING_CDP refused before anything connects", () => {
     process.env.API_ANYTHING_PROXY = "http://127.0.0.1:9";
     try {
       const { attachEndpoint } = await import("../src/attach.js");
-      const ws = await attachEndpoint(process.env);
+      const ws = await attachEndpoint();
       assert.match(ws, /^ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/fake$/);
     } finally {
       delete process.env.API_ANYTHING_PROXY;

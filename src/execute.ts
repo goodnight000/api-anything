@@ -112,12 +112,6 @@ import {
   watchKey,
 } from "./snapshots.js";
 import { type Operation, readbackName, type Site } from "./spec.js";
-import { type TraceEntry, type TraceStep, traceEntry, traceOf } from "./trace.js";
-import { badAddress } from "./vet.js";
-import { bareCall, coolStep, type Wall, wallSaid, wallStep } from "./wall.js";
-
-export { bareCall };
-
 import {
   appendCall,
   BLOCKED_COOL_MS,
@@ -147,8 +141,10 @@ import {
   type WriteGate,
   type WriteStatus,
 } from "./store.js";
+import { type TraceEntry, type TraceStep, traceEntry, traceOf } from "./trace.js";
 import type { FileArg, StoredCookie } from "./types.js";
-import { proofOp } from "./vet.js";
+import { badAddress, proofOp } from "./vet.js";
+import { bareCall, coolStep, type Wall, wallSaid, wallStep } from "./wall.js";
 
 export type Tier = 1 | 2 | 3;
 
@@ -362,14 +358,14 @@ const NOT_EXECUTED = new Set([400, 401, 403, 404]);
  */
 const SERVER_TRANSIENT = new Set([502, 503, 504]);
 const SERVER_TRANSIENT_RETRIES = 2;
+/** A session value (a bearer, a page-issued token) goes into the request, whole or inside a template. */
+const holdsSessionValue = (op: Operation) => op.slots.flatMap(slotRefs).some((r) => r.startsWith("session:"));
+
 /**
  * Certainly not run: a 400/401/403/404 answered to the request itself. After a redirect
  * (Post/Redirect/Get) it ran. At tier 3 the page sent it and the answer judged may be a redirect's
  * follow-up, with nothing to tell the two apart: never proof.
  */
-/** A session value (a bearer, a page-issued token) goes into the request, whole or inside a template. */
-const holdsSessionValue = (op: Operation) => op.slots.flatMap(slotRefs).some((r) => r.startsWith("session:"));
-
 const notRun = (a?: Attempt) => a?.status !== undefined && NOT_EXECUTED.has(a.status) && !a.redirected && a.tier !== 3;
 
 interface Ctx {
@@ -616,13 +612,7 @@ export function stepOf(a: Attempt, op?: Operation, site?: string, args?: Record<
   const spec = site ? specOf(site) : undefined;
   const walled = site && op && w ? wallStep(site, op, spec?.shared, w, wallPage(spec, op, args)) : undefined;
   if (walled) return { ...wait, ...(a.wall ? { wall: a.wall } : {}), nextCall: walled.nextCall, retry: walled.retry };
-  if (a.unfinished) {
-    const windowed = a.wall === "consent" && !!op && !signedInRead(op);
-    return {
-      ...(a.wall ? { wall: a.wall } : {}),
-      nextCall: { action: "login", ...(windowed ? { mode: "window" as const } : {}) },
-    };
-  }
+  if (a.unfinished) return { ...(a.wall ? { wall: a.wall } : {}), nextCall: { action: "login" } };
   if (a.hint === PROFILE_HINT) return { ...wait, nextCall: { action: "retry" }, retry: "after_wait" };
   // refused to this network or region: no tier, login or wait changes that
   if (a.class === "blocked" && a.status === 451) return { nextCall: { action: "report" }, retry: "no" };
@@ -775,7 +765,7 @@ function nextFor(
   const spec = specOf(site);
   const walled = w && wallStep(site, op, spec?.shared, w, wallPage(spec, op, args));
   if (walled) return walled.next;
-  if (a?.unfinished) return unfinishedNext(site, op, a.unfinished, a.wall);
+  if (a?.unfinished) return unfinishedNext(site, a.unfinished, a.wall);
   if (a?.hint) return a.hint;
   if (a?.failureCondition) return "check the call's args and the matched response.failureWhen rule before retrying";
   if (a?.rejected && c === "error")
@@ -788,9 +778,8 @@ function nextFor(
         ? "rate limited: do not retry before retryAfterMs (the time in reason)"
         : "rate limited: do not retry now; wait a few minutes";
     case "blocked":
-      if (a?.status === 451) return REGION;
-      return wallStep(site, op, spec?.shared, { kind: a?.missing ? "refused" : "challenge" }, wallPage(spec, op, args))!
-        .next;
+      // every other block is a wall or has a hint of its own, answered above: this is the 451
+      return REGION;
     case "drift":
       if (!op.readOnly) return `re-learn it with api-anything add ${site} ${op.name} ... --write`;
       return `api-anything heal ${site} ${op.name}; if that fails, re-learn it with api-anything add ${site} ${op.name} ...`;
@@ -809,9 +798,9 @@ function nextFor(
  * consent step (wall.ts). The address is the site's own text (where its redirect led): shown as a
  * spec's address is. A signed-in read's session is the everyday browser's, and so is the page to finish.
  */
-function unfinishedNext(site: string, op: Operation, at: string, wall?: "consent"): string {
+function unfinishedNext(site: string, at: string, wall?: "consent"): string {
   const shown = shownAddress(at);
-  if (wall === "consent" && signedInRead(op))
+  if (wall === "consent")
     return `the site asks for a cookie-consent choice first: ask the user to open ${shown} in their browser and finish it, then run api-anything login ${site}; then retry once`;
   return `the site wants a page finished first (consent, terms, or verify it's you): ask the user to open ${shown} in their browser and finish it, then run api-anything login ${site}; then retry once`;
 }
@@ -919,6 +908,22 @@ async function attempt(ctx: Ctx, op: Operation, tier: Tier, step?: TraceStep): P
   };
 }
 
+/** What an answer that comes back the same at any tier asks for. `unsent`: the op's own request never left. */
+const doNotRetry = (op: Operation, why: string, unsent = false): Pick<Attempt, "hint" | "step"> =>
+  op.readOnly || unsent
+    ? { hint: `do not retry: ${why}`, step: "report" }
+    : { hint: `the write may have run: check the site first. Do not retry: ${why}`, step: "check_site" };
+
+/** A request refused before it was sent, which no tier sends. */
+const refusedUnsent = (tier: Tier, e: Error, hint: string): Attempt => ({
+  tier,
+  class: "error",
+  reason: e.message,
+  unsent: true,
+  hint,
+  step: "report",
+});
+
 /**
  * `judge`'s answer to a page with more elements than are parsed (extract.ts `PageTooLarge`, which it
  * catches), with the hint an answer too large to read gets: the same page comes back at any tier.
@@ -926,10 +931,7 @@ async function attempt(ctx: Ctx, op: Operation, tier: Tier, step?: TraceStep): P
 function pageTooLarge(op: Operation, a: Attempt): Attempt {
   // elements, or closing tags, comments and CDATA sections
   if (a.class !== "error" || !a.reason.startsWith(`the page holds more than ${MAX_PAGE_ELEMENTS} `)) return a;
-  const why = "the site's page is larger than api-anything parses; tell the user";
-  return op.readOnly
-    ? { ...a, hint: `do not retry: ${why}`, step: "report" }
-    : { ...a, hint: `the write may have run: check the site first. Do not retry: ${why}`, step: "check_site" };
+  return { ...a, ...doNotRetry(op, "the site's page is larger than api-anything parses; tell the user") };
 }
 
 /**
@@ -987,7 +989,6 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
             tier,
             class: "error",
             reason: "the site answered this write with a redirect that would send it again: stopped in the browser",
-            ambiguous: true,
             hint: sentOnce(ctx.site, op),
           }
         : undefined;
@@ -1046,7 +1047,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
         minIntervalMs: ctx.opts.minIntervalMs,
         burst: nobodys(op, session, ctx.loginCookies) ? ctx.burst : 0,
         afterWait: ctx.afterWait,
-        // tiers 2 and 3 are the browser's, out of this guard's reach
+        // tier 2 asks the same below; at tier 3 the page sends, out of this guard's reach
         publicOnly: guarded,
         gen: ctx.gen,
         budget: ctx.budget,
@@ -1138,30 +1139,18 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
         class: "error",
         reason: e instanceof Error ? e.message : bodyError.message,
         ...(unsent ? { unsent: true } : {}),
-        ...(op.readOnly || unsent
-          ? { hint: `do not retry: ${why}`, step: "report" as const }
-          : {
-              hint: `the write may have run: check the site first. Do not retry: ${why}`,
-              step: "check_site" as const,
-            }),
+        ...doNotRetry(op, why, unsent),
       };
     }
     // Reading the answer ran past the deadline (deadline.ts): the same answer takes as long again at any
     // tier, and a drift would start a heal that reads it too. The request it answered was sent.
-    if (e instanceof DeadlineExceeded) {
-      const why = "reading the site's answer takes longer than api-anything allows; tell the user";
+    if (e instanceof DeadlineExceeded)
       return {
         tier,
         class: "error",
         reason: `the answer was not read: ${e.message}`,
-        ...(op.readOnly
-          ? { hint: `do not retry: ${why}`, step: "report" as const }
-          : {
-              hint: `the write may have run: check the site first. Do not retry: ${why}`,
-              step: "check_site" as const,
-            }),
+        ...doNotRetry(op, "reading the site's answer takes longer than api-anything allows; tell the user"),
       };
-    }
     // a derived slot's lookup did not give its value: the op's own request never left
     if (e instanceof LookupFailed) return { tier, ...e.judged, unsent: true };
     // nothing was sent when the browser could not start
@@ -1178,43 +1167,29 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
             tier,
             class: "error",
             reason: e.message,
-            ambiguous: true,
             hint: "the write may have run: check the site first. Do not retry it unchecked",
             step: "check_site",
           };
     // a template the call's first check did not see (a heal's candidate, the registry's newer version, a
     // lookup) makes this read a mutation: nothing was sent, and no tier sends it
     if (e instanceof ReadWrites)
-      return {
-        tier,
-        class: "error",
-        reason: e.message,
-        unsent: true,
-        hint: "do not retry: a read never sends a GraphQL mutation; tell the user",
-        step: "report",
-      };
+      return refusedUnsent(tier, e, "do not retry: a read never sends a GraphQL mutation; tell the user");
     // plain http through API_ANYTHING_PROXY would show the proxy this session: nothing was sent
     if (e instanceof CleartextRefused)
-      return {
+      return refusedUnsent(
         tier,
-        class: "error",
-        reason: e.message,
-        unsent: true,
-        hint: "do not retry: tell the user the site is plain http and API_ANYTHING_PROXY is set, so its cookies would cross the proxy readable; they can add the host to API_ANYTHING_NO_PROXY",
-        step: "report",
-      };
+        e,
+        "do not retry: tell the user the site is plain http and API_ANYTHING_PROXY is set, so its cookies would cross the proxy readable; they can add the host to API_ANYTHING_NO_PROXY",
+      );
     // a public-only op names an address on this machine or the local network: nothing was sent, and no tier sends it
     if (e instanceof AddressRefused)
-      return {
+      return refusedUnsent(
         tier,
-        class: "error",
-        reason: e.message,
-        unsent: true,
-        hint: ctx.shared
+        e,
+        ctx.shared
           ? "do not retry: the spec someone else wrote sends to an address that is not public; tell the user, and learn the site again with learn_site"
           : `do not retry: an agent learned this operation with learn_site, so it goes only to https addresses on public hosts, and this one is not; tell the user. One on this machine or the local network is learned by the user: api-anything add ${ctx.site} ${op.name} ...`,
-        step: "report",
-      };
+      );
     if (e instanceof RedirectRefused) {
       // The redirect is the site's answer, so a retry meets it again; the request it answered was sent.
       const add = `api-anything add ${ctx.site} ${op.name} ...${op.readOnly ? "" : " --write"}`;
@@ -1223,7 +1198,6 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
           tier,
           class: "error",
           reason: e.message,
-          ambiguous: true,
           hint: sentOnce(ctx.site, op),
           step: "check_site",
         };
@@ -1235,7 +1209,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
       const hint = op.readOnly
         ? `do not retry: ${why}`
         : `the write may have run: check the site first. Do not retry: ${why}`;
-      return { tier, class: "error", reason: e.message, ambiguous: true, hint, step: "relearn" };
+      return { tier, class: "error", reason: e.message, hint, step: "relearn" };
     }
     const reason = (e as Error).message.split("\n")[0]!;
     // The site answered with more header bytes than Node's fetch reads (16 KB; YouTube sends ~19 KB):
@@ -1248,7 +1222,6 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
       tier,
       class: "error",
       reason,
-      ambiguous: true,
       ...(tier < 3 || e instanceof PageUnreachable ? { server: true } : {}),
       // tier 2 fetches from the site's origin page: when that did not load, the request never left
       ...(tier === 2 && e instanceof PageUnreachable ? { unsent: true } : {}),
@@ -2323,7 +2296,7 @@ async function run(
   if (write && op.learnedLoggedIn && !loggedIn(session.cookies, site.loginCookies)) {
     await reimport();
     // API_ANYTHING_CDP_SESSIONS=user: the sign-in was never imported, it is the attached browser's own
-    if (theirBrowser && !capped && tiers.maxTier > 1 && !loggedIn(loadSession(siteName).cookies, site.loginCookies)) {
+    if (theirBrowser && tiers.maxTier > 1 && !loggedIn(loadSession(siteName).cookies, site.loginCookies)) {
       const fresh = await browserCookies(siteName, site.shared, op);
       if (fresh && loggedIn(fresh, site.loginCookies))
         withLock(sessionFile(siteName), () => saveSession(siteName, { ...loadSession(siteName), cookies: fresh }));

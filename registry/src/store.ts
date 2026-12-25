@@ -1,4 +1,4 @@
-/** The registry's SQL over D1. Only the D1 surface below is used, so a test can stand in for it (test/d1.ts). */
+/** The registry's SQL over D1. Only the D1 surface below is used, so a test can stand in for it. */
 import {
   type Evidence,
   type Outcome,
@@ -228,9 +228,6 @@ export const statusUpdate = (db: D1Database, hash: string, status: Status, now: 
     )
     .bind(status, now, status, now, hash);
 
-export const setStatus = (db: D1Database, hash: string, status: Status, now: string) =>
-  statusUpdate(db, hash, status, now).run();
-
 export const statsUpdate = (db: D1Database, hash: string, s: Stats, at: string) =>
   db
     .prepare("UPDATE versions SET confirmations = ?, oks = ?, bad = ?, reporters = ?, stats_at = ? WHERE hash = ?")
@@ -294,12 +291,7 @@ export async function archiveOldSeeds(db: D1Database, site: string, keep: string
       .all<{ hash: string }>()
   ).results;
   const old = rows.filter((r) => !keep.includes(r.hash));
-  if (old.length)
-    await db.batch(
-      old.map((r) =>
-        db.prepare("UPDATE versions SET status = 'archived', updated_at = ? WHERE hash = ?").bind(now, r.hash),
-      ),
-    );
+  if (old.length) await db.batch(old.map((r) => statusUpdate(db, r.hash, "archived", now)));
 }
 
 export interface ReportRow {
@@ -613,9 +605,6 @@ export const keyTouch = (db: D1Database, key: string, now: string, uploads: numb
     )
     .bind(key, now, uploads, reports, ok ? now : null);
 
-export const touchKey = (db: D1Database, key: string, now: string, uploads: number, reports: number, ok = false) =>
-  keyTouch(db, key, now, uploads, reports, ok).run();
-
 /** Sets an existing key's `activated_at`, unless it is set already. */
 export const activateKey = (db: D1Database, key: string, now: string) =>
   db.prepare("UPDATE keys SET activated_at = ? WHERE key = ? AND activated_at IS NULL").bind(now, key);
@@ -653,9 +642,7 @@ export async function archiveCandidates(db: D1Database): Promise<(Archivable & {
  */
 export const archive = (db: D1Database, hashes: string[], now: string, hour: number, purgeBefore: string) =>
   db.batch([
-    ...hashes.map((h) =>
-      db.prepare("UPDATE versions SET status = 'archived', updated_at = ? WHERE hash = ?").bind(now, h),
-    ),
+    ...hashes.map((h) => statusUpdate(db, h, "archived", now)),
     db
       .prepare(
         "DELETE FROM reports WHERE hash IN (SELECT hash FROM versions WHERE status = 'archived' AND updated_at < ?)",

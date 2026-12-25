@@ -454,7 +454,6 @@ export type Param = z.infer<typeof ParamSchema>;
 export type Check = z.infer<typeof CheckSchema>;
 export type Paging = z.infer<typeof PagingSchema>;
 export type Readback = z.infer<typeof ReadbackSchema>;
-export type ReadbackRef = Extract<Readback, { op: string }>;
 export type ReadbackRead = Extract<Readback, { read: unknown }>["read"];
 export type Operation = z.infer<typeof OperationSchema>;
 export type OperationLink = z.infer<typeof OperationLinkSchema>;

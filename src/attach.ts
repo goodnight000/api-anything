@@ -24,11 +24,10 @@ export class AttachError extends Error {
 }
 
 /** The setting, as written, or undefined when it is not set. */
-export const attachSetting = (env: NodeJS.ProcessEnv = process.env): string | undefined =>
-  env.API_ANYTHING_CDP?.trim() || undefined;
+export const attachSetting = (): string | undefined => process.env.API_ANYTHING_CDP?.trim() || undefined;
 
 /** Whether the browser tiers attach to a running browser instead of launching api-anything's own. */
-export const attached = (env: NodeJS.ProcessEnv = process.env): boolean => !!attachSetting(env);
+export const attached = (): boolean => !!attachSetting();
 
 const START =
   "start a Chromium browser with --remote-debugging-port=9222 and --user-data-dir set to a directory of its own, then set API_ANYTHING_CDP=http://127.0.0.1:9222; or unset API_ANYTHING_CDP";
@@ -48,29 +47,28 @@ export const ownProfileRefused = (what: string) =>
  * What a hint that sends the user to the sign-in window adds while attached: the window is a tab of
  * api-anything's own context in the browser they run, not a window of api-anything's own browser.
  */
-export const windowWhere = (env: NodeJS.ProcessEnv = process.env): string =>
-  attached(env) ? " (a new window of the browser the user runs, API_ANYTHING_CDP)" : "";
+export const windowWhere = (): string =>
+  attached() ? " (a new window of the browser the user runs, API_ANYTHING_CDP)" : "";
 
-const sessionsSetting = (env: NodeJS.ProcessEnv) => env.API_ANYTHING_CDP_SESSIONS?.trim().toLowerCase() || undefined;
+const sessionsSetting = () => process.env.API_ANYTHING_CDP_SESSIONS?.trim().toLowerCase() || undefined;
 
 /**
  * Whether the user's own specs run in the attached browser's own context, with the sign-ins it holds
  * (`API_ANYTHING_CDP_SESSIONS=user`), instead of a context of api-anything's own. Never throws: what
  * is wrong with the setting is `sessionsRefusal`'s to say, before a browser is opened.
  */
-export const userSessions = (env: NodeJS.ProcessEnv = process.env): boolean =>
-  attached(env) && sessionsSetting(env) === "user";
+export const userSessions = (): boolean => attached() && sessionsSetting() === "user";
 
 /** What is wrong with `API_ANYTHING_CDP_SESSIONS`: a value that is neither mode, or `user` with no browser to attach to. */
-export function sessionsRefusal(env: NodeJS.ProcessEnv = process.env): AttachError | undefined {
-  const raw = sessionsSetting(env);
+export function sessionsRefusal(): AttachError | undefined {
+  const raw = sessionsSetting();
   if (!raw || raw === "guest") return undefined;
   if (raw !== "user")
     return new AttachError(
       "API_ANYTHING_CDP_SESSIONS is neither user nor guest",
       "set API_ANYTHING_CDP_SESSIONS=user (your own specs run in the attached browser's own context, with its sign-ins) or guest (a context of api-anything's own, the default); or unset it",
     );
-  if (!attached(env))
+  if (!attached())
     return new AttachError(
       "API_ANYTHING_CDP_SESSIONS=user needs a browser to attach to, and API_ANYTHING_CDP is not set",
       `set API_ANYTHING_CDP=chrome (the Chrome you are running, with remote debugging turned on at ${INSPECT}) or to a DevTools address; or unset API_ANYTHING_CDP_SESSIONS`,
@@ -96,10 +94,10 @@ export const unguardedRefused = (write: boolean) =>
  * sign-in window begins. With API_ANYTHING_CDP_SESSIONS=user there is no window to open: the user's
  * own specs run in the browser's own context, so the page is cleared in a tab of the user's.
  */
-export const askWindow = (login: string, env: NodeJS.ProcessEnv = process.env): string =>
-  userSessions(env)
+export const askWindow = (login: string): string =>
+  userSessions()
     ? "ask the user to open the page in a tab of their own in the browser api-anything is attached to (API_ANYTHING_CDP_SESSIONS=user: their own specs run in that browser's own context, so no window is opened)"
-    : `ask the user to run api-anything login ${login} --window${windowWhere(env)}`;
+    : `ask the user to run api-anything login ${login} --window${windowWhere()}`;
 
 /**
  * How to learn a page once the window got the user past its wall (`again`: the same learning again).
@@ -189,8 +187,7 @@ export const CONNECT_MS = 15_000;
 export const ATTACH_PROMPT_MS = 30_000;
 
 /** Whether the endpoint is the one the user's running Chrome opened itself (`API_ANYTHING_CDP=chrome`), found from its file. */
-export const discovered = (env: NodeJS.ProcessEnv = process.env): boolean =>
-  attachSetting(env)?.toLowerCase() === "chrome";
+export const discovered = (): boolean => attachSetting()?.toLowerCase() === "chrome";
 
 /**
  * Chrome's default user data directory for this OS user, where a Chrome with remote debugging on
@@ -226,8 +223,8 @@ function chromeRunning(dir: string): boolean {
  * the file is used, and the address is always 127.0.0.1. No HTTP request is made: this endpoint
  * serves no `/json/version`, and Chrome asks the user to allow the socket itself.
  */
-function chromeEndpoint(env: NodeJS.ProcessEnv): string {
-  const dir = chromeUserDataDir(env);
+function chromeEndpoint(): string {
+  const dir = chromeUserDataDir();
   const file = join(dir, "DevToolsActivePort");
   let text: string;
   try {
@@ -267,14 +264,14 @@ function chromeEndpoint(env: NodeJS.ProcessEnv): string {
  * quit, or remote debugging was turned off, and the file stayed), or a socket Chrome did not let
  * through, which is the user declining its prompt or leaving it unanswered. Nothing was sent.
  */
-export function chromeRefused(host: string, e: unknown, env: NodeJS.ProcessEnv = process.env): AttachError {
+export function chromeRefused(host: string, e: unknown): AttachError {
   const why = firstLine(e);
   if (!/ECONNREFUSED/.test(why))
     return new AttachError(
       `Chrome did not allow the connection to ${host} (API_ANYTHING_CDP=chrome): ${why}`,
       `Chrome asks to allow each new debugging connection: choose Allow in its prompt within ${ATTACH_PROMPT_MS / 1000} s of the call, then retry. A tab of yours that shows a dialog (an alert, a confirm) holds the connection too: answer it first`,
     );
-  return chromeRunning(chromeUserDataDir(env))
+  return chromeRunning(chromeUserDataDir())
     ? new AttachError(
         `remote debugging is not turned on in Chrome: nothing listens at ${host}, the port its DevToolsActivePort names (API_ANYTHING_CDP=chrome)`,
         TURN_ON,
@@ -291,16 +288,11 @@ export function chromeRefused(host: string, e: unknown, env: NodeJS.ProcessEnv =
  * the one connected to, as is the one the browser names for its socket, so no later answer of DNS or
  * of the endpoint can lead elsewhere.
  */
-export async function attachEndpoint(env: NodeJS.ProcessEnv = process.env): Promise<string> {
-  const raw = attachSetting(env);
+export async function attachEndpoint(): Promise<string> {
+  const raw = attachSetting();
   if (!raw) throw new AttachError("API_ANYTHING_CDP is not set", START);
-  if (discovered(env)) return chromeEndpoint(env);
-  let url: URL | undefined;
-  try {
-    url = new URL(raw);
-  } catch {
-    /* refused below */
-  }
+  if (discovered()) return chromeEndpoint();
+  const url = URL.parse(raw);
   if (!url || (url.protocol !== "http:" && url.protocol !== "ws:"))
     throw new AttachError(
       "API_ANYTHING_CDP is not a DevTools address: set it to http://127.0.0.1:<port> (or the browser's ws:// address), or to chrome for the Chrome you are running",
@@ -339,12 +331,7 @@ export async function attachEndpoint(env: NodeJS.ProcessEnv = process.env): Prom
   }
   if (cause) throw new AttachError(`nothing answers as a browser at ${url.host} (API_ANYTHING_CDP): ${cause}`, START);
   if (url.protocol === "ws:") return `ws://${at}${url.pathname}`;
-  let ws: URL | undefined;
-  try {
-    ws = typeof socket === "string" ? new URL(socket) : undefined;
-  } catch {
-    /* refused below */
-  }
+  const ws = typeof socket === "string" ? URL.parse(socket) : null;
   if (ws?.protocol !== "ws:")
     throw new AttachError(`${at} (API_ANYTHING_CDP) answers, but not as a Chromium DevTools endpoint`, START);
   return `ws://${at}${ws.pathname}`;

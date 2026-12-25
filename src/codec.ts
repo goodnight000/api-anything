@@ -391,15 +391,12 @@ function multipartParts(req: Request): MultipartPart[] | undefined {
   const delim = `--${boundary}`;
   const parts: MultipartPart[] = [];
   let cursor = 0;
-  let saw = false;
   for (;;) {
     const at = nextDelimiter(body, delim, cursor);
-    if (at < 0) break;
-    saw = true;
+    if (at < 0) return undefined; // no part at all: past the first, the cursor is a delimiter
     const after = at + delim.length;
     if (body.startsWith("--", after)) return parts; // the closing delimiter
-    const headStart = endOfDelimiterLine(body, delim, at);
-    if (headStart === undefined) return undefined;
+    const headStart = endOfDelimiterLine(body, delim, at)!;
     const crlf = body.indexOf("\r\n\r\n", headStart);
     const lf = body.indexOf("\n\n", headStart);
     const headEnd = crlf >= 0 && (lf < 0 || crlf <= lf) ? crlf : lf;
@@ -431,7 +428,6 @@ function multipartParts(req: Request): MultipartPart[] | undefined {
     // the end delimiter is the next part's opening delimiter; keep it for the next pass
     cursor = endAt;
   }
-  return saw ? parts : undefined;
 }
 
 /** A multipart part that carried a filename in the captured request: a caller's file, not a text field. */
@@ -472,38 +468,13 @@ export interface RequestWithFileBody extends Request {
 }
 
 /**
- * Replace one multipart part's text with the caller's file. The boundary is regenerated, so the
- * bytes cannot collide with the template's; every other part keeps its own header and bytes.
+ * Replace the multipart parts that `files` names by slot (`multipart:photo`, `multipart[1]:photo`) with the
+ * caller's files. The boundary is regenerated, so the bytes cannot collide with the template's; every other
+ * part keeps its own header and bytes, but for the `omit`ted fields.
  */
-export function setFilePart(req: Request, field: string, file: FileArg): RequestWithFileBody {
-  return setFileParts(req, new Map([[field, file]]));
-}
-
-export function setFileParts(req: Request, files: ReadonlyMap<string, FileArg>): RequestWithFileBody {
-  return replaceFileParts(
-    req,
-    [...files].map(([field, file]) => ({ field, file })),
-  );
-}
-
 export function setFileSlots(
   req: Request,
   files: ReadonlyMap<string, FileArg>,
-  omit: Step[] = [],
-): RequestWithFileBody {
-  return replaceFileParts(
-    req,
-    [...files].map(([slot, file]) => {
-      const [, index, field] = /^multipart(?:\[(\d+)\])?:(.+)$/.exec(slot)!;
-      return { field: field!, ...(index === undefined ? {} : { index: Number(index) }), file };
-    }),
-    omit,
-  );
-}
-
-function replaceFileParts(
-  req: Request,
-  files: { field: string; index?: number; file: FileArg }[],
   omit: Step[] = [],
 ): RequestWithFileBody {
   const boundary = multipartBoundary(req);
@@ -516,11 +487,12 @@ function replaceFileParts(
       .map(([, name, n]) => parts.filter((p) => p.name === name)[n]),
   );
   const replacements = new Map<MultipartPart, FileArg>();
-  for (const { field, index, file } of files) {
+  for (const [slot, file] of files) {
+    const [, index, field] = /^multipart(?:\[(\d+)\])?:(.+)$/.exec(slot)!;
     const hits = parts.filter((p) => p.name === field);
     if (index === undefined && hits.length !== 1)
       throw new Error(`multipart field ${JSON.stringify(field)} appears ${hits.length} times; expected once`);
-    const part = hits[index ?? 0];
+    const part = hits[Number(index ?? 0)];
     if (!part?.hasFilename)
       throw new Error(`multipart field ${JSON.stringify(field)} is not a file part at that index`);
     if (replacements.has(part))

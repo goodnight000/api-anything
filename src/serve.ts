@@ -7,7 +7,7 @@
  *
  * It holds the user's sessions, so it is guarded like a key: a bearer token on every request but
  * the health check, no browser origin unless listed (a page the user visits cannot call it), and,
- * bound to loopback, no Host but the loopback names (DNS rebinding).
+ * on every bind, no Host but the bind address, the loopback names and `--public-url`'s (DNS rebinding).
  */
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { chmodSync, linkSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -29,12 +29,12 @@ import {
   type Reply,
   recordsAnswer,
   type ServerOptions,
-  VERSION,
 } from "./mcp.js";
 import { openApiDocument } from "./openapi.js";
 import { armSitePool } from "./proxy.js";
 import { ensureDir, home } from "./session.js";
 import { bundledDir, registryDir, userSitesDir } from "./store.js";
+import { VERSION } from "./version.js";
 
 export const DEFAULT_PORT = 8787;
 export const BODY_MAX = 1024 * 1024;
@@ -253,8 +253,8 @@ export function withNextRequest(answer: unknown, has: { writes: boolean; learn: 
 }
 
 /** Logs an unhandled rejection instead of exiting: one request's bug must not end every other's. */
-export function guardProcess(log: (line: string) => void = (l) => process.stderr.write(`${l}\n`)): () => void {
-  const onRejection = (e: unknown) => log(`serve: unhandled rejection: ${(e as Error)?.stack ?? e}`);
+export function guardProcess(): () => void {
+  const onRejection = (e: unknown) => process.stderr.write(`serve: unhandled rejection: ${(e as Error)?.stack ?? e}\n`);
   process.on("unhandledRejection", onRejection);
   return () => process.off("unhandledRejection", onRejection);
 }
@@ -405,7 +405,7 @@ export async function serve(o: ServeOptions = {}): Promise<Served> {
   const openApiBody = () => {
     const key = JSON.stringify([base, allowWrites, learn, o.sites ?? null, sitesStamp()]);
     if (openapi?.key !== key) {
-      const doc = openApiDocument(tools, { url: base, version: VERSION, allowWrites, learn, sites: o.sites });
+      const doc = openApiDocument(tools, { url: base, learn, sites: o.sites });
       openapi = { key, body: Buffer.from(JSON.stringify(doc)) };
     }
     return openapi.body;

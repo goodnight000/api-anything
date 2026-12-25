@@ -993,8 +993,8 @@ export function appendCall(entry: CallEntry, now = Date.now()): void {
   }
 }
 
-/** The call log's last week (or `withinMs`, up to the 30 days kept), oldest first; one site's or all. */
-export function loadCalls(site?: string, now = Date.now(), withinMs = WEEK_MS): CallRecord[] {
+/** The call log's last week (or `withinMs`, up to the 30 days kept), oldest first. */
+export function loadCalls(now = Date.now(), withinMs = WEEK_MS): CallRecord[] {
   let text: string;
   try {
     text = readFileSync(callsFile(), "utf8");
@@ -1002,7 +1002,7 @@ export function loadCalls(site?: string, now = Date.now(), withinMs = WEEK_MS): 
     return [];
   }
   const within = Math.min(withinMs, KEEP_CALLS_MS);
-  return parseCalls(text).filter((c) => (!site || c.site === site) && now - Date.parse(c.at) < within);
+  return parseCalls(text).filter((c) => now - Date.parse(c.at) < within);
 }
 
 /**
