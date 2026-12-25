@@ -28,6 +28,8 @@ export interface Exchange {
   aborted?: boolean;
   /** true when this request is a redirect hop rather than the start of a browser request */
   redirected?: boolean;
+  /** why no answer of it can come: it failed, the page cancelled it, or the page that sent it was left */
+  failed?: string;
 }
 
 /** A Playwright-shaped cookie, stored in the per-site jar. */

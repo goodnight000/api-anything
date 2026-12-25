@@ -159,6 +159,17 @@ Input: the captured exchanges plus one or two example arg sets. Output: an Opera
    and does not carry an example value is refused (an analytics beacon's ack whose echo of the page
    went unrecognized), with a hint to `--pick-request` the data request or learn the document with
    `--html`/`--embedded`; a request picked by id or pinned by `match` is the agent's call.
+   A request whose answer was not read (none came before the run ended, or the browser gave no body for it)
+   cannot be ranked for what it is, and the page's own document, which carries the example values in its
+   address, would win (seen on a slow CI machine: the page was saved with `--extract results`, and every call
+   answered `ok` with no data). So `add` saves nothing, and names that request, when the document was picked, a
+   recipe reads nothing from it, and a script's request that carries an example value (or a value looked up with
+   one) went unread, or when the one `match` pins did. Where a script's own answer was picked and the recipe
+   misses on it, the recipe may as well be wrong: the op is saved with the warning that says so, and a second one
+   names the request that went unread. With neither recipe nor `match` a picked document only warns. A request
+   that failed or that the page cancelled (`Exchange.failed`; a typeahead's last one) is named as that, never as
+   slow. A read whose `--extract` or `--pick` would sit on a page or a text, which neither reads, is refused too,
+   whichever way its request was picked.
    A request that carries no example value but holds one an earlier request that carries them looked up
    (step 3, *derived values*) is a candidate only where nothing else fits: with a recipe that resolves on no
    carrying candidate, the best-ranked such request the recipe resolves on; for a write whose run
@@ -1427,7 +1438,14 @@ hold never sends one more often.
   answers, on a DevTools session of the run's own. The run waits for the network to go quiet, ignoring streams, an endpoint's
   repeats (beacons, polling), requests open over 3 s, and the previous document's requests once the
   page starts a new one (they never finish; their bodies get 2 s); with an op's match it ends soon after that
-  request answers; with no XHR yet it waits up to 2 s more for a deferred one. When the page it
+  request answers; with no XHR yet it waits up to 2 s more for a deferred one. The op's own request is
+  no long poll: with a match, the run waits for one that was sent up to its budget, unless it failed or
+  its page is gone. An `add` with a recipe or a `--match` does the same for the requests that may be the op's (Learning,
+  step 1), but only while none of the answers so far is one the op would be learned from: an answer the recipe reads
+  something in, from a request that neither carries an example value nor was reached by a looked-up one, does not
+  count, and an empty list counts from the best-ranked request alone. After such a late answer the page settles
+  once more, since it may send its data request with an id that answer held. When run 1 used up its time this way,
+  run 2 does not wait again. When the page it
   ended on is a bot challenge's interstitial (a JS challenge that solves itself, often after a second
   or more), it waits up to 15 s for the real document, then waits for its data as before; UI steps
   wait for it the same way before they run, and then up to 5 s for the network to go quiet: a step can
