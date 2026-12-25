@@ -69,7 +69,16 @@
         ],
         "shape": {
           "[][].date": "string"
-        }
+        },
+        "sample": [
+          {
+            "country": "text",
+            "countryCode": "text",
+            "year": "2025",
+            "value": 2279920000000,
+            "indicator": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -214,7 +223,16 @@
         ],
         "shape": {
           "[][].date": "string"
-        }
+        },
+        "sample": [
+          {
+            "country": "text",
+            "countryCode": "text",
+            "year": "2025",
+            "value": 1390160000000,
+            "indicator": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -302,7 +320,15 @@
         "key": "indicator",
         "shape": {
           "[][].id": "string"
-        }
+        },
+        "sample": [
+          {
+            "indicator": "….1549.…",
+            "name": "text",
+            "definition": "text",
+            "source": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -426,7 +452,18 @@
           "lending=lendingType.value",
           "capital=capitalCity"
         ],
-        "key": "countryCode"
+        "key": "countryCode",
+        "sample": [
+          {
+            "countryCode": "text",
+            "code2": "A9",
+            "name": "text",
+            "region": "text",
+            "incomeLevel": "text",
+            "lending": "text",
+            "capital": "text"
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -499,7 +536,33 @@
         "pick": [
           "total",
           "documents"
-        ]
+        ],
+        "sample": {
+          "total": 5610,
+          "documents": {
+            "D34461996": {},
+            "D34461808": {},
+            "D34460689": {},
+            "D34460683": {},
+            "D34460691": {},
+            "D34463149": {},
+            "D34456328": {},
+            "D34456329": {},
+            "D34456058": {},
+            "D34451929": {},
+            "D34458333": {},
+            "D34457034": {},
+            "D34456839": {},
+            "D34440886": {},
+            "D34437677": {},
+            "D34435813": {},
+            "D34453688": {},
+            "D34455623": {},
+            "D34452681": {},
+            "D34425229": {},
+            "facets": {}
+          }
+        }
       },
       "params": [
         {

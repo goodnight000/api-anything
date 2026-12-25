@@ -50,6 +50,14 @@
         ],
         "embedded": {
           "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>([\\s\\S]*?)</script>"
+        },
+        "sample": {
+          "title": "text",
+          "sourceUrl": "text",
+          "author": "text",
+          "creditedReviewer": "text",
+          "publishedAt": "2026-10-17T03:00:00Z",
+          "modifiedAt": "2026-10-17T03:00:00Z"
         }
       },
       "params": [

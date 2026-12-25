@@ -108,6 +108,30 @@
           "updated=publishedAt",
           "mature=isMature",
           "image=thumbnails[0].mediaUrl"
+        ],
+        "sample": [
+          {
+            "listingId": "text",
+            "title": "text",
+            "type": "3d-…",
+            "category": "text",
+            "price": 0,
+            "currency": "text",
+            "free": true,
+            "discounted": false,
+            "licenses": [
+              "text"
+            ],
+            "rating": 0,
+            "ratings": 0,
+            "seller": "text",
+            "formats": [
+              "text"
+            ],
+            "updated": "2026-12-24T07:04:32.377947Z",
+            "mature": false,
+            "image": "text"
+          }
         ]
       },
       "params": [
@@ -324,7 +348,45 @@
           "aiTrainingForbidden=isAiForbidden",
           "mature=isMature",
           "tags=tags[*].name"
-        ]
+        ],
+        "sample": {
+          "listingId": "text",
+          "title": "text",
+          "type": "3d-…",
+          "category": "text",
+          "description": "text",
+          "price": 22.92,
+          "currency": "text",
+          "licenses": [
+            {}
+          ],
+          "ratings": {
+            "rating5": 0,
+            "rating4": 0,
+            "rating3": 0,
+            "rating2": 0,
+            "rating1": 0,
+            "rating5Percent": 0,
+            "rating4Percent": 0,
+            "rating3Percent": 0,
+            "rating2Percent": 0,
+            "rating1Percent": 0,
+            "total": 0
+          },
+          "formats": [
+            "3…"
+          ],
+          "seller": "text",
+          "sellerUrl": "text",
+          "firstPublished": "2025-09-29T01:32:09.632918Z",
+          "updated": "2025-09-29T01:32:09.632918Z",
+          "aiGenerated": false,
+          "aiTrainingForbidden": false,
+          "mature": false,
+          "tags": [
+            "text"
+          ]
+        }
       },
       "params": [
         {
@@ -426,6 +488,17 @@
           "purchase=purchaseType",
           "helpful=helpfulNum",
           "replies=replyNum"
+        ],
+        "sample": [
+          {
+            "rating": 5,
+            "title": "text",
+            "text": "text",
+            "posted": "2026-08-06T10:43:16.222Z",
+            "purchase": "text",
+            "helpful": 0,
+            "replies": 0
+          }
         ]
       },
       "params": [
@@ -537,6 +610,30 @@
           "updated=publishedAt",
           "mature=isMature",
           "image=thumbnails[0].mediaUrl"
+        ],
+        "sample": [
+          {
+            "listingId": "text",
+            "title": "text",
+            "type": "3d-…",
+            "category": "text",
+            "price": 0,
+            "currency": "text",
+            "free": true,
+            "discounted": false,
+            "licenses": [
+              "text"
+            ],
+            "rating": 5,
+            "ratings": 1,
+            "seller": "text",
+            "formats": [
+              "text"
+            ],
+            "updated": "2024-10-04T09:53:59.651887Z",
+            "mature": false,
+            "image": "text"
+          }
         ]
       },
       "params": [

@@ -61,7 +61,17 @@
           "slug=url~/view/d/([^/]+)/",
           "reference=url~/view/d/[^/]+/(\\w+)"
         ],
-        "key": "reference"
+        "key": "reference",
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "price": "$100",
+            "location": "text",
+            "slug": "text",
+            "reference": "…6…"
+          }
+        ]
       },
       "params": [
         {
@@ -169,6 +179,21 @@
           "posted",
           "postId=postId~(\\d+)",
           "images"
+        ],
+        "sample": [
+          {
+            "title": "text",
+            "price": "$550",
+            "locationLabel": "text",
+            "attributes": [
+              "text"
+            ],
+            "posted": "2026-11-07T23:52:13-0800",
+            "postId": "7997175963",
+            "images": [
+              "text"
+            ]
+          }
         ]
       },
       "params": [

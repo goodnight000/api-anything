@@ -3,6 +3,9 @@
   "displayName": "crates.io",
   "baseUrl": "https://crates.io",
   "description": "Search public Rust crates and inspect their releases, dependencies, reverse dependencies and owners, logged out.",
+  "pace": {
+    "minIntervalMs": 1000
+  },
   "operations": [
     {
       "name": "getCrate",
@@ -66,7 +69,26 @@
           "updated=crate.updated_at",
           "keywords=crate.keywords",
           "categories=crate.categories"
-        ]
+        ],
+        "sample": {
+          "name": "text",
+          "defaultVersion": "1.0.230",
+          "license": "…-2.0",
+          "description": "text",
+          "repository": "text",
+          "homepage": "text",
+          "documentation": "text",
+          "downloads": 2011460000,
+          "recentDownloads": 567872000,
+          "created": "2014-12-05T20:20:39.487502Z",
+          "updated": "2026-12-08T22:29:31.624491Z",
+          "keywords": [
+            "text"
+          ],
+          "categories": [
+            "text"
+          ]
+        }
       },
       "params": [
         {
@@ -145,7 +167,13 @@
         "shape": {
           "users[].login": "string",
           "users[].name": "string"
-        }
+        },
+        "sample": [
+          {
+            "login": "text",
+            "name": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -223,7 +251,17 @@
           "versions[].yanked": "boolean",
           "versions[].license": "string",
           "versions[].rust_version": "string"
-        }
+        },
+        "sample": [
+          {
+            "num": "1.0.230",
+            "created": "2026-12-08T22:29:31.624491Z",
+            "downloads": 43496900,
+            "yanked": false,
+            "license": "…-2.0",
+            "rustVersion": "1.71"
+          }
+        ]
       },
       "params": [
         {
@@ -303,7 +341,15 @@
           "dependencies[].req": "string",
           "dependencies[].optional": "boolean",
           "dependencies[].kind": "string"
-        }
+        },
+        "sample": [
+          {
+            "crateId": "text",
+            "req": "=1.0.229",
+            "kind": "text",
+            "optional": false
+          }
+        ]
       },
       "params": [
         {
@@ -380,7 +426,13 @@
         "shape": {
           "versions[].crate": "string",
           "versions[].num": "string"
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "version": "2.13.2"
+          }
+        ]
       },
       "params": [
         {
@@ -468,7 +520,16 @@
           "crates[].recent_downloads": "number",
           "crates[].max_version": "string",
           "crates[].description": "string"
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "maxVersion": "1.0.230",
+            "description": "text",
+            "downloads": 2011460000,
+            "recentDownloads": 567872000
+          }
+        ]
       },
       "params": [
         {
@@ -570,7 +631,14 @@
           "categories[].category": "string",
           "categories[].slug": "string",
           "categories[].crates_cnt": "number"
-        }
+        },
+        "sample": [
+          {
+            "slug": "text",
+            "name": "text",
+            "crateCount": 18337
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -636,7 +704,15 @@
           "crates[].downloads": "number",
           "crates[].recent_downloads": "number",
           "crates[].description": "string"
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "description": "text",
+            "downloads": 1481730000,
+            "recentDownloads": 414874000
+          }
+        ]
       },
       "params": [
         {

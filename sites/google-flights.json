@@ -192,7 +192,27 @@
         ],
         "embedded": {
           "regex": "key: 'ds:1', hash: '\\d+', data:(\\[)"
-        }
+        },
+        "sample": [
+          {
+            "airline": [
+              "text"
+            ],
+            "price": 139,
+            "from": "text",
+            "to": "text",
+            "departureTime": [
+              9
+            ],
+            "arrivalDate": [
+              2027
+            ],
+            "arrivalTime": [
+              18
+            ],
+            "durationMinutes": 329
+          }
+        ]
       },
       "params": [
         {

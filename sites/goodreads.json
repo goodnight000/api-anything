@@ -52,6 +52,16 @@
           "authorId=author.id",
           "avgRating",
           "ratingsCount"
+        ],
+        "sample": [
+          {
+            "bookId": "77566",
+            "title": "text",
+            "author": "text",
+            "authorId": 2687,
+            "avgRating": "4.28",
+            "ratingsCount": 326664
+          }
         ]
       },
       "params": [
@@ -137,7 +147,22 @@
             "genres": "all:[data-testid=\"genresList\"] a span.Button__labelItem",
             "description": "[data-testid=\"description\"] span.Formatted"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "author": "text",
+            "authorUrl": "text",
+            "avgRating": "4.28",
+            "ratingsCount": "326,664 ratings",
+            "pages": "text",
+            "firstPublished": "… May 26, 1989",
+            "genres": [
+              "text"
+            ],
+            "description": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -306,6 +331,10 @@
         ],
         "embedded": {
           "regex": "\"Work:kca[^\"]*\":(\\{)"
+        },
+        "sample": {
+          "workId": "text",
+          "legacyWorkId": 1383900
         }
       },
       "params": [

@@ -63,7 +63,16 @@
             "rating": "p.star-rating@class",
             "availability": "p.availability"
           }
-        }
+        },
+        "sample": [
+          {
+            "bookId": "…_997",
+            "title": "text",
+            "price": "£47.82",
+            "rating": "text",
+            "availability": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -135,7 +144,19 @@
             "upc": "table tr:nth-child(1) td",
             "category": "ul.breadcrumb li:nth-child(3) a"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "price": "£47.82",
+            "availability": "… (20 …)",
+            "inStock": "20",
+            "rating": "text",
+            "category": "text",
+            "upc": "text",
+            "description": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -225,7 +246,17 @@
             "authorUrl": "span a@href",
             "tags": "all:a.tag"
           }
-        }
+        },
+        "sample": [
+          {
+            "text": "text",
+            "author": "text",
+            "authorId": "text",
+            "tags": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -298,7 +329,15 @@
             "bornLocation": "span.author-born-location",
             "description": "div.author-description"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "born": "March 14, 1879",
+            "bornLocation": "text",
+            "description": "text"
+          }
+        ]
       },
       "params": [
         {

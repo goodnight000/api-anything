@@ -406,6 +406,27 @@
         ],
         "embedded": {
           "regex": "\"hydratable\":\"sound\",\"data\":(\\{)"
+        },
+        "sample": {
+          "trackId": 2454990000,
+          "title": "text",
+          "artist": "text",
+          "artistHandle": "text",
+          "artistId": 112904000,
+          "license": "text",
+          "downloadable": true,
+          "plays": 286,
+          "likes": 3,
+          "reposts": 3,
+          "durationMs": 2852640,
+          "genre": "text",
+          "tags": "text",
+          "posted": "2026-12-11T15:08:27Z",
+          "url": "text",
+          "trackSlug": "text",
+          "description": "text",
+          "buyUrl": null,
+          "label": null
         }
       },
       "params": [
@@ -506,6 +527,19 @@
         ],
         "embedded": {
           "regex": "\"hydratable\":\"user\",\"data\":(\\{)"
+        },
+        "sample": {
+          "artistId": 112904000,
+          "name": "text",
+          "handle": "text",
+          "description": "text",
+          "followers": 159345,
+          "tracks": 1589,
+          "playlists": 45,
+          "verified": true,
+          "country": "text",
+          "url": "text",
+          "image": "text"
         }
       },
       "params": [

@@ -120,7 +120,20 @@
           "slug=url~/p/[^/]+/([^/]+)/",
           "url"
         ],
-        "key": "adId"
+        "key": "adId",
+        "sample": [
+          {
+            "adId": "1806226669",
+            "title": "text",
+            "price": "£760",
+            "location": "text",
+            "attributes": [],
+            "summary": "text",
+            "category": "text",
+            "slug": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -341,6 +354,17 @@
         ],
         "embedded": {
           "regex": "<script type=\"application/ld\\+json\">(\\{\"@context\":\"https://schema.org\",\"@type\":\"Product\",)"
+        },
+        "sample": {
+          "adId": "1804023430",
+          "title": "text",
+          "askingPrice": "90.00",
+          "currency": "text",
+          "url": "text",
+          "condition": "text",
+          "location": "text",
+          "posted": "2026-10-19T09:26:27.390Z",
+          "description": "text"
         }
       },
       "params": [
@@ -462,6 +486,14 @@
           "rating=rating~^([\\d.]+)",
           "ratingCount=rating~\\((\\d+)",
           "postingFor=postingFor~Posting for\\s*(.+)$"
+        ],
+        "sample": [
+          {
+            "adId": "1805710976",
+            "rating": "5",
+            "ratingCount": "1",
+            "postingFor": "12+ years"
+          }
         ]
       },
       "params": [

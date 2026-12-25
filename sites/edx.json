@@ -46,7 +46,14 @@
             "provider": "span.text-sm",
             "url": "@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "provider": null,
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -131,6 +138,10 @@
         ],
         "embedded": {
           "regex": "<script\\b[^>]*type=\"application/ld\\+json\"[^>]*>([\\s\\S]*?)</script>"
+        },
+        "sample": {
+          "title": "text",
+          "url": "text"
         }
       },
       "params": [
@@ -214,7 +225,13 @@
         ],
         "embedded": {
           "regex": "\"@type\":\"ItemList\",\"itemListElement\":(\\[)"
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {

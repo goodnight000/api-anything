@@ -51,7 +51,24 @@
             "y20": "d\\:bc_20year",
             "y30": "d\\:bc_30year"
           }
-        }
+        },
+        "sample": [
+          {
+            "date": "2026-12-01T00:00:00",
+            "m1": "4.30",
+            "m2": "4.30",
+            "m3": "4.32",
+            "m6": "4.52",
+            "y1": "4.69",
+            "y2": "4.84",
+            "y3": "4.85",
+            "y5": "4.89",
+            "y7": "4.96",
+            "y10": "5.06",
+            "y20": "5.46",
+            "y30": "5.41"
+          }
+        ]
       },
       "params": [
         {
@@ -117,7 +134,17 @@
             "y20": "d\\:tc_20year",
             "y30": "d\\:tc_30year"
           }
-        }
+        },
+        "sample": [
+          {
+            "date": "2026-12-01T00:00:00",
+            "y5": "2.69",
+            "y7": "2.77",
+            "y10": "2.88",
+            "y20": "3.12",
+            "y30": "3.25"
+          }
+        ]
       },
       "params": [
         {
@@ -186,7 +213,20 @@
             "discount52w": "d\\:round_b1_close_52wk_2",
             "yield52w": "d\\:round_b1_yield_52wk_2"
           }
-        }
+        },
+        "sample": [
+          {
+            "date": "2026-12-01T00:00:00",
+            "discount4w": "4.13",
+            "yield4w": "4.20",
+            "discount13w": "4.22",
+            "yield13w": "4.32",
+            "discount26w": "4.37",
+            "yield26w": "4.53",
+            "discount52w": "4.47",
+            "yield52w": "4.69"
+          }
+        ]
       },
       "params": [
         {
@@ -260,6 +300,14 @@
           "group=security_type_desc",
           "security=security_desc",
           "averageRatePercent=avg_interest_rate_amt"
+        ],
+        "sample": [
+          {
+            "date": "2026-11-30",
+            "group": "text",
+            "security": "text",
+            "averageRatePercent": "4.101"
+          }
         ]
       },
       "params": [
@@ -364,6 +412,14 @@
           "totalDebt=tot_pub_debt_out_amt",
           "heldByPublic=debt_held_public_amt",
           "heldByGovernment=intragov_hold_amt"
+        ],
+        "sample": [
+          {
+            "date": "2026-12-23",
+            "totalDebt": "40833934536082.87",
+            "heldByPublic": "33053726903343.55",
+            "heldByGovernment": "7780207632739.32"
+          }
         ]
       },
       "params": [

@@ -71,6 +71,17 @@
           "published=cve.published",
           "lastModified=cve.lastModified",
           "exploitedSince=cve.cisaExploitAdd"
+        ],
+        "sample": [
+          {
+            "id": "…-2003-0545",
+            "description": "text",
+            "score": 9.8,
+            "severity": "text",
+            "status": "text",
+            "published": "2003-11-17T05:00:00.000",
+            "lastModified": "2026-06-16T22:02:24.593"
+          }
         ]
       },
       "params": [
@@ -232,6 +243,17 @@
           "published=cve.published",
           "lastModified=cve.lastModified",
           "exploitedSince=cve.cisaExploitAdd"
+        ],
+        "sample": [
+          {
+            "id": "…-2026-123085",
+            "description": "text",
+            "score": 6.5,
+            "severity": "text",
+            "status": "text",
+            "published": "2026-12-01T06:17:23.323",
+            "lastModified": "2026-12-01T17:17:22.310"
+          }
         ]
       },
       "params": [
@@ -380,6 +402,20 @@
           "exploitedSince=cve.cisaExploitAdd",
           "action=cve.cisaRequiredAction",
           "actionDue=cve.cisaActionDue"
+        ],
+        "sample": [
+          {
+            "id": "…-2006-1547",
+            "description": "text",
+            "score": 7.5,
+            "severity": "text",
+            "status": "text",
+            "published": "2006-03-30T22:02:00.000",
+            "lastModified": "2026-06-16T22:23:10.577",
+            "exploitedSince": "2022-01-21",
+            "action": "text",
+            "actionDue": "2022-07-21"
+          }
         ]
       },
       "params": [
@@ -490,7 +526,26 @@
           "exploitedAction=cisaRequiredAction",
           "exploitedActionDue=cisaActionDue",
           "references=references[*].url"
-        ]
+        ],
+        "sample": {
+          "id": "…-2021-44228",
+          "description": "text",
+          "score": 10,
+          "severity": "text",
+          "status": "text",
+          "published": "2021-12-10T10:15:09.143",
+          "lastModified": "2026-08-11T19:33:44.513",
+          "exploitedSince": "2021-12-10",
+          "vector": "text",
+          "weaknesses": [
+            "…-20"
+          ],
+          "exploitedAction": "text",
+          "exploitedActionDue": "2021-12-24",
+          "references": [
+            "text"
+          ]
+        }
       },
       "params": [
         {
@@ -563,6 +618,13 @@
           "fromExcluding=versionStartExcluding",
           "toIncluding=versionEndIncluding",
           "toExcluding=versionEndExcluding"
+        ],
+        "sample": [
+          {
+            "cpe": "text",
+            "vulnerable": true,
+            "toExcluding": "2.7.0"
+          }
         ]
       },
       "params": [
@@ -625,6 +687,16 @@
           "event=change.eventName",
           "source=change.sourceIdentifier",
           "details=change.details[*].type"
+        ],
+        "sample": [
+          {
+            "date": "2021-12-10T13:15:07.827",
+            "event": "text",
+            "source": "text",
+            "details": [
+              "text"
+            ]
+          }
         ]
       },
       "params": [
@@ -699,6 +771,14 @@
           "title=cpe.titles[0].title",
           "deprecated=cpe.deprecated",
           "lastModified=cpe.lastModified"
+        ],
+        "sample": [
+          {
+            "cpeName": "text",
+            "title": "text",
+            "deprecated": true,
+            "lastModified": "2023-12-08T16:41:17.687"
+          }
         ]
       },
       "params": [
@@ -812,6 +892,17 @@
           "published=cve.published",
           "lastModified=cve.lastModified",
           "exploitedSince=cve.cisaExploitAdd"
+        ],
+        "sample": [
+          {
+            "id": "…-2021-42340",
+            "description": "text",
+            "score": 7.5,
+            "severity": "text",
+            "status": "text",
+            "published": "2021-10-14T20:15:09.060",
+            "lastModified": "2026-06-17T04:09:40.450"
+          }
         ]
       },
       "params": [

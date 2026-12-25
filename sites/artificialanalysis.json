@@ -38,7 +38,18 @@
             "contextWindow": "td:nth-child(6)",
             "url": "td:nth-child(7) a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "model": "…-6.3 …",
+            "intelligence": "65",
+            "costPerTask": "$11.54",
+            "minutesPerTask": "26.4",
+            "secondsToFirstAnswer": "149.69",
+            "contextWindow": "1M",
+            "url": "text"
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -103,7 +114,23 @@
         ],
         "embedded": {
           "regex": "\"initialModels\":(\\[)"
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "model": "…-35b-…",
+            "creator": "text",
+            "intelligence": 33.7883,
+            "inputPrice": 0.07,
+            "outputPrice": 0.35,
+            "cachedInputPrice": 0.002,
+            "contextWindow": 256000,
+            "openWeights": false,
+            "reasoning": false,
+            "tokensPerSecond": 282.79,
+            "secondsToFirstAnswer": 6.22714
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -162,7 +189,13 @@
         ],
         "embedded": {
           "regex": "\"@type\":\"FAQPage\",\"mainEntity\":(\\[)"
-        }
+        },
+        "sample": [
+          {
+            "question": "text",
+            "answer": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -241,7 +274,22 @@
         ],
         "embedded": {
           "regex": "\"hostModels\":(\\[)"
-        }
+        },
+        "sample": [
+          {
+            "provider": "text",
+            "inputPrice": 0.3,
+            "outputPrice": 1.2,
+            "cachedInputPrice": 0.006,
+            "tokensPerSecond": 208.678,
+            "secondsToFirstToken": 0.85296,
+            "secondsToFirstAnswer": 32.9224,
+            "errorRate": 0,
+            "contextWindow": 1000000,
+            "functionCalling": true,
+            "jsonMode": true
+          }
+        ]
       },
       "params": [
         {
@@ -304,7 +352,20 @@
         ],
         "embedded": {
           "regex": "\"initialRows\":(\\[)"
-        }
+        },
+        "sample": [
+          {
+            "label": "text",
+            "provider": "text",
+            "model": "…-1-1",
+            "intelligence": 33.7883,
+            "inputPrice": 0.07,
+            "outputPrice": 0.35,
+            "tokensPerSecond": 282.79,
+            "secondsToFirstAnswer": 6.22714,
+            "contextWindow": 1048580
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -371,7 +432,19 @@
             "released": "td:nth-child(6)",
             "price": "td:nth-child(7)"
           }
-        }
+        },
+        "sample": [
+          {
+            "rank": "1",
+            "rankRange": "1",
+            "model": "… 3",
+            "elo": "1265",
+            "eloInterval": "1252 … 1278",
+            "samples": "6,391",
+            "released": "Nov 2026",
+            "price": "$210.72 /1k …"
+          }
+        ]
       },
       "params": [
         {
@@ -563,7 +636,16 @@
             "speedFactor": "td:nth-child(5)",
             "pricePer1000Minutes": "td:nth-child(6)"
           }
-        }
+        },
+        "sample": [
+          {
+            "model": "…3.5 …",
+            "provider": "text",
+            "wordErrorRate": "13.44%",
+            "speedFactor": "87.7",
+            "pricePer1000Minutes": "$1.51"
+          }
+        ]
       },
       "params": [],
       "readOnly": true,

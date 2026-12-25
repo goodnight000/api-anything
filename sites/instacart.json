@@ -53,7 +53,14 @@
             "url": "@href",
             "fulfillment": "p:last-child"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "url": "text",
+            "fulfillment": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -142,6 +149,14 @@
         ],
         "embedded": {
           "regex": "(\\{\\s*\"@type\"\\s*:\\s*\"Product\"\\s*,)"
+        },
+        "sample": {
+          "name": "text",
+          "size": "0.246 oz",
+          "description": "text",
+          "brand": "text",
+          "category": "text",
+          "url": "text"
         }
       },
       "params": [
@@ -229,7 +244,14 @@
             "size": "[title]:last-child@title",
             "url": "@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "size": "32 oz",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {

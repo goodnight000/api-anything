@@ -57,7 +57,16 @@
           "documents[].title": "string",
           "documents[].slug": "string",
           "documents[].summary": "string"
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "slug": "text",
+            "url": "text",
+            "summary": "text",
+            "score": 44.0706
+          }
+        ]
       },
       "params": [
         {
@@ -129,7 +138,16 @@
             "sections": "all:section.content-section",
             "lastModified": "time@datetime"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "sections": [
+              "text"
+            ],
+            "lastModified": "2026-12-20T23:29:48.000Z"
+          }
+        ]
       },
       "params": [
         {
@@ -205,6 +223,67 @@
           "data.__compat.mdn_url": "string",
           "data.__compat.status": "object",
           "data.__compat.support": "object"
+        },
+        "sample": {
+          "support": {
+            "bun": [
+              {}
+            ],
+            "chrome": [
+              {}
+            ],
+            "chrome_android": [
+              {}
+            ],
+            "deno": [
+              {}
+            ],
+            "edge": [
+              {}
+            ],
+            "firefox": [
+              {}
+            ],
+            "firefox_android": [
+              {}
+            ],
+            "ie": [
+              {}
+            ],
+            "nodejs": [
+              {}
+            ],
+            "oculus": [
+              {}
+            ],
+            "opera": [
+              {}
+            ],
+            "opera_android": [
+              {}
+            ],
+            "safari": [
+              {}
+            ],
+            "safari_ios": [
+              {}
+            ],
+            "samsunginternet_android": [
+              {}
+            ],
+            "webview_android": [
+              {}
+            ],
+            "webview_ios": [
+              {}
+            ]
+          },
+          "status": {
+            "deprecated": false,
+            "experimental": false,
+            "standard_track": true
+          },
+          "mdn_url": "text"
         }
       },
       "params": [

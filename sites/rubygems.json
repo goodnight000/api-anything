@@ -3,6 +3,9 @@
   "displayName": "RubyGems",
   "baseUrl": "https://rubygems.org",
   "description": "Ruby gems: search, latest version, licences, release history, dependencies of any version, downloads and reverse dependencies.",
+  "pace": {
+    "burst": 10
+  },
   "operations": [
     {
       "name": "searchGems",
@@ -49,6 +52,19 @@
           "updated=version_created_at",
           "homepage=homepage_uri",
           "source=source_code_uri"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "version": "8.1.8",
+            "downloads": 357619000,
+            "info": "text",
+            "licenses": [
+              "…-3.0"
+            ],
+            "homepage": "text",
+            "source": "text"
+          }
         ]
       },
       "params": [
@@ -145,7 +161,25 @@
           "homepage=homepage_uri",
           "source=source_code_uri",
           "changelog=changelog_uri"
-        ]
+        ],
+        "sample": {
+          "name": "text",
+          "version": "8.1.4.1",
+          "released": "2026-11-04T02:47:52.512Z",
+          "downloads": 837172000,
+          "versionDownloads": 11841300,
+          "licenses": [
+            "text"
+          ],
+          "info": "text",
+          "authors": "text",
+          "dependencies": [
+            {}
+          ],
+          "homepage": "text",
+          "source": "text",
+          "changelog": "text"
+        }
       },
       "params": [
         {
@@ -243,7 +277,24 @@
           "dependencies=dependencies.runtime",
           "developmentDependencies=dependencies.development",
           "changelog=changelog_uri"
-        ]
+        ],
+        "sample": {
+          "name": "text",
+          "version": "6.1.0",
+          "released": "2020-12-09T19:58:25.767Z",
+          "licenses": [
+            "text"
+          ],
+          "rubyVersion": ">= 2.5.0",
+          "prerelease": false,
+          "yanked": false,
+          "downloads": 958273,
+          "dependencies": [
+            {}
+          ],
+          "developmentDependencies": [],
+          "changelog": "text"
+        }
       },
       "params": [
         {
@@ -326,6 +377,19 @@
           "licenses",
           "rubyVersion=ruby_version",
           "downloads=downloads_count"
+        ],
+        "sample": [
+          {
+            "version": "8.1.4.1",
+            "platform": "text",
+            "released": "2026-11-04T02:47:52.512Z",
+            "prerelease": false,
+            "licenses": [
+              "text"
+            ],
+            "rubyVersion": ">= 3.2.0",
+            "downloads": 11805300
+          }
         ]
       },
       "params": [
@@ -390,7 +454,10 @@
       },
       "response": {
         "format": "json",
-        "contentType": "application/json"
+        "contentType": "application/json",
+        "sample": [
+          "text"
+        ]
       },
       "params": [
         {

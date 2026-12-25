@@ -101,7 +101,25 @@
         ],
         "embedded": {
           "regex": "window\\.__INITIAL_STATE__ = (\\{)"
-        }
+        },
+        "sample": [
+          {
+            "pid": "…4",
+            "title": "text",
+            "subtitle": "text",
+            "price": 65990,
+            "mrp": 82789,
+            "discountPercent": 20,
+            "rating": 4.4,
+            "ratingCount": 23051,
+            "reviewCount": 2528,
+            "stock": "text",
+            "keySpecs": [
+              "512 GB …"
+            ],
+            "path": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -308,7 +326,21 @@
         ],
         "embedded": {
           "regex": "window\\.__INITIAL_STATE__ = (\\{)"
-        }
+        },
+        "sample": [
+          {
+            "filter": "text",
+            "options": [
+              "text"
+            ],
+            "counts": [
+              453
+            ],
+            "codes": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -439,6 +471,16 @@
         ],
         "embedded": {
           "regex": "window\\.__INITIAL_STATE__ = (\\{)"
+        },
+        "sample": {
+          "total": 1457,
+          "perPage": 24,
+          "categories": [
+            "text"
+          ],
+          "categoryPaths": [
+            "text"
+          ]
         }
       },
       "params": [
@@ -556,6 +598,21 @@
         ],
         "embedded": {
           "regex": "ld\\+json\"[^>]*>\\s*(\\[)"
+        },
+        "sample": {
+          "pid": "…9…4…",
+          "title": "text",
+          "brand": "text",
+          "price": 89100,
+          "currency": "text",
+          "availability": "text",
+          "condition": "text",
+          "rating": 4.6,
+          "ratingCount": 53935,
+          "reviewCount": 3685,
+          "colour": "text",
+          "returnPolicy": "text",
+          "description": "text"
         }
       },
       "params": [
@@ -652,7 +709,15 @@
         ],
         "embedded": {
           "regex": "window\\.__INITIAL_STATE__ = (\\{)"
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "value": [
+              "…4"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -727,7 +792,17 @@
         ],
         "embedded": {
           "regex": "window\\.__INITIAL_STATE__ = (\\{)"
-        }
+        },
+        "sample": [
+          {
+            "average": 4.6,
+            "ratingCount": 53935,
+            "reviewCount": 3685,
+            "oneToFiveStars": [
+              2202
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -817,7 +892,17 @@
         ],
         "embedded": {
           "regex": "window\\.__INITIAL_STATE__ = (\\{)"
-        }
+        },
+        "sample": [
+          {
+            "rating": 5,
+            "title": "text",
+            "text": "text",
+            "date": "Nov, 2025",
+            "verifiedPurchase": true,
+            "helpfulVotes": 1429
+          }
+        ]
       },
       "params": [
         {

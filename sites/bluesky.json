@@ -43,7 +43,18 @@
           "postsCount",
           "createdAt",
           "avatar"
-        ]
+        ],
+        "sample": {
+          "did": "text",
+          "handle": "text",
+          "displayName": "text",
+          "description": "text",
+          "followersCount": 36407600,
+          "followsCount": 72,
+          "postsCount": 980,
+          "createdAt": "2023-04-12T04:53:57.057Z",
+          "avatar": "text"
+        }
       },
       "params": [
         {
@@ -113,6 +124,20 @@
           "quoteCount=post.quoteCount",
           "embedType=post.record.embed.$type",
           "reason=reason.$type"
+        ],
+        "sample": [
+          {
+            "uri": "text",
+            "author": "text",
+            "text": "text",
+            "createdAt": "2024-10-17T07:06:51.491Z",
+            "likeCount": 63925,
+            "repostCount": 9591,
+            "replyCount": 8815,
+            "quoteCount": 734,
+            "reason": "text",
+            "embedType": "text"
+          }
         ]
       },
       "params": [
@@ -212,7 +237,22 @@
           "thread[].value.post.quoteCount": "number",
           "thread[].value.moreReplies": "number",
           "thread[].value.$type": "string"
-        }
+        },
+        "sample": [
+          {
+            "uri": "text",
+            "depth": 0,
+            "type": "text",
+            "author": "text",
+            "text": "text",
+            "createdAt": "2024-10-17T07:06:51.491Z",
+            "likeCount": 63925,
+            "repostCount": 9591,
+            "replyCount": 8815,
+            "quoteCount": 734,
+            "moreReplies": 0
+          }
+        ]
       },
       "params": [
         {

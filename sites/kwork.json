@@ -108,7 +108,23 @@
           "category=categoryTitle",
           "path=url"
         ],
-        "key": "serviceId"
+        "key": "serviceId",
+        "sample": [
+          {
+            "serviceId": 83042,
+            "title": "text",
+            "price": 2000,
+            "days": 3,
+            "sellerId": 4230,
+            "seller": "text",
+            "sellerRating": "text",
+            "sellerRatingCount": "text",
+            "sellerLevel": 3,
+            "ordersInQueue": 2,
+            "category": "text",
+            "path": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -311,7 +327,37 @@
           "sellerReviews=kworkAuthor.reviewCount",
           "sellerOrdersDone=kworkAuthor.orderDoneCount",
           "url=canonicalUrl"
-        ]
+        ],
+        "sample": {
+          "title": "text",
+          "price": 500,
+          "days": "1",
+          "description": "text",
+          "buyerMustProvide": "text",
+          "category": "text",
+          "ordersInQueue": "0",
+          "bookmarks": 1349,
+          "packages": {
+            "standard": {}
+          },
+          "extraNames": [
+            "text"
+          ],
+          "extraPrices": [
+            500
+          ],
+          "sellerId": 474984,
+          "seller": "text",
+          "sellerLevel": "text",
+          "sellerRating": "text",
+          "sellerReviews": {
+            "total": 6556,
+            "good": 6553,
+            "bad": 3
+          },
+          "sellerOrdersDone": 6954,
+          "url": "text"
+        }
       },
       "params": [
         {
@@ -421,7 +467,17 @@
           "unixTime=time_added",
           "serviceId=PID"
         ],
-        "key": "reviewId"
+        "key": "reviewId",
+        "sample": [
+          {
+            "reviewId": "5835860",
+            "isNegative": "0",
+            "comment": "text",
+            "when": "text",
+            "unixTime": 1798100000,
+            "serviceId": 298620
+          }
+        ]
       },
       "params": [
         {
@@ -546,7 +602,25 @@
           "joined=userProfileAddTime",
           "lastOnline=lastOnlineAsString",
           "skills=userSkills[*].name"
-        ]
+        ],
+        "sample": {
+          "username": "text",
+          "sellerId": 474984,
+          "profession": null,
+          "rating": "5.0",
+          "reviewCount": 5504,
+          "ordersDone": "6954",
+          "completedPercent": "100",
+          "onTimePercent": "100",
+          "repeatOrdersPercent": "37",
+          "completedPercent3Months": 100,
+          "level": 3,
+          "serviceCount": 2,
+          "verified": false,
+          "joined": "text",
+          "lastOnline": "text",
+          "skills": []
+        }
       },
       "params": [
         {
@@ -649,7 +723,17 @@
           "unixTime=time_added",
           "serviceId=PID"
         ],
-        "key": "reviewId"
+        "key": "reviewId",
+        "sample": [
+          {
+            "reviewId": 5835860,
+            "isNegative": "0",
+            "comment": "text",
+            "when": "text",
+            "unixTime": "1798102636",
+            "serviceId": "298620"
+          }
+        ]
       },
       "params": [
         {
@@ -794,7 +878,22 @@
           "expires=date_expire",
           "timeLeft"
         ],
-        "key": "projectId"
+        "key": "projectId",
+        "sample": [
+          {
+            "projectId": 3165860,
+            "title": "text",
+            "description": "text",
+            "budget": "500.00",
+            "acceptableUpTo": 500,
+            "offers": 26,
+            "categoryId": "41",
+            "maxDays": "10",
+            "posted": "2026-04-30 22:06:36",
+            "expires": "2026-12-25 23:41:42",
+            "timeLeft": "text"
+          }
+        ]
       },
       "params": [
         {

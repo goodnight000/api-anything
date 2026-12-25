@@ -3,6 +3,9 @@
   "displayName": "English Wiktionary",
   "baseUrl": "https://en.wiktionary.org",
   "description": "Public dictionary entry definitions, title suggestions, and English IPA pronunciations from English Wiktionary.",
+  "pace": {
+    "burst": 5
+  },
   "operations": [
     {
       "name": "searchWords",
@@ -66,7 +69,15 @@
           "pages[].key": "string",
           "pages[].title": "string",
           "pages[].description": "null"
-        }
+        },
+        "sample": [
+          {
+            "id": 56466,
+            "key": "text",
+            "title": "text",
+            "description": null
+          }
+        ]
       },
       "params": [
         {
@@ -138,7 +149,12 @@
       "response": {
         "format": "json",
         "contentType": "application/json; charset=utf-8; profile=\"https://www.mediawiki.org/wiki/Specs/definition/0.8.1\"",
-        "extract": "."
+        "extract": ".",
+        "sample": {
+          "en": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -215,7 +231,12 @@
           "fields": {
             "ipa": ""
           }
-        }
+        },
+        "sample": [
+          {
+            "ipa": "text"
+          }
+        ]
       },
       "params": [
         {

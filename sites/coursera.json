@@ -47,7 +47,15 @@
             "provider": ".cds-ProductCard-partnerNames",
             "summary": ".cds-CommonCard-metadata"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "provider": "text",
+            "summary": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -202,7 +210,14 @@
             "url": "a[data-e2e=sdp-course-list-link]@href",
             "courseSummary": "[data-testid=visually-hidden]"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "courseSummary": "… 1, 33 hours"
+          }
+        ]
       },
       "params": [
         {

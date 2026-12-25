@@ -53,6 +53,13 @@
           "login",
           "type",
           "url=html_url"
+        ],
+        "sample": [
+          {
+            "login": "text",
+            "type": "text",
+            "url": "text"
+          }
         ]
       },
       "params": [
@@ -162,6 +169,18 @@
           "createdAt=created_at",
           "url=html_url",
           "pullRequestUrl=pull_request.html_url"
+        ],
+        "sample": [
+          {
+            "number": 13015,
+            "title": "text",
+            "state": "text",
+            "author": "text",
+            "repositoryUrl": "text",
+            "comments": 1,
+            "createdAt": "2026-03-24T10:22:50Z",
+            "url": "text"
+          }
         ]
       },
       "params": [
@@ -258,6 +277,16 @@
           "authoredAt=commit.author.date",
           "repository=repository.full_name",
           "url=html_url"
+        ],
+        "sample": [
+          {
+            "sha": "text",
+            "message": "text",
+            "author": "text",
+            "authoredAt": "text",
+            "repository": "text",
+            "url": "text"
+          }
         ]
       },
       "params": [
@@ -353,6 +382,15 @@
           "description=short_description",
           "featured",
           "curated"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "displayName": "text",
+            "description": "text",
+            "featured": true,
+            "curated": true
+          }
         ]
       },
       "params": [
@@ -456,7 +494,23 @@
           "url=html_url",
           "createdAt=created_at",
           "mergedAt=merged_at"
-        ]
+        ],
+        "sample": {
+          "number": 240,
+          "title": "text",
+          "state": "text",
+          "draft": false,
+          "merged": true,
+          "author": "text",
+          "baseRef": "text",
+          "headRef": "text",
+          "body": "text",
+          "comments": 1,
+          "reviewComments": 0,
+          "url": "text",
+          "createdAt": "2026-12-09T18:19:11Z",
+          "mergedAt": "2026-12-10T02:28:03Z"
+        }
       },
       "params": [
         {
@@ -567,6 +621,16 @@
           "createdAt=created_at",
           "updatedAt=updated_at",
           "url=html_url"
+        ],
+        "sample": [
+          {
+            "id": 7534030000,
+            "author": "text",
+            "body": "text",
+            "createdAt": "2026-12-08T23:01:30Z",
+            "updatedAt": "2026-12-08T23:01:30Z",
+            "url": "text"
+          }
         ]
       },
       "params": [
@@ -685,6 +749,13 @@
           "name",
           "sha=commit.sha",
           "protected"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "sha": "text",
+            "protected": true
+          }
         ]
       },
       "params": [
@@ -791,6 +862,12 @@
         "pick": [
           "name",
           "sha=commit.sha"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "sha": "text"
+          }
         ]
       },
       "params": [

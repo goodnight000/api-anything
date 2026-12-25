@@ -60,7 +60,16 @@
             "platforms": "all:tbody tr td:nth-child(2)",
             "sizes": "all:tbody tr td:nth-child(3)"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "updated": "Dec 8, 2026 … 10:44 am",
+            "digests": [],
+            "platforms": [],
+            "sizes": []
+          }
+        ]
       },
       "params": [
         {
@@ -149,7 +158,17 @@
             "updated": "p:has(> [data-testid=org-link]) + span + span",
             "badges": "all:[data-testid=productBadge]"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "description": "text",
+            "stars": null,
+            "pulls": null,
+            "updated": "… 17 days ago",
+            "badges": []
+          }
+        ]
       },
       "params": [
         {

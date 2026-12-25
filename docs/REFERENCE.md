@@ -135,7 +135,7 @@ or `API_ANYTHING_LOCAL_ONLY=1`) the registry is never asked: search answers from
 with a `localOnly` note saying so, and `pull`, `publish` and a call of a site this machine lacks say
 it is local-only and how to turn that off.
 
-For words or a domain, `find_sites.nextCall` is a complete discovery call: `list_operations {site}` for a match, so the
+For words or a domain, `find_sites.nextCall` is a complete discovery call: `list_operations {sites}` for a match, so the
 agent reads notes before calling, or `list_sites {}` when nothing matched. An interface-only match
 has no next call. `learn_site` still needs a page template and examples supplied by the agent.
 
@@ -1013,9 +1013,10 @@ api-anything result <resultId> --out stories.tsv
 `api-anything mcp` serves [these tools](QUICKSTART.md#the-tools-an-agent-gets) over stdio. `call_operation`
 also takes `maxTier` 1..3 and `trace`, as the CLI's `--max-tier` and `--trace`; `call_batch` takes
 `concurrency` 1..4, and an item's `each: {param: [value, ...]}` is one read for many values, answered as one
-list (at most 100 calls in all; `{ok, results}` in input order); `call_write_operation` takes `again` and `idempotencyKey`; `list_operations` with
-`prepare` builds a linked call without executing it. Of these tools, all but `call_write_operation`, `login` and
-`learn_site` are advertised read-only.
+list (at most 100 calls in all; `{ok, results}` in input order); `call_write_operation` takes `again` and `idempotencyKey`; `run_program` runs a whole job as one
+program ([Programs](#programs)); `list_operations` with `{sites: [one], full: true}` (or `{site}`) gives that site as
+JSON instead of a line per read, and with `prepare` builds a linked call without executing it. Of these tools, all but `call_write_operation`, `run_program` (its `save`
+makes a file), `login` and `learn_site` are advertised read-only.
 
 - `--sites goodreads,hacker-news` also serves each operation of those sites as a tool of its own,
   `<site>__<op>` (at most 40 characters, any other character as `_`), that takes the op's args
@@ -1041,6 +1042,35 @@ list (at most 100 calls in all; `{ok, results}` in input order); `call_write_ope
   endpoints under `/v1` that answer as the library's `call()` does (data as records, plus a
   `nextRequest`), and an OpenAPI 3.1 document at `/openapi.json`. See
   [SERVE.md](SERVE.md).
+
+### Programs
+
+A job of more than one read is one `run_program` call. The agent writes the body of an async function:
+
+```js
+const packages = ["react", "request", "lodash"];
+const looked = await each(packages, (name) => api["npm"].getPackage({ name }));
+const failed = looked.filter((x) => x.error);
+if (failed.length) console.log("no answer:", failed);
+return looked
+  .filter((x) => x.data?.deprecated)
+  .map(({ data }) => ({ name: data.name, version: data.latestVersion, notice: data.deprecated }));
+```
+
+- `await api["site"].op({args})` is the operation's whole answer, and throws its reason when the read fails. A list
+  also has `hasMore`, `nextPage` and `total` when the operation pages.
+- `await each(values, fn)` runs `fn` for every value side by side: `[{value, data} or {value, error}]`.
+- `await all(api["site"].op, {args}, maxPages)` follows an operation's pages (20 at most by default).
+- `console.log` is returned as `log`. There is nothing else: no `fetch`, files, imports or timers.
+
+The answer is `{ok, data, log?, healed?}`, or `{ok: false, reason}` with the line of the program that failed. With
+`save: "jobs.csv"` (`.csv`, `.tsv`, `.json` or `.jsonl`) the returned rows go to a new file and the answer is
+`{ok, saved, rows, first}`. The file goes to `--files-dir`, else to the folder the server was started in (never your
+home folder), and never over a file that was already there.
+
+Programs only read, at most 200 times, with the same pacing, sign-ins and cool-downs as `call_operation`. What a
+signed-out read answered in the last 5 minutes is used again unless `fresh` is true. They run in a separate
+JavaScript engine that cannot reach your files, network or environment.
 
 ### Portable operation descriptions and links
 
@@ -1115,7 +1145,7 @@ module. The Python client has its own typed generator (`python -m api_anything g
 ## Safety and terms of service
 
 - api-anything automates your own browser session on your own accounts. It is meant for things you
-  could do by hand, at human pace. Requests to one site are spaced about 1 s apart (0.7 to 1.3 s, at
+  could do by hand, at human pace. Requests to one site are spaced about 1 s apart (1 to 1.3 s, at
   random), at every tier and across processes: separate CLI runs and agents in parallel queue up for
   the same slot. The first 20 plain-HTTP reads in a row go at once when you are not signed in to the
   site; the ones after make up for it. A site's spec may state another number (`pace.burst`: 100 for npm's

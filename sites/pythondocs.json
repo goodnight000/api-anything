@@ -54,7 +54,15 @@
             "signature": ":scope > dt",
             "description": ":scope > dd > p"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "kind": "text",
+            "signature": "text",
+            "description": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -127,7 +135,15 @@
             "summary": "td:nth-child(3) em",
             "deprecated": "td:nth-child(3) strong"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "url": "text",
+            "summary": "… 3.13.",
+            "deprecated": "text"
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -190,7 +206,18 @@
             "headings": "all:section h2, section h3",
             "paragraphs": "all:section > p"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "headings": [
+              "9.3.1. …¶"
+            ],
+            "paragraphs": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {

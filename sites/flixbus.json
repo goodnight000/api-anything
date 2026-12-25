@@ -51,7 +51,18 @@
         ],
         "embedded": {
           "regex": "<script type=\"application/ld\\+json\">\\s*(\\{\\s*\"@context\":\\s*\"https://schema.org\",\\s*\"@graph\":)"
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "streetAddress": "text",
+            "locality": "text",
+            "postalCode": "10018",
+            "countryCode": "text",
+            "latitude": 40.757,
+            "longitude": -73.9905
+          }
+        ]
       },
       "params": [
         {
@@ -126,7 +137,13 @@
         ],
         "embedded": {
           "regex": "<script type=\"application/ld\\+json\">\\s*(\\{\\s*\"@context\":\\s*\"https://schema.org\",\\s*\"@type\":\\s*\"FAQPage\")"
-        }
+        },
+        "sample": [
+          {
+            "question": "text",
+            "answerHtml": "text"
+          }
+        ]
       },
       "params": [
         {

@@ -69,7 +69,17 @@
           "locale=kaLocale",
           "subject=parent.translatedTitle",
           "subjectPath=parent.relativeUrl"
-        ]
+        ],
+        "sample": {
+          "id": "text",
+          "title": "text",
+          "description": "text",
+          "path": "text",
+          "slug": "text",
+          "locale": "text",
+          "subject": "text",
+          "subjectPath": "text"
+        }
       },
       "params": [
         {
@@ -174,6 +184,14 @@
           "title=translatedTitle",
           "path=relativeUrl",
           "slug"
+        ],
+        "sample": [
+          {
+            "id": "x4602089…39033e",
+            "title": "text",
+            "path": "text",
+            "slug": "text"
+          }
         ]
       },
       "params": [

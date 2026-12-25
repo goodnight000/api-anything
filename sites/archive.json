@@ -3,6 +3,9 @@
   "displayName": "Internet Archive",
   "baseUrl": "https://archive.org",
   "description": "Search Internet Archive items and inspect Wayback Machine capture summaries without an account.",
+  "pace": {
+    "burst": 5
+  },
   "operations": [
     {
       "name": "searchItems",
@@ -67,6 +70,18 @@
           "creator=fields.creator",
           "date=fields.date",
           "downloads=fields.downloads"
+        ],
+        "sample": [
+          {
+            "identifier": "…_360_12_…",
+            "title": "text",
+            "mediatype": "text",
+            "creator": [
+              "text"
+            ],
+            "downloads": 1487,
+            "date": "2009-07-21T00:00:00Z"
+          }
         ]
       },
       "params": [
@@ -143,7 +158,88 @@
           "first=first_ts",
           "last=last_ts",
           "years"
-        ]
+        ],
+        "sample": {
+          "first": "20020120142510",
+          "last": "20261224171550",
+          "years": {
+            "2002": [
+              1
+            ],
+            "2003": [
+              0
+            ],
+            "2004": [
+              2
+            ],
+            "2005": [
+              24
+            ],
+            "2006": [
+              51
+            ],
+            "2007": [
+              9
+            ],
+            "2008": [
+              6
+            ],
+            "2009": [
+              43
+            ],
+            "2010": [
+              71
+            ],
+            "2011": [
+              108
+            ],
+            "2012": [
+              431
+            ],
+            "2013": [
+              567
+            ],
+            "2014": [
+              2187
+            ],
+            "2015": [
+              1973
+            ],
+            "2016": [
+              2554
+            ],
+            "2017": [
+              2931
+            ],
+            "2018": [
+              3880
+            ],
+            "2019": [
+              4354
+            ],
+            "2020": [
+              4780
+            ],
+            "2021": [
+              5585
+            ],
+            "2022": [
+              5985
+            ],
+            "2023": [
+              6384
+            ],
+            "2024": [
+              12869
+            ],
+            "2025": [
+              5521
+            ],
+            "2026": [
+              6920
+            ]
+          }
+        }
       },
       "params": [
         {

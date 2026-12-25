@@ -3,6 +3,9 @@
   "displayName": "Wikipedia",
   "baseUrl": "https://en.wikipedia.org",
   "description": "English Wikipedia: search, article text, links, sections, categories, summaries, languages, Main Page highlights and public revision history. Public, logged out.",
+  "pace": {
+    "burst": 5
+  },
   "operations": [
     {
       "name": "searchArticles",
@@ -64,7 +67,15 @@
           "pages[].key": "string",
           "pages[].title": "string",
           "pages[].description": "string"
-        }
+        },
+        "sample": [
+          {
+            "id": 22780,
+            "key": "text",
+            "title": "text",
+            "description": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -131,7 +142,16 @@
           "url=content_urls.desktop.page",
           "lastModified=timestamp",
           "type"
-        ]
+        ],
+        "sample": {
+          "title": "text",
+          "description": "text",
+          "extract": "text",
+          "pageid": 22780,
+          "url": "text",
+          "lastModified": "2026-12-21T05:41:23Z",
+          "type": "text"
+        }
       },
       "params": [
         {
@@ -205,7 +225,15 @@
             "size": "div.mw-search-result-data"
           },
           "empty": "p.mw-search-nonefound"
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "snippet": "text",
+            "size": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -277,7 +305,14 @@
             "number": ":scope > a .vector-toc-numb",
             "anchor": ":scope > a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "heading": "1 …",
+            "number": "1",
+            "anchor": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -348,7 +383,13 @@
             "category": "a",
             "url": "a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "category": "1815 …",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -412,7 +453,12 @@
           "fields": {
             "text": ""
           }
-        }
+        },
+        "sample": [
+          {
+            "text": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -477,7 +523,13 @@
             "title": "@title",
             "url": "@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -544,7 +596,15 @@
             "comment": "span.comment",
             "sizeChange": ".mw-plusminus-pos, .mw-plusminus-neg, .mw-plusminus-null"
           }
-        }
+        },
+        "sample": [
+          {
+            "timestamp": "22:39, 13 December 2026",
+            "user": "text",
+            "comment": "text",
+            "sizeChange": "+66"
+          }
+        ]
       },
       "params": [
         {
@@ -609,7 +669,18 @@
             "url": ":scope > p b a@href",
             "items": "all::scope > ul > li"
           }
-        }
+        },
+        "sample": [
+          {
+            "section": "text",
+            "summary": "text",
+            "title": "text",
+            "url": "text",
+            "items": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -665,7 +736,15 @@
             "title": "@data-title",
             "url": "@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "code": "text",
+            "language": "text",
+            "title": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {

@@ -83,6 +83,28 @@
           "description": "string",
           "requirements": "string",
           "benefits": "string"
+        },
+        "sample": {
+          "shortcode": "D692D75…4",
+          "title": "text",
+          "department": [],
+          "location": {
+            "city": "text",
+            "country": "text",
+            "countryCode": "text",
+            "display": "text",
+            "region": "text"
+          },
+          "locations": [
+            {}
+          ],
+          "remote": true,
+          "workplace": "text",
+          "type": "text",
+          "description": "text",
+          "requirements": "text",
+          "benefits": "text",
+          "published": "2021-05-13T00:00:00.000Z"
         }
       },
       "params": [
@@ -210,6 +232,26 @@
           "type",
           "published",
           "language"
+        ],
+        "sample": [
+          {
+            "shortcode": "545D2…08",
+            "title": "text",
+            "department": [
+              "text"
+            ],
+            "location": {
+              "city": "text",
+              "country": "text",
+              "countryCode": "text",
+              "region": "text"
+            },
+            "remote": false,
+            "workplace": "text",
+            "type": "text",
+            "published": "2026-12-21T00:00:00.000Z",
+            "language": "text"
+          }
         ]
       },
       "params": [
@@ -362,7 +404,23 @@
           "field": "publishedAt",
           "from": "postedFrom",
           "to": "postedTo"
-        }
+        },
+        "sample": [
+          {
+            "shortcode": "81B46579…",
+            "title": "text",
+            "department": "text",
+            "city": "text",
+            "state": "text",
+            "country": "text",
+            "remote": true,
+            "type": "text",
+            "function": "text",
+            "experience": "text",
+            "publishedAt": "2026-05-29",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -463,7 +521,18 @@
           "locations",
           "worktypes",
           "workplaces"
-        ]
+        ],
+        "sample": {
+          "departments": [
+            "text"
+          ],
+          "locations": [
+            {}
+          ],
+          "worktypes": [
+            "text"
+          ]
+        }
       },
       "params": [
         {
@@ -827,7 +896,26 @@
           "updated",
           "language",
           "url"
-        ]
+        ],
+        "sample": {
+          "id": "text",
+          "title": "text",
+          "company": "text",
+          "companyWebsite": "text",
+          "companyDescription": "text",
+          "locations": [
+            "text"
+          ],
+          "workplace": "text",
+          "employmentType": "text",
+          "description": "text",
+          "requirements": "text",
+          "benefits": "text",
+          "created": "2026-09-01T11:50:52.110Z",
+          "updated": "2026-09-01T11:50:52.110Z",
+          "language": "text",
+          "url": "text"
+        }
       },
       "params": [
         {
