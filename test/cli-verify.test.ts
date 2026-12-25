@@ -21,7 +21,12 @@ const cliAt = (home: string, ...args: string[]) => {
   rmSync(join(home, "pace.json"), { force: true });
   return runCli(home, args);
 };
-const cli = (...args: string[]) => cliAt(HOME, ...args);
+/** The CLI on `words`, split at the spaces, and on `more`, each an argument as it is. */
+const runAt = async (home: string, words: string, ...more: string[]) => {
+  const r = await cliAt(home, ...words.split(" "), ...more);
+  return { ...r, out: JSON.parse(r.stdout) };
+};
+const run = (words: string, ...more: string[]) => runAt(HOME, words, ...more);
 
 let fx: Fixture;
 before(async () => (fx = await startFixture()));
@@ -31,6 +36,8 @@ after(async () => {
 });
 const seed = (id: string, capture: Parameters<typeof seedCapture>[2]) => seedCapture(HOME, id, capture);
 const answered = (id: number, resourceType: string, path: string) => answeredBy(fx, id, resourceType, path);
+const posts = () => fx.calls.filter((c) => c.method === "POST" && c.path === "/api/todos").length;
+
 describe("checks: an op that must prove it works before it is shared", () => {
   before(async () => {
     for (const city of ["Sydney", "Hobart"])
@@ -42,28 +49,10 @@ describe("checks: an op that must prove it works before it is shared", () => {
         ],
       });
   });
-  const run = async (...args: string[]) => {
-    const r = await cli(...args);
-    return { ...r, out: JSON.parse(r.stdout) };
-  };
 
   test("a server that ignores the city: add marks it unproven, an empty check fails, and publish refuses", async () => {
     const add = await run(
-      "add",
-      "stores",
-      "near",
-      "--from",
-      "cstores-sydney",
-      "--from2",
-      "cstores-hobart",
-      "--example",
-      "city=Sydney",
-      "--example2",
-      "city=Hobart",
-      "--extract",
-      "stores",
-      "--enum",
-      "city=Sydney,Hobart,Nowhere",
+      "add stores near --from cstores-sydney --from2 cstores-hobart --example city=Sydney --example2 city=Hobart --extract stores --enum city=Sydney,Hobart,Nowhere",
     );
     assert.equal(add.code, 0, add.stdout);
     assert.deepEqual(add.out.unproven, ["city"]);
@@ -118,10 +107,6 @@ describe("an --html recipe's empty selector: what a no-results page shows instea
       exchanges: [await answered(1, "document", "/dir?q=alice"), await answered(2, "document", "/dir?q=nobody")],
     });
   });
-  const run = async (...args: string[]) => {
-    const r = await cli(...args);
-    return { ...r, out: JSON.parse(r.stdout) };
-  };
 
   test("inspect: the page with the message is no results once the recipe names it; without it, a selector that matched nothing", async () => {
     assert.equal((await run("inspect", "cdir", "2", "--html", bare)).code, 1);
@@ -134,19 +119,7 @@ describe("an --html recipe's empty selector: what a no-results page shows instea
   });
 
   test("add takes it, a call for args with no match answers ok with [], and an empty check passes verify", async () => {
-    const without = await run(
-      "add",
-      "dir",
-      "find",
-      "--from",
-      "cdir",
-      "--pick-request",
-      "1",
-      "--example",
-      "q=alice",
-      "--html",
-      bare,
-    );
+    const without = await run("add dir find --from cdir --pick-request 1 --example q=alice --html", bare);
     assert.equal(without.code, 0, without.stdout);
     const none = await run("call", "dir", "find", "q=nobody");
     assert.equal(none.out.class, "input", none.stdout);
@@ -159,19 +132,7 @@ describe("an --html recipe's empty selector: what a no-results page shows instea
     assert.equal(fail.outcome, "fail");
     assert.match(fail.reason, /add find again with the same --html recipe plus "empty": "<css of that element>"/);
 
-    const told2 = await run(
-      "add",
-      "dir",
-      "find",
-      "--from",
-      "cdir",
-      "--pick-request",
-      "1",
-      "--example",
-      "q=alice",
-      "--html",
-      told,
-    );
+    const told2 = await run("add dir find --from cdir --pick-request 1 --example q=alice --html", told);
     assert.equal(told2.code, 0, told2.stdout);
     assert.equal(
       JSON.parse(readFileSync(join(HOME, "sites", "dir.json"), "utf8")).operations[0].response.html.empty,
@@ -225,30 +186,12 @@ describe("paging and readback: a list an agent can walk, and a write it can see 
       ],
     });
   });
-  const run = async (...args: string[]) => {
-    const r = await cli(...args);
-    return { ...r, out: JSON.parse(r.stdout) };
-  };
   const ids = (r: { out: { data: { id: string }[] } }) => r.out.data.map((x) => x.id);
 
   test("an op learned from the page-2 request with --paging walks the list by nextPage, and verify catches a cursor the server ignores", async () => {
     for (const op of ["reviews", "stuck"]) {
       const add = await run(
-        "add",
-        "lists",
-        op,
-        "--from",
-        `c${op}`,
-        "--pick-request",
-        "2",
-        "--example",
-        `after=${PAGE2}`,
-        "--extract",
-        "data.reviews.edges",
-        "--pick",
-        "id",
-        "--paging",
-        "after=data.reviews.pageInfo.nextPageToken",
+        `add lists ${op} --from c${op} --pick-request 2 --example after=${PAGE2} --extract data.reviews.edges --pick id --paging after=data.reviews.pageInfo.nextPageToken`,
       );
       assert.equal(add.code, 0, add.stdout);
       assert.deepEqual(add.out.paging, { param: "after", next: "data.reviews.pageInfo.nextPageToken" });
@@ -282,19 +225,7 @@ describe("paging and readback: a list an agent can walk, and a write it can see 
         ["stuck", "next page", "fail", "page 1 again"],
       ],
     );
-    const bad = await run(
-      "add",
-      "lists",
-      "reviews",
-      "--from",
-      "creviews",
-      "--pick-request",
-      "2",
-      "--example",
-      `after=${PAGE2}`,
-      "--paging",
-      "page",
-    );
+    const bad = await run(`add lists reviews --from creviews --pick-request 2 --example after=${PAGE2} --paging page`);
     assert.match(bad.out.error, /--paging: paging param page is no param of it/);
   });
 
@@ -317,41 +248,15 @@ describe("paging and readback: a list an agent can walk, and a write it can see 
       },
     ]);
     // learned from page 1 without --paging: add says the list pages, and how to learn it so
-    const plain = await run(
-      "add",
-      ...[
-        "pkgs",
-        "first",
-        "--from",
-        "cpackages",
-        "--pick-request",
-        "2",
-        "--example",
-        "q=tokio",
-        "--extract",
-        "packages",
-      ],
-    );
+    const plain = await run("add pkgs first --from cpackages --pick-request 2 --example q=tokio --extract packages");
     assert.match(
       plain.out.warnings.join("\n"),
       /requests 2 and 3 of capture cpackages are two pages of this list: to page it, add it again with --from cpackages --pick-request 3 --example 'page=2'/,
     );
     // page "2" is too short to be located by its value: the place paging found is used
     const add = await run(
-      "add",
-      ...[
-        "pkgs",
-        "search",
-        "--from",
-        "cpackages",
-        "--pick-request",
-        "3",
-        "--example",
-        "q=tokio",
-        "--example",
-        "page=2",
-      ],
-      ...["--extract", "packages", "--paging", `page=${PATH}`],
+      "add pkgs search --from cpackages --pick-request 3 --example q=tokio --example page=2 --extract packages --paging",
+      `page=${PATH}`,
     );
     assert.equal(add.code, 0, add.stdout);
     assert.deepEqual([add.out.paging, add.out.params], [{ param: "page", next: PATH }, ["q:string", "page:string"]]);
@@ -371,18 +276,7 @@ describe("paging and readback: a list an agent can walk, and a write it can see 
       (await run("add", "todo", "list", "--from", "ctodos", "--pick-request", "2", "--extract", "todos")).code,
       0,
     );
-    const add = await run(
-      "add",
-      "todo",
-      "add",
-      "--from",
-      "caddtodo",
-      "--pick-request",
-      "2",
-      "--example",
-      "title=buy milk",
-      "--write",
-    );
+    const add = await run("add todo add --from caddtodo --pick-request 2 --write --example", "title=buy milk");
     assert.equal(add.code, 0, add.stdout);
     assert.deepEqual(add.out.params, ["title:string"]);
 
@@ -393,7 +287,6 @@ describe("paging and readback: a list an agent can walk, and a write it can see 
     assert.equal(set.code, 0, set.stdout);
     assert.deepEqual(set.out.readback, { op: "list", args: {}, find: { field: "title", equals: "{title}" } });
 
-    const posts = () => fx.calls.filter((c) => c.method === "POST" && c.path === "/api/todos").length;
     const before = posts();
     const applied = await run("call", "todo", "add", "title=pay rent", "--allow-writes");
     assert.deepEqual([applied.out.ok, applied.out.write], [true, "applied"], applied.stdout);
@@ -413,18 +306,7 @@ describe("paging and readback: a list an agent can walk, and a write it can see 
     const spec = parseSite(JSON.parse(readFileSync(file, "utf8")));
     const carried = embedReadback(spec, spec.operations[1]!);
     writeFileSync(file, JSON.stringify({ ...spec, operations: [spec.operations[0], carried] }));
-    const again = await run(
-      "add",
-      "todo",
-      "add",
-      "--from",
-      "caddtodo",
-      "--pick-request",
-      "2",
-      "--example",
-      "title=buy milk",
-      "--write",
-    );
+    const again = await run("add todo add --from caddtodo --pick-request 2 --write --example", "title=buy milk");
     assert.equal(again.code, 0, again.stdout);
     const kept = parseSite(JSON.parse(readFileSync(file, "utf8"))).operations.find((o) => o.name === "add")!;
     assert.deepEqual(kept.readback, carried.readback);
@@ -436,12 +318,8 @@ describe("verify unattended: scope, exit codes, and a write's preflight", () => 
   // its own home: --user lists the specs there, and nothing another describe learned
   const home = mkdtempSync(join(tmpdir(), "api-anything-verify-"));
   after(() => rmSync(home, { recursive: true, force: true }));
-  const run = async (...args: string[]) => {
-    const r = await cliAt(home, ...args);
-    return { ...r, out: JSON.parse(r.stdout) };
-  };
+  const run = (words: string, ...more: string[]) => runAt(home, words, ...more);
   type Row = { site: string; op: string; outcome?: string; preflight?: Record<string, unknown>; ok: boolean };
-  const posts = () => fx.calls.filter((c) => c.method === "POST" && c.path === "/api/todos").length;
 
   before(async () => {
     mkdirSync(join(home, "sites"), { recursive: true });

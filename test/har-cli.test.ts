@@ -164,11 +164,6 @@ test("add --har explains that request ids follow HAR entry order", async () => {
       request: request("GET", "https://har.example/search?q=alice"),
       response: answer("text/html", "<html>search</html>"),
     },
-    {
-      _resourceType: "xhr",
-      request: request("GET", "https://har.example/api/users?q=alice"),
-      response: answer("application/json", JSON.stringify({ users: [{ name: "alice" }] })),
-    },
   ]);
   const r = await cli("add", "ids-site", "search", "--har", file, "--example", "q=alice", "--pick-request", "1.5");
   assert.equal(r.code, 1);
