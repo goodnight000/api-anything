@@ -10,6 +10,8 @@ import { MAX_PACE_INTERVAL_MS, MAX_PER_HOUR, type Site } from "./spec.js";
 export interface Pace {
   minIntervalMs?: number;
   perHour?: number;
+  /** signed-out reads that may go at once before the interval spaces them */
+  burst?: number;
 }
 
 /** The budget a send is held to; `exempt` (a write's readback) is counted and never refused. */
@@ -43,6 +45,9 @@ export class BudgetSpent extends Error {
   }
 }
 
+/** What API_ANYTHING_PACE sets. */
+type UserPace = Partial<Record<Exclude<keyof Pace, "burst">, number>>;
+
 /** API_ANYTHING_PACE is the user's own configuration: a mistake in it is theirs to fix, not the site's or the spec's. */
 export class PaceConfigError extends Error {}
 
@@ -51,9 +56,9 @@ export class PaceConfigError extends Error {}
  * for every site or, prefixed `<site>:`, for one; a site's own entry wins. 0 turns either off.
  * Example: `interval=2s,perHour=120,google-flights:perHour=30`.
  */
-export function envPace(site: string, text = process.env.API_ANYTHING_PACE ?? ""): Partial<Record<keyof Pace, number>> {
-  const all: Partial<Record<keyof Pace, number>> = {};
-  const own: Partial<Record<keyof Pace, number>> = {};
+export function envPace(site: string, text = process.env.API_ANYTHING_PACE ?? ""): UserPace {
+  const all: UserPace = {};
+  const own: UserPace = {};
   for (const entry of text.split(/[,\s]+/).filter(Boolean)) {
     const m = /^(?:([a-z0-9][a-z0-9._-]*):)?(interval|perHour)=(.+)$/i.exec(entry);
     if (!m)
@@ -78,14 +83,20 @@ export function envPace(site: string, text = process.env.API_ANYTHING_PACE ?? ""
 /** The site's budget: its spec's `pace`, each field the environment sets taking its place (0: none). */
 export function sitePace(site: Site, env?: string): Pace {
   const out: Pace = { ...site.pace };
-  for (const [k, v] of Object.entries(envPace(site.name, env)) as [keyof Pace, number][]) {
-    if (v > 0) out[k] = v;
-    else delete out[k];
+  for (const [k, v] of Object.entries(envPace(site.name, env)) as [keyof UserPace, number][]) {
+    if (v > 0) {
+      out[k] = v;
+      // a limit the user set is a limit on every send
+      delete out.burst;
+    } else delete out[k];
   }
   return out;
 }
 
 export const limited = (p: Pace | undefined): boolean => !!(p?.minIntervalMs || p?.perHour);
+
+/** How many signed-out reads of the site may go at once: `standard` where nothing limits it, else what its spec states. */
+export const burstOf = (p: Pace, standard: number): number => p.burst ?? (limited(p) ? 0 : standard);
 
 /**
  * Why a send at `slot` would go over the budget, given the site's counted sends of the last hour

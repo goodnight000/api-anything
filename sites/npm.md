@@ -9,6 +9,9 @@ on npmjs.com, such as `express` or `@nestjs/core`. The URL slot encodes the name
 - `getVersions` returns npm's `time` map. Version keys are publication records, which can
   outlive an unpublished release. `created` and `modified` are package timestamps. Long histories
   can hit the output cap. Follow `more` to retrieve the rest.
+- `getPackage` answers a dependency check in one call: the current version, when it was published, its
+  licence and `deprecated` (npm's notice, absent when it is not). Packages from before about 2015 have
+  `licenses` (a list) in place of `license`.
 - Dependency maps contain declared ranges or package specifiers. A missing map means the manifest
   omits that dependency group. Optional package metadata is omitted when npm has no value.
 - Downloads are totals over the inclusive UTC dates returned by npm. Relative periods count

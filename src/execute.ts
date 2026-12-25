@@ -14,7 +14,7 @@ import {
   pageFetch,
   profileCookies,
 } from "./browser.js";
-import { BudgetSpent, limited, PaceConfigError, type SendBudget, sitePace } from "./budget.js";
+import { BudgetSpent, burstOf, limited, PaceConfigError, type SendBudget, sitePace } from "./budget.js";
 import { type Changes, capChanges, changesOf } from "./changes.js";
 import { type Class, judge, signedInRead } from "./classify.js";
 import { asText, fillTemplate, templateRefs } from "./codec.js";
@@ -120,6 +120,7 @@ export { bareCall };
 import {
   appendCall,
   BLOCKED_COOL_MS,
+  BURST,
   beginWrite,
   budgetCheck,
   type CoolDown,
@@ -397,6 +398,8 @@ interface Ctx {
   gen: string;
   /** the site's budget, held to at each send (`pace`) */
   budget?: SendBudget;
+  /** how many sends of a read with nobody's account behind it may go at once; 0: the caller or a budget set a pace */
+  burst: number;
   /** the site's `loginCookies`: which cookies of its jar show a sign-in */
   loginCookies?: string[];
   /** signing in again failed minutes ago with this same session: no browser step of it, and no heal, is repeated */
@@ -530,6 +533,34 @@ export function unsendable(site: string, op: Operation, e: unknown): Result {
 export function callSession(site: Pick<Site, "shared">, op: Operation, session: Session, theirs = false): Session {
   if (bareCall(site, op)) return NO_SESSION;
   return theirs ? boundSession(session) : session;
+}
+
+/** Whether a read has nobody's account behind it: no login on record, no sign-in cookie, no stored value it sends. */
+const nobodys = (op: Operation, session: Session, loginCookies?: string[]): boolean =>
+  op.readOnly &&
+  !op.learnedLoggedIn &&
+  !op.slots.some(holdsRef) &&
+  !session.source &&
+  !loggedIn(session.cookies, loginCookies, session.guestCookies);
+
+/**
+ * Whether calls of a read may run beside each other: tier 1, nobody's account behind them, and no budget
+ * spacing them (`burstOf`). A session's calls stay one at a time, since each may rotate its cookies.
+ */
+export function readsTogether(siteName: string, opName: string): boolean {
+  try {
+    const site = loadSite(siteName)?.site;
+    const op = site?.operations.find((o) => o.name === opName);
+    return (
+      !!site &&
+      !!op &&
+      (op.minTier ?? 1) <= 1 &&
+      burstOf(sitePace(site), BURST) > 1 &&
+      nobodys(op, callSession(site, op, loadSession(site.name)), site.loginCookies)
+    );
+  } catch {
+    return false; // the call itself says what is wrong
+  }
 }
 
 /** Headers a browser computes per request about itself: Node's fetch carrying them is not Chrome's TLS. */
@@ -1030,15 +1061,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
         fetchImpl: ctx.opts.fetchImpl,
         timeoutMs: ctx.opts.timeoutMs,
         minIntervalMs: ctx.opts.minIntervalMs,
-        // only a read with nobody's account behind it (`noLogin`), where neither the caller nor a budget set a pace
-        burst:
-          op.readOnly &&
-          !op.learnedLoggedIn &&
-          !op.slots.some(holdsRef) &&
-          ctx.opts.minIntervalMs === undefined &&
-          !ctx.budget &&
-          !session.source &&
-          !loggedIn(session.cookies, ctx.loginCookies, session.guestCookies),
+        burst: nobodys(op, session, ctx.loginCookies) ? ctx.burst : 0,
         // tiers 2 and 3 are the browser's, out of this guard's reach
         publicOnly: guarded,
         gen: ctx.gen,
@@ -2135,6 +2158,7 @@ async function run(
       retry: "after_fix",
     });
   }
+  const burst = opts.minIntervalMs === undefined ? burstOf(budget, BURST) : 0;
   if (budget.minIntervalMs !== undefined)
     opts = { ...opts, minIntervalMs: Math.max(opts.minIntervalMs ?? 1000, budget.minIntervalMs) };
   // A write's readback is part of the write the user asked for: its sends are counted, never refused.
@@ -2280,7 +2304,10 @@ async function run(
     : cooling(siteName, proof ? undefined : op.name);
   if (held) return done(cooled(held, site, op));
   // An early answer, before a write's ledger; each send is held to the budget again as it goes (`reserveSend`).
-  const over = sendBudget && !sendBudget.exempt ? budgetCheck(siteName, budget) : undefined;
+  const over =
+    sendBudget && !sendBudget.exempt
+      ? budgetCheck(siteName, budget, Date.now(), nobodys(op, session, site.loginCookies) ? burst : 0)
+      : undefined;
   if (over) return overBudget(over);
   // auth recovery steps taken this call: 1 re-import, 2 the profile's cookies, 3 a trigger run
   let authStep = 0;
@@ -2394,6 +2421,7 @@ async function run(
     gen,
     ...seen,
     ...(sendBudget ? { budget: sendBudget } : {}),
+    burst,
     ...(site.loginCookies ? { loginCookies: site.loginCookies } : {}),
     get hold() {
       return hold;
@@ -2735,6 +2763,7 @@ export async function heal(
     shared: site.shared,
     unconfirmed: capped,
     gen: randomBytes(8).toString("hex"),
+    burst: 0,
     ...seen,
   };
   const tier = Math.min(Math.max(op.minTier, rememberedTier(siteName, op.name) ?? 1), 2) as Tier;

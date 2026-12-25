@@ -305,7 +305,7 @@ export function listOperationsSchema(): JsonSchema {
       output: anyObject,
       links: objects,
     },
-    ["name", "inputSchema", "output"],
+    ["name", "inputSchema"],
   );
   return object({
     site: str,

@@ -14,11 +14,12 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import * as z from "zod";
 import { AttachError, attached, userSessions } from "./attach.js";
 import { idleWork } from "./background.js";
-import { BATCH_CONCURRENCY, type BatchItem, BatchItemSchema, callReads } from "./batch.js";
+import { BATCH_CONCURRENCY, BatchItemSchema, type BatchResult, callReads, SITE_WIDTH } from "./batch.js";
 import { closeBrowser, keepBrowserWarm, ProfileInUse } from "./browser.js";
 import { type ContextAnswer, contextOf } from "./context.js";
 import { DeadlineExceeded, withinArgs } from "./deadline.js";
-import { describeOperation, inputSchema } from "./describe.js";
+import { describeOperation, inputSchema, type OutputHints } from "./describe.js";
+import { combine, EACH_MAX, type EachItem, expand } from "./each.js";
 import { type CallOptions, call, type NextCall } from "./execute.js";
 import { returnedFields } from "./extract.js";
 import {
@@ -316,6 +317,16 @@ export function asTable(data: unknown): unknown {
   return JSON.stringify(table).length < sourceSize ? table : data;
 }
 
+/** What `returns` does not already say of an op's result: the fields whose type is known, and whether it is a list. */
+function typedOutput({ cardinality, fields }: OutputHints): { output?: Partial<OutputHints> } {
+  const known = Object.fromEntries(Object.entries(fields).filter(([, f]) => f.type !== undefined));
+  const output = {
+    ...(cardinality === "unknown" ? {} : { cardinality }),
+    ...(Object.keys(known).length ? { fields: known } : {}),
+  };
+  return Object.keys(output).length ? { output } : {};
+}
+
 /**
  * A site an agent pulled over MCP: its writes stay hidden whatever the server allows (see registry.ts pull).
  * A site that does not load counts as one; call() then says why it does not, in its own fields.
@@ -448,7 +459,16 @@ const INPUT = {
     trace: z.boolean().optional().describe("add trace: each attempt the call made, to see why it was slow or failed"),
   },
   callBatch: {
-    items: z.array(BatchItemSchema).max(20),
+    items: z
+      .array(
+        BatchItemSchema.extend({
+          each: z
+            .record(z.string(), z.array(cell).min(1).max(EACH_MAX))
+            .optional()
+            .describe("{param: [value, ...]}: the same read for each value of one param, answered as one list"),
+        }),
+      )
+      .max(20),
     concurrency: z.number().int().min(1).max(BATCH_CONCURRENCY).optional(),
     ...watchSchema,
   },
@@ -991,7 +1011,7 @@ export function createToolset({
     "list_operations",
     {
       description:
-        "List a site's operations, each with a JSON Schema of its args (inputSchema), output cardinality and field type hints (unknown when not recorded), links to other operations, and the site's notes. Call this before call_operation. An uninstalled shared site is pulled first (reads only). To prepare a linked call without executing it, set prepare to {op, link: <zero-based link index>, item: <one selected result object>, args?: <other required target args>}; returns nextCall with complete call_operation args. It never chooses an item or runs a link.",
+        "List a site's operations, each with a JSON Schema of its args (inputSchema), what it returns (output: a list or one, and the field types on record), links to other operations, and the site's notes. Call this before call_operation. An uninstalled shared site is pulled first (reads only). To prepare a linked call without executing it, set prepare to {op, link: <zero-based link index>, item: <one selected result object>, args?: <other required target args>}; returns nextCall with complete call_operation args. It never chooses an item or runs a link.",
       inputSchema: INPUT.listOperations,
       outputSchema: OUTPUT.listOperations,
       annotations: LOCAL_HINTS,
@@ -1049,7 +1069,7 @@ export function createToolset({
                 ...(o.readback ? { readback: readbackName(o.readback) } : {}),
                 ...(o.response.key ? { key: o.response.key } : {}),
                 inputSchema: d.params,
-                output: d.output,
+                ...typedOutput(d.output),
                 ...(d.links ? { links: d.links } : {}),
               };
             }),
@@ -1154,13 +1174,13 @@ export function createToolset({
     "call_batch",
     {
       description:
-        `Call up to 20 reads of installed sites, with ordered results. Use list_operations first (it pulls missing sites); check each site's domain is the one the user means. Takes items {id?, site, op, args?, view?}; missing ids are 1-based positions; an item's view shapes that item's answer. ${FILTER} Returns {ok, results: [{id, site, op, ...callResult}]}. Partial failures do not stop the batch; writes answer input: writes are not batched, even on a writes-enabled server. concurrency defaults to 1, at most 4 across different sites; same-site calls remain sequential and respect pacing and cool-downs. maxAgeMs, changes and changesOnly apply to every item, as in call_operation. ` +
-        RESULT,
+        `Call many reads of installed sites at once: use it, not repeated call_operation, for the same read of several things. Use list_operations first (it pulls missing sites); check each site's domain is the one the user means. Takes up to 20 items {id?, site, op, args?, each?, view?}. For one read of many values write one item with each {param: [value, ...]} (args holds the params they share), never an item per value: its data is one list of every value's rows, each row with its value under the param's name; failed says which values did not answer and why, partial which were cut or have further pages, omitted which were left out for size. At most ${EACH_MAX} calls in all. Missing ids are 1-based positions; an item's view shapes and filters its answer as call_operation's does. Returns {ok, results: [{id, site, op, ...}]} in order, each result as call_operation answers it. A failure does not stop the others. Writes are not batched. concurrency is how many sites run at once (default 4). maxAgeMs, changes and changesOnly apply to every item without each. ` +
+        UNTRUSTED_NOTE,
       inputSchema: INPUT.callBatch,
       outputSchema: OUTPUT.callBatch,
       annotations: READ_HINTS,
     },
-    ({ items, concurrency = 1, ...rest }) => {
+    ({ items, concurrency = BATCH_CONCURRENCY, ...rest }) => {
       const watch = watchOf(rest);
       // one permit per call running at once; a server allowing fewer runs fewer at once, and a site's
       // calls run one at a time, so a batch never holds a permit it cannot use
@@ -1170,16 +1190,51 @@ export function createToolset({
         `batch ${JSON.stringify([items, concurrency, watch])}`,
         READ_NOTE,
         async () => {
-          const results = [];
-          const tabled = [];
-          let index = 0;
-          for await (const r of callReads(items as BatchItem[], {
+          const groups = (items as EachItem[]).map((item, i) => ({
+            item,
+            id: item.id ?? i + 1,
+            ...(item.each && Object.keys(watch).some((k) => k !== "maxAgeMs")
+              ? { problem: "changes compares one call's answers: give each value an item of its own, without each" }
+              : expand(item)),
+          }));
+          const calls = groups.flatMap((g) => ("problem" in g ? [] : g.calls.map((c) => ({ ...c, id: g.id }))));
+          if (calls.length > EACH_MAX)
+            return reply(
+              {
+                ok: false,
+                class: "input",
+                reason: `${calls.length} calls, counting every each value; a batch makes at most ${EACH_MAX}`,
+                next: "split it into several batches",
+                retry: "after_fix",
+              },
+              true,
+            );
+          const answers: BatchResult[] = [];
+          for await (const r of callReads(calls, {
             concurrency: width,
-            maxItems: 20,
+            // a server that allows so many calls at once counts one for each site
+            siteWidth: permits ? 1 : SITE_WIDTH,
+            maxItems: EACH_MAX,
             filesDir,
             ...watch,
-          })) {
-            const item = items[index++]!;
+          }))
+            answers.push(r);
+          const results = [];
+          const tabled = [];
+          for (const g of groups) {
+            const { item } = g;
+            let r: BatchResult;
+            if ("problem" in g)
+              r = {
+                ...{ id: g.id, site: item.site, op: item.op, ok: false, class: "input", reason: g.problem, ms: 0 },
+                retry: "after_fix",
+                next: "fix this item before sending it again",
+                nextCall: { action: "fix_args" },
+              };
+            else {
+              const own = answers.splice(0, g.calls.length);
+              r = g.param === undefined ? own[0]! : combine(g.id, item, g.param, g.values, own);
+            }
             const result = {
               ...r,
               ...(r.next ? { next: mcpNext(r.next) } : {}),

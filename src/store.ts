@@ -641,8 +641,11 @@ const ownSlots = new Map<string, number>();
 /** A gap between two sends is the interval ± this share of it: an exact period is a robot's. */
 export const PACE_JITTER = 0.3;
 
-/** How many signed-out reads of a site may go at once before the interval spaces them (`pace`'s `burst`). */
-export const BURST = 5;
+/**
+ * How many signed-out reads of a site may go at once before the interval spaces them (`pace`'s `burst`): fewer
+ * than one page of most sites sends. A spec's `pace.burst` takes its place.
+ */
+export const BURST = 20;
 
 const sendsFile = () => join(home(), "sends.json");
 const ownSends = new Map<string, number[]>();
@@ -670,8 +673,8 @@ export class SendSlotBusy extends LockBusy {}
  * cannot be written paces and counts this process only. A lock another process kept for the whole
  * wait throws `SendSlotBusy`, reserving nothing: counting this process alone there would let both send.
  *
- * With `burst`, `BURST` sends in a row wait for nothing. `<site> burst` is when the site's sends so far
- * would have ended at one per interval, and a burst may run ahead of that by the rest of its `BURST`, so
+ * With `burst`, that many sends in a row wait for nothing. `<site> burst` is when the site's sends so far
+ * would have ended at one per interval, and a burst may run ahead of that by the rest of its size, so
  * the rate over time stays one per interval. Every send moves both on. One without `burst` waits for the
  * slot alone, never for the burst's debt, and a burst never moves a slot another send reserved back.
  */
@@ -680,16 +683,16 @@ export function reserveSend(
   intervalMs: number,
   now = Date.now(),
   budget?: SendBudget,
-  burst = false,
+  burst = 0,
 ): number {
   const gap = Math.round(intervalMs * (1 - PACE_JITTER + Math.random() * 2 * PACE_JITTER));
   const debt = `${site} burst`; // no site's name holds a space (`safeName`)
   const t = (slots: Record<string, unknown>, k: string) => (typeof slots[k] === "number" ? slots[k] : 0);
-  const free = (slots: Record<string, unknown>) => (burst ? t(slots, debt) - (BURST - 1) * intervalMs : t(slots, site));
+  const free = (slots: Record<string, unknown>) => (burst ? t(slots, debt) - (burst - 1) * intervalMs : t(slots, site));
   const move = (slots: Record<string, unknown>, at: number) => {
     const from = Math.max(at, t(slots, debt));
     // the interval as it is while a burst lasts, so jitter never makes it a send longer or shorter
-    slots[debt] = from + (burst && from - at <= (BURST - 2) * intervalMs ? intervalMs : gap);
+    slots[debt] = from + (burst && from - at <= (burst - 2) * intervalMs ? intervalMs : gap);
     slots[site] = Math.max(at + gap, t(slots, site));
   };
   const take = (slotOf: number, sent: number[]) => {
@@ -731,19 +734,21 @@ export function reserveSend(
 
 /**
  * Whether a send now would go over the budget, read without the lock and reserving nothing: a call's
- * early answer, before a write's ledger. `reserveSend` is what holds every send to it.
+ * early answer, before a write's ledger. `reserveSend` is what holds every send to it, and `burst` is as there.
  */
-export function budgetCheck(site: string, pace: Pace, now = Date.now()): BudgetSpent | undefined {
+export function budgetCheck(site: string, pace: Pace, now = Date.now(), burst = 0): BudgetSpent | undefined {
   if (!limited(pace)) return undefined;
-  let slot = ownSlots.get(site) ?? 0;
+  const key = burst ? `${site} burst` : site;
+  let slot = ownSlots.get(key) ?? 0;
   let sent = lastHour(ownSends.get(site), now);
   try {
-    const t = record(readJson<unknown>(paceFile(), {}))[site];
+    const t = record(readJson<unknown>(paceFile(), {}))[key];
     if (typeof t === "number") slot = Math.max(slot, t);
     sent = [...sent, ...lastHour(record(readJson<unknown>(sendsFile(), {}))[site], now)].sort((a, b) => a - b);
   } catch {
     /* unreadable: this process's own */
   }
+  if (burst) slot -= (burst - 1) * (pace.minIntervalMs ?? 1000);
   return overBudget(site, pace, sent, Math.max(now, slot), now);
 }
 

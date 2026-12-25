@@ -233,7 +233,8 @@ The `add` and `call` output is real, from 2026-09-27, shortened; the `capture` l
 shape (ids and sizes vary). `--pick`
 accepts `name=path` to rename a field, `name=path~regex` to keep the part of a string the
 regex's group 1 finds (`publicId=navigationUrl~/in/([^/?]+)`), and `[*]` in a path collects from every array item
-(`sections[*].items` joins each section's items); items with none of the picked fields are dropped. If the preview is wrong, fix the recipe: re-run
+(`sections[*].items` joins each section's items). `[$path]` is the key that the item's own path holds
+(`publishedAt=time[$dist-tags.latest]`); items with none of the picked fields are dropped. If the preview is wrong, fix the recipe: re-run
 `add <site> <op> --from <one of the captures>` with the recipe flags (`--extract`, `--pick`,
 `--html`, `--embedded`). No browser is needed, and no `--example`: the operation's stored examples
 are used, so its params stay. From a capture made with other values, pass those with `--example`.
@@ -858,9 +859,9 @@ printf '%s\n' \
 - One JSONL result per line, in input order: `{id, site, op, ...callResult}`. Without an id the
   1-based line number is used. The normal `class`, `retry`, `next`, `nextCall`, `nextPage`,
   `hasMore` and `truncated` fields are kept. Args are not echoed.
-- Sequential by default. `--concurrency 1..4` allows different sites to run together; a site's
-  own items stay sequential, including case variants of its name. Every call uses the normal
-  per-site pacing and cool-downs. After a rate limit or block starts a cool-down, remaining
+- One site at a time by default; `--concurrency 1..4` runs that many together. Up to six plain-HTTP
+  reads of a site you are not signed in to run side by side; every other site's items stay one at a time.
+  Every call uses the normal per-site pacing and cool-downs. After a rate limit or block starts a cool-down, remaining
   valid reads of that site answer from it without sending; other sites continue.
 - At most 200 lines and 4 MiB of input. `--limit 1..200` lowers the line cap. Oversized input
   fails before any call. Empty input emits nothing. A malformed or blank line gets its own
@@ -888,9 +889,9 @@ try {
 
 `BatchItem`, `BatchOptions` and `BatchResult` are exported types. The array cap is 200;
 `maxItems` can only lower it. Invalid bounds or an oversized array throw before sending; invalid
-items fail individually. Options also accept `timeoutMs` and `fetchImpl`, but no write, force
-or pacing override. Breaking iteration starts no more calls and waits for those already running
-(at most four) to finish.
+items fail individually. Options also accept `timeoutMs`, `fetchImpl` and `siteWidth` (how many signed-out
+reads of one site run side by side: 1 by default, at most 6), but no write, force or pacing override. Breaking
+iteration starts no more calls and waits for those already running to finish.
 
 ## Result views and local continuation
 
@@ -1028,7 +1029,7 @@ api-anything result <resultId> --out stories.tsv
 | `list_sites` | the sites, with how many operations each has | read-only |
 | `list_operations` | a site's operations: args (`inputSchema`), output shape/type hints (`output`), field names (`returns`), operation `links`, paging and readback, and the site's notes; optional `prepare` builds a linked call without executing it | read-only |
 | `call_operation` | call a read; a write op is refused and nothing is sent; optional `maxTier` 1..3, as the CLI's `--max-tier`, and `trace`, as its `--trace` | read-only, idempotent |
-| `call_batch` | up to 20 read items, optional `concurrency` 1..4; `{ok, results}` in input order, writes rejected | read-only, idempotent |
+| `call_batch` | up to 20 read items, optional `concurrency` 1..4; an item's `each: {param: [value, ...]}` is one read for many values, answered as one list; at most 100 calls; `{ok, results}` in input order, writes rejected | read-only, idempotent |
 | `call_write_operation` | call a write, with `again` and `idempotencyKey`; only with `--allow-writes` | destructive, not idempotent |
 | `get_job` | wait up to 25 s for a pending call's result | read-only |
 | `site_status` | what `api-anything status` prints, with each problem's `next` in MCP terms | read-only, local |
@@ -1135,8 +1136,9 @@ module. The Python client has its own typed generator (`python -m api_anything g
 - api-anything automates your own browser session on your own accounts. It is meant for things you
   could do by hand, at human pace. Requests to one site are spaced about 1 s apart (0.7 to 1.3 s, at
   random), at every tier and across processes: separate CLI runs and agents in parallel queue up for
-  the same slot. The first five plain-HTTP reads in a row go at once when you are not signed in to the
-  site; the ones after make up for it. `--min-interval <duration>` sets the interval for one call or batch, subject to
+  the same slot. The first 20 plain-HTTP reads in a row go at once when you are not signed in to the
+  site; the ones after make up for it. A site's spec may state another number (`pace.burst`: 100 for npm's
+  registry, none for a site known to be strict). `--min-interval <duration>` sets the interval for one call or batch, subject to
   the spec's pacing floor. A trigger run is a page load, which may fire many requests of the page's own.
 - When a site answers a rate limit, api-anything leaves it alone for its Retry-After (at most 30
   minutes), or 3 minutes without one; after a block at every tier, or a 451, for 10 minutes. Calls

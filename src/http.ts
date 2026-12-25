@@ -130,7 +130,7 @@ export interface SendOptions {
   /** gap between requests to one site, ±30% (default 1 s); 0 sends without pacing */
   minIntervalMs?: number;
   /** a signed-out read at the default interval: a few in a row go at once (`pace`) */
-  burst?: boolean;
+  burst?: number;
   /**
    * someone else's spec, or a candidate verified in the background: the request and every redirect hop
    * must be https to a public host (`badAddress`) that resolves to no loopback, private, link-local,
@@ -615,7 +615,7 @@ export class BadHeader extends Error {
  * `BudgetSpent` without reserving when the send would go over it. `burst`: the first few in a row wait
  * for nothing (`reserveSend`).
  */
-export async function pace(site: string, minIntervalMs = 1000, budget?: SendBudget, burst = false): Promise<void> {
+export async function pace(site: string, minIntervalMs = 1000, budget?: SendBudget, burst = 0): Promise<void> {
   if (minIntervalMs <= 0 && !budget) return;
   const at = reserveSend(site, Math.max(0, minIntervalMs), Date.now(), budget, burst);
   const wait = at - Date.now();

@@ -139,7 +139,7 @@
     },
     {
       "name": "getPackage",
-      "description": "Read package-level metadata and distribution tags.",
+      "description": "A package's current release: its version, when it was published, its licence, whether it is deprecated, and its links.",
       "request": {
         "method": "GET",
         "url": "https://registry.npmjs.org/%7Bname%7D",
@@ -177,7 +177,10 @@
           "homepage",
           "repository=repository.url",
           "keywords",
-          "modified=time.modified"
+          "modified=time.modified",
+          "licenses=versions[$dist-tags.latest].licenses[*].type",
+          "publishedAt=time[$dist-tags.latest]",
+          "deprecated=versions[$dist-tags.latest].deprecated"
         ],
         "shape": {
           "name": "string",
@@ -329,7 +332,7 @@
     },
     {
       "name": "getLatestVersion",
-      "description": "Read the manifest selected by npm's latest dist-tag.",
+      "description": "The manifest of a package's latest version: licence, engines, links and any deprecation notice (getPackage adds when it was published).",
       "request": {
         "method": "GET",
         "url": "https://registry.npmjs.org/%7Bname%7D/latest",
@@ -363,6 +366,7 @@
           "version",
           "description",
           "license",
+          "licenses=licenses[*].type",
           "engines",
           "homepage",
           "repository=repository.url",
@@ -668,5 +672,8 @@
         }
       ]
     }
-  ]
+  ],
+  "pace": {
+    "burst": 100
+  }
 }
