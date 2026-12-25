@@ -11,7 +11,7 @@ import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, s
 import { tmpdir, userInfo } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { hold, lockPath } from "./lock.js";
-import { corruptFile, ensureDir, home, jsonNames, pruneCaptures, readJson, tryLock, writePrivate } from "./session.js";
+import { corruptFile, ensureDir, home, jsonNames, pruneCaptures, readJson, withLock, writePrivate } from "./session.js";
 
 /** The version marker inside a sealed file's envelope; a later format gets another number. */
 export const SEALED = "api-anything/1";
@@ -645,10 +645,10 @@ function migrate(k: DataKey): void {
       try {
         // sessions and snapshots are read-modify-written under a lock; a capture or a result is written once
         const once = kind === "capture" || kind === "result";
-        const done = once ? one() : tryLock(file, one)?.value;
+        const done = once ? one() : withLock(file, one, 1000);
         if (!done) left++;
       } catch {
-        left++; // a corrupt or unwritable file is left for its reader to report
+        left++; // a busy lock, or a corrupt or unwritable file, which is left for its reader to report
       }
     }
   }

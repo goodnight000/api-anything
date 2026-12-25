@@ -29,8 +29,6 @@ import type { StoredCookie } from "./types.js";
 import { VERSION } from "./version.js";
 import { LIMITS, readbackProblems, uploadProblems, vetShared } from "./vet.js";
 
-export const CLIENT_VERSION = VERSION;
-
 const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/;
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
 
@@ -234,8 +232,8 @@ export function spelled(value: unknown, args: Record<string, unknown>): string[]
  * site after its domain (`slugOf`), so it goes up under that whatever it is called here; the local name
  * is the user's.
  */
-export function registryName(site: Site, dir = bundledDir()): string {
-  if (site.shared || existsSync(join(dir, `${site.name}.json`))) return site.name;
+export function registryName(site: Site): string {
+  if (site.shared || existsSync(join(bundledDir(), `${site.name}.json`))) return site.name;
   return slugOf(new URL(site.baseUrl).hostname);
 }
 
@@ -343,7 +341,7 @@ export function plan(
     const rb = mine.readback && "op" in mine.readback ? mine.readback.op : undefined;
     const j = rb === undefined ? -1 : ex.spec.operations.findIndex((op) => op.name === rb);
     const evidence: Evidence = {
-      clientVersion: CLIENT_VERSION,
+      clientVersion: VERSION,
       learnedLoggedIn: mine.learnedLoggedIn,
       cleanReplay: "skipped",
       // what learn_site proved of this version, when the user shares it later

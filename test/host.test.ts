@@ -613,7 +613,7 @@ test("planned reads call the fixture, stay paced, and log locally without regist
   assert.equal(second.ok, true, JSON.stringify(second));
   assert.ok(Date.now() - start >= 900, "minIntervalMs: 0 cannot bypass host pacing");
   assert.equal(fixture.calls.length, 2);
-  assert.equal(loadCalls("fixture").length, 2);
+  assert.equal(loadCalls().filter((c) => c.site === "fixture").length, 2);
   assert.equal(existsSync(join(home, "heals.jsonl")), false);
 });
 

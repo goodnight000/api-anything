@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { contextOf, getGraph, resetGraph } from "../src/context.ts";
 import { buildGraph, graphStats, queryContext } from "../src/graph.ts";
 import { findContextReply } from "../src/mcp.ts";
-import { indexEntry, matchQuery, operationMatch, words } from "../src/search.ts";
+import { indexEntry, matchQuery, operationMatch, prepareQuery, words } from "../src/search.ts";
 import { SiteSchema } from "../src/spec.ts";
 import { listSites, loadSite } from "../src/store.ts";
 
@@ -129,7 +129,7 @@ const labels = [
 
 const synthetic = buildGraph(fixtures, "synthetic");
 const graded = labels.map((label) => {
-  const c = queryContext(synthetic, label.query, { budget: 1600, sites: 4, ops: 3 });
+  const c = queryContext(synthetic, label.query, { budget: 1600, ops: 3 });
   const siteRank = c.sites.findIndex((s) => s.site === label.site);
   const opRank = siteRank < 0 ? -1 : c.sites[siteRank].ops.findIndex((o) => o.op === label.op);
   return { ...label, siteRank, opRank, top: c.sites[0]?.site ?? null, chars: c.chars };
@@ -162,8 +162,9 @@ const entries = installed.flatMap((s) => {
 });
 
 /** The old discovery shape: five find_sites matches with their op matches, before list_operations. */
-const baselineChars = (query) =>
-  JSON.stringify(
+const baselineChars = (text) => {
+  const query = prepareQuery(text);
+  return JSON.stringify(
     entries
       .map((e) => ({ e, m: matchQuery(e, query) }))
       .filter((x) => x.m.score > 0)
@@ -177,6 +178,7 @@ const baselineChars = (query) =>
         match: m,
       })),
   ).length;
+};
 
 // Payload questions come from the installed specs themselves, so no site name is fixed here.
 const payloadQueries = installed

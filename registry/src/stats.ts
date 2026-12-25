@@ -2,7 +2,7 @@
  * The public aggregate stats (`GET /v1/stats`, the home page's strip) and which sites installs taught.
  * Only counts leave here: never a key, a network hash or anything that tells one install from another.
  */
-import type { EventCount, EventName, ServedSite, Status } from "../../src/registry-api.js";
+import { type EventCount, type EventName, type ServedSite, STATUSES, type Status } from "../../src/registry-api.js";
 import { REVIEW_CATEGORIES, type ReviewCategory, reviewCategory } from "../../src/review.js";
 import { confirmed } from "./catalog.js";
 import { SERVED, successRate } from "./rules.js";
@@ -75,10 +75,8 @@ export interface PublicStats {
   writes: { last7Days: { called: number; refused: number; learnNotRead: number } };
 }
 
-const STATUSES: Status[] = ["candidate", "live", "degraded", "review", "archived", "blocked"];
-
-/** The uploads since `since`; `all`: every one of them, whatever its status. */
-async function uploadFunnel(db: D1Database, since: string): Promise<PublicStats["uploads"] & { all: number }> {
+/** The uploads since `since`, whatever their status. */
+async function uploadFunnel(db: D1Database, since: string): Promise<PublicStats["uploads"]> {
   const byStatus = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<Status, number>;
   const [rows, unconfirmed, held] = await Promise.all([
     db
@@ -96,11 +94,7 @@ async function uploadFunnel(db: D1Database, since: string): Promise<PublicStats[
       .bind(since, SEED)
       .all<{ reasons: string | null }>(),
   ]);
-  let all = 0;
-  for (const r of rows.results) {
-    all += r.n;
-    if (Object.hasOwn(byStatus, r.status)) byStatus[r.status] = r.n;
-  }
+  for (const r of rows.results) byStatus[r.status] = r.n;
   const reviewReasons = Object.fromEntries(REVIEW_CATEGORIES.map((c) => [c, 0])) as Record<ReviewCategory, number>;
   for (const r of held.results) {
     let reasons: unknown;
@@ -112,7 +106,7 @@ async function uploadFunnel(db: D1Database, since: string): Promise<PublicStats[
     const found = new Set(Array.isArray(reasons) ? reasons.map((x) => reviewCategory(String(x))) : []);
     for (const c of found) reviewReasons[c]++;
   }
-  return { last30Days: Object.values(byStatus).reduce((a, b) => a + b, 0), byStatus, reviewReasons, unconfirmed, all };
+  return { last30Days: Object.values(byStatus).reduce((a, b) => a + b, 0), byStatus, reviewReasons, unconfirmed };
 }
 
 const DAY = 86_400_000;
@@ -304,16 +298,16 @@ export async function community(db: D1Database, site?: string): Promise<{ sites:
   return { sites: new Set(sites.results.map((r) => r.name)), hashes: new Set(hashes.results.map((r) => r.hash)) };
 }
 
-/** The stats over `sites`, the catalog as served to an unsigned caller; `by` is `community()` when already read. */
+/** The stats over `sites`, the catalog as served to an unsigned caller; `by` is `community()`. */
 export async function publicStats(
   db: D1Database,
   sites: ServedSite[],
   now: number,
   demandSince: string,
-  by?: { sites: Set<string>; hashes: Set<string> },
+  by: { sites: Set<string>; hashes: Set<string> },
 ): Promise<PublicStats> {
   const ago = (days: number) => new Date(now - days * DAY).toISOString();
-  const [calls, wanted, taught, active, counted, { all: uploaded, ...uploads }, events] = await Promise.all([
+  const [calls, wanted, active, counted, uploads, events] = await Promise.all([
     db
       .prepare(
         `SELECT COALESCE(SUM(n), 0) AS total, COALESCE(SUM(CASE WHEN outcome = 'ok' THEN n END), 0) AS ok,
@@ -321,14 +315,7 @@ export async function publicStats(
       )
       .bind(utcDay(now - 6 * DAY))
       .first<{ total: number; ok: number; bad: number }>(),
-    db
-      .prepare(
-        `SELECT COUNT(DISTINCT d.domain) AS n FROM demand d
-         WHERE d.at >= ? AND ${UNCOVERED}`,
-      )
-      .bind(demandSince)
-      .first<{ n: number }>(),
-    by ?? community(db),
+    n(db, `SELECT COUNT(DISTINCT d.domain) AS n FROM demand d WHERE d.at >= ? AND ${UNCOVERED}`, demandSince),
     activeInstalls(db, ago(7), ago(30)),
     funnel(db, now),
     uploadFunnel(db, ago(30)),
@@ -339,7 +326,7 @@ export async function publicStats(
   ]);
   const live = sites.filter(confirmed);
   const liveOps = live.flatMap((s) => s.operations.filter((o) => o.status === "live"));
-  const waiting = sites.filter((s) => !confirmed(s) && taught.sites.has(s.name));
+  const waiting = sites.filter((s) => !confirmed(s) && by.sites.has(s.name));
   const counted7 = (name: EventName) => events.results.find((e) => e.name === name)?.n ?? 0;
   const rate = successRate(calls?.ok ?? 0, calls?.bad ?? 0);
   return {
@@ -348,15 +335,15 @@ export async function publicStats(
     calls: { last7Days: calls?.total ?? 0, ok: calls?.ok ?? 0, ...(rate !== undefined ? { okRate: rate } : {}) },
     sites: { live: live.length, operations: liveOps.length },
     community: {
-      sites: live.filter((s) => taught.sites.has(s.name)).length,
-      operations: liveOps.filter((o) => taught.hashes.has(o.hash)).length,
-      uploadsLast30Days: uploaded,
+      sites: live.filter((s) => by.sites.has(s.name)).length,
+      operations: liveOps.filter((o) => by.hashes.has(o.hash)).length,
+      uploadsLast30Days: uploads.last30Days,
       unconfirmed: {
         sites: waiting.length,
         operations: waiting.flatMap((s) => s.operations.filter((o) => o.status === "candidate")).length,
       },
     },
-    wanted: wanted?.n ?? 0,
+    wanted,
     uploads,
     writes: {
       last7Days: {

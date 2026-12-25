@@ -37,9 +37,6 @@ import {
 /** How long a public read may be served from a cache: the edge's, and the isolate's catalog below. */
 export const CACHE_SECONDS = 60;
 
-/** A version as ranked; its stored operation is read only when the version wins its op name. */
-type Ranked = RankRow & { operation?: string };
-
 /** A version's operation, parsed once, and its size in the spec a pull writes. */
 interface Parsed {
   operation: Operation;
@@ -78,45 +75,29 @@ function parse(hash: string, json: string): Parsed {
   return p;
 }
 
-const parsedOf = (r: Ranked): Parsed | undefined =>
-  parsed.get(r.hash) ?? (r.operation !== undefined ? parse(r.hash, r.operation) : undefined);
-
-/** Reads and parses any operations of `rows` not already held, keeping all winners for this request. */
-async function resolveParsed(db: D1Database, rows: Ranked[]): Promise<Map<string, Parsed>> {
+/** Reads and parses the operations of `rows` (winners) not already held, keeping all of them for this request. */
+async function resolveParsed(db: D1Database, rows: RankRow[]): Promise<Map<string, Parsed>> {
   const out = new Map<string, Parsed>();
   const missing: string[] = [];
-  const seen = new Set<string>();
-  for (const r of rows) {
-    const p = parsed.get(r.hash) ?? (r.operation !== undefined ? parse(r.hash, r.operation) : undefined);
-    if (p) out.set(r.hash, p);
-    else if (!seen.has(r.hash)) {
-      seen.add(r.hash);
-      missing.push(r.hash);
-    }
+  for (const { hash } of rows) {
+    const p = parsed.get(hash);
+    if (p) out.set(hash, p);
+    else missing.push(hash);
   }
-  if (missing.length) {
-    for (const r of await operationsIn(db, missing)) out.set(r.hash, parse(r.hash, r.operation));
-  }
+  for (const r of await operationsIn(db, missing)) out.set(r.hash, parse(r.hash, r.operation));
   return out;
 }
 
-const servedOp = (r: Ranked, operation: Operation): ServedOp => {
+const servedOp = (r: RankRow, operation: Operation): ServedOp => {
   const rate = successRate(r.oks, r.bad);
-  return {
+  const health = {
     hash: r.hash,
     status: r.status,
     confirmations: r.confirmations,
     ...(rate !== undefined ? { successRate: rate } : {}),
     ...(r.last_ok_at ? { lastOkAt: r.last_ok_at } : {}),
-    registry: {
-      hash: r.hash,
-      status: r.status,
-      confirmations: r.confirmations,
-      ...(rate !== undefined ? { successRate: rate } : {}),
-      ...(r.last_ok_at ? { lastOkAt: r.last_ok_at } : {}),
-    },
-    operation,
   };
+  return { ...health, registry: health, operation };
 };
 
 /** What a pull's spec holds of a site besides its ops, written out (its aliases included). */
@@ -126,9 +107,13 @@ const contextBytes = ({ domain: _, notes: __, ...site }: SiteContext) =>
 // a viewer's own review version is admitted after everything served to all
 const KEEP: Partial<Record<Status, number>> = { live: 0, degraded: 1, candidate: 2, review: 3 };
 
-/** The best version of each op name, on the row's own columns. */
-function winners(rows: Ranked[]): Ranked[] {
-  const groups = new Map<string, { row: Ranked; rank: Rankable }>();
+/**
+ * One version per op: the best of those with its name, on the row's own columns. Not by match signature
+ * alone, as docs/REGISTRY.md has it: real specs hold distinct ops on one endpoint (goodreads getBook and
+ * getWorkId, google-flights search and top), and a site must never serve two ops of one name.
+ */
+function winners(rows: RankRow[]): RankRow[] {
+  const groups = new Map<string, { row: RankRow; rank: Rankable }>();
   for (const r of rows) {
     const rate = successRate(r.oks, r.bad);
     const rank: Rankable = {
@@ -144,11 +129,16 @@ function winners(rows: Ranked[]): Ranked[] {
   return [...groups.values()].map((g) => g.row);
 }
 
-/** Of the winners, as many as a pull accepts, live first, then the oldest; by op name. */
-function kept(best: Ranked[], overhead: number, loaded?: Map<string, Parsed>): ServedOp[] {
+/**
+ * Of the winners, as many as a pull accepts (vet.ts LIMITS.operations, and LIMITS.file with `overhead`, the
+ * size of the site's own context), by op name: an upload is vetted alone, so without this a few added ops
+ * make every client refuse the whole site. Live first, then the oldest, so an op under a new name never
+ * pushes out one served before it.
+ */
+function kept(best: RankRow[], overhead: number, loaded: Map<string, Parsed>): ServedOp[] {
   const oldest = best
     .flatMap((row) => {
-      const p = loaded ? loaded.get(row.hash) : parsedOf(row);
+      const p = loaded.get(row.hash);
       // none when the version was deleted between the two reads
       return p ? [{ op: servedOp(row, p.operation), n: p.bytes, createdAt: row.created_at }] : [];
     })
@@ -169,28 +159,8 @@ function kept(best: Ranked[], overhead: number, loaded?: Map<string, Parsed>): S
   return out.sort((a, b) => a.operation.name.localeCompare(b.operation.name));
 }
 
-/**
- * One version per op: the best of those with its name. Not by match signature alone, as docs/REGISTRY.md
- * has it: real specs hold distinct ops on one endpoint (goodreads getBook and getWorkId, google-flights
- * search and top), and a site must never serve two ops of one name.
- *
- * Only as many as a pull accepts (vet.ts LIMITS.operations, and LIMITS.file with `overhead`, the size of the
- * site's own context): an upload is vetted alone, so without this a few added ops make every client refuse
- * the whole site. Live first, then the oldest, so an op under a new name never pushes out one served before it.
- * Each row carries its `operation` unless the isolate parsed it already.
- */
-export function bestPerOp(rows: Ranked[], overhead = 0): ServedOp[] {
-  const best = winners(rows);
-  const local = new Map<string, Parsed>();
-  for (const r of best) {
-    const p = parsedOf(r);
-    if (p) local.set(r.hash, p);
-  }
-  return kept(best, overhead, local);
-}
-
-const bySiteOf = (rows: Ranked[]) => {
-  const out = new Map<string, Ranked[]>();
+const bySiteOf = (rows: RankRow[]) => {
+  const out = new Map<string, RankRow[]>();
   for (const r of rows) {
     const held = out.get(r.site);
     if (held) held.push(r);
@@ -204,7 +174,7 @@ async function serve(
   db: D1Database,
   sites: SiteRow[],
   aliases: Map<string, string[]>,
-  bySite: Map<string, Ranked[]>,
+  bySite: Map<string, RankRow[]>,
 ): Promise<ServedSite[]> {
   const plans = sites.map((s) => {
     const known = aliases.get(s.name);
@@ -229,7 +199,7 @@ interface Public {
   sites: SiteRow[];
   siteByName: Map<string, SiteRow>;
   aliases: Map<string, string[]>;
-  bySite: Map<string, Ranked[]>;
+  bySite: Map<string, RankRow[]>;
   served: readonly ServedSite[];
   servedByName: Map<string, ServedSite>;
 }

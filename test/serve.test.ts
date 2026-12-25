@@ -1197,8 +1197,6 @@ test("serve: every bundled read's OpenAPI answer schema takes its recorded answe
   const tools = createToolset({});
   const doc: Doc = openApiDocument(tools, {
     url: "http://127.0.0.1:1",
-    version: "0",
-    allowWrites: false,
     learn: false,
     sites: names,
   });

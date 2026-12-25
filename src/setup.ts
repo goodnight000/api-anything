@@ -25,8 +25,6 @@ import {
 import { installSkill, recordSkillDirs, type SkillResult, skillDirs } from "./skill.js";
 import { VERSION } from "./version.js";
 
-export { VERSION };
-
 export interface Entry {
   command: string;
   args: string[];
@@ -221,7 +219,7 @@ export function guiServer(pin = false): Entry {
   };
 }
 
-const same = (e: { command?: unknown; args?: unknown } | undefined, want: Entry = SERVER) =>
+const same = (e: { command?: unknown; args?: unknown } | undefined, want: Entry) =>
   !!e && e.command === want.command && JSON.stringify(e.args ?? []) === JSON.stringify(want.args);
 
 /** Its pin, for a result: what the config holds. */

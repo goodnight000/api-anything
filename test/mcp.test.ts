@@ -9,15 +9,14 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { ContextAnswer } from "../src/context.js";
 import { DEADLINE } from "../src/deadline.js";
+import { inputSchema } from "../src/describe.js";
 import { type CallResult, call } from "../src/execute.js";
-import { buildGraph, graphStats } from "../src/graph.js";
 import { Jobs } from "../src/jobs.js";
 import { loginHint, resolveLoginTarget } from "../src/login.js";
 import {
   asTable,
   createServer,
   findContextReply,
-  inputSchema,
   mcpNext,
   mcpNextCall,
   READ_HINTS,
@@ -1289,6 +1288,8 @@ test("find_context never makes a write its nextCall, even one that needs no args
         score: 5,
         confidence: "lexical",
         why: [],
+        opCount: 1,
+        namedOpCount: 0,
         ops: [{ op: "clear", score: 5, why: [], args: [], returns: [], ...(write ? { write: true as const } : {}) }],
       },
     ],
@@ -1296,7 +1297,7 @@ test("find_context never makes a write its nextCall, even one that needs no args
     truncated: false,
     chars: 0,
     text: "",
-    stats: { nodes: 0, edges: 0, loadMs: 0, queryMs: 0, cached: true, graph: graphStats(buildGraph([])) },
+    stats: { nodes: 0, edges: 0, loadMs: 0, queryMs: 0, cached: true },
   });
   const said = (write: boolean) =>
     findContextReply(answer(write), "clear the list").structuredContent as { next: string; nextCall?: unknown };

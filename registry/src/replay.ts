@@ -62,9 +62,8 @@ async function unreplayable(env: TryEnv, v: VersionRow, op: Operation): Promise<
  * counted against the replays' day and the catalog's sends a day (TRY_PER_DAY_ALL, shared with
  * `/v1/try`); once either is spent, the tick stops, and an attempt that had sent nothing yet is not counted.
  */
-export async function replaySkipped(env: TryEnv, now: number): Promise<{ tried: number; promoted: number }> {
-  const done = { tried: 0, promoted: 0 };
-  if (!tryEnabled(env)) return done;
+export async function replaySkipped(env: TryEnv, now: number): Promise<void> {
+  if (!tryEnabled(env)) return;
   const db = env.DB;
   const l = limits(env);
   // the replays a minute's tick sends at most, and a UTC day
@@ -75,8 +74,9 @@ export async function replaySkipped(env: TryEnv, now: number): Promise<{ tried: 
   // more than a tick takes: one per site passes over a second version of a site
   const queue = await replayQueue(db, SKIPPED_ONLY, ATTEMPTS, new Date(now - DAY).toISOString(), perTick * 4);
   const sites = new Set<string>();
+  let tried = 0;
   for (const v of queue) {
-    if (done.tried >= perTick) break;
+    if (tried >= perTick) break;
     if (sites.has(v.site)) continue;
     let op: Operation;
     try {
@@ -128,13 +128,11 @@ export async function replaySkipped(env: TryEnv, now: number): Promise<{ tried: 
       // a redirect hop over the day's sends still sent its first request: that attempt stands
       outcome = "error";
     }
-    done.tried++;
+    tried++;
     if (outcome === "ok") {
       const evidence = JSON.parse(v.evidence) as Evidence;
       await promoteReplayed(db, v.hash, SKIPPED_ONLY, { ...evidence, registryReplay: { at, outcome: "ok" } }, at);
-      done.promoted++;
     } else await markReplay(db, v.hash, outcome);
     if (spent) break;
   }
-  return done;
 }

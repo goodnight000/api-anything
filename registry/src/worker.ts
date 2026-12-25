@@ -15,6 +15,7 @@ import {
   type Report,
   type SearchAnswer,
   type SearchMatch,
+  STATUSES,
   type Status,
   type UploadResult,
   type VerifyJob,
@@ -22,7 +23,14 @@ import {
 import { reviewCategory } from "../../src/review.js";
 import { domainOf } from "../../src/search.js";
 import type { Operation } from "../../src/spec.js";
-import { aliasProblems, badAddress, interfaceAddress, MAX_INTERFACE_URL, uploadProblems } from "../../src/vet.js";
+import {
+  aliasProblems,
+  badAddress,
+  cleanDomain,
+  interfaceAddress,
+  MAX_INTERFACE_URL,
+  uploadProblems,
+} from "../../src/vet.js";
 import { networksOf, searcherOf, sha256Hex, signatureHeaders, signer } from "./auth.js";
 import { CACHE_SECONDS, catalog, confirmed, entryOf, forgetCatalog, related, search } from "./catalog.js";
 import { CSP, homePage, sitemap, sitePage } from "./pages.js";
@@ -64,12 +72,10 @@ import {
   reviewQueue,
   seedSite,
   setAliases,
-  setStatus,
   siteHeld,
   sitesOn,
   statsUpdate,
   statusUpdate,
-  touchKey,
   touchOk,
   unverified,
   versionsIn,
@@ -79,6 +85,7 @@ import {
 import { edgeCache, tryApi, tryable } from "./try.js";
 import {
   HASH,
+  issues,
   matchSig,
   nameRefusal,
   parseOperation,
@@ -89,7 +96,7 @@ import {
   type Upload,
   versionHash,
 } from "./upload.js";
-import { cleanDomain, WANTED_INDEX_NETWORKS, wantedPage } from "./wanted.js";
+import { WANTED_INDEX_NETWORKS, wantedPage } from "./wanted.js";
 
 /** A Workers Rate Limiting binding: an approximate count per Cloudflare location, kept in memory. */
 export interface RateLimiter {
@@ -163,15 +170,12 @@ interface Ctx {
   now: number;
   t: Thresholds;
   body: Uint8Array<ArrayBuffer>;
-  catalogUsed?: CatalogUse;
+  catalogUsed: CatalogUse;
 }
 
 const readCatalog = (c: Ctx, viewer?: string, name?: string) =>
-  catalog(c.env.DB, viewer, name, (at, fresh) => {
-    if (!c.catalogUsed) return;
-    c.catalogUsed.at = c.catalogUsed.at === undefined ? at : Math.min(c.catalogUsed.at, at);
-    c.catalogUsed.fresh = (c.catalogUsed.fresh ?? true) && fresh;
-  });
+  // a request reads the catalog once: a second read would have to keep the older `at` here
+  catalog(c.env.DB, viewer, name, (at, fresh) => Object.assign(c.catalogUsed, { at, fresh }));
 
 /** The body, read as a stream that stops at `max`: a declared length or a stream past it is a 413. */
 async function readBody(request: Request, max: number): Promise<Uint8Array<ArrayBuffer>> {
@@ -188,8 +192,6 @@ function parseJson(body: Uint8Array): unknown {
     throw new HttpError(400, "the body is not JSON");
   }
 }
-
-const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`);
 
 /** The key that signed the request; `required` refuses an unsigned one. A bad signature is always refused. */
 async function keyOf(c: Ctx, required: true): Promise<string>;
@@ -460,7 +462,7 @@ async function upload(c: Ctx) {
   const db = c.env.DB;
   // the key is counted whatever the body holds, so both run to the end before either answer counts
   const [touched, read] = await Promise.allSettled([
-    touchKey(db, key, now, 1, 0),
+    keyTouch(db, key, now, 1, 0).run(),
     (async () => readUpload(parseJson(c.body)))(),
   ]);
   if (touched.status === "rejected") throw touched.reason;
@@ -657,13 +659,11 @@ async function admin(request: Request, env: Env) {
     throw new HttpError(403, "this endpoint takes the maintainer's token");
 }
 
-const STATUSES = ["candidate", "live", "degraded", "review", "archived", "blocked"] as const;
-
 async function adminVersion(c: Ctx, hash: string) {
   const r = z.object({ status: z.enum(STATUSES) }).safeParse(parseJson(c.body));
   if (!r.success) throw new HttpError(400, `the body is { status: ${STATUSES.join(" | ")} }`, issues(r.error));
   if (!(await getVersion(c.env.DB, hash))) throw new HttpError(404, `no version ${hash}`);
-  await setStatus(c.env.DB, hash, r.data.status, new Date(c.now).toISOString());
+  await statusUpdate(c.env.DB, hash, r.data.status, new Date(c.now).toISOString()).run();
   return json({ hash, status: r.data.status });
 }
 
@@ -934,7 +934,7 @@ const ROUTES: [method: string, path: RegExp, handler: Handler, auth?: Auth, maxB
   ["GET", /^\/sitemap\.xml$/, sitemapXml],
 ];
 
-async function route(request: Request, env: Env, now: number, catalogUsed?: CatalogUse): Promise<Response> {
+async function route(request: Request, env: Env, now: number, catalogUsed: CatalogUse): Promise<Response> {
   const url = new URL(request.url);
   const matches = ROUTES.flatMap(([method, re, handler, auth, max]) => {
     const m = re.exec(url.pathname);
@@ -952,7 +952,7 @@ async function route(request: Request, env: Env, now: number, catalogUsed?: Cata
   if (hit.auth === "admin") await admin(request, env);
   const t = thresholds(env);
   const body = await readBody(request, hit.max ?? MAX_BODY);
-  const ctx: Ctx = { request, env, url, now, t, body, ...(catalogUsed ? { catalogUsed } : {}) };
+  const ctx: Ctx = { request, env, url, now, t, body, catalogUsed };
   if (!CHANGES_CATALOG.has(hit.handler)) return hit.handler(ctx, hit.param);
   // dropped before, so the route reads what is stored, and after, so no read made meanwhile outlives it
   forgetCatalog(env.DB);
@@ -978,7 +978,7 @@ function cacheable(request: Request): boolean {
   return CACHED.test(new URL(request.url).pathname);
 }
 
-async function answer(request: Request, env: Env, catalogUsed?: CatalogUse): Promise<Response> {
+async function answer(request: Request, env: Env, catalogUsed: CatalogUse): Promise<Response> {
   try {
     return await route(request, env, Date.now(), catalogUsed);
   } catch (e) {

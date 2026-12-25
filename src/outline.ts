@@ -18,8 +18,6 @@ import {
 } from "./extract.js";
 import { suggestExtract } from "./learn.js";
 
-export { step };
-
 export type JsonOutline = {
   /** paths where an example value appears */
   at?: string[];

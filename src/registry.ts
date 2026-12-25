@@ -16,6 +16,7 @@ import {
   REGISTRY_API,
   requestSig,
   type ServedSite,
+  STATUSES,
   type Status,
   triggerSig,
 } from "./registry-api.js";
@@ -32,8 +33,6 @@ import { dropUnbound, home, loadSession, safeName, siteOf, writePrivate } from "
 import { type Operation, parseSite, type Site } from "./spec.js";
 import { listResolved, loadSite, readHint, registryDir, updateSite } from "./store.js";
 import { badAddress, cleanDomain, interfaceAddress, LIMITS, MAX_INTERFACE_URL, vetShared } from "./vet.js";
-
-export { summarize };
 
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -292,11 +291,7 @@ const sameMatch = (a: Operation, b: Operation) =>
  * until it answers (`adopt`). Undefined when the registry serves nothing else, cannot be reached in 3 s,
  * or serves something the shared rules refuse.
  */
-export async function servedNow(
-  name: string,
-  op: Operation,
-  o: { signal?: AbortSignal } = {},
-): Promise<Operation | undefined> {
+export async function servedNow(name: string, op: Operation): Promise<Operation | undefined> {
   if (!op.version || !op.readOnly) return undefined;
   name = safeName(name);
   const r = loadSite(name);
@@ -311,7 +306,6 @@ export async function servedNow(
     served = await registryRequest<ServedSite>(`/v1/sites/${name}`, {
       cap: LIMITS.file + LIMITS.notes + 64 * 1024,
       timeoutMs: SERVED_NOW_MS,
-      signal: o.signal,
     });
     site = siteFrom(name, served);
   } catch {
@@ -366,7 +360,7 @@ export async function upgradeBundled(name: string, o: { signal?: AbortSignal } =
 // A match reaches the agent as text, so it is held to the limits the shared rules put on a spec.
 const text = z.string().max(LIMITS.text);
 const NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
-const STATUS = z.enum(["candidate", "live", "degraded", "review", "archived", "blocked"]);
+const STATUS = z.enum(STATUSES);
 const RegistryHealthSchema = z.object({
   hash: z
     .string()
@@ -676,11 +670,18 @@ function localSites(): Site[] {
   return listResolved().flatMap((item) => ("resolved" in item ? [item.resolved.site] : []));
 }
 
-function localFound(s: Site): Found {
+/**
+ * A spec on this machine, with what the registry's rows (`remote`) hold beside it: the evidence on the
+ * registry's own version of each op, never local verification, and the interfaces reported on its domain.
+ */
+function localFound(s: Site, remote: z.infer<typeof SearchMatchSchema>[]): Found {
   const record = siteRecord(s.name);
+  const domain = siteOf(new URL(s.baseUrl).hostname);
+  const shared = remote.find((m) => m.name === s.name && m.domain === domain);
+  const interfaces = remote.findLast((m) => m.domain === domain && m.interfaces?.length)?.interfaces;
   return {
     site: s.name,
-    domain: siteOf(new URL(s.baseUrl).hostname),
+    domain,
     ...(s.displayName ? { displayName: s.displayName } : {}),
     ...(s.description ? { description: s.description } : {}),
     ...(s.aliases?.length ? { aliases: s.aliases } : {}),
@@ -692,7 +693,7 @@ function localFound(s: Site): Found {
       signature: summarize(op).op,
       ...(op.description ? { description: op.description } : {}),
       ...(op.version ? { status: op.version.status } : {}),
-      registry: registryEvidence(),
+      registry: registryEvidence(shared?.operations.find((x) => x.name === op.name)),
       local: localEvidence(record, op),
       matched: [],
       unmatched: [],
@@ -709,6 +710,7 @@ function localFound(s: Site): Found {
           : {}),
       })),
     })),
+    ...(interfaces ? { interfaces } : {}),
   };
 }
 
@@ -775,22 +777,6 @@ export async function search(
   const local = o.local ?? localSites();
   await asking;
   const installed = new Set(local.map((s) => s.name));
-  // Local call metadata wins. Registry evidence describes its own version, never local verification.
-  const remoteInterfaces = new Map(
-    remote.flatMap((m) => (m.interfaces?.length ? [[m.domain, m.interfaces] as const] : [])),
-  );
-  const withInterfaces = (f: Found): Found => {
-    const own = remoteInterfaces.get(f.domain);
-    const shared = remote.find((m) => m.name === f.site && m.domain === f.domain);
-    return {
-      ...f,
-      ...(own ? { interfaces: own } : {}),
-      operations: f.operations.map((op) => ({
-        ...op,
-        registry: registryEvidence(shared?.operations.find((o) => o.name === op.name)),
-      })),
-    };
-  };
   const entryOf = (m: (typeof remote)[number]) => ({
     ...m,
     site: m.name,
@@ -818,32 +804,25 @@ export async function search(
   const standIn = new Map(mine.filter((x) => x.same && !placed.has(x.site.name)).map((x) => [x.site.name, x]));
   // ranked by name and score alone: a match's full entry (each op's local evidence) is made only for
   // the `limit` shown
-  const scored = [
+  const theirs = remote
+    .filter((m) => !installed.has(m.name) || standIn.has(m.name))
+    .map((m) => {
+      const s = standIn.get(m.name);
+      return {
+        site: m.name,
+        found: () => (s ? localFound(s.site, remote) : remoteFound(m)),
+        match: s ? s.match : matchQuery(entryOf(m), q),
+        local: false,
+      };
+    });
+  const ranked = [
     ...mine
       .filter((x) => placed.has(x.site.name))
-      .map((x) => ({ site: x.site.name, found: () => withInterfaces(localFound(x.site)), match: x.own, local: true })),
-    ...remote
-      .filter((m) => !installed.has(m.name) || standIn.has(m.name))
-      .map((m) => {
-        const s = standIn.get(m.name);
-        return s
-          ? { site: m.name, found: () => withInterfaces(localFound(s.site)), match: s.match, local: false }
-          : {
-              site: m.name,
-              found: () => remoteFound(m),
-              match: matchQuery(entryOf(m), q),
-              local: false,
-            };
-      }),
-  ];
-  const byScore = (a: (typeof scored)[number], b: (typeof scored)[number]) =>
-    b.match.score - a.match.score || a.site.localeCompare(b.site);
+      .map((x) => ({ site: x.site.name, found: () => localFound(x.site, remote), match: x.own, local: true })),
+    ...theirs,
+  ].sort((a, b) => b.match.score - a.match.score || a.site.localeCompare(b.site));
   // This machine's specs take the places their score gives them; the registry's matches fill the rest in
   // the order the registry gave them, which already ranked them (catalog.ts: confirmed first by domain).
-  const ranked = scored.sort(byScore);
-  const theirs = scored.filter((x) => !x.local);
-  const order = new Map(remote.map((m, i) => [m.name, i]));
-  theirs.sort((a, b) => order.get(a.site)! - order.get(b.site)!);
   for (let i = 0, j = 0; i < ranked.length; i++) if (!ranked[i]!.local) ranked[i] = theirs[j++]!;
   const matches = ranked.slice(0, limit).map(({ found: make, match }) => {
     const found = make();
@@ -900,7 +879,7 @@ function remoteFound(m: z.infer<typeof SearchMatchSchema>): Found {
  * https on the site's own domain). Once installs on enough networks said so, search lists it beside the
  * site's operations, and finds a site that has only it.
  */
-export async function reportInterface(kind: "mcp" | "openapi", url: string, o: { signal?: AbortSignal } = {}) {
+export async function reportInterface(kind: "mcp" | "openapi", url: string) {
   const bad = badAddress(url);
   if (bad) throw new Error(`the interface's url ${bad}`);
   const address = interfaceAddress(url);
@@ -913,6 +892,5 @@ export async function reportInterface(kind: "mcp" | "openapi", url: string, o: {
     body: { kind, url: address },
     signed: true,
     cap: 64 * 1024,
-    signal: o.signal,
   });
 }

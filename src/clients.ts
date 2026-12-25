@@ -13,9 +13,9 @@ export interface Launch {
 }
 
 /** The server's launch from where this CLI runs: the built entry, or the source through tsx's loader. */
-export function launchOf(entry: string, flags: string[], env: NodeJS.ProcessEnv = process.env): Launch {
+export function launchOf(entry: string, flags: string[]): Launch {
   const viaTsx = entry.endsWith(".ts") ? ["--import", import.meta.resolve("tsx")] : [];
-  const own = Object.entries(env).filter(
+  const own = Object.entries(process.env).filter(
     (e): e is [string, string] => /^API_ANYTHING_(HOME|BROWSER)$/.test(e[0]) && !!e[1],
   );
   return { command: process.execPath, args: [...viaTsx, entry, "mcp", ...flags], env: Object.fromEntries(own) };
@@ -27,7 +27,8 @@ const DOCS = "https://github.com/goodnight000/api-anything/blob/main/docs/QUICKS
 const sh = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`);
 
 /** The add command or config entry for each client, as text to copy. */
-export function printConfig(l: Launch, name = "api-anything"): string {
+export function printConfig(l: Launch): string {
+  const name = "api-anything";
   const words = [l.command, ...l.args].map(sh).join(" ");
   const args = l.args.map(sh).join(" ");
   const envFlags = (flag: string) =>

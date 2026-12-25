@@ -517,8 +517,6 @@ test("MCP and OpenAPI schemas emit no tuple prefixItems", async () => {
 
   const doc = openApiDocument(createToolset({ allowWrites: true }), {
     url: "http://127.0.0.1:1",
-    version: "0",
-    allowWrites: true,
     learn: true,
     sites: [],
   });

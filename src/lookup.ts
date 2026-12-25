@@ -52,11 +52,6 @@ export function lookupOp(op: Operation, from: Lookup, path?: string): Operation 
   };
 }
 
-/** The lookups an op sends, one per distinct request. */
-export const lookupsOf = (op: Pick<Operation, "slots">): Lookup[] => [
-  ...new Map(op.slots.flatMap((s) => (s.from ? [[JSON.stringify(s.from), s.from] as const] : []))).values(),
-];
-
 /**
  * The op with each derived leaf set from its lookup's answer and its derived slots gone, so the rest
  * of the send treats it as any op; the op itself when it has none. `fetchOne` sends a lookup at the
