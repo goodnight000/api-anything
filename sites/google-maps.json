@@ -317,7 +317,7 @@
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://www.google.com/maps/search/{query}/"
+        "url": "https://www.google.com/maps/search/{query}/?hl=en"
       },
       "match": {
         "method": "GET",
