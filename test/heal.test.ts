@@ -261,6 +261,65 @@ describe("add: what it refuses to save, and what it doubts", () => {
     assert.equal(loadSite("page-only"), undefined);
   });
 
+  test("a page picked by its id is refused naming the request that went unread, as learn_site picks it", async () => {
+    const capture = await captureOf(fx, "/stores?city=Sydney", "/api/stores?city=Sydney");
+    capture.exchanges[1] = { ...capture.exchanges[1]!, response: undefined };
+    await assert.rejects(
+      addOperation({
+        site: "page-picked",
+        op: "near",
+        examples: [{ city: "Sydney" }],
+        from: { capture, id: 1 },
+        response: { extract: "stores" },
+      }),
+      /read JSON, and request 1 .*The page sent GET \/api\/stores, but its answer was not read \(none came/,
+    );
+  });
+
+  test("a JSON recipe on a challenge or a throttled page still says what to do about that", async () => {
+    const add = async (status: number, headers: Record<string, string>, body: string) => {
+      const capture = await captureOf(fx, "/stores?city=Sydney", "/api/stores?city=Sydney");
+      const response = { status, headers: { "content-type": "text/html", ...headers }, body, contentType: "text/html" };
+      capture.exchanges = [{ ...capture.exchanges[0]!, response }];
+      return addOperation({
+        site: "walled-json",
+        op: "near",
+        examples: [{ city: "Sydney" }],
+        from: { capture },
+        response: { extract: "stores" },
+      });
+    };
+    const wall = "<html><head><title>Just a moment...</title></head></html>";
+    await assert.rejects(add(403, { "cf-mitigated": "challenge" }, wall), /is blocked.*api-anything login .*--window/);
+    await assert.rejects(add(429, {}, "<html><body>Too many requests</body></html>"), /is rate.*Wait a few minutes/);
+  });
+
+  test("a write is learned from the request that was stopped, whatever a recipe reads in a read beside it", async () => {
+    const capture = await captureOf(fx, "/chat?to=alice99", "/api/stores?city=alice99");
+    const body = JSON.stringify({ id: "77881234", name: "alice99" });
+    const response = { status: 200, headers: {}, body, contentType: "application/json" };
+    const headers = { "content-type": "application/json" };
+    const sent = JSON.stringify({ to: "alice99", text: "hello there" });
+    capture.write = true;
+    capture.exchanges[1] = { ...capture.exchanges[1]!, response };
+    capture.exchanges.push({
+      id: 3,
+      resourceType: "fetch",
+      request: { method: "POST", url: `${fx.url}/api/send`, headers, body: sent },
+      aborted: true,
+    });
+    const r = await addOperation({
+      site: "picked-write",
+      op: "send",
+      write: true,
+      examples: [{ to: "alice99", text: "hello there" }],
+      from: { capture },
+      response: { pick: ["id"] },
+    });
+    assert.equal(new URL(r.operation.request.url).pathname, "/api/send");
+    assert.equal(r.operation.readOnly, false);
+  });
+
   test("a sign-in or challenge hint names the page as typed, never a captured request's signed address", async () => {
     const SIG = "X-Amz-Signature=5ec7e75ec7e7";
     // the op's request carries a signed query string; the page typed carries none

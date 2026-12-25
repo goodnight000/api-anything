@@ -1558,19 +1558,21 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
       ? { extract: kept.extract, pick: kept.pick, html: kept.html, embedded: kept.embedded }
       : flags;
   const spec = recipeSpec(r);
-  // the op's own request may be one whose answer the run did not read: one picked by id is the caller's call
-  const unread =
-    i.write || file || i.from?.id !== undefined
+  // the op's own request may be one whose answer the run did not read
+  const unanswered =
+    i.write || file
       ? []
       : unreadRequests(run1.exchanges, ex1, {
           pages: pageUrls(run1.exchanges, [page, ...capturePages(run1)]),
           match: i.match,
         });
+  // a request picked by id is the caller's call, and is not doubted for them
+  const unread = i.from?.id === undefined ? unanswered : [];
   const again = captures[0] ?? i.from?.capture.id;
   // one that failed or that the page cancelled (a typeahead's last request) was not slow
-  const late = unread.filter((e) => !e.failed);
+  const late = unanswered.filter((e) => !e.failed);
   const missed = () => {
-    const named = late.length ? late : unread;
+    const named = late.length ? late : unanswered;
     const sent = [...new Set(named.map((e) => requestLabel(e, siteOfUrl(trigger.url))))].slice(0, 3).join(", ");
     const why = named[0]!.failed
       ? `it failed or the page cancelled it: ${named[0]!.failed}`
@@ -1602,7 +1604,8 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
         guestCookies: loadSession(i.site).guestCookies,
         public: i.public,
         // With a response recipe, the request it resolves on is the answer (not a beacon echoing the page URL).
-        ...(asks(r) ? { accepts: (e: Exchange) => resolves(spec, e.response) } : {}),
+        // A write was stopped before any answer, so a recipe says nothing of which request it is.
+        ...(asks(r) && !i.write ? { accepts: (e: Exchange) => resolves(spec, e.response) } : {}),
       },
       page,
     );
@@ -1658,15 +1661,20 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
   const got = learned.exchange;
   // The page in place of the request that went unread; a script's own answer the recipe misses is saved, with warnings.
   const missesOn = (orEmpty: boolean) => asks(r) && !resolves(spec, got.response, orEmpty);
-  if (unread.includes(got) || (late.length && got.resourceType === "document" && missesOn(spec.format === "json")))
+  // a challenge, sign-in, throttled or failed page: the save says what to do about that, and no recipe is at fault
+  const answer = observed(got);
+  const walled = !!answer && learnedNothing(judged(learned.operation, answer));
+  const slow = unread.length > 0 && late.length > 0 && got.resourceType === "document" && !walled;
+  if (unread.includes(got) || (slow && missesOn(spec.format === "json")))
     throw new Error(
       `${i.op} was not saved: ${unread.includes(got) ? "its own request has no answer to learn" : `the recipe reads nothing from request ${got.id} (${requestLabel(got, siteOfUrl(trigger.url))}), the best one that was answered`}. ${missed()}`,
     );
   // Such a recipe is never applied to a page or a text, so every call would answer ok with no data.
-  if (!i.write && !file && asks(r) && spec.format === "json" && learned.operation.response.format === "html")
+  const onPage = asks(r) && spec.format === "json" && learned.operation.response.format === "html";
+  if (!i.write && !file && onPage && !walled)
     throw new Error(
       `${i.op} was not saved: --extract and --pick read JSON, and request ${got.id} (${requestLabel(got, siteOfUrl(trigger.url))}) answered ${isHtmlType(got.response?.contentType) ? "with a page" : "with no JSON"}. ` +
-        `Look for the request that carries the data (inspect ${again}) and name it with --from and --pick-request, or read the page with --html or --embedded${unread.length ? `. ${missed()}` : ""}`,
+        `Look for the request that carries the data (inspect ${again}) and name it with --from and --pick-request, or read the page with --html or --embedded${unanswered.length ? `. ${missed()}` : ""}`,
     );
   const warnings = [...(file?.warnings ?? []), ...recipeWarnings(learned.warnings, r)];
   if (stops.length)
