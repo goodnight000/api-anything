@@ -1,5 +1,5 @@
 /**
- * The data requests a page sent, as its DevTools session reports them, for the ones Playwright never does: when
+ * The documents and data requests a page asked for, as its DevTools session reports them, for the ones Playwright never does: when
  * another run turns request routing on for the browser they share, Playwright (1.66) takes interception as on before
  * Chrome does, and a request announced in between waits for good for a pause that does not come. It only listens:
  * nothing the page sends is held, changed or answered here.
@@ -7,8 +7,14 @@
 import type { CDPSession } from "playwright-core";
 import type { Exchange } from "./types.js";
 
+const TYPES = new Set(["document", "xhr", "fetch"]);
+
 export type Sent = Pick<Exchange, "resourceType" | "request" | "response" | "redirected" | "failed"> & {
   ended: boolean;
+  /** when it was sent, by this process's clock (`performance.now()`) */
+  at: number;
+  /** a document of the page itself, not of a frame in it */
+  top: boolean;
   /** what it sent, and the answer it got; without one when it failed */
   read(): Promise<Pick<Exchange, "request" | "response" | "failed">>;
 };
@@ -26,7 +32,7 @@ export const sameRequest = (a: Asked, b: Asked) =>
 /** The requests of `sent` that are not among `reported`, each as often as it is missing there. */
 export function missing(sent: Sent[], reported: Exchange[]): Sent[] {
   const lost = [...sent];
-  let rest = reported.filter((e) => e.resourceType === "xhr" || e.resourceType === "fetch");
+  let rest = reported.filter((e) => TYPES.has(e.resourceType));
   // by address alone second: a compressed body is reported decoded, and a large one may not be told here
   for (const same of [sameRequest, sameAddress])
     rest = rest.filter((e) => {
@@ -37,9 +43,11 @@ export function missing(sent: Sent[], reported: Exchange[]): Sent[] {
   return lost;
 }
 
-/** Every data request the session's page sends from now on, in order. */
+/** Every document and data request the session's page sends from now on, in order. */
 export function sentLog(cdp: Pick<CDPSession, "on" | "send">): Sent[] {
   const all: Sent[] = [];
+  /** the page's own frame: the first to load a document, as the session is there before the page goes anywhere */
+  let main: string | undefined;
   /** the hop each request is at */
   const latest = new Map<string, Sent>();
   /** what went on the wire, cookies included; it can come before the request itself does */
@@ -50,7 +58,10 @@ export function sentLog(cdp: Pick<CDPSession, "on" | "send">): Sent[] {
   };
 
   cdp.on("Network.requestWillBeSent", (e) => {
-    if (e.type !== "XHR" && e.type !== "Fetch") return;
+    const resourceType = (e.type ?? "").toLowerCase();
+    // Playwright reports no data: address either
+    if (!TYPES.has(resourceType) || e.request.url.startsWith("data:")) return;
+    if (resourceType === "document") main ??= e.frameId;
     const before = latest.get(e.requestId);
     if (before && e.redirectResponse) {
       answered(before, e.redirectResponse);
@@ -60,10 +71,12 @@ export function sentLog(cdp: Pick<CDPSession, "on" | "send">): Sent[] {
     }
     const { method, url, headers, postData } = e.request;
     const s: Sent = {
-      resourceType: e.type.toLowerCase(),
+      resourceType,
       request: { method, url, headers: lower(headers), ...(postData === undefined ? {} : { body: postData }) },
       ...(e.redirectResponse ? { redirected: true } : {}),
       ended: false,
+      at: performance.now(),
+      top: resourceType === "document" && e.frameId === main,
       async read() {
         const { request, response, failed } = s;
         // a redirect has no body, and what went on the wire since is the next hop's

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -30,41 +32,41 @@ afterEach(async () => {
   rmSync(home, { recursive: true, force: true });
 });
 
-function seed(name: string): void {
+function seed(name: string, url = fx.url): void {
   saveSite(
     parseSite({
       name,
-      baseUrl: fx.url,
+      baseUrl: url,
       operations: [
         {
           name: "user",
           readOnly: true,
-          request: { method: "GET", url: `${fx.url}/api/spa/user?name=alice` },
+          request: { method: "GET", url: `${url}/api/spa/user?name=alice` },
           slots: [{ param: "name", at: ["query:name"] }],
           params: [{ name: "name" }],
-          trigger: { url: `${fx.url}/spa/{name}` },
+          trigger: { url: `${url}/spa/{name}` },
         },
         {
           name: "limited",
           readOnly: true,
-          request: { method: "GET", url: `${fx.url}/api/limited` },
-          trigger: { url: fx.url },
+          request: { method: "GET", url: `${url}/api/limited` },
+          trigger: { url },
         },
         {
           name: "write",
           readOnly: false,
-          request: { method: "POST", url: `${fx.url}/api/spa/user` },
-          trigger: { url: fx.url },
+          request: { method: "POST", url: `${url}/api/spa/user` },
+          trigger: { url },
         },
         {
           name: "pages",
           readOnly: true,
-          request: { method: "GET", url: `${fx.url}/api/spa/user?name=1` },
+          request: { method: "GET", url: `${url}/api/spa/user?name=1` },
           slots: [{ param: "page", at: ["query:name"] }],
           params: [{ name: "page" }],
           paging: { param: "page", next: "next" },
           response: { extract: "items" },
-          trigger: { url: fx.url },
+          trigger: { url },
         },
       ],
     }),
@@ -463,6 +465,18 @@ test("MCP batch returns ordered results and single-item retry hints, with a 20-i
 });
 
 test("MCP slow batches join a job; get_job returns the same ordered results without repeating sends", async () => {
+  // the site answers only once it is let to: an answer in time would leave no job to join
+  const sent: string[] = [];
+  let answer = () => {};
+  const allowed = new Promise<void>((r) => (answer = r));
+  const site = createHttpServer(async (req, res) => {
+    const name = new URL(req.url!, "http://x").searchParams.get("name")!;
+    sent.push(name);
+    await allowed;
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ name }));
+  });
+  await new Promise<void>((r) => site.listen(0, "127.0.0.1", r));
+  seed("batch", `http://127.0.0.1:${(site.address() as AddressInfo).port}`);
   const s = await mcp(1);
   try {
     const args = { items: [user("one"), user("two")] };
@@ -471,6 +485,7 @@ test("MCP slow batches join a job; get_job returns the same ordered results with
     assert.equal(first.isError, false);
     const again = await s.tool("call_batch", args);
     assert.equal(again.value.job, first.value.job);
+    answer();
     let result = first;
     for (let i = 0; i < 60 && result.value.class === "pending"; i++) {
       await sleep(50);
@@ -483,8 +498,11 @@ test("MCP slow batches join a job; get_job returns the same ordered results with
     );
     const repeated = await s.tool("get_job", { job: first.value.job });
     assert.deepEqual(repeated.value, result.value);
-    assert.equal(fx.calls.length, 2);
+    assert.deepEqual(sent.sort(), ["one", "two"]);
   } finally {
+    answer();
     await s.close();
+    site.closeAllConnections();
+    site.close();
   }
 });
