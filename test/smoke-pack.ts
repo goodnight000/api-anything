@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -172,7 +172,13 @@ async function smoke(): Promise<void> {
       env,
     );
     assert.equal(lib.trim(), "function function", "the library entry loads, and the MCP server from it");
-    assert.ok(existsSync(join(app, "node_modules", "api-anything", SKILL)), `${SKILL} is installed`);
+    // the installed package finds its own skill folder, and copies it to the user's
+    const user = join(tmp, "user");
+    mkdirSync(user);
+    const asUser = { ...env, HOME: user, USERPROFILE: user };
+    run(...cliCommand(cli, ["setup", "--agents", "cursor", "--no-share", "--local-only"]), app, asUser);
+    const skill = join(user, ".agents", "skills", "api-anything", "SKILL.md");
+    assert.equal(readFileSync(skill, "utf8"), readFileSync(join(ROOT, SKILL), "utf8"), "setup installs the skill");
     await smokeServe(cli, app, env);
     console.log(
       `${packed!.filename}: ${packed!.files.length} files, ${sites.length} sites, CLI, library and serve run`,
