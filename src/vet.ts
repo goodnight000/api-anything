@@ -4,7 +4,7 @@
  * go, the pages a browser holding the user's sessions opens, and whether an op writes.
  */
 import { parse } from "tldts";
-import { slotRefs, type WalkNotes, walk } from "./codec.js";
+import { holesOf, slotRefs, type WalkNotes, walk } from "./codec.js";
 import { siteOf } from "./domain.js";
 import { fieldSelector, parsePath, pickName, returnedFields, splitRegex } from "./extract.js";
 import { linkProblems } from "./links.js";
@@ -670,10 +670,7 @@ export function writesGraphql(doc: string): boolean {
 }
 
 /** The `{name}` holes of a template an arg fills: every hole but `{{`, `}}` and the `{cookie:x}`/`{session:x}` refs. */
-const argHoles = (template: string) =>
-  [...template.matchAll(/\{\{|\}\}|\{([^{}]+)\}/g)].flatMap((m) =>
-    m[1] && !/^(cookie|session):/.test(m[1]) ? [m[1]] : [],
-  );
+const argHoles = (template: string) => holesOf(template).filter((k) => !/^(cookie|session):/.test(k));
 
 const hostOf = (url: string) => {
   try {
@@ -778,13 +775,13 @@ export function pagingProblems(op: Operation): string[] {
     if (op.response.format === "html")
       out.push(`paging ${field} reads JSON (the answer, or JSON the page embeds), not HTML`);
     // `path~regex`: the path is checked here, the regex with every other regex of the op (`regexes`)
-    const path = at.split("~")[0]!;
+    const { path, regex } = splitRegex(at);
     if (path.length > LIMITS.regex) out.push(`paging ${field} is ${path.length} characters; at most ${LIMITS.regex}`);
     else if (path.includes("[*]")) out.push(`paging ${field} ${JSON.stringify(path)} names many values, not one value`);
     else if (!ONE_VALUE_PATH.test(path)) out.push(`paging ${field} ${JSON.stringify(path)} is not a path`);
-    if (path !== at)
+    if (regex !== undefined)
       try {
-        new RegExp(at.slice(path.length + 1));
+        new RegExp(regex);
       } catch {
         out.push(`paging ${field}'s regex after ~ is not a valid regex`);
       }

@@ -1,5 +1,6 @@
 /** Site spec schema: one JSON file per site, zod-validated. Unknown fields are stripped. */
 import * as z from "zod";
+import { holesOf } from "./codec.js";
 import { parsePath, splitRegex } from "./extract.js";
 
 /** A step through decoded request layers; see codec.ts. */
@@ -42,7 +43,7 @@ export const mayOmit = (s: { param?: string; at: string[]; template?: string }):
   s.param !== undefined &&
   s.at.length === 1 &&
   /^(query|form)(\[\d+\])?:/.test(s.at[0]!) &&
-  [...(s.template ?? "").matchAll(/\{\{|\}\}|\{([^{}]+)\}/g)].every((m) => !m[1] || m[1] === s.param);
+  holesOf(s.template ?? "").every((k) => k === s.param);
 const omitRule = [
   (s: Parameters<typeof mayOmit>[0] & { omit?: true }) => !s.omit || mayOmit(s),
   "omit is for one param's whole query or form key",

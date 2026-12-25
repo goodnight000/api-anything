@@ -715,6 +715,10 @@ export function fillTemplate(template: string, vars: Record<string, unknown>): s
   );
 }
 
+/** The names in a template's `{name}` holes; `{{` and `}}` are braces, and refs are names too. */
+export const holesOf = (template: string): string[] =>
+  [...template.matchAll(/\{\{|\}\}|\{([^{}]+)\}/g)].flatMap((m) => (m[1] ? [m[1]] : []));
+
 /** The `{cookie:x}`/`{session:x}` holes of a template: a param's leaf can carry a credential too. */
 export const templateRefs = (template: string): string[] =>
   [...template.matchAll(/\{\{|\}\}|\{((?:cookie|session):[^{}]+)\}/g)].flatMap((m) => (m[1] ? [m[1]] : []));
