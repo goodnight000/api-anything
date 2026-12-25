@@ -291,6 +291,12 @@ test("the shared rules refuse what a hostile or careless spec could do with some
       spec({}, { params: [{ name: "q", pattern: "^(a|a)*$" }] }),
       /quantifies a group with overlapping alternatives/,
     ],
+    // a class whose range ends in `[` or \\b, or that holds a dash beside another class
+    ...["^([A-[]|B)*$", "^([\\0-\\b]|\\x01)*$", "^([\\w-a-\\x01]|\\x01)*$"].map((pattern): [string, Site, RegExp] => [
+      `overlapping alternatives behind the class of ${pattern}`,
+      spec({}, { params: [{ name: "q", pattern }] }),
+      /quantifies a group with overlapping alternatives/,
+    ]),
     [
       "overlapping alternatives repeated an exact number of times",
       spec({}, { params: [{ name: "q", pattern: "^(a|a){30}$" }] }),
