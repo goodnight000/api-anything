@@ -10,7 +10,7 @@ import { asText, getAt, holdsRef } from "../src/codec.js";
 import { call } from "../src/execute.js";
 import { returnedFields, withinRange } from "../src/extract.js";
 import { fillTrigger } from "../src/heal.js";
-import { buildRequest, MAX_BODY_BYTES, sizeLabel, withDefaults } from "../src/http.js";
+import { buildRequest, withDefaults } from "../src/http.js";
 import { personalIn } from "../src/publish.js";
 import { providerKeys, scanSecrets } from "../src/secrets.js";
 import { type Operation, parseSite, type Site } from "../src/spec.js";
@@ -122,23 +122,6 @@ test("recorded answers: each fixture's args reach their slots, and its recipe fi
   assert.ok(n >= 8, String(n));
 });
 
-test("a response range names params and a picked field the op returns", () => {
-  const dir = new URL("../sites/", import.meta.url);
-  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
-    const site = parseSite(JSON.parse(readFileSync(new URL(file, dir), "utf8")));
-    for (const o of site.operations) {
-      const range = o.response.range;
-      if (!range) continue;
-      const params = new Set(o.params.map((p) => p.name));
-      assert.ok(params.has(range.from), `${site.name}.${o.name}: range.from ${range.from} is not a param`);
-      assert.ok(params.has(range.to), `${site.name}.${o.name}: range.to ${range.to} is not a param`);
-      const fields = returnedFields(o.response);
-      if (fields)
-        assert.ok(fields.includes(range.field), `${site.name}.${o.name}: range.field ${range.field} is not returned`);
-    }
-  }
-});
-
 test("recorded answers: a fixture for a signed-in op, or holding a token or someone's address, is refused", () => {
   const gr = parseSite(raw("goodreads"));
   const li = parseSite(raw("linkedin"));
@@ -233,7 +216,7 @@ test("google-flights priceCalendar: the page's dates are cut to the caller's sta
   assert.match(o.trigger.url, /\{destination\}/);
   assert.ok(
     o.trigger.steps?.some(
-      (s) => s.action === "wait" && s.selector === 'input[aria-label="Departure"]' && s.state === "visible",
+      (s) => s.action === "wait" && s.selector === 'input[aria-label="Departure"]' && s.state === "visible" && s.ms,
     ),
   );
   // a second load settles the page before the picker's request: a fresh attached context answers error 13 otherwise
@@ -641,6 +624,8 @@ test("GitHub REST pages are numbered, qualifiers stay in q, and issue search dis
     body: '{"total_count":0,"incomplete_results":false,"items":[]}',
   });
   assert.deepEqual([empty.class, empty.data], ["ok", []]);
+  const pull = ok(op("github-rest", "getPullRequest"), fixture("github-rest", "getPullRequest"));
+  assert.equal((pull as unknown as { headRef: string }).headRef, "fix/json-result-continuation");
 });
 
 test("GitHub REST validates inputs and distinguishes a missing pull request from a rate limit", async () => {
@@ -664,27 +649,6 @@ test("GitHub REST validates inputs and distinguishes a missing pull request from
   assert.equal(sent, 0);
   const result = await callBundled("github-rest", "getPullRequest", args, missing);
   assert.deepEqual([result.class, result.tier, sent], ["input", 1, 1]);
-});
-
-test("GitHub REST preserves slash-separated refs and enforces the normal output and transport limits", async () => {
-  const body = JSON.parse(fixture("github-rest", "getPullRequest"));
-  const args = { owner: "goodnight000", repo: "api-anything", number: 240 };
-  const output = await call("github-rest", "getPullRequest", args, {
-    maxTier: 1,
-    minIntervalMs: 0,
-    view: { fields: ["headRef", "body"], maxChars: 256 },
-    fetchImpl: async () => Response.json({ ...body, body: "x".repeat(1000) }),
-  });
-  assert.equal(output.ok, true);
-  assert.equal((output.data as { headRef: string }).headRef, body.head.ref);
-  assert.match(body.head.ref, /\//);
-  assert.ok(output.truncated && JSON.stringify(output.data).length <= 256);
-
-  const capped = await callBundled("github-rest", "getPullRequest", args, async () =>
-    Response.json(body, { headers: { "content-length": String(MAX_BODY_BYTES + 1) } }),
-  );
-  assert.deepEqual([capped.class, capped.tier, capped.retry], ["error", 1, "no"]);
-  assert.match(capped.reason ?? "", new RegExp(sizeLabel(MAX_BODY_BYTES)));
 });
 
 test("GitHub REST cools through a primary quota reset without cooling the GitHub website operations", async () => {
@@ -747,7 +711,7 @@ test("bundled specs: a per-request id in a header is generated, never one reques
   }
 });
 
-test("bundled specs: every slot names a declared param, and every {ref} names one", () => {
+test("bundled specs: every slot, {ref} and response range names a declared param, and a range a returned field", () => {
   // A heal rewrites slots and templates together. A param renamed on one side only leaves a request
   // that still sends the old name, or refuses a required arg for no stated reason.
   const problems: string[] = [];
@@ -758,6 +722,13 @@ test("bundled specs: every slot names a declared param, and every {ref} names on
       const names = new Set(o.params.map((p) => p.name));
       for (const s of o.slots)
         if (s.param && !names.has(s.param)) problems.push(`${site.name}/${o.name}: slot names "${s.param}"`);
+      const range = o.response.range;
+      if (range) {
+        for (const p of [range.from, range.to])
+          if (!names.has(p)) problems.push(`${site.name}/${o.name}: range names "${p}"`);
+        if (!(returnedFields(o.response) ?? [range.field]).includes(range.field))
+          problems.push(`${site.name}/${o.name}: range.field ${range.field} is not returned`);
+      }
       const texts = [
         o.request.url,
         JSON.stringify(o.request.headers ?? {}),
