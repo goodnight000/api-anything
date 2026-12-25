@@ -29,6 +29,23 @@ export const attachSetting = (): string | undefined => process.env.API_ANYTHING_
 /** Whether the browser tiers attach to a running browser instead of launching api-anything's own. */
 export const attached = (): boolean => !!attachSetting();
 
+/** `API_ANYTHING_BROWSE`: tier-2 fetches of the user's own reads through OpenCode Browse; unset/off/0/false/no disables. */
+export const browseMode = (env: NodeJS.ProcessEnv = process.env): boolean => {
+  const v = env.API_ANYTHING_BROWSE?.trim().toLowerCase();
+  return !!v && v !== "0" && v !== "false" && v !== "off" && v !== "no";
+};
+
+/** `API_ANYTHING_BROWSE_BIN`: the `browse` CLI to run (default: `browse` on PATH). */
+export const browseBinary = (env: NodeJS.ProcessEnv = process.env): string | undefined =>
+  env.API_ANYTHING_BROWSE_BIN?.trim() || undefined;
+
+/** What a browser run the bridge cannot do answers: only tier-2 fetches of the user's own reads. */
+export const browseOnlyRefusal = (what: string) =>
+  new AttachError(
+    `${what} is not available with API_ANYTHING_BROWSE: the OpenCode Browse bridge only runs tier-2 page fetches of the user's own read operations in the Chrome the user is signed into`,
+    "unset API_ANYTHING_BROWSE to use api-anything's own browser for captures, logins and other browser runs",
+  );
+
 const START =
   "start a Chromium browser with --remote-debugging-port=9222 and --user-data-dir set to a directory of its own, then set API_ANYTHING_CDP=http://127.0.0.1:9222; or unset API_ANYTHING_CDP";
 

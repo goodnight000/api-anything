@@ -22,7 +22,7 @@ import {
 import { basename, extname, isAbsolute, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
 import * as z from "zod";
-import { AttachError, askWindow, attached, learnAgain, userSessions, windowWhere } from "./attach.js";
+import { AttachError, askWindow, attached, browseMode, learnAgain, userSessions, windowWhere } from "./attach.js";
 import type { BatchItem } from "./batch.js";
 import { parseDuration, sitePace } from "./budget.js";
 import { botWall, consentReason, emptyResults, htmlFinds, loginPath, signInForm } from "./classify.js";
@@ -331,7 +331,7 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
   // The visible-window flow: --window, or the automatic fallback when nothing is importable.
   const runWindow = async (reason?: string) => {
     // the user's own specs run in the attached browser's own context: there is no window to open
-    if (userSessions()) {
+    if (userSessions() || (browseMode() && !attached())) {
       out(ownBrowserLogin(site));
       return 0;
     }

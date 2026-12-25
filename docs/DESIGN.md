@@ -1846,6 +1846,35 @@ being skipped).
   run; the worker not sending for api-anything's page; a challenge cleared in the user's tab; and
   the endpoint found from a file. Not tested: a real Chrome, its prompt, a window on a display.
 
+### OpenCode Browse bridge (`browse.ts`)
+
+`API_ANYTHING_BROWSE` is the opt-in for tier-2 reads through OpenCode Browse's extension and
+`browse` CLI, for a user who is signed into a site in the Chrome Browse drives and cannot or does
+not want to expose that browser over a DevTools endpoint (`API_ANYTHING_CDP`). It is off unless
+`API_ANYTHING_BROWSE` is truthy (`0`, `false`, `no` and `off` are off; default `browse` binary can
+be overridden with `API_ANYTHING_BROWSE_BIN`). Nothing auto-connects, pairs, discovers a browser
+or profile, uses native hosts, or exposes Codex/Claude backends; the user installs and pairs
+Browse and its extension. If the CLI cannot run or reports the extension disconnected, the call
+refuses before sending and gives the setup/check step.
+
+Eligibility is deliberately narrow: only the user's own operation (`!shared`, `!publicOnly`,
+`readOnly`) at tier 2, with no `allowWrites`; setting `API_ANYTHING_BROWSE` is the consent to run
+own reads through the bridge. Shared/catalog specs, `publicOnly` operations, writes, captures,
+`add`, `learn_site`, trigger runs, profile cookie reads, healing, dialogs, page steps and
+`login --window` are refused before a send while bridge-only. With `API_ANYTHING_CDP` attached,
+bridge-eligible own reads still go through Browse; other eligible attached operations use CDP.
+The bridge keeps tier-2 safety: per-hop redirect decisions from the caller policy before following,
+cleartext addresses carrying sessions refused, pacing, timeout, response cap, and event-stream cut
+bounds. Each hop's script travels on stdin to `browse execute --file -` (not in `--code` or argv),
+with any request body inside it; no request relay file is written. Response bodies are read back in
+base64 slices under Browse's 100,000-character `page.evaluate` limit, written to Browse's file
+sandbox under a caller-chosen name from the script, then read and deleted on the caller side.
+File-response reads are refused before sending. If the CLI answer is lost after the response file
+was named, its cleanup waits until a later call learns `files.dir`; a tab id or `files.dir` the
+failed CLI never reported cannot be cleaned or found, which remains a gap. On Windows an
+npm-installed `.cmd`/`.bat` shim is retried through `cmd.exe /d /s /c` after a direct spawn fails
+with `ENOENT`/`EINVAL`. A successful result and `status` report the bridge with `bridge: true`.
+
 ## Outbound proxy (`proxy.ts`)
 
 For networks that require a proxy, corporate egress, and `serve` behind an egress gateway. It is

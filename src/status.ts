@@ -4,7 +4,7 @@
  * call log. Each problem carries the step to take, phrased as a call's `next` is.
  */
 import { join } from "node:path";
-import { askWindow, userSessions } from "./attach.js";
+import { askWindow, browseMode, userSessions } from "./attach.js";
 import { loadRecord, type Outcome, opHash, verdict } from "./checks.js";
 import { settingsFix, settingsProblem } from "./identity.js";
 import { strayLogin } from "./login.js";
@@ -93,6 +93,8 @@ export interface Status {
   storage: Sealing | { sealed: false; why: string; error: true };
   sites: SiteStatus[];
   problems: Problem[];
+  /** the OpenCode Browse bridge is on (`API_ANYTHING_BROWSE`): the user's own tier-2 reads use it */
+  bridge?: true;
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -542,5 +544,6 @@ export function status(site?: string, now = Date.now()): Status {
       detail: `${settings}: until it reads, this install is local-only, and sharing and verification are off`,
       next: settingsFix(),
     });
-  return { ok: true, storage: kept.storage, sites, problems: [...problems, ...kept.problems] };
+  const bridge = browseMode() ? { bridge: true as const } : {};
+  return { ok: true, storage: kept.storage, sites, problems: [...problems, ...kept.problems], ...bridge };
 }

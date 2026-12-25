@@ -578,6 +578,49 @@ site already let through. It needs `API_ANYTHING_CDP`; any other value is refuse
   put on.
 - One api-anything process at a time, as above.
 
+### Through OpenCode Browse (`API_ANYTHING_BROWSE`)
+
+For a machine where you are signed into a site in Chrome through
+[OpenCode Browse](https://opencode.ai), and cannot or do not want to use a DevTools endpoint
+(`API_ANYTHING_CDP`), api-anything can send tier-2 reads through Browse's own extension bridge:
+
+```sh
+export API_ANYTHING_BROWSE=1
+# optional: the browse CLI to run (default: `browse` on PATH)
+export API_ANYTHING_BROWSE_BIN=/path/to/browse
+```
+
+Nothing connects, pairs, discovers a browser or profile, or reads one for you: you install and pair
+OpenCode Browse and its Chrome extension yourself (`browse pair`, then confirm with
+`browse status --json`). If the CLI is missing or its extension is not connected, the call refuses
+before sending anything and says which check or setup step is missing. Unset
+`API_ANYTHING_BROWSE` (or set it to `0`, `false`, `no` or `off`) to disable the bridge; it is off by
+default.
+
+Only tier-2 page fetches of **your own** read-only operations use it: the site must be your own
+spec (not `shared`/`publicOnly`), the op `readOnly` and not forced through a capture, trigger,
+heal, dialog, page step, profile cookie read or `login --window`. Writes, catalog specs, ops an
+agent learned over MCP, `add`, `capture`, `learn_site`, trigger runs and healing are refused before
+anything is sent; no credential is shared with a spec someone else wrote. With
+`API_ANYTHING_CDP` also set, these bridge-eligible own reads still use Browse, while its other
+operations use the attached browser. Each bridge answer and `api-anything status` carry
+`bridge: true`, so you can see when the bridge answered.
+
+A bridge fetch keeps tier 2's rules: each redirect hop is checked against the caller's policy
+before it is followed, a cleartext address that would carry a session is refused, pacing, timeout
+and response-size limits apply, and event streams stop at the same idle/total/byte bounds. The hop
+script (including any request body) is passed on stdin to `browse execute --file -`, not on the
+command line, so request bodies over 4 KB do not hit command-line limits and no request relay file
+is created. The response body is read in slices under Browse's 100,000-character `page.evaluate`
+limit and written from the script to a caller-named file in Browse's file sandbox, then read and
+deleted by api-anything. File-response reads are refused before anything is sent. If a CLI failure
+happens after the response filename is chosen but before `files.dir` is known, cleanup waits until
+a later call learns the directory; a tab id or `files.dir` the failed CLI never reported cannot be
+cleaned up. On Windows an npm-installed `browse` `.cmd` shim runs through `cmd.exe`. Verified once
+on Windows against real Chrome with OpenCode Browse 0.5.2 and its connected extension 0.5.1 on
+`https://example.com/`: HTTP 200, a 577-character HTML body (redirects and streaming not exercised
+there). The test suite otherwise uses a stub CLI and the fixture.
+
 ### Health: `api-anything status [site]`
 
 An op can keep working and still be in trouble: an escalation to tier 3 is remembered for good, so
