@@ -34,6 +34,9 @@ To turn a site into an API (several operations, a write, or a read `learn_site` 
 
 - For several independent reads, use one `call_batch` instead of separate tool calls. When only
   certain result fields answer the question, pass `view.fields` to get just those fields.
+- When only some items answer it (jobs in London, prices under 500), pass `view.where` (with `sort`, `limit`)
+  instead of reading the list (CLI: `--where 'title~engineer'`). `filtered` says how many matched of
+  how many were read; with `pageOnly`, ask for the other pages too.
 - `ok: true` with `data: []`: the site has no results. A field missing from one item comes with a
   `reason`: say it is missing rather than filling it in.
 - `data` with `sha256` and `path`: the read answered a file, saved at `path`. With no `path` it was not

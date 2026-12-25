@@ -1,6 +1,8 @@
 /** Bounded, ordered reads. Every attempt uses call()'s pacing, cool-downs and tier ladder. */
 import * as z from "zod";
 import { type CallOptions, type CallResult, call } from "./execute.js";
+import { FILTER_OPS } from "./filter.js";
+import type { ResultView } from "./results.js";
 
 export const BATCH_MAX = 200;
 export const BATCH_CONCURRENCY = 4;
@@ -10,9 +12,25 @@ export const BatchItemSchema = z.object({
   op: z.string().min(1),
   args: z.record(z.string(), z.unknown()).optional(),
   /** shapes this item's answer, as call_operation's view: checked by call() */
-  view: z.object({ fields: z.array(z.string()).optional(), maxChars: z.number().optional() }).optional(),
+  view: z
+    .object({
+      where: z
+        .array(
+          z.object({
+            field: z.union([z.string(), z.array(z.string())]),
+            op: z.string().describe(FILTER_OPS.join(", ")),
+            value: z.unknown().optional(),
+          }),
+        )
+        .optional(),
+      sort: z.string().optional(),
+      limit: z.number().optional(),
+      fields: z.array(z.string()).optional(),
+      maxChars: z.number().optional(),
+    })
+    .optional(),
 });
-export type BatchItem = z.infer<typeof BatchItemSchema>;
+export type BatchItem = Omit<z.infer<typeof BatchItemSchema>, "view"> & { view?: ResultView };
 export type BatchResult = CallResult & { id: string | number; site: string; op: string };
 
 export interface BatchOptions
@@ -90,7 +108,7 @@ export async function* callReads(items: readonly BatchItem[], opts: BatchOptions
         watch: opts.watch,
         minIntervalMs: opts.minIntervalMs,
         filesDir: opts.filesDir,
-        ...(parsed.data.view ? { view: parsed.data.view } : {}),
+        ...(parsed.data.view ? { view: parsed.data.view as ResultView } : {}),
         allowWrites: false,
       });
       return {

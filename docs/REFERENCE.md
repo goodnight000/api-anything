@@ -910,21 +910,72 @@ view refuses as `input`), per item; empty projections stay `{}` so indexes do no
 extraction/pick happen first. A view cannot restore fields that recipe discarded.
 `maxChars` must be an integer from 256 to 200,000 and caps `data`, not its envelope.
 
+### Only the items you need: `where`, `sort`, `limit`
+
+A long list costs its reader every item in it. Choose from it in the call instead:
+
+```sh
+api-anything call greenhouse listAllJobs company=figma \
+  --where 'title~engineer' --where 'location~london' --sort -updatedAt --limit 20 --fields title,url
+api-anything result <resultId> --where 'title~designer'   # the same answer again, with no request
+```
+
+MCP and the library take the same as data, in `view`:
+
+```json
+{"where": [{"field": "title", "op": "contains", "value": ["engineer", "developer"]},
+           {"field": "price", "op": "lt", "value": 500}],
+ "sort": "-price", "limit": 20, "fields": ["title", "price"]}
+```
+
+| `op` | `--where` | holds when |
+|---|---|---|
+| `contains`, `not_contains` | `title~engineer`, `title!~senior` | the text is in the value, or is not |
+| `eq`, `ne` | `city=London`, `city!=London` | the value is the same, or is not |
+| `lt`, `lte`, `gt`, `gte` | `price<500`, `price<=500`, `posted>2026-12-01`, `rating>=4.5` | the number or ISO date is before or after |
+| `exists` | `salary`, `!salary` (`"value": false`) | the item has a value there, or has none |
+
+- Every condition must hold. A list as `value` (`title~engineer|developer`; `\|` is a bar) means any of
+  them. Quote a `--where` in the shell: `<`, `>`, `|`, `!` and `$` mean something there.
+- `field` is a path into the item, as `--fields` takes: `location.name`, `teams[*].name` (any of the values).
+  A list of paths means any of them: `["location", "offices[*].city"]`, on the CLI `'location|offices[*].city~london'`.
+  `where` reads the whole item, so a field `--fields` leaves out can be used.
+- Text ignores letter case. `$1,299.00`, `£415,000`, `20 €`, `4.8` and `12%` compare as numbers;
+  `$100 - $200`, `1.2M`, `12,50` and `€1.299` (which two countries read as two numbers) are not guessed at.
+  Dates are ISO (`2026-12-24`, `2026-12-24T09:00:00Z`); against a date with no time, days are compared.
+- Over MCP and in the library, `eq` with a number finds `$1,299.00`; with text it compares text, so `"007"` is not `"7"`.
+  On the CLI a plain number is a number.
+- An item whose value is missing or cannot be compared matches nothing, `ne` and `not_contains` included.
+- `sort` puts items with no value last. `limit` -5 is the last five in order, for a history that comes
+  oldest first.
+- The answer has `filtered`: `matched` of the `read` items, `shown` when `limit` left some out,
+  `notCompared`, `unsorted`, and `pageOnly` when other pages of the list were not searched. `note` says it in
+  a sentence. An export's summary has it too.
+- A field no item has is `input` and names the fields there are. An object with exactly one list in it is
+  filtered there (`filtered.list`); any other answer that is not a list is `input`. The answer is kept, so
+  `result` with a corrected filter needs no request.
+- `batch` takes `--where` and `--sort` for every line; a line's own `view` wins, key by key. Its `--limit`
+  is still the number of lines, so an item's limit goes in its `view`.
+- With `--changes`, what is compared is what the view leaves of both answers: an item that starts to match is
+  added, and one that stops, or that `limit` pushes out, is removed.
+- On a write they change nothing, and `warning` says so.
+### The rest of a cut answer
+
 A cut answer has `resultId`, `more` and `truncation`, independent of the site's `nextPage`/`hasMore`:
 `truncation` gives the same cut as counts (`shownItems`/`totalItems` for a list, `shownChars`,
 `totalChars` where measured, `capChars`, `resultId`), so a program need not read `truncated`'s
 sentence.
 MCP `get_result` takes `more` unchanged. CLI `result` takes its id and the corresponding
-`--offset`, `--fields`, `--max-chars`, and `--format` flags. It only reads the local kept answer,
+`--offset`, `--where`, `--sort`, `--limit`, `--fields`, `--max-chars`, and `--format` flags. It only reads the local kept answer,
 with no site request or spec change. To reshape from the start, use just the id and new fields.
 Normal offsets count items. An oversized single item or non-list answer instead returns
 `more.format: "json"` with offset 0: `get_result` (`result --format json`) returns `encoding:
 "json"` and `data` string fragments of the full projected answer's JSON. Concatenate those
 fragments, then `JSON.parse`; do not append the initial shortened preview. Offsets then count
-characters. Restart at offset 0 when changing fields in that mode.
+characters. Restart at offset 0 when changing the view in that mode.
 
 The full extracted answer, before the call's view, is private local user data. At most 20 cut
-answers, in files of at most 16 MiB together (about 12 MiB of answers when sealed; an answer over that alone is
+or filtered answers, in files of at most 16 MiB together (about 12 MiB of answers when sealed; an answer over that alone is
 not kept, and its cut answer says so), are kept in `API_ANYTHING_HOME/results/<resultId>.json` (default `~/.api-anything`), with 0600
 permissions in a 0700 directory and sealed like the session when the home seals, for 15 minutes without renewal. Expired answers are removed
 on the next successful call or result access; an expired or evicted id fails locally, never
