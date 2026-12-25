@@ -1107,7 +1107,7 @@ test("contract: class x read/write x sent says consistent write, retry and nextC
     ["profile busy", [{ tier: 2, class: "error", reason: "busy", hint: PROFILE_HINT, unsent: true }]],
     ["answered 403", [{ tier: 1, class: "blocked", reason: "403", status: 403 }]],
     ["answered 502", [{ tier: 1, class: "error", reason: "502", status: 502, server: true }]],
-    ["no answer", [{ tier: 1, class: "error", reason: "timeout", ambiguous: true, server: true }]],
+    ["no answer", [{ tier: 1, class: "error", reason: "timeout", server: true }]],
     ["tier-3 401", [{ tier: 3, class: "auth", reason: "401", status: 401 }]],
     ["refused in a 2xx", [{ tier: 1, class: "error", reason: "ok:false", status: 200, rejected: true }]],
     ["rate, retry after", [{ tier: 1, class: "rate", reason: "429", status: 429, retryAfterMs: 120_000 }]],

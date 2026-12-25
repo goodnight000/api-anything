@@ -59,7 +59,7 @@ export function median(xs: number[]): number | undefined {
 }
 
 export function stats(days = KEEP_CALLS_DAYS, now = Date.now()): Stats {
-  const calls = loadCalls(undefined, now, days * DAY_MS);
+  const calls = loadCalls(now, days * DAY_MS);
   const sent = calls.filter((c): c is CallRecord & { tier: 1 | 2 | 3 } => c.tier !== undefined);
   const isOk = (c: CallRecord) => c.class === "ok";
   const tiers: Stats["tiers"] = {};

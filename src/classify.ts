@@ -242,8 +242,7 @@ export function htmlFinds(recipe: HtmlRecipe, items: ReturnType<typeof extractHt
 /** The html/embedded recipe finds data here (a non-empty list, or a value). Never throws. */
 function recipeFinds(op: Operation, read: Reads): boolean {
   try {
-    if (op.response.format === "html")
-      return !!op.response.html && htmlFinds(op.response.html, read.html(op.response.html));
+    if (op.response.format === "html") return !!op.response.html && htmlFinds(op.response.html, read.html());
     if (op.response.format === "embedded") {
       const d = narrow(op.response, read.embedded());
       return d !== undefined && !(Array.isArray(d) && !d.length);
@@ -362,21 +361,12 @@ const GRAPHQL_CODES: [string[], Class][] = [
 
 /** A GraphQL errors array's verdict; `input` for a not-found entity. */
 function graphqlErrors(errors: unknown[], extra = ""): Classified {
-  const msg = errors.map((e) => (e as { message?: unknown })?.message ?? JSON.stringify(e)).join("; ");
-  const types = errors
-    .map((e) =>
-      String(
-        (e as { type?: unknown; extensions?: { code?: unknown } })?.type ??
-          (e as { extensions?: { code?: unknown } })?.extensions?.code ??
-          "",
-      ),
-    )
-    .join(" ");
+  const all = errors as ({ message?: unknown; type?: unknown; extensions?: { code?: unknown } } | null)[];
+  const msg = all.map((e) => e?.message ?? JSON.stringify(e)).join("; ");
+  const types = all.map((e) => String(e?.type ?? e?.extensions?.code ?? "")).join(" ");
   // A machine code says what the prose may not ("Access denied" with UNAUTHENTICATED), so a known one
   // decides first; `type` (an older field) does not hide it.
-  const codes = new Set(
-    errors.map((e) => String((e as { extensions?: { code?: unknown } })?.extensions?.code ?? "").toUpperCase()),
-  );
+  const codes = new Set(all.map((e) => String(e?.extensions?.code ?? "").toUpperCase()));
   const coded = GRAPHQL_CODES.find(([names]) => names.some((n) => codes.has(n)))?.[1];
   if (coded) return is(coded, `GraphQL: ${snippet(msg)}`);
   if (DRIFT.test(msg)) return is("drift", `GraphQL: ${snippet(msg)}`);
@@ -819,7 +809,8 @@ interface Reads {
   target: (data: unknown) => unknown;
   /** the pick of the data: the first data asked about is the only one */
   picked: (data: unknown) => unknown;
-  html: (recipe: HtmlRecipe) => ReturnType<typeof extractHtml>;
+  /** the html recipe's items; asked only of an op that has one */
+  html: () => ReturnType<typeof extractHtml>;
   pages: Pages;
   /** the embedded recipe's JSON, whole */
   embedded: () => unknown;
@@ -831,7 +822,6 @@ function reads(op: Operation, r: Observed, base?: string): Reads {
   const pages = parsed(body);
   let target: { value: unknown } | undefined;
   let projected: { value: unknown } | undefined;
-  let items: ReturnType<typeof extractHtml> | undefined;
   return {
     json: once(() => parseBody(body, op.response.xssiPrefix, r.headers["content-type"])),
     target: (data) => {
@@ -842,10 +832,7 @@ function reads(op: Operation, r: Observed, base?: string): Reads {
       projected ??= { value: data !== undefined && op.response.pick?.length ? pick(data, op.response.pick) : data };
       return projected.value;
     },
-    html: (recipe) => {
-      items ??= extractHtmlFrom(pages.shown(), recipe, base);
-      return items;
-    },
+    html: once(() => extractHtmlFrom(pages.shown(), op.response.html!, base)),
     pages,
     embedded: once(() => (op.response.embedded ? extractEmbedded(body, op.response.embedded.regex) : undefined)),
   };
@@ -1102,7 +1089,7 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
 
   if (op.response.format === "html") {
     if (!op.response.html) return ok();
-    const items = readHtml(op.response.html);
+    const items = readHtml();
     if (htmlFinds(op.response.html, items)) return ok();
     if (emptyElement(op.response.html.empty, read.pages)) return ok("no results");
     if (loginPage(body)) return is("auth", "login page instead of content");
@@ -1288,9 +1275,7 @@ export function judge(op: Operation, r: Observed): Judged {
     if (op.response.format === "embedded")
       return { ...c, data: read.picked(narrow({ extract: op.response.extract }, read.embedded())), ...page };
     const data =
-      op.response.format === "html"
-        ? read.target(op.response.html ? read.html(op.response.html) : r.body)
-        : read.target(read.json());
+      op.response.format === "html" ? read.target(op.response.html ? read.html() : r.body) : read.target(read.json());
     return { ...c, data: read.picked(data), ...page };
   } catch (e) {
     // a write's non-JSON answer: hand back its text

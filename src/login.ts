@@ -236,7 +236,7 @@ export async function guestCookieValues(
   fetchImpl: typeof fetch = siteFetch,
   refuse?: (url: string) => Promise<string | undefined>,
 ): Promise<Map<string, string> | undefined> {
-  const site = siteOf(new URL(url).hostname.toLowerCase());
+  const site = hostOf(url);
   const names = new Map<string, string>();
   let at = url;
   try {
@@ -309,7 +309,7 @@ export async function importSession(site: string, url: string, o: ImportOptions 
   const guest = o.guest ?? loadSession(site).guestCookies;
   if (o.file) {
     const cookies = cookiesFromFile(readFileSync(o.file, "utf8"), url, o.file).filter((c) => forSite(c, url));
-    if (cookies.length) imported = { cookies, source: "file", browser: "file", profile: o.file };
+    imported = { cookies, source: "file", browser: "file", profile: o.file };
   } else {
     // An agent with a shell can run login itself, and macOS may hand over the Keychain key silently
     // ("Always Allow"): a (domain, profile) pair no person approved is read only on a person's yes.
@@ -328,8 +328,7 @@ export async function importSession(site: string, url: string, o: ImportOptions 
     }
     if (chosen) {
       const { read, ...session } = chosen;
-      const cookies = read();
-      if (cookies.length) imported = { ...session, cookies };
+      imported = { ...session, cookies: read() };
     }
   }
   if (!imported?.cookies.length) return undefined;
@@ -400,7 +399,7 @@ export function importWarning(url: string, r: Imported): string | undefined {
   return undefined;
 }
 
-const forSite = (c: StoredCookie, url: string) => belongs(c.domain, siteOf(new URL(url).hostname.toLowerCase()));
+const forSite = (c: StoredCookie, url: string) => belongs(c.domain, hostOf(url));
 
 const isBrowserSource = (source?: string): source is string => !!source && source !== "window" && source !== "file";
 
@@ -817,5 +816,3 @@ async function loggedOut(target: string): Promise<LoggedOut> {
 
 /** Cookie NAMES only, for printing — values are never logged. */
 export const cookieNames = (cookies: StoredCookie[]): string[] => [...new Set(cookies.map((c) => c.name))].sort();
-
-export { loggedIn };

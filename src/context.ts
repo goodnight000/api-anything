@@ -9,11 +9,11 @@ import { join } from "node:path";
 import {
   buildGraph,
   type Context,
+  type ContextOptions,
   type EdgeConfidence,
   type EdgeKind,
   type Graph,
   type GraphEdge,
-  graphStats,
   queryContext,
   renderContext,
 } from "./graph.js";
@@ -165,15 +165,10 @@ export function getGraph(o: { force?: boolean } = {}): LoadedGraph {
     return { graph: memo.graph, cached: true, loadMs: performance.now() - started };
   }
   const file = graphFile();
-  if (!o.force && existsSync(file)) {
+  if (!o.force) {
     try {
       const saved = readJson<Saved | undefined>(file, undefined);
-      if (
-        saved?.version === VERSION &&
-        saved.fingerprint === fingerprint &&
-        Array.isArray(saved.nodes) &&
-        Array.isArray(saved.edges)
-      ) {
+      if (saved?.version === VERSION && saved.fingerprint === fingerprint) {
         const graph = fromSaved(saved);
         memo = { root: home(), fingerprint, graph };
         return { graph, cached: true, loadMs: performance.now() - started };
@@ -201,7 +196,6 @@ export interface ContextAnswer extends Context {
     loadMs: number;
     queryMs: number;
     cached: boolean;
-    graph: ReturnType<typeof graphStats>;
   };
 }
 
@@ -223,25 +217,15 @@ export function contextTop(c: ContextAnswer) {
   const op = top?.ops.find((x) => x.named) ?? top?.ops[0];
   // The graph counts directly named ops before the budget trims the list, so a site-only question
   // does not start recommending a single op just because that op survived rendering.
-  const namedCount = top ? (top.namedOpCount ?? (top.ops.some((x) => x.named) ? 1 : 0)) : 0;
-  const siteOnly = !!top && !!top.named && namedCount === 0 && (top.opCount ?? top.ops.length) > 1;
+  const siteOnly = !!top?.named && top.namedOpCount === 0 && top.opCount > 1;
   return { top, op, siteOnly };
 }
 
 /** A question to a ranked, budgeted slice of the catalog, with the text a model reads. */
-export function contextOf(
-  query: string,
-  o: { budget?: number; sites?: number; ops?: number; site?: string; hideWrite?: (site: string) => boolean } = {},
-): ContextAnswer {
+export function contextOf(query: string, o: ContextOptions = {}): ContextAnswer {
   const loaded = getGraph();
   const started = performance.now();
-  const c = queryContext(loaded.graph, query, {
-    ...(o.budget !== undefined ? { budget: o.budget } : {}),
-    ...(o.sites !== undefined ? { sites: o.sites } : {}),
-    ...(o.ops !== undefined ? { ops: o.ops } : {}),
-    ...(o.site ? { onlySite: o.site } : {}),
-    ...(o.hideWrite ? { hideWrite: o.hideWrite } : {}),
-  });
+  const c = queryContext(loaded.graph, query, o);
   const queryMs = performance.now() - started;
   return {
     ...c,
@@ -251,7 +235,6 @@ export function contextOf(
       loadMs: Math.round(loaded.loadMs * 10) / 10,
       queryMs: Math.round(queryMs * 10) / 10,
       cached: loaded.cached,
-      graph: graphStats(loaded.graph),
     },
   };
 }

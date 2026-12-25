@@ -145,12 +145,6 @@ export function withLock<T>(file: string, fn: () => T, waitMs = lockWait.ms): T 
   return r.value;
 }
 
-/** `withLock` that answers undefined instead of throwing when fn did not run. */
-export function tryLock<T>(file: string, fn: () => T, waitMs = 1000): { value: T } | undefined {
-  ensureDir(dirname(file));
-  return hold(file, waitMs, fn);
-}
-
 export const CAPTURE_TTL_MS = 24 * 60 * 60_000;
 const CAPTURES_KEPT = 20;
 
@@ -328,15 +322,11 @@ export function mergeCapture(
       for (const [name, value] of Object.entries(values))
         if (kinds[name] === "setting" && s.values[name] !== value) delete kinds[name];
     const merged = {
+      ...s,
       cookies: [...jar.values()].filter((c) => !expired(c, now)),
       values: { ...s.values, ...values },
-      ...(Object.keys(valueHosts).length ? { valueHosts } : {}),
-      source: s.source,
-      ...(s.imports ? { imports: s.imports } : {}),
-      ...(Object.keys(kinds).length ? { kinds } : {}),
-      ...(s.origins ? { origins: s.origins } : {}),
-      ...(s.pages ? { pages: s.pages } : {}),
-      ...(s.guestCookies ? { guestCookies: s.guestCookies } : {}),
+      valueHosts: Object.keys(valueHosts).length ? valueHosts : undefined,
+      kinds: Object.keys(kinds).length ? kinds : undefined,
     };
     return saveSession(site, merged, learned?.urls, learned?.pages);
   });

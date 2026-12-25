@@ -28,61 +28,43 @@ const PAGE_KEY = /next|cursor|after|token|continu/i;
 const NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
 const PAGED = new Set(["document", "xhr", "fetch", "eventsource"]);
 
-/**
- * `make()`, kept for `key` while every one of `deps` is the same value: a capture's exchanges are read
- * by several lookups, and one recorded while it was still going can have a field replaced since.
- */
-function kept<K extends object, V>(
-  cache: WeakMap<K, { deps: unknown[]; value: V }>,
-  key: K,
-  deps: unknown[],
-  make: () => V,
-): V {
-  const hit = cache.get(key);
-  if (hit && hit.deps.length === deps.length && hit.deps.every((d, i) => d === deps[i])) return hit.value;
-  const value = make();
-  cache.set(key, { deps, value });
-  return value;
-}
-
-type Req = Exchange["request"];
-type Res = NonNullable<Exchange["response"]>;
-// what walk reads of a request: the multipart boundary is in a header
-const requestDeps = (r: Req) => [r.method, r.url, r.headers, r.body];
-
-const places = new WeakMap<Req, { deps: unknown[]; value: Map<string, Leaf> }>();
 /** The places a request sends values. Headers are left out: a trace id differs on every request. */
 function placesOf(e: Exchange): Map<string, Leaf> {
-  return kept(places, e.request, requestDeps(e.request), () => {
-    const out = new Map<string, Leaf>();
-    for (const l of walk(e.request)) if (!l.at[0]!.startsWith("header:")) out.set(l.at.join(" > "), l);
-    return out;
-  });
+  const out = new Map<string, Leaf>();
+  for (const l of walk(e.request)) if (!l.at[0]!.startsWith("header:")) out.set(l.at.join(" > "), l);
+  return out;
 }
 
-const endpoints = new WeakMap<Req, { deps: unknown[]; value: string | undefined }>();
-const endpoint = (e: Exchange) =>
-  kept(endpoints, e.request, [e.request.method, e.request.url], () => {
-    try {
-      const u = new URL(e.request.url);
-      return `${e.request.method.toUpperCase()} ${u.origin} ${u.pathname.split("/").length}`;
-    } catch {
-      return undefined;
-    }
-  });
+function endpointOf(e: Exchange): string | undefined {
+  try {
+    const u = new URL(e.request.url);
+    return `${e.request.method.toUpperCase()} ${u.origin} ${u.pathname.split("/").length}`;
+  } catch {
+    return undefined;
+  }
+}
 
-const bodies = new WeakMap<Res, { deps: unknown[]; value: { root: unknown } | undefined }>();
 /** An answer's body parsed, or undefined when it does not parse. */
-const answerOf = (res: Res | undefined) => {
-  const read = () => {
-    try {
-      return { root: parseBody(res?.body ?? "", undefined, res?.contentType) };
-    } catch {
-      return undefined;
-    }
+function answerOf(e: Exchange): { root: unknown } | undefined {
+  try {
+    return { root: parseBody(e.response?.body ?? "", undefined, e.response?.contentType) };
+  } catch {
+    return undefined;
+  }
+}
+
+/** What finding the pages reads of an exchange, each worked out once: a request is compared with every one before it. */
+function reader() {
+  const once = <T>(read: (e: Exchange) => T) => {
+    const had = new Map<Exchange, T>();
+    return (e: Exchange): T => {
+      if (!had.has(e)) had.set(e, read(e));
+      return had.get(e)!;
+    };
   };
-  return res ? kept(bodies, res, [res.body, res.contentType], read) : read();
-};
+  return { places: once(placesOf), endpoint: once(endpointOf), answer: once(answerOf) };
+}
+type Reader = ReturnType<typeof reader>;
 
 /** Paths (getPath syntax) to the values in `root` that `hit` accepts, stepping into JSON strings. */
 function pathsWhere(root: unknown, hit: (v: string | number, path: string) => boolean, max = 20): string[] {
@@ -131,8 +113,8 @@ function nameAt(steps: string[]): string | undefined {
 }
 
 /** Where `first`'s answer gives `value`: a path to it, or `path~regex` into a next-page URL that carries it as `key`. */
-function nextAt(first: Exchange, value: string, steps: string[]): string | undefined {
-  const answer = answerOf(first.response);
+function nextAt(read: Reader, first: Exchange, value: string, steps: string[]): string | undefined {
+  const answer = read.answer(first);
   if (!answer) return undefined;
   const root = answer.root;
   if (!root || typeof root !== "object") return undefined;
@@ -151,9 +133,9 @@ function nextAt(first: Exchange, value: string, steps: string[]): string | undef
 }
 
 /** What `request` tells about paging after `first`, if they are two pages of one list. */
-function pairOf(first: Exchange, request: Exchange): PagingHint | undefined {
-  const a = placesOf(first);
-  const b = placesOf(request);
+function pairOf(read: Reader, first: Exchange, request: Exchange): PagingHint | undefined {
+  const a = read.places(first);
+  const b = read.places(request);
   // page 2 may add a cursor page 1 lacked, never drop one of its values
   if ([...a.keys()].some((k) => !b.has(k))) return undefined;
   const diff = [...b.keys()].filter((k) => a.get(k)?.value !== b.get(k)!.value);
@@ -166,7 +148,7 @@ function pairOf(first: Exchange, request: Exchange): PagingHint | undefined {
     const value = b.get(at)!.value;
     if (!value || value === "null") continue;
     const steps = b.get(at)!.at;
-    const next = nextAt(first, value, steps);
+    const next = nextAt(read, first, value, steps);
     const name = nameAt(steps);
     if (next)
       return {
@@ -194,47 +176,24 @@ function pairOf(first: Exchange, request: Exchange): PagingHint | undefined {
   return undefined;
 }
 
-const hintsFound = new WeakMap<Exchange[], { deps: unknown[]; value: PagingHint[] }>();
-// everything of an exchange that findHints reads
-const hintDeps = (e: Exchange) => [
-  e,
-  e.id,
-  e.resourceType,
-  e.aborted,
-  e.request,
-  ...requestDeps(e.request),
-  e.response,
-  e.response?.status,
-  e.response?.body,
-  e.response?.contentType,
-];
-
 /**
  * Every list in the capture that pages, once each: for a request, the latest earlier request it is
  * the next page of. Three pages of one list give the same hint twice; the first is kept.
  */
 export function pagingHints(exchanges: Exchange[]): PagingHint[] {
-  // a fresh copy each time: a caller that changes a hint must not change the next caller's
-  return kept(hintsFound, exchanges, exchanges.flatMap(hintDeps), () => findHints(exchanges)).map((h) => ({
-    ...h,
-    at: [...h.at],
-    paging: { ...h.paging },
-  }));
-}
-
-function findHints(exchanges: Exchange[]): PagingHint[] {
+  const read = reader();
   const pages = exchanges.filter(
-    (e) => PAGED.has(e.resourceType) && !e.aborted && e.response && e.response.status < 300 && endpoint(e),
+    (e) => PAGED.has(e.resourceType) && !e.aborted && e.response && e.response.status < 300 && read.endpoint(e),
   );
   const out: PagingHint[] = [];
   const seen = new Set<string>();
   for (const [i, request] of pages.entries()) {
     for (let j = i - 1; j >= 0; j--) {
       const first = pages[j]!;
-      if (endpoint(first) !== endpoint(request)) continue;
-      const h = pairOf(first, request);
+      if (read.endpoint(first) !== read.endpoint(request)) continue;
+      const h = pairOf(read, first, request);
       if (!h) continue;
-      const key = `${endpoint(request)} ${h.at.join(" > ")} ${h.paging.param} ${h.paging.next ?? ""}`;
+      const key = `${read.endpoint(request)} ${h.at.join(" > ")} ${h.paging.param} ${h.paging.next ?? ""}`;
       if (!seen.has(key)) {
         seen.add(key);
         out.push(h);

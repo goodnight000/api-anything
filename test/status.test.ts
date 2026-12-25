@@ -121,19 +121,19 @@ test("the call log drops entries past 30 days and keeps under its cap, without a
   writeFileSync(file, line(now - 32 * DAY) + line(now - 2 * DAY));
   appendCall(e, now);
   assert.equal(callsText(), line(now - 2 * DAY) + line(now));
-  assert.equal(loadCalls(undefined, now).length, 2);
+  assert.equal(loadCalls(now).length, 2);
   // read without a window of its own, the log gives status the last week; asked, up to the 30 days
   writeFileSync(file, line(now - 30.5 * DAY) + line(now - 7.5 * DAY) + line(now - DAY));
-  assert.equal(loadCalls(undefined, now).length, 1);
-  assert.equal(loadCalls(undefined, now, 30 * DAY).length, 2);
-  assert.equal(loadCalls(undefined, now, 90 * DAY).length, 2, "never past the 30 days kept");
+  assert.equal(loadCalls(now).length, 1);
+  assert.equal(loadCalls(now, 30 * DAY).length, 2);
+  assert.equal(loadCalls(now, 90 * DAY).length, 2, "never past the 30 days kept");
 
   // over the cap within the 30 days: the newest half stays
   writeFileSync(file, Array.from({ length: 16_000 }, (_, i) => line(now - DAY + i)).join(""));
   assert.ok(statSync(file).size > 1_000_000);
   appendCall({ ...e, op: "newest" }, now);
   assert.ok(statSync(file).size < 1_000_000);
-  const kept = loadCalls(undefined, now);
+  const kept = loadCalls(now);
   assert.equal(kept.length, 8_000);
   assert.equal(kept.at(-1)!.op, "newest");
 });

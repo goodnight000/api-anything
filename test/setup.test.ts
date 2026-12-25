@@ -30,8 +30,8 @@ import {
   serverEntry,
   setup,
   summary,
-  VERSION,
 } from "../src/setup.js";
+import { VERSION } from "../src/version.js";
 import { cliProcess, cli as runCli } from "./fixture/cli-run.js";
 import { homeEnv, removeDir, useHome } from "./fixture/home.js";
 
@@ -228,8 +228,6 @@ test("setup run again changes nothing", async () => {
   const r = await setup({ agents: [...ALL] });
   assert.deepEqual(
     r.agents.map((a) => a.mcp),
-    // setup reads its own Hermes entry back without undoing the escaped backslashes of a Windows path, so it
-    // takes the entry for the user's: just as untouched, under another name
     ALL.map(() => "unchanged"),
   );
   assert.deepEqual(

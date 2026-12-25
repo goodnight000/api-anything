@@ -12,7 +12,6 @@ import { describeOperation, type OperationDescription } from "./describe.js";
 import { siteOf } from "./domain.js";
 import {
   badSession,
-  bareCall,
   type CallOptions,
   type CallResult,
   call,
@@ -35,6 +34,7 @@ import { accountCookies, home, jsonNames, loadSession, placeholders, type Sessio
 import type { Operation, Request, Site, Trigger } from "./spec.js";
 import { listResolved, loadSite, type Resolved, rememberedTier, siteNotes } from "./store.js";
 import type { StoredCookie } from "./types.js";
+import { bareCall } from "./wall.js";
 
 /** A callable operation and the trigger-page prefixes a host can match against browser URLs. */
 export interface HostOperation {

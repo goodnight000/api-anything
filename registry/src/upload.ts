@@ -48,7 +48,8 @@ const UploadSchema = z.object({
   claim: HASH.optional(),
 });
 
-const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`);
+/** What a body fails on, a line each. */
+export const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`);
 
 /** The operation as the registry keys it: parsed, and without the client's own record of where it came from. */
 export function parseOperation(input: unknown): { op: Operation } | { errors: string[] } {
@@ -81,16 +82,7 @@ export function refusals(site: SiteContext, ops: Operation[]): string[] {
     return [`baseUrl ${site.baseUrl} is not an absolute URL`];
   }
   if (site.domain !== siteOf(host)) return [`domain ${site.domain} is not baseUrl's site ${siteOf(host)}`];
-  const spec = SiteSchema.safeParse({
-    name: site.name,
-    baseUrl: site.baseUrl,
-    displayName: site.displayName,
-    description: site.description,
-    loginCookies: site.loginCookies,
-    pace: site.pace,
-    aliases: site.aliases,
-    operations: ops,
-  });
+  const spec = SiteSchema.safeParse({ ...site, operations: ops });
   if (!spec.success) return issues(spec.error);
   return vetShared(spec.data, site.notes).errors;
 }

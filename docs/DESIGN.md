@@ -159,6 +159,17 @@ Input: the captured exchanges plus one or two example arg sets. Output: an Opera
    and does not carry an example value is refused (an analytics beacon's ack whose echo of the page
    went unrecognized), with a hint to `--pick-request` the data request or learn the document with
    `--html`/`--embedded`; a request picked by id or pinned by `match` is the agent's call.
+   A request whose answer was not read (none came before the run ended, or the browser gave no body for it)
+   cannot be ranked for what it is, and the page's own document, which carries the example values in its
+   address, would win (seen on a slow CI machine: the page was saved with `--extract results`, and every call
+   answered `ok` with no data). So `add` saves nothing, and names that request, when the document was picked, a
+   recipe reads nothing from it, and a script's request that carries an example value (or a value looked up with
+   one) went unread, or when the one `match` pins did. Where a script's own answer was picked and the recipe
+   misses on it, the recipe may as well be wrong: the op is saved with the warning that says so, and a second one
+   names the request that went unread. With neither recipe nor `match` a picked document only warns. A request
+   that failed or that the page cancelled (`Exchange.failed`; a typeahead's last one) is named as that, never as
+   slow. A read whose `--extract` or `--pick` would sit on a page or a text, which neither reads, is refused too,
+   whichever way its request was picked.
    A request that carries no example value but holds one an earlier request that carries them looked up
    (step 3, *derived values*) is a candidate only where nothing else fits: with a recipe that resolves on no
    carrying candidate, the best-ranked such request the recipe resolves on; for a write whose run
@@ -1427,7 +1438,14 @@ hold never sends one more often.
   answers, on a DevTools session of the run's own. The run waits for the network to go quiet, ignoring streams, an endpoint's
   repeats (beacons, polling), requests open over 3 s, and the previous document's requests once the
   page starts a new one (they never finish; their bodies get 2 s); with an op's match it ends soon after that
-  request answers; with no XHR yet it waits up to 2 s more for a deferred one. When the page it
+  request answers; with no XHR yet it waits up to 2 s more for a deferred one. The op's own request is
+  no long poll: with a match, the run waits for one that was sent up to its budget, unless it failed or
+  its page is gone. An `add` with a recipe or a `--match` does the same for the requests that may be the op's (Learning,
+  step 1), but only while none of the answers so far is one the op would be learned from: an answer the recipe reads
+  something in, from a request that neither carries an example value nor was reached by a looked-up one, does not
+  count, and an empty list counts from the best-ranked request alone. After such a late answer the page settles
+  once more, since it may send its data request with an id that answer held. When run 1 used up its time this way,
+  run 2 does not wait again. When the page it
   ended on is a bot challenge's interstitial (a JS challenge that solves itself, often after a second
   or more), it waits up to 15 s for the real document, then waits for its data as before; UI steps
   wait for it the same way before they run, and then up to 5 s for the network to go quiet: a step can
@@ -3169,7 +3187,7 @@ behind the Keychain; storing them less protected than the browser did would undo
   first time a process has a key for a home whose `sealed.json` does not say `migrated`, the existing
   session, capture, snapshot and result files are sealed in place (each keeps its modification time, which
   pruning reads). Each session (and snapshot) is re-read and sealed under the same lock its writers
-  take (`tryLock(sessionFile(site))`), so an update made meanwhile is not lost; `withLock` is re-entrant
+  take (`withLock(sessionFile(site), ..., 1000)`), so an update made meanwhile is not lost; `withLock` is re-entrant
   within a process, so a caller already holding that lock (migration starts inside the first save)
   seals it at once. A session whose lock stays busy for 1 s, or a corrupt or unwritable file, is left
   for the next process or the next `status` (which retries even in a long-lived MCP server), and
@@ -3715,20 +3733,19 @@ independent alternative.
     `wx` and mode 0600 so two first starts keep one token. Tokens are compared as SHA-256 digests
     with `timingSafeEqual`, so the time depends on neither token's length. Any `Origin` not listed
     with `--cors` is refused (403) before auth: a page the user visits can send requests to
-    loopback, and a page has no business with this server. `*` is refused. Bound to loopback, any
-    `Host` other than the loopback names with the port, or `--public-url`'s host, is refused,
-    which blocks DNS rebinding (a page whose domain resolves to 127.0.0.1 still sends its domain
-    as Host). A listed origin's CORS preflight (`OPTIONS`) is answered 204 without the token, as
+    loopback, and a page has no business with this server. `*` is refused. On every bind, any
+    `Host` other than the bind address and the loopback names with the port, or `--public-url`'s
+    host, is refused, which blocks DNS rebinding (a page whose domain resolves to 127.0.0.1 still
+    sends its domain as Host). A listed origin's CORS preflight (`OPTIONS`) is answered 204 without the token, as
     browsers send preflights without credentials; it runs nothing, and the request it clears still
     needs the token. The token file is written whole under a temporary name, mode 0600, then
     linked into place (`linkSync` fails when the file exists, and the start that lost reads the
     winner's), so two first starts keep one token and neither reads a half-written file. The token
     is never printed to stdout; stdout carries exactly one JSON line once the server listens, and
     everything after goes to stderr. Bodies are capped at 1 MB (413).
-  - **The OpenAPI document** is generated per request, from the tools' own zod schemas
-    (`z.toJSONSchema`; a tuple's `prefixItems` is flattened to `items`, the only form many loaders
-    read) and the installed specs. It has one concrete `POST /v1/call/<site>/<op>` path per read,
-    with `operationId` `<site>__<op>` (`[^A-Za-z0-9_]` as `_`, numbered on a collision), `args`
+  - **The OpenAPI document** is generated from the tools' own zod schemas (`z.toJSONSchema`) and the
+    installed specs, and kept until a spec or notes file changes. It has one concrete
+    `POST /v1/call/<site>/<op>` path per read, with `operationId` `<site>__<op>` (`[^A-Za-z0-9_]` as `_`, numbered on a collision), `args`
     typed with `inputSchema(op)` without parameter examples or default values, since they may be
     private. A defaulted argument stays optional and is filled by the server. Answers are
     described by schema.ts, the MCP output schemas'

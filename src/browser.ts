@@ -239,10 +239,10 @@ async function launch(
 /**
  * The Chromium browsers api-anything can drive, in default order (Google Chrome first, then the
  * other Chromium builds people actually run). The list's paths are the standard install
- * locations; a portable install — or any browser outside the list — is named by path through
- * `API_ANYTHING_BROWSER`.
+ * locations, and `win` the one on Windows, under the per-user then per-machine roots; a portable
+ * install — or any browser outside the list — is named by path through `API_ANYTHING_BROWSER`.
  */
-const BROWSERS: { name: string; aliases: string[]; candidates: string[] }[] = [
+const BROWSERS: { name: string; aliases: string[]; candidates: string[]; win?: string }[] = [
   {
     name: "Google Chrome",
     aliases: ["google chrome", "chrome"],
@@ -251,6 +251,7 @@ const BROWSERS: { name: string; aliases: string[]; candidates: string[] }[] = [
       "/opt/google/chrome/chrome",
       "/usr/bin/google-chrome",
     ],
+    win: "Google/Chrome/Application/chrome.exe",
   },
   {
     name: "Brave",
@@ -260,6 +261,7 @@ const BROWSERS: { name: string; aliases: string[]; candidates: string[] }[] = [
       "/opt/brave.com/brave/brave",
       "/usr/bin/brave-browser",
     ],
+    win: "BraveSoftware/Brave-Browser/Application/brave.exe",
   },
   {
     name: "Microsoft Edge",
@@ -269,6 +271,7 @@ const BROWSERS: { name: string; aliases: string[]; candidates: string[] }[] = [
       "/opt/microsoft/msedge/msedge",
       "/usr/bin/microsoft-edge",
     ],
+    win: "Microsoft/Edge/Application/msedge.exe",
   },
   {
     name: "Chromium",
@@ -278,11 +281,13 @@ const BROWSERS: { name: string; aliases: string[]; candidates: string[] }[] = [
       "/usr/bin/chromium",
       "/usr/bin/chromium-browser",
     ],
+    win: "Chromium/Application/chrome.exe",
   },
   {
     name: "Vivaldi",
     aliases: ["vivaldi"],
     candidates: ["/Applications/Vivaldi.app/Contents/MacOS/Vivaldi", "/usr/bin/vivaldi"],
+    win: "Vivaldi/Application/vivaldi.exe",
   },
   {
     name: "Arc",
@@ -291,24 +296,12 @@ const BROWSERS: { name: string; aliases: string[]; candidates: string[] }[] = [
   },
 ];
 
-/** Windows install locations, by key: `<root>\<dir>\<bin>` under the per-user then per-machine roots. */
-const WIN_PATHS: Record<string, { dir: string; bin: string }[]> = {
-  "Google Chrome": [{ dir: "Google/Chrome/Application", bin: "chrome.exe" }],
-  Brave: [{ dir: "BraveSoftware/Brave-Browser/Application", bin: "brave.exe" }],
-  "Microsoft Edge": [{ dir: "Microsoft/Edge/Application", bin: "msedge.exe" }],
-  Chromium: [{ dir: "Chromium/Application", bin: "chrome.exe" }],
-  Vivaldi: [{ dir: "Vivaldi/Application", bin: "vivaldi.exe" }],
-  Arc: [],
-};
-
 /** One browser's installed executable (first that exists), or undefined. */
 function browserBin(e: (typeof BROWSERS)[number]): string | undefined {
   const candidates =
     process.platform === "win32"
-      ? (WIN_PATHS[e.name] ?? []).flatMap(({ dir, bin }) =>
-          [process.env.LOCALAPPDATA, process.env.PROGRAMFILES, process.env["PROGRAMFILES(X86)"]]
-            .filter((d): d is string => !!d)
-            .map((root) => join(root, dir, bin)),
+      ? [process.env.LOCALAPPDATA, process.env.PROGRAMFILES, process.env["PROGRAMFILES(X86)"]].flatMap((root) =>
+          root && e.win ? [join(root, e.win)] : [],
         )
       : e.candidates;
   return candidates.find((p) => existsSync(p));
@@ -948,12 +941,8 @@ export async function clearProfileSite(site: string, profileDir: string, origins
     for (const p of originsIn(ctx).values()) if (inSite.test(new URL(p.origin).hostname)) retire(p);
     const all = new Set([...hosts].flatMap((h) => [`https://${h}`, `http://${h}`]));
     for (const o of origins) {
-      try {
-        const u = new URL(o);
-        if (/^https?:$/.test(u.protocol) && inSite.test(u.hostname)) all.add(u.origin);
-      } catch {
-        /* no address */
-      }
+      const u = URL.parse(o);
+      if (u && /^https?:$/.test(u.protocol) && inSite.test(u.hostname)) all.add(u.origin);
     }
     let page: Page | undefined;
     try {
@@ -1384,7 +1373,6 @@ export interface TriggerOptions {
   steps?: TriggerStep[];
   /** open this page first, then reach `url` by an in-app navigation so SPAs fire their XHRs */
   softFrom?: string;
-  headless?: boolean;
   profileDir: string;
   /**
    * requests it matches are aborted before leaving the browser (in any tab the run opens) and
@@ -1399,6 +1387,11 @@ export interface TriggerOptions {
    * short settle instead of waiting for the whole page to go quiet
    */
   match?: (e: Exchange) => boolean;
+  /**
+   * asked without a `match`, once the page is quiet: whether the run has to go on (up to the budget) for
+   * one of the requests still unanswered (`open`). A request open for a few seconds is given up otherwise.
+   */
+  needs?: (exchanges: Exchange[], open: Exchange[]) => boolean;
   /**
    * whether to accept a confirm() a page of the run shows once its steps run (`step`: the step
    * running, -1 before the first). Without it, and before the steps or after the run, a confirm is
@@ -1674,12 +1667,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   const onDialog = (d: Dialog) => {
     const type = d.type() as SeenDialog["type"];
     const message = d.message();
-    let origin = "null";
-    try {
-      origin = new URL(d.page()?.url() ?? "").origin;
-    } catch {
-      /* no page left */
-    }
+    const origin = URL.parse(d.page()?.url() ?? "")?.origin ?? "null";
     const accepted =
       type === "beforeunload" || (type === "confirm" && acting && !over && !!o.confirm?.({ message, origin, step }));
     dialogs.push({ type, message, origin, step, accepted });
@@ -1745,6 +1733,8 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   const byReq = new Map<Request, Exchange>();
   const reads: Promise<unknown>[] = [];
   const pending = new Map<Request, number>();
+  /** requests no answer will come to: they failed, or their page is gone */
+  const dead = new Set<Exchange>();
   // Resolves when the first page starts its next document: the old one's requests never finish then.
   let navigated = () => {};
   let nextDoc = new Promise<void>((r) => (navigated = r));
@@ -1782,6 +1772,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
       docs.push(ex);
       // A challenge's verify POST, cut off by the reload it triggered, would hold "quiet" and the body reads.
       for (const r of pending.keys()) if (r !== req) pending.delete(r);
+      for (const e of exchanges) if (e !== ex) dead.add(e);
       navigated();
       nextDoc = new Promise<void>((r) => (navigated = r));
     }
@@ -1792,13 +1783,8 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
         () => {},
       ),
     );
-    let endpoint = req.url();
-    try {
-      const u = new URL(endpoint);
-      endpoint = `${req.method()} ${u.origin}${u.pathname}`;
-    } catch {
-      /* keep the raw url */
-    }
+    const u = URL.parse(req.url());
+    const endpoint = u ? `${req.method()} ${u.origin}${u.pathname}` : req.url();
     const n = (hits.get(endpoint) ?? 0) + 1;
     hits.set(endpoint, n);
     if (LONG_LIVED.has(req.resourceType()) || n > REPEATS) return;
@@ -1807,6 +1793,14 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   };
   const onDone = (req: Request) => {
     if (pending.delete(req)) lastActivity = Date.now();
+  };
+  const onFailed = (req: Request) => {
+    const ex = byReq.get(req);
+    if (ex) {
+      dead.add(ex);
+      if (!ex.aborted) ex.failed = req.failure()?.errorText || "failed";
+    }
+    onDone(req);
   };
   /** event streams being read, each to its own bound (stream.ts), and how to stop each one sooner */
   const streamReads: Promise<unknown>[] = [];
@@ -1908,7 +1902,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   const listen = (p: Page) => {
     p.on("request", onRequest);
     p.on("requestfinished", onDone);
-    p.on("requestfailed", onDone);
+    p.on("requestfailed", onFailed);
     p.on("response", onResponse);
     p.on("popup", onPopup);
   };
@@ -1933,7 +1927,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     ctx.on("page", onPage);
     ctx.on("request", onRequest);
     ctx.on("requestfinished", onDone);
-    ctx.on("requestfailed", onDone);
+    ctx.on("requestfailed", onFailed);
     ctx.on("response", onResponse);
   }
 
@@ -1944,13 +1938,16 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     while (Date.now() < end && !quiet()) await sleep(50);
   };
   const answered = () => exchanges.some((e) => o.match!(e) && (e.response || e.aborted));
+  /** sent, and still without an answer that was read; an event stream is read to its own bounds instead */
+  const open = () => exchanges.filter((e) => !e.response && !e.aborted && !dead.has(e) && !streamStops.has(e));
   let dropSocketSends: (() => void) | undefined;
   const waitForData = async () => {
     if (o.match) {
       // The op's own request answering is the signal; then a short settle.
       // A page quiet for a few seconds without it is not going to send it (a login wall, a 404 page).
-      while (Date.now() < deadline && !answered() && !(quiet() && Date.now() - lastActivity > MATCH_GRACE_MS))
-        await sleep(50);
+      // One that sent it and has no answer yet is only slow (a busy machine, an API that takes 4 s).
+      const givenUp = () => quiet() && Date.now() - lastActivity > MATCH_GRACE_MS && !open().some(o.match!);
+      while (Date.now() < deadline && !answered() && !givenUp()) await sleep(50);
       await sleep(o.settleMs ?? 300);
       await idle(3000);
       return;
@@ -1962,6 +1959,13 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
       const end = Math.min(deadline, Date.now() + FIRST_XHR_MS);
       while (Date.now() < end && !exchanges.some((e) => e.resourceType === "xhr" || e.resourceType === "fetch"))
         await sleep(50);
+      await idle();
+    }
+    // An answer that comes late can be what the page needed to send the next request (an id looked up for it).
+    const needed = () => Date.now() < deadline && !!o.needs?.(exchanges, open());
+    while (needed()) {
+      while (needed()) await sleep(50);
+      await sleep(o.settleMs ?? 300);
       await idle();
     }
   };
@@ -2141,6 +2145,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
       for (const [ex, stop] of streamStops) if (o.match && !o.match(ex)) stop();
       await Promise.all(streamReads);
     }
+    for (const e of dead) if (!e.response && !e.aborted) e.failed ??= "its page was left";
     // Tokens an SPA keeps in web storage (not the jar); learning turns a request repeating one into a session: ref.
     const storage = await within(
       page.evaluate(() =>
@@ -2175,7 +2180,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     for (const from of perPage ? [...own] : [ctx]) {
       from.off("request", onRequest);
       from.off("requestfinished", onDone);
-      from.off("requestfailed", onDone);
+      from.off("requestfailed", onFailed);
       from.off("response", onResponse);
     }
     const lift = async () => {
@@ -2223,13 +2228,8 @@ export const atStep = (step: number) => (step < 0 ? "before the steps" : `at ste
  * open, and the dialogs it showed with their answers. Never page text or a cookie or header value.
  */
 export function waitReport(c: CaptureResult): string {
-  let where = c.finalUrl;
-  try {
-    const u = new URL(c.finalUrl);
-    where = u.origin === "null" ? u.protocol + u.pathname : u.origin + u.pathname;
-  } catch {
-    /* kept as it is */
-  }
+  const u = URL.parse(c.finalUrl);
+  let where = u ? (u.origin === "null" ? u.protocol : u.origin) + u.pathname : c.finalUrl;
   if (where.length > 120) where = `${where.slice(0, 120)}...`;
   const w = c.wait;
   const parts = [

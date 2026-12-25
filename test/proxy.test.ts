@@ -310,15 +310,15 @@ describe("site traffic through a local proxy", () => {
   });
 
   test("a direct unpooled response preserves separately set cookies", async () => {
-    const url = `${site.url}/cookies`;
-    for (const input of [url, new Request(url)]) {
-      const res = await siteFetch(input);
-      assert.equal(await res.text(), "ok");
-      assert.deepEqual(res.headers.getSetCookie(), [
-        "first=1; Path=/",
-        "second=2; Expires=Wed, 21 Oct 2030 07:28:00 GMT",
-      ]);
-    }
+    const res = await siteFetch(`${site.url}/cookies`);
+    assert.equal(await res.text(), "ok");
+    assert.deepEqual(res.headers.getSetCookie(), [
+      "first=1; Path=/",
+      "second=2; Expires=Wed, 21 Oct 2030 07:28:00 GMT",
+    ]);
+    const sent = site.hits.length;
+    await assert.rejects(siteFetch(new Request(`${site.url}/cookies`, { method: "POST" })), TypeError);
+    assert.equal(site.hits.length, sent, "a Request is refused, never sent without its method");
   });
 
   test("direct, pooled and proxied responses reject a missing gzip trailer and leave other encodings alone", async () => {

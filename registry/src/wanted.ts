@@ -3,10 +3,7 @@
  * teach it. A demand domain came from someone's search, so only a clean registrable domain gets a page,
  * and it is escaped like any spec string.
  */
-import { cleanDomain } from "../../src/vet.js";
 import { command, esc, layout, plural } from "./pages.js";
-
-export { cleanDomain };
 
 /** Networks that must have asked before a wanted page is listed for search engines: one is too thin. */
 export const WANTED_INDEX_NETWORKS = 2;

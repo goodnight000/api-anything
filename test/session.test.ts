@@ -21,7 +21,6 @@ import {
   safeName,
   saveSession,
   signInCookies,
-  tryLock,
   withLock,
 } from "../src/session.js";
 import { openReadWrite } from "../src/sqlite.js";
@@ -371,16 +370,12 @@ test("withLock: another live process's lock blocks it, it throws LockBusy withou
       (e: unknown) => e instanceof LockBusy && e.message.includes(file) && /^retry/.test(e.next),
     );
     assert.equal(ran, false, "no unlocked fallback");
-    assert.equal(
-      tryLock(file, () => "ran", 100),
-      undefined,
-    );
   } finally {
     await kill(child);
   }
-  assert.deepEqual(
-    tryLock(file, () => "ran", 0),
-    { value: "ran" },
+  assert.equal(
+    withLock(file, () => "ran", 0),
+    "ran",
     "a killed holder's lock is free with no wait: no age, no pid",
   );
   // a lock file only, 0600, and no journal beside it
@@ -407,7 +402,7 @@ test("withLock: a waiter gets the lock once its holder is killed", async () => {
 test("withLock: re-entrant in one process, released when fn throws, and connections in one process exclude each other", async () => {
   const file = join(mkdtempSync(join(tmpdir(), "aa-lock-")), "writes.json");
   assert.equal(
-    withLock(file, () => withLock(file, () => tryLock(file, () => "inner", 0)?.value)),
+    withLock(file, () => withLock(file, () => withLock(file, () => "inner", 0))),
     "inner",
   );
   assert.throws(() =>
@@ -416,9 +411,9 @@ test("withLock: re-entrant in one process, released when fn throws, and connecti
     }),
   );
   // a lock left held by the throw would make this connection busy
-  assert.deepEqual(
-    tryLock(file, () => 1, 0),
-    { value: 1 },
+  assert.equal(
+    withLock(file, () => 1, 0),
+    1,
   );
   const a = openReadWrite(lockPath(file));
   const b = openReadWrite(lockPath(file));
