@@ -108,8 +108,8 @@ consecutive runs. An op listed there has a stale example (replace it with a curr
 the site's own search or list op) or is broken (repair it with `heal`, or re-add it).
 
 To release, a maintainer bumps `version` in `package.json`, and to match it in `server.json` (both
-places) and `.claude-plugin/plugin.json` (`test/distribution.test.ts` fails until they agree), in a
-pull request, merges it once CI is green, then tags that commit and pushes the tag (`git tag -a v0.4.0 -m "api-anything 0.4.0" &&
+places), `.claude-plugin/plugin.json` and `gemini-extension.json` (`test/distribution.test.ts` fails
+until they agree), in a pull request, merges it once CI is green, then tags that commit and pushes the tag (`git tag -a v0.4.0 -m "api-anything 0.4.0" &&
 git push origin v0.4.0`). `.github/workflows/release.yml` publishes it to npm through trusted
 publishing: no npm token exists, and the package carries provenance. The same run then lists
 `server.json` on the official MCP Registry ([docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)). Running

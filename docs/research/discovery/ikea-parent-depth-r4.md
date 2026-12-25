@@ -14,7 +14,7 @@ Paired learning and zero-issue candidate preflight were retained from parent rou
 | B | `https://www.ikea.com/us/en/cat/cube-storage-55012/` | `cmvq2gnn036f5ea:1` |
 | C | `https://www.ikea.com/us/en/cat/wall-shelves-10398/` | `cmvq3kw4nbf3eb8:1` |
 
-The existing exact-document helper captured real browser GETs and aborted other requests. This is not hydrated GUI proof. Capture/body hashes and provenance are in [round 2](ikea-parent-depth-r2.md) and [round 3](ikea-parent-depth-r3.md). This round reused all captures and launched no browser.
+The existing exact-document helper captured real browser GETs and aborted other requests. This is not hydrated GUI proof. This round reused the captures of earlier rounds and launched no browser.
 
 For independently grounded unseen C, the audit read visible heading product links and labels, cross-checked names with card attributes and each URL with its literal product identifier, then compared all four claimed fields on all 24 rows with the stored-template tier-1 result. Every row matched exactly. The answer is LACK-led Wall shelves, distinct from BILLY-led bookcases and KALLAX-led cube storage. No source-field normalization or numeric identifier assumption was introduced.
 

@@ -18,7 +18,7 @@ and listed its tools.
 | Vercel AI SDK (TypeScript) | [examples/vercel-ai-sdk.mjs](../examples/vercel-ai-sdk.mjs) | `npm install ai @ai-sdk/mcp @ai-sdk/anthropic` |
 | LangChain.js | [examples/langchain.mjs](../examples/langchain.mjs) | `npm install langchain @langchain/anthropic @langchain/mcp-adapters @langchain/core @langchain/langgraph` |
 | OpenAI Agents SDK (Python) | [examples/openai-agents.py](../examples/openai-agents.py) | `pip install openai-agents` |
-| Python client over HTTP (`api-anything serve`): LangChain/LangGraph, OpenAI Agents SDK, any framework that takes a JSON Schema | [examples/python-agent.py](../examples/python-agent.py), [PYTHON.md](PYTHON.md) | `pip install openai-agents "git+https://github.com/goodnight000/api-anything#subdirectory=python"` |
+| Python client over HTTP (`api-anything serve`): LangChain/LangGraph, OpenAI Agents SDK, any framework that takes a JSON Schema | [examples/integrations/openai-agents-sdk](../examples/integrations/openai-agents-sdk), [PYTHON.md](PYTHON.md) | `pip install openai-agents "git+https://github.com/goodnight000/api-anything#subdirectory=python"` |
 | Mastra | [examples/integrations/mastra](../examples/integrations/mastra) | `npm install @mastra/core @mastra/mcp` |
 | CrewAI | [examples/integrations/crewai](../examples/integrations/crewai) | `pip install "crewai[anthropic]" "crewai-tools[mcp]"` |
 | LlamaIndex | [examples/integrations/llamaindex](../examples/integrations/llamaindex) | `pip install llama-index-core llama-index-tools-mcp llama-index-llms-openai` |
@@ -34,7 +34,7 @@ real call through the framework's tool objects with no model and no key. Each ex
 ANTHROPIC_API_KEY=... node examples/vercel-ai-sdk.mjs "What does Goodreads rate Piranesi?"
 ANTHROPIC_API_KEY=... node examples/langchain.mjs "Top Hacker News stories about sqlite"
 OPENAI_API_KEY=... python examples/openai-agents.py "What does Goodreads rate Piranesi?"
-OPENAI_API_KEY=... python examples/python-agent.py "Top Hacker News stories about sqlite"
+OPENAI_API_KEY=... python examples/integrations/openai-agents-sdk/agent.py "Top Hacker News stories about sqlite"
 ```
 
 The Python client ([PYTHON.md](PYTHON.md) says how to install it) starts the server itself and gives each operation a
@@ -44,8 +44,8 @@ LangChain and the OpenAI Agents SDK. It also writes typed modules for a site's o
 
 ## The tools
 
-The server serves `find_sites`, `list_operations`, `call_operation`, `call_batch`, `get_job`,
-`get_result`, `site_status`, `learn_site`, `list_sites` and `login`. `call_write_operation` exists
+The server serves `find_context`, `find_sites`, `list_operations`, `call_operation`, `call_batch`,
+`get_job`, `get_result`, `site_status`, `learn_site`, `list_sites` and `login`. `call_write_operation` exists
 only on a server started with `mcp --allow-writes`. [QUICKSTART.md](QUICKSTART.md#the-tools-an-agent-gets)
 says what each one does. A framework may rename them: LangChain's MCP adapters 2 prefix each with
 the server's name (`api-anything_find_sites`).

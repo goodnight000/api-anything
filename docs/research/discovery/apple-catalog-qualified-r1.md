@@ -74,3 +74,5 @@ Three local nonzero outcomes occurred. The tentative B selector returned `drift`
 Manifest SHA-256: `a70ac33d3af5979becc9dc1825558e4a852c3ff0b18d0f63936f79baf9976e6f`.
 
 The relevant state controls contained no Apple stop, and provider cooldown was already expired. No new Apple origin-control stop was observed. `cleanup.json` at 18:24:15 UTC found no owned Node/browser process and no global browser mutex. Owned fixture servers had exited. No unrelated process, browser, server, profile or mutex was stopped/deleted. Ignored evidence is retained. Parent integrated gates and counting are the only outstanding acceptance steps.
+
+The catalog pages also link three comparison pages that were not opened: https://www.apple.com/iphone/compare/, https://www.apple.com/ipad/compare/ and https://www.apple.com/mac/compare/.

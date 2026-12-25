@@ -9,7 +9,7 @@ with `claude-opus-5-5`. Everything was read-only.
 ## The explorer
 
 The explorer isn't a crawler. It's a way of working, written into the
-[skill](../../skills/api-anything/SKILL.md#turning-a-site-into-an-api-intent-first), plus one
+[skill](../../skills/api-anything/references/authoring.md), plus one
 deterministic tool:
 
 1. **Clarify the intent.** Which questions will the user ask, which inputs change, which fields

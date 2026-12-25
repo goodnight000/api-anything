@@ -4,7 +4,7 @@ Status: ISSUES for research preparation. Public product pages are grounded for L
 
 Research date: 2026-10-26 UTC. Only the remote `tools.mcp__codex_apps__search_service_web_run` tool accessed websites. No local browser, capture, network command, API replay, login, cookie import, site write, nested agent, source/dependency/shared-state edit, commit or publication occurred. Only this report was written; no raw evidence was saved.
 
-Read `AGENTS.md`, `bench/discovery/README.md`, the discovery index, `next-candidates.md`, `apparel-r1.md`, `beauty-source-prep-r1.md`, and the relevant entries in `bench/discovery/state.json`. Current state assigns these two sites to this batch. Home Depot remains stopped after its previously recorded 403; it was not researched. Browser admission remains deferred and belongs to the parent. This worker made only inexpensive local reads and one report write, without claiming a host-wide resource guarantee.
+Read `AGENTS.md`, `bench/discovery/README.md`, the discovery index, the list of next candidates of that date, `apparel-r1.md`, `beauty-source-prep-r1.md`, and the relevant entries in `bench/discovery/state.json`. Current state assigns these two sites to this batch. Home Depot remains stopped after its previously recorded 403; it was not researched. Browser admission remains deferred and belongs to the parent. This worker made only inexpensive local reads and one report write, without claiming a host-wide resource guarantee.
 
 ## Evidence meaning
 

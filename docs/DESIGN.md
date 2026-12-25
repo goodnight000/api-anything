@@ -1825,9 +1825,6 @@ being skipped).
 
 ## Outbound proxy (`proxy.ts`)
 
-New in 0.5.0. 0.4.0 and earlier ignore `API_ANYTHING_PROXY` and
-`API_ANYTHING_NO_PROXY` and connect directly. Check `api-anything --version`.
-
 For networks that require a proxy, corporate egress, and `serve` behind an egress gateway. It is
 not a way past a bot wall: a wall seen through a proxy still answers `blocked`, as without one.
 
@@ -2192,9 +2189,8 @@ would leave it under a session that did not make it. The next call keeps its own
 its account cookie with every answer therefore keeps nothing. No arg, cookie or value is written in
 a name.
 The answer can hold the user's own data: each file is 0600 in a 0700 directory, every read and write
-of one goes through a single pair of helpers (where sealing private files at rest belongs: pending,
-see the at-rest sealing of sessions and captures), and a file nobody read or wrote for 30 days is
-removed (checked at most hourly on a write). An answer over 16 MiB is not kept. Nothing is kept by
+of one goes through a single pair of helpers, which seal it as sessions and captures are sealed, and a
+file nobody read or wrote for 30 days is removed (checked at most hourly on a write). An answer over 16 MiB is not kept. Nothing is kept by
 default: a plain call writes none.
 - `maxAgeMs` (CLI `--max-age 30s|10m|2h|1d`; MCP `call_operation` and `call_batch`; the host's
   `callPlanned`): when the cache entry is at most that old, was answered by the same effective op
@@ -2355,41 +2351,9 @@ localhost server that counts connections and runs each path with local-only on: 
 
 **The catalog's requests to a site.** The service never calls a site for an install: every call runs
 on the user's machine, from its address and with its sessions, which is what lets the ladder reach sites
-that block datacenters. There are two exceptions, and neither calls for an install: the registry's
-replay of a missing clean replay (below), and a visitor's try (`GET /v1/try/:site/:op`,
-`registry/src/try.ts`; docs/REGISTRY.md "Trying an op from the catalog"), so that someone without Node 22
-can see what an op answers before installing. It is narrow on purpose, because each try is a request the
-catalog sends in its own name from Cloudflare's addresses: only ops in a list in the code (a few bundled
-public reads of harmless data), and only as reviewed in the repo's `sites/`, built into the Worker, never
-the version the registry serves (anyone can upload a version under an allowlisted name and get it
-promoted); only a GET at `minTier` 1 with no `cookie:`/`session:` ref, no lookup and no `public` names,
-passing `vetShared`; every request, each redirect hop included, to the op's exact origin (https, port
-443) or an origin listed beside it, at most 2 redirects; only the op's literal headers and an empty jar,
-never anything of the visitor's request; limits per network and per day, a daily total that each hop
-takes from, an 8 s timeout, a 1 MB cap, and a 10-minute cache.
-It reuses `buildRequest`, `judge` and `capOutput`, so its answer is a `CallResult` (with `via:
-"catalog-try"`). The Worker var `TRY_ENABLED` turns it off without a code change. A try reports nothing:
-it says how the site answers Cloudflare, not an install, so it counts toward no promotion.
-
-**The registry's replay of a missing clean replay.** The other request the Worker sends
-(`registry/src/replay.ts`; docs/REGISTRY.md "Replaying a skipped clean replay") supplies evidence an
-upload lacked: a version held for review for one reason, `its clean replay was skipped, not ok`, from a
-client older than the one that runs the replay itself (Publish, below) or one that could not run it then.
-The every-minute cron replays a few such versions once each through try's sender (`fetchCapped`) and its
-guards (`sendRefusal`: a plain GET at `minTier` 1 with no ref, lookup or `public` name, learned signed
-out, https on port 443 to a public host on its site's domain; every redirect hop to the op's own origin;
-the timeout, the size cap and the day's total of sends), with the op's published examples. It asks the
-review rules again as they stand, with an ok replay: a version they would hold for anything else, one
-with no example for a required param, or one that is no plain GET is marked `unreplayable` and never
-tried, which counts as no attempt. An ok answer the op's recipe extracts something from makes the
-version a candidate, removes the reason and adds `registryReplay: {at, outcome}` to its evidence, the
-uploader's `cleanReplay` left as sent; anything else leaves it in review, and a version is tried at most
-3 times, a day apart at least. The attempt is counted before the send, as a claim: only while the version
-is still in review with the attempts and time the queue read saw (D1's `meta.changes` is 1), else
-nothing is sent. Only an attempt that sent no request is taken back, so a refused redirect hop still
-counts. It is no report: it counts toward no promotion and never makes a version live, and `last_ok_at`
-stays unset; the daily archive counts a version it promoted from the promotion (`replayed_at`), as it
-counts a fresh upload from the upload. Off whenever `TRY_ENABLED` is.
+that block datacenters. The Worker sends two requests of its own, a visitor's try and a replay of an
+upload that lacked one. Neither counts as a report. docs/REGISTRY.md has their rules, under "Trying an op
+from the catalog" and "Replaying a skipped clean replay".
 
 **The one question, asked once.** A plugin install, `claude mcp add` or `npm -g` never runs setup, so
 `learn_site` asks the same question the first time it reaches the share step (the holdout answered and
@@ -3015,11 +2979,10 @@ or whose literal (outside `{param}`s) is random-looking; add's save and `export`
   go into the jar only, and reach the attached browser's tabs from there (see "Attached browser").
   With `API_ANYTHING_CDP_SESSIONS=user` nothing is put into the browser either: tier 1 sends the
   jar, and tiers 2 and 3 of the user's own specs send what the browser itself holds.
-- With `API_ANYTHING_PROXY` set (new in 0.5.0), `--window` opens Chrome through the proxy, so the session comes from
+- With `API_ANYTHING_PROXY` set, `--window` opens Chrome through the proxy, so the session comes from
   the address calls will use (some sites bind a session to it). Cookies imported from the everyday
   browser came from the user's own address, so a proxied call may answer `auth` there; `--window`
-  is then the way. 0.4.0 and earlier ignore the proxy variables and connect directly; check
-  `api-anything --version`.
+  is then the way.
 - `--window` opens a visible browser window on api-anything's profile for a by-hand sign-in (an
   independent session); with `API_ANYTHING_CDP` set, a tab of api-anything's own context in the
   attached browser instead (see "Attached browser"); with `API_ANYTHING_CDP_SESSIONS=user` it opens
@@ -3475,7 +3438,7 @@ independent alternative.
   `nextCall.tool`) only for a site the user imported; for any other it says to ask the user to run
   `api-anything login <site>` in a terminal (their browser's cookies, no password) or `--window`, and
   `nextCall` names no tool, rather than a step that would only fail. A `blocked` result's window mode
-  needs no import and keeps the tool. MCP cannot create operations: capture and add are CLI only.
+  needs no import and keeps the tool. Learning a write, `capture` and `add` are CLI only.
   - **Context graph** (`context.ts`, `graph.ts`, `docs/CONTEXT.md`): `find_context` answers a task in
     one local call. A deterministic graph over every installed spec holds sites, domains, ops, params,
     returned fields and a few shared topic words, with typed edges labelled `declared`, `observed`,
@@ -3505,7 +3468,7 @@ independent alternative.
     `get_job` and `site_status` are read-only, idempotent and closed-world (`find_sites` is read-only and open-world); `login` changes the local session,
     never the site (not read-only, not destructive, idempotent: a repeat joins the first). Every
     tool sets all four hints, since the spec's defaults for an unset one are the pessimistic ones.
-    The split costs a second tool name; the package was not published with the single tool.
+    The split costs a second tool name.
   - `list_operations` gives each op its `returns`, an `inputSchema` (a JSON Schema object of its
     args: `type`, `enum`, `minimum`/`maximum`, `pattern` anchored as `^(?:p)$` since a spec's
     pattern matches the whole value, `default`, `examples`, the format `hint` in `description`,
@@ -3523,9 +3486,8 @@ independent alternative.
     `<site>__<op>` (any character outside `[A-Za-z0-9_-]` becomes `_`), taking the op's args
     directly with its `inputSchema` and a read's or a write's hints; writes only with
     `--allow-writes`. The model calls it without `list_operations` first, at about 200 tokens of
-    tool list per op, sent with every request (the five meta-tools are about 950; goodreads' five
-    ops add about 1,000, all 25 bundled ops about 5,700; those counts predate output schemas, which
-    add more for a client that shows them to its model: see Output schemas), which is why it is opt-in. A name is at most 40 characters (Gemini
+    tool list per op, sent with every request (output schemas add more for a client that shows them to
+    its model: see Output schemas), which is why it is opt-in. A name is at most 40 characters (Gemini
     CLI cuts `mcp_<server>_<tool>` past 63, and Cursor is reported to drop a tool whose server and
     tool names pass 60); a longer one is cut and ends in 8 hex characters of a hash of the whole,
     so two stay distinct. The description is the op's, the keys its items carry, and where its
