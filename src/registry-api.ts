@@ -3,8 +3,8 @@
  * and answers. docs/REGISTRY.md says why. Both sides import these types; neither adds a field the other
  * does not read without making it optional.
  */
-import { getAt } from "./codec.js";
-import type { Operation, Request } from "./spec.js";
+import { operationNameOf } from "./match.js";
+import type { Operation } from "./spec.js";
 
 /** Production registry; API_ANYTHING_REGISTRY overrides it (https, or http to this machine for tests). */
 export const REGISTRY_API = "https://api-anything-registry.forth-site.workers.dev";
@@ -318,38 +318,6 @@ export function versionHashText(site: string, operation: Operation): string {
   return `${site}\n${canonical(operation.response ? { ...operation, response } : operation)}`;
 }
 
-const GQL_NAME = /(?:^|\})\s*(?:query|mutation|subscription)\s+([A-Za-z_]\w*)/;
-const NAME_AT = [
-  ["body", "json:/operationName"],
-  ["body", "json:/0/operationName"],
-  ["form:fb_api_req_friendly_name"],
-  ["form:operationName"],
-  ["query:operationName"],
-  ["header:x-fb-friendly-name"],
-];
-const DOCUMENT_AT = [["body", "json:/query"], ["body", "json:/0/query"], ["form:query"], ["query:query"]];
-
-/** The GraphQL operation name a request carries, read as learn.ts `operationNameOf` reads it (the Worker cannot import learn.ts). */
-function nameOf(req: Request): string | undefined {
-  const read = (at: string[]) => {
-    try {
-      return getAt(req, at);
-    } catch {
-      return undefined;
-    }
-  };
-  for (const at of NAME_AT) {
-    const v = read(at);
-    if (typeof v === "string" && v) return v;
-  }
-  for (const at of DOCUMENT_AT) {
-    const v = read(at);
-    const m = typeof v === "string" ? GQL_NAME.exec(v) : null;
-    if (m) return m[1];
-  }
-  return undefined;
-}
-
 // a slot's last step at a field that names the operation, and at the document or whole body that can
 const FILLS_NAME =
   /^(json:(\/\d+)?\/operationName|(form|query)(\[\d+\])?:(operationName|fb_api_req_friendly_name)|header:x-fb-friendly-name)$/i;
@@ -365,7 +333,7 @@ const FILLS_DOCUMENT = /^(body|b64|json:(\/\d+)?(\/query)?|(form|query)(\[\d+\])
 export function requestSig(op: Pick<Operation, "request" | "slots" | "match">): string {
   const method = op.request.method.toUpperCase();
   const last = op.slots.map((s) => s.at.at(-1) ?? "");
-  const stored = nameOf(op.request);
+  const stored = operationNameOf(op.request);
   const name =
     last.some((st) => FILLS_NAME.test(st)) || (stored !== undefined && last.some((st) => FILLS_DOCUMENT.test(st)))
       ? "*"

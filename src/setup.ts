@@ -299,6 +299,25 @@ function readJsonFile(file: string): Record<string, unknown> {
 const entryIn = (cfg: Record<string, unknown>, key = "mcpServers") =>
   (cfg[key] as Record<string, Current> | undefined)?.[NAME];
 
+/**
+ * Write an agent's config file with api-anything's entry in it, the file as it was kept beside it, or on a
+ * dry run only say so. `had`: whether an entry was there; `entry`: the one it now has.
+ */
+function edited(agent: Agent, file: string, w: Write, had: boolean, entry: Current, text: string): AgentResult {
+  if (w.dryRun) return { agent, mcp: had ? "would update" : "would add", via: "file", file };
+  const saved = backup(file);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+  return {
+    agent,
+    mcp: had ? "updated" : "added",
+    via: "file",
+    file,
+    ...pinnedOf(entry),
+    ...(saved ? { backup: saved } : {}),
+  };
+}
+
 /** A server entry in a JSON config (Claude Code's ~/.claude.json, Cursor, Claude Desktop, Gemini CLI, VS Code). */
 function jsonServer(
   agent: Agent,
@@ -311,25 +330,15 @@ function jsonServer(
   const cur = entryIn(cfg, key);
   const how = existing(cur, entry, w);
   if (cur && how !== "update") return left(agent, file, cur, how!);
-  if (w.dryRun) return { agent, mcp: cur ? "would update" : "would add", via: "file", file };
-  const saved = backup(file);
   const servers = (cfg[key] as Record<string, unknown> | undefined) ?? {};
-  mkdirSync(dirname(file), { recursive: true });
   let next: Current = entry;
   if (cur) {
     const { run, path } = change(cur, entry, w);
     const env = cur.env && typeof cur.env === "object" ? (cur.env as Record<string, unknown>) : {};
     next = { ...cur, ...run, ...(path ? { env: { ...env, PATH: path } } : {}) };
   }
-  writeFileSync(file, `${JSON.stringify({ ...cfg, [key]: { ...servers, [NAME]: next } }, null, 2)}\n`);
-  return {
-    agent,
-    mcp: cur ? "updated" : "added",
-    via: "file",
-    file,
-    ...pinnedOf(next),
-    ...(saved ? { backup: saved } : {}),
-  };
+  const text = `${JSON.stringify({ ...cfg, [key]: { ...servers, [NAME]: next } }, null, 2)}\n`;
+  return edited(agent, file, w, !!cur, next, text);
 }
 
 /**
@@ -435,8 +444,6 @@ function codexServer(w: Write): AgentResult {
   const how = existing(cur, want, w);
   if (cur && how !== "update") return left("codex", file, cur, how!);
   if (cur) {
-    if (w.dryRun) return { agent: "codex", mcp: "would update", via: "file", file };
-    const saved = backup(file);
     const t = codexTable(text)!;
     const run = change(cur, want, w).run!;
     // these two lines only: env and every other key of the table stay
@@ -444,24 +451,13 @@ function codexServer(w: Write): AgentResult {
       command: JSON.stringify(run.command),
       args: tomlArgs(run.args),
     });
-    writeFileSync(file, text.slice(0, t.start) + body + text.slice(t.end));
-    return {
-      agent: "codex",
-      mcp: "updated",
-      via: "file",
-      file,
-      ...pinnedOf(run),
-      ...(saved ? { backup: saved } : {}),
-    };
+    return edited("codex", file, w, true, run, text.slice(0, t.start) + body + text.slice(t.end));
   }
   if (startable("codex"))
     return viaCli("codex", file, "codex", ["mcp", "add", NAME, "--", want.command, ...want.args], w);
-  if (w.dryRun) return { agent: "codex", mcp: "would add", via: "file", file };
-  const saved = backup(file);
-  mkdirSync(dirname(file), { recursive: true });
   const table = `[mcp_servers.${NAME}]\ncommand = ${JSON.stringify(want.command)}\nargs = ${tomlArgs(want.args)}\n`;
-  writeFileSync(file, `${text}${text && !text.endsWith("\n") ? "\n" : ""}${text ? "\n" : ""}${table}`);
-  return { agent: "codex", mcp: "added", via: "file", file, ...pinnedOf(want), ...(saved ? { backup: saved } : {}) };
+  const gap = `${text && !text.endsWith("\n") ? "\n" : ""}${text ? "\n" : ""}`;
+  return edited("codex", file, w, false, want, `${text}${gap}${table}`);
 }
 
 function claudeCodeServer(w: Write): AgentResult {
@@ -575,28 +571,15 @@ function hermesServer(w: Write): AgentResult {
   const how = existing(cur, entry, w);
   if (cur && how !== "update") return left("hermes", file, cur, how!);
   if (cur) {
-    if (w.dryRun) return { agent: "hermes", mcp: "would update", via: "file", file };
-    const saved = backup(file);
     const span = hermesSpan(text)!;
     const { run, path } = change(cur, entry, w);
     let body = text.slice(span.start, span.end);
     if (run) body = setLines(body, ":", { command: JSON.stringify(run.command), args: JSON.stringify(run.args) });
     if (path) body = withYamlPath(body, path);
-    writeFileSync(file, text.slice(0, span.start) + body + text.slice(span.end));
-    return {
-      agent: "hermes",
-      mcp: "updated",
-      via: "file",
-      file,
-      ...pinnedOf(run ?? cur),
-      ...(saved ? { backup: saved } : {}),
-    };
+    return edited("hermes", file, w, true, run ?? cur, text.slice(0, span.start) + body + text.slice(span.end));
   }
   if (!plainServers(text))
     return { agent: "hermes", mcp: "printed", via: "file", file, entry: hermesEntryLines(entry).join("\n") };
-  if (w.dryRun) return { agent: "hermes", mcp: "would add", via: "file", file };
-  const saved = backup(file);
-  mkdirSync(dirname(file), { recursive: true });
   const lines = hermesEntryLines(entry);
   const block = /^mcp_servers\s*:[ \t]*(?:#.*)?$/m.exec(text);
   let next: string;
@@ -608,8 +591,7 @@ function hermesServer(w: Write): AgentResult {
   } else {
     next = `${text}${text && !text.endsWith("\n") ? "\n" : ""}${text ? "\n" : ""}mcp_servers:\n${lines.join("\n")}\n`;
   }
-  writeFileSync(file, next);
-  return { agent: "hermes", mcp: "added", via: "file", file, ...pinnedOf(entry), ...(saved ? { backup: saved } : {}) };
+  return edited("hermes", file, w, false, entry, next);
 }
 
 function server(agent: Agent, w: Write): AgentResult {

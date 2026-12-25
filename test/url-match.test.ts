@@ -265,6 +265,13 @@ test("host, scheme, slash, extra query and fragment", () => {
   assert.deepEqual(at("https://app.shop.example/", s), []);
 });
 
+test("a literal query value that does not percent-decode still reads its pluses as spaces", () => {
+  const s = siteOf("s", "https://shop.example", [
+    { name: "sale", trigger: "https://shop.example/search?tag=100%+off&q={q}", params: [{ name: "q" }] },
+  ]);
+  assert.deepEqual(at("https://shop.example/search?tag=100%+off&q=tea", s), ['sale{"q":"tea"}']);
+});
+
 test("encoded values, slashes and unicode are decoded once", () => {
   const s = siteOf("s", "https://docs.example", [
     { name: "tag", trigger: "https://docs.example/tag/{t}", params: [{ name: "t" }] },

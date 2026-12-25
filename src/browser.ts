@@ -41,6 +41,7 @@ import {
   userSessions,
 } from "./attach.js";
 import { botWall } from "./classify.js";
+import { escapeRe } from "./extract.js";
 import { bodyOver, decodeBody, MAX_BODY_BYTES } from "./http.js";
 import { claim, lockPath } from "./lock.js";
 import { browserProxy, proxied } from "./proxy.js";
@@ -661,16 +662,7 @@ async function cookiesFor(ctx: BrowserContext, page: Page, urls: string[]): Prom
   const cdp = await ctx.newCDPSession(page);
   try {
     const { cookies } = await cdp.send("Network.getCookies", { urls });
-    return cookies.map((c) => ({
-      name: c.name,
-      value: c.value,
-      domain: c.domain,
-      path: c.path,
-      expires: c.session ? -1 : c.expires,
-      httpOnly: c.httpOnly,
-      secure: c.secure,
-      sameSite: c.sameSite,
-    }));
+    return cookies.map((c) => toStored({ ...c, expires: c.session ? -1 : c.expires }));
   } finally {
     void cdp.detach().catch(() => {});
   }
@@ -702,7 +694,7 @@ interface Carry {
 const carrying = new WeakMap<BrowserContext, Map<string, Carry>>();
 
 /** A registrable domain and every host under it, as a cookie's domain names one. */
-const under = (site: string) => new RegExp(`(^|\\.)${site.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+const under = (site: string) => new RegExp(`(^|\\.)${escapeRe(site)}$`);
 
 /**
  * Put into api-anything's context of an attached browser what a run may carry, and nothing else of
@@ -801,11 +793,16 @@ export async function forgetAttachedSite(site: string): Promise<void> {
   await ctx.clearCookies({ domain: under(s) });
 }
 
-/** What a call that saw an attached browser go away throws: the reason first, of the same kind. */
-function lost(e: unknown, before: number): unknown {
-  if (losses === before || e instanceof AttachError) return e;
-  const message = `the attached browser (API_ANYTHING_CDP) went away during the call: ${firstLine(e)}`;
-  return e instanceof PageUnreachable ? new PageUnreachable(message) : new Error(message);
+/** `run`, whose failure says so first when an attached browser went away meanwhile, in an error of the same kind. */
+async function notingLoss<T>(run: () => Promise<T>): Promise<T> {
+  const before = losses;
+  try {
+    return await run();
+  } catch (e) {
+    if (losses === before || e instanceof AttachError) throw e;
+    const message = `the attached browser (API_ANYTHING_CDP) went away during the call: ${firstLine(e)}`;
+    throw e instanceof PageUnreachable ? new PageUnreachable(message) : new Error(message);
+  }
 }
 
 /**
@@ -852,7 +849,8 @@ export async function closeIdleBrowser(): Promise<void> {
   }
 }
 
-const toStored = (c: Cookie): StoredCookie => ({
+/** A browser's cookie with the fields a jar keeps, and no other. */
+const toStored = (c: StoredCookie): StoredCookie => ({
   name: c.name,
   value: c.value,
   domain: c.domain,
@@ -865,11 +863,8 @@ const toStored = (c: Cookie): StoredCookie => ({
 
 /** Of `cookies`, those of url's site: its registrable domain and every host under it. */
 function ofSite<C extends { domain: string }>(cookies: C[], url: string): C[] {
-  const site = siteOf(new URL(url).hostname);
-  return cookies.filter((c) => {
-    const d = c.domain.replace(/^\./, "");
-    return d === site || d.endsWith(`.${site}`);
-  });
+  const inSite = under(siteOf(new URL(url).hostname));
+  return cookies.filter((c) => inSite.test(c.domain));
 }
 
 const siteCookies = (cookies: Cookie[], url: string): StoredCookie[] => ofSite(cookies, url).map(toStored);
@@ -909,14 +904,9 @@ export async function profileCookies({
 
 // Playwright wants a domain that starts with a dot or an exact host; a leading-dot domain plus path is safe.
 const toPlaywright = (c: StoredCookie) => ({
-  name: c.name,
-  value: c.value,
-  domain: c.domain,
+  ...toStored(c),
   path: c.path || "/",
   expires: c.expires > 0 ? c.expires : undefined,
-  httpOnly: c.httpOnly,
-  secure: c.secure,
-  sameSite: c.sameSite,
 });
 
 /** Put imported cookies into api-anything's own Chrome profile, so tier 2/3 and heals are logged in too. */
@@ -945,23 +935,22 @@ export async function clearProfileSite(site: string, profileDir: string, origins
   const release = hold();
   try {
     const ctx = await openBrowser({ profileDir });
-    const esc = site.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const under = new RegExp(`(^|\\.)${esc}$`);
+    const inSite = under(site);
     const hosts = new Set(
       isIP(site.replace(/^\[|\]$/g, "")) || site.startsWith("www.") ? [site] : [site, `www.${site}`],
     );
     for (const c of await ctx.cookies()) {
       const host = c.domain.replace(/^\./, "").toLowerCase();
-      if (under.test(host)) hosts.add(host);
+      if (inSite.test(host)) hosts.add(host);
     }
-    await ctx.clearCookies({ domain: under });
+    await ctx.clearCookies({ domain: inSite });
     // a page loaded while signed in may still show and use what it was given
-    for (const p of originsIn(ctx).values()) if (under.test(new URL(p.origin).hostname)) retire(p);
+    for (const p of originsIn(ctx).values()) if (inSite.test(new URL(p.origin).hostname)) retire(p);
     const all = new Set([...hosts].flatMap((h) => [`https://${h}`, `http://${h}`]));
     for (const o of origins) {
       try {
         const u = new URL(o);
-        if (/^https?:$/.test(u.protocol) && under.test(u.hostname)) all.add(u.origin);
+        if (/^https?:$/.test(u.protocol) && inSite.test(u.hostname)) all.add(u.origin);
       } catch {
         /* no address */
       }
@@ -1553,14 +1542,7 @@ function requestBody(req: Request): string | undefined {
 }
 
 /** Load the trigger in the browser and return every exchange it caused, with bodies and cookies. */
-export async function runTrigger(o: TriggerOptions): Promise<CaptureResult> {
-  const before = losses;
-  try {
-    return await trigger(o);
-  } catch (e) {
-    throw lost(e, before);
-  }
-}
+export const runTrigger = (o: TriggerOptions): Promise<CaptureResult> => notingLoss(() => trigger(o));
 
 async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   // before anything is opened: nothing was sent
@@ -2472,12 +2454,7 @@ export async function pageFetch(o: {
    */
   file?: (status: number, contentType: string) => number | undefined;
 }): Promise<PageFetchResult> {
-  const before = losses;
-  try {
-    return await fetchInPage(o);
-  } catch (e) {
-    throw lost(e, before);
-  }
+  return notingLoss(() => fetchInPage(o));
 }
 
 async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetchResult> {
@@ -2761,13 +2738,7 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
  * that context's alone; the browser going away while it is open throws AttachError. `signal` ends the
  * window as Enter does, then closes it (the MCP server's cap): its own pages, nothing else.
  */
-export async function login({
-  url,
-  profileDir,
-  waitForEnter = true,
-  jar,
-  signal,
-}: {
+export async function login(o: {
   url: string;
   profileDir: string;
   waitForEnter?: boolean;
@@ -2776,11 +2747,8 @@ export async function login({
   signal?: AbortSignal;
 }): Promise<{ opened: StoredCookie[]; loaded: StoredCookie[]; closed: StoredCookie[] }> {
   const release = hold();
-  const before = losses;
   try {
-    return await loginWindow(url, profileDir, waitForEnter, jar, signal);
-  } catch (e) {
-    throw lost(e, before);
+    return await notingLoss(() => loginWindow(o));
   } finally {
     release();
   }
@@ -2789,13 +2757,13 @@ export async function login({
 // It does not close itself once a login cookie appears: a site can set its session cookie before a
 // second factor, a consent page or a redirect back from the identity provider is done, and closing
 // then would keep a half-finished sign-in.
-async function loginWindow(
-  url: string,
-  profileDir: string,
-  waitForEnter: boolean,
-  jar?: StoredCookie[],
-  signal?: AbortSignal,
-): Promise<{ opened: StoredCookie[]; loaded: StoredCookie[]; closed: StoredCookie[] }> {
+async function loginWindow({
+  url,
+  profileDir,
+  waitForEnter = true,
+  jar,
+  signal,
+}: Parameters<typeof login>[0]): ReturnType<typeof login> {
   const ctx = await openBrowser({ profileDir, headless: false });
   const own = guests.has(ctx);
   const uncarry = await seed(ctx, url, jar, LOCK_WAIT_MS);

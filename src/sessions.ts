@@ -3,15 +3,25 @@
  * about it. Read from the local files only: nothing is sent, and no value of a cookie, a session value or
  * an address is in any answer, only cookie names.
  */
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { askWindow, userSessions } from "./attach.js";
 import { profileLabel } from "./import.js";
 import { cookieNames, resolveLoginTarget } from "./login.js";
 import { SealError } from "./seal.js";
-import { expired, home, loadSession, loggedIn, safeName, sessionFile, signInCookies } from "./session.js";
+import {
+  expired,
+  home,
+  isSafe,
+  jsonNames,
+  loadSession,
+  loggedIn,
+  safeName,
+  sessionFile,
+  signInCookies,
+} from "./session.js";
 import type { Site } from "./spec.js";
-import { loadSite } from "./store.js";
+import { specOf } from "./store.js";
 import type { StoredCookie } from "./types.js";
 
 /** a sign-in that ends within this is said to be expiring */
@@ -38,14 +48,6 @@ export interface SessionEntry {
   error?: string;
   next?: string;
 }
-
-const specOf = (site: string): Site | undefined => {
-  try {
-    return loadSite(site)?.site;
-  } catch {
-    return undefined; // the commands that use a corrupt spec report it
-  }
-};
 
 const needsSignIn = (spec: Site | undefined) => !!spec?.operations.some((o) => o.learnedLoggedIn);
 
@@ -115,25 +117,7 @@ function entryOf(site: string, now: number): SessionEntry {
 }
 
 /** The sites with a stored session here. */
-function stored(): string[] {
-  let files: string[];
-  try {
-    files = readdirSync(join(home(), "sessions"));
-  } catch {
-    return []; // no session yet
-  }
-  return files
-    .filter((f) => f.endsWith(".json"))
-    .map((f) => f.slice(0, -5))
-    .filter((name) => {
-      try {
-        return safeName(name) === name;
-      } catch {
-        return false; // no session of ours has such a name
-      }
-    })
-    .sort();
-}
+const stored = () => jsonNames(join(home(), "sessions")).filter(isSafe).sort();
 
 /** Every stored session, or the one `target` names, as `login` would name it; none when it has no session. */
 export function sessions(target?: string, now = Date.now()): SessionEntry[] {

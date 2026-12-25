@@ -2,7 +2,7 @@
  * Learning against the live site. One routine, run trigger -> match -> learn, serves three jobs:
  * add (create), recapture (heal), and the tier-3 read. Rescan is the browserless heal.
  */
-import { readdirSync, rmSync, statSync } from "node:fs";
+import { rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { AttachError, askWindow, attached, userSessions, windowWhere } from "./attach.js";
 import {
@@ -27,19 +27,21 @@ import {
 } from "./classify.js";
 import {
   asText,
+  decode,
   escapeTemplate,
   fillTemplate,
   getAt,
   type Step,
   setAt,
-  templateRefs,
+  slotRefs,
   type WalkNotes,
   walk,
   withoutMultipartFileData,
 } from "./codec.js";
 import { acceptedConfirms, recordedConfirms } from "./confirm.js";
 import { DEADLINE, DeadlineExceeded, within, withinArgs } from "./deadline.js";
-import { capOutput, extract, tagsOf } from "./extract.js";
+import { siteOf, siteOfUrl } from "./domain.js";
+import { capOutput, escapeRe, extract, tagsOf } from "./extract.js";
 import { bytesOf, isFileBody, isFileRead, mayBeFile } from "./files.js";
 import {
   BodyTooLarge,
@@ -51,6 +53,7 @@ import {
   REDIRECT,
   refusal,
   unzstd,
+  withDefaults,
 } from "./http.js";
 import {
   type Args,
@@ -82,14 +85,15 @@ import {
   CAPTURE_TTL_MS,
   cookieHeaderFor,
   home,
+  jsonNames,
   loadSession,
   mergeCapture,
-  parseCookieHeader,
   pruneCaptures,
   recordOrigins,
   type Session,
   safeName,
-  siteOf,
+  sentCookies,
+  sessionOrNone,
 } from "./session.js";
 import {
   type Match,
@@ -137,12 +141,7 @@ export const profileDir = () => join(home(), "profile");
  * own profile would hold them: none for someone else's spec, and none when the jar cannot be read.
  */
 function attachedJar(site: string, shared = false): StoredCookie[] | undefined {
-  if (!attached() || shared) return undefined;
-  try {
-    return loadSession(site).cookies;
-  } catch {
-    return undefined;
-  }
+  return attached() && !shared ? sessionOrNone(site)?.cookies : undefined;
 }
 
 /** One transport try, judged. `ambiguous`: no response came back, so a write may have run. */
@@ -265,7 +264,7 @@ function inertLoad(e: Exchange, site: string | undefined, values: string[]): boo
     return true; // data:, blob:
   }
   if (!site || siteOf(u.hostname) !== site) return true;
-  const query = decodeLoose(u.search, true).toLowerCase();
+  const query = decode(u.search, true).toLowerCase();
   return ASSET_EXT.test(u.pathname) && !values.some((v) => v.length >= 3 && query.includes(v.toLowerCase()));
 }
 
@@ -290,14 +289,6 @@ export const writeGuard = (m?: Match, o: { url?: string; args?: Args } = {}) => 
     !SAFE_METHODS.has(e.request.method.toUpperCase()) ||
     (acting && !(INERT.has(e.resourceType) && inertLoad(e, site, values))) ||
     (!!m && Object.keys(m).length > 0 && matches(m, e.request));
-};
-
-const hostnameOf = (url: string) => {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return undefined;
-  }
 };
 
 /** A step path at `at` or below it: the same steps, the last one a JSON pointer at or under `at`'s. */
@@ -358,7 +349,7 @@ function sharedOwn(
     const u = new URL(req.url);
     const got = segments(u);
     if (u.origin !== own.origin || got.length !== want.length) return false;
-    if (want.some((w, i) => !anySegment.has(i) && decodeLoose(w, false) !== decodeLoose(got[i]!, false))) return false;
+    if (want.some((w, i) => !anySegment.has(i) && decode(w, false) !== decode(got[i]!, false))) return false;
     if (mediaType(req) !== mediaType(op.request)) return false;
     const notes: WalkNotes = {};
     const leaves = walk(req, notes);
@@ -420,14 +411,6 @@ export function requestLabel(e: Exchange, site: string | undefined): string {
     return e.request.method.toUpperCase();
   }
 }
-
-const siteOfUrl = (url: string) => {
-  try {
-    return siteOf(new URL(url).hostname);
-  } catch {
-    return undefined;
-  }
-};
 
 /**
  * A read being learned (`add`, `capture` without --write): once the steps run, an unsafe request is
@@ -513,13 +496,7 @@ function sessionValuesOf(op: Operation, e: Exchange): Record<string, string> {
   const out: Record<string, string> = {};
   for (const s of op.slots) {
     // a session ref's own leaf, or a session hole in a param's templated leaf
-    const refs = (
-      s.template !== undefined
-        ? [...new Set([...(s.ref ? [s.ref] : []), ...templateRefs(s.template)])]
-        : s.ref
-          ? [s.ref]
-          : []
-    ).filter((r) => r.startsWith("session:"));
+    const refs = [...new Set(slotRefs(s))].filter((r) => r.startsWith("session:"));
     if (!refs.length) continue;
     let v: unknown;
     try {
@@ -612,15 +589,7 @@ function withoutRangeOnly(op: Operation, args: Args): Args {
 }
 
 function carriesArgs(op: Operation, e: Exchange, args: Args): boolean {
-  const cookies = Object.entries(parseCookieHeader(e.request.headers.cookie ?? "")).map(([name, value]) => ({
-    name,
-    value,
-    domain: new URL(e.request.url).hostname,
-    path: "/",
-    expires: -1,
-    secure: false,
-    httpOnly: false,
-  }));
+  const cookies = sentCookies(e);
   let expected: Request;
   try {
     expected = withinArgs(() => buildRequest(op, args, { cookies, values: sessionValuesOf(op, e) }));
@@ -886,14 +855,8 @@ export function judgeExchange(op: Operation, e: Exchange): Attempt | undefined {
   return {
     tier: 3,
     status: r.status,
-    ...judged(op, {
-      status: r.status,
-      headers: r.headers,
-      body: r.body ?? "",
-      url: e.request.url,
-      redirected: e.redirected,
-      truncated: r.truncated,
-    }),
+    // the redirect counts here alone: it can make the answer the site's consent step
+    ...judged(op, { ...observed(e)!, redirected: e.redirected }),
   };
 }
 
@@ -1075,13 +1038,7 @@ export function loadCapture(id: string, now = Date.now()): CaptureFile {
  */
 export function dropCaptures(): void {
   const dir = join(home(), "captures");
-  let names: string[];
-  try {
-    names = readdirSync(dir).filter((f) => f.endsWith(".json"));
-  } catch {
-    return; // no captures yet
-  }
-  for (const name of names) rmSync(join(dir, name), { force: true });
+  for (const name of jsonNames(dir)) rmSync(join(dir, `${name}.json`), { force: true });
 }
 
 /* ----------------------------------------------------------------- add */
@@ -1147,14 +1104,6 @@ function templatize(text: string, args: Args): string {
   return out;
 }
 
-const decodeLoose = (raw: string, plus: boolean) => {
-  try {
-    return decodeURIComponent(plus ? raw.replace(/\+/g, " ") : raw);
-  } catch {
-    return raw;
-  }
-};
-
 /**
  * Put `{name}` back where an example value sits in a captured page URL: the query value under a key
  * named like the param, else every query value and path segment equal to it (however it was
@@ -1177,10 +1126,10 @@ export function templatizeUrl(url: string, args: Args): string {
     const want = asText(v).toLowerCase();
     if (want.length < 3) continue;
     const hole = `{${k}}`;
-    const valueOf = (p: string) => decodeLoose(p.slice(p.indexOf("=") + 1), true).toLowerCase();
-    const keyOf = (p: string) => decodeLoose(p.slice(0, p.indexOf("=")), true).toLowerCase();
+    const valueOf = (p: string) => decode(p.slice(p.indexOf("=") + 1), true).toLowerCase();
+    const keyOf = (p: string) => decode(p.slice(0, p.indexOf("=")), true).toLowerCase();
     const inQuery = (p: string) => p.includes("=") && valueOf(p) === want;
-    const inPath = (seg: string) => decodeLoose(seg, false).toLowerCase() === want;
+    const inPath = (seg: string) => decode(seg, false).toLowerCase() === want;
     // A query key named like the param is its position (?q= on /r/python/search). Otherwise an equal
     // path segment and query value are both taken (/u/nasa?tab=nasa): which one is the arg is unknown.
     const named = pairs?.some((p) => inQuery(p) && keyOf(p) === k.toLowerCase());
@@ -1202,8 +1151,6 @@ export function templatizeUrl(url: string, args: Args): string {
   }
   return `${lit(origin)}${segs.join("/")}${pairs ? `?${pairs.join("&")}` : ""}${lit(hash)}`;
 }
-
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** How a capture was made, as a trigger: `{name}` where the example values sit in its URL and steps. */
 export function captureTrigger(c: CaptureFile, args: Args): Trigger {
@@ -1258,16 +1205,21 @@ function learnOrExplain(
   }
 }
 
+/** What the recipe reads in this answer; undefined when it has no body, or cannot be read (in time). */
+export function recipeData(spec: ResponseSpec, answer: Exchange["response"]): unknown {
+  const body = answer?.body;
+  if (!body) return undefined;
+  try {
+    return within(() => extract(spec, body, undefined, answer.contentType), DEADLINE.read);
+  } catch {
+    return undefined;
+  }
+}
+
 /** The recipe finds data in this body (a non-empty list, or a value). */
 function resolves(spec: ResponseSpec, answer: Exchange["response"]): boolean {
-  const body = answer?.body;
-  if (!body) return false;
-  try {
-    const d = within(() => extract(spec, body, undefined, answer.contentType), DEADLINE.read);
-    return d !== undefined && d !== null && !(Array.isArray(d) && !d.length);
-  } catch {
-    return false;
-  }
+  const d = recipeData(spec, answer);
+  return d !== undefined && d !== null && !(Array.isArray(d) && !d.length);
 }
 
 /** The data the op's recipe reads from an answer, as JSON; undefined when it is no data, or empty. */
@@ -1281,7 +1233,8 @@ function answerOf(op: Operation, r: Observed | undefined): string | undefined {
   return JSON.stringify(j.data);
 }
 
-const observed = (e: Exchange | undefined): Observed | undefined =>
+/** A captured exchange as the answer `judge` reads; undefined when it has none. */
+export const observed = (e: Exchange | undefined): Observed | undefined =>
   e?.response
     ? {
         status: e.response.status,
@@ -1375,15 +1328,9 @@ function saveOperation(
   examples: readonly (Record<string, unknown> | undefined)[] = [],
 ): Omit<AddResult, "captures"> {
   let preview: AddResult["preview"];
-  const res = exchange?.response;
-  if (exchange && res) {
-    const j = judged(operation, {
-      status: res.status,
-      headers: res.headers,
-      body: res.body ?? "",
-      url: exchange.request.url,
-      truncated: res.truncated,
-    });
+  const res = observed(exchange);
+  if (res) {
+    const j = judged(operation, res);
     if (j.class === "ok") preview = previewOf(j.data);
     else if (learnedNothing(j)) {
       // A wall's request is not the op's (heal treats it the same way), and editing the recipe fixes nothing.
@@ -2006,7 +1953,7 @@ export async function rescan(
     return h;
   };
   const off = (u: string) => !op.readOnly && matches(ownMatch(op), { method: "GET", url: u, headers: {} });
-  if (hostnameOf(url) === undefined) return undefined;
+  if (!URL.canParse(url)) return undefined;
   // an op an agent learned over MCP: its trigger's own origin is held to the public-address rule too
   const from = { off, home: op.publicOnly ? "" : new URL(url).origin, budget: { left: MAX_BODY_BYTES } };
   const { text: doc, url: docUrl } = await fetchText(url, headers, fetchImpl, from);
@@ -2249,15 +2196,6 @@ export function revertHeal(siteName: string, name: string): { site: string; reve
   clearStale(site, name);
   return { site, reverted: last, changes };
 }
-
-const withDefaults = (op: Operation, args: Args): Args => {
-  const out: Args = {};
-  for (const p of op.params) {
-    const v = args[p.name] ?? p.default;
-    if (v !== undefined) out[p.name] = v;
-  }
-  return out;
-};
 
 /** Args the learner can locate: every param present, values distinct and 3+ chars. */
 function learnable(op: Operation, a: Args): boolean {

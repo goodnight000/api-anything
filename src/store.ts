@@ -6,13 +6,10 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import {
   appendFileSync,
   chmodSync,
-  closeSync,
   existsSync,
   linkSync,
-  openSync,
   readdirSync,
   readFileSync,
-  readSync,
   rmSync,
   type Stats,
   statSync,
@@ -25,6 +22,7 @@ import { MAX_RETRY_AFTER_MS, pickedShape, shapeKey } from "./classify.js";
 import { fillSlotTemplate, type Leaf, setAt, type WalkNotes, walk } from "./codec.js";
 import { outputOf } from "./describe.js";
 import { LockBusy } from "./lock.js";
+import { head } from "./seal.js";
 import {
   besideHoles,
   besideOrigins,
@@ -41,7 +39,17 @@ import {
   scanSecrets,
   signInFills,
 } from "./secrets.js";
-import { corruptFile, ensureDir, home, loadSession, readJson, safeName, withLock, writePrivate } from "./session.js";
+import {
+  corruptFile,
+  ensureDir,
+  home,
+  isSafe,
+  loadSession,
+  readJson,
+  safeName,
+  withLock,
+  writePrivate,
+} from "./session.js";
 import { MAX_PER_HOUR, type Operation, parseSite, type Site } from "./spec.js";
 import { vetShared } from "./vet.js";
 
@@ -245,13 +253,14 @@ export function listResolved(directory = bundledDir()): ListedSite[] {
   });
 }
 
-const isSafe = (name: string) => {
+/** The site's spec, or undefined when it is missing or does not load; the commands that need one say why it does not. */
+export function specOf(name: string): Site | undefined {
   try {
-    return safeName(name) === name;
+    return loadSite(name)?.site;
   } catch {
-    return false;
+    return undefined;
   }
-};
+}
 
 /** Writes the user copy; a healed bundled spec becomes a user spec this way. */
 export function saveSite(site: Site): string {
@@ -329,7 +338,7 @@ const stateFile = () => join(home(), "state.json");
 const key = (site: string, op: string) => `${site}/${op}`;
 
 /** A file's JSON, or `fallback` when it is missing, unreadable or corrupt: a hint's file, never an answer's. */
-function readHint<T>(file: string, fallback: T): T {
+export function readHint<T>(file: string, fallback: T): T {
   try {
     return readJson<T>(file, fallback);
   } catch {
@@ -956,20 +965,13 @@ const parseCalls = (text: string): CallRecord[] =>
 
 /** When the log's first line was written: a few bytes read, so each append can afford to ask. */
 function oldestCall(file: string): number | undefined {
-  const fd = openSync(file, "r");
-  try {
-    const buf = Buffer.alloc(80);
-    const n = readSync(fd, buf, 0, buf.length, 0);
-    const at = /"at":"([^"]+)"/.exec(buf.toString("utf8", 0, n))?.[1];
-    return at ? Date.parse(at) : undefined;
-  } finally {
-    closeSync(fd);
-  }
+  const at = /"at":"([^"]+)"/.exec(head(file, 80))?.[1];
+  return at ? Date.parse(at) : undefined;
 }
 
 /**
  * Append one call. The file is rewritten only when it outgrows its cap or its first line is a day past
- * the week kept, so a call pays for one short append. Never throws: the log is a hint, never the answer.
+ * the 30 days kept, so a call pays for one short append. Never throws: the log is a hint, never the answer.
  */
 export function appendCall(entry: CallEntry, now = Date.now()): void {
   const file = callsFile();
@@ -982,7 +984,7 @@ export function appendCall(entry: CallEntry, now = Date.now()): void {
       let kept = parseCalls(readFileSync(file, "utf8"))
         .filter((c) => now - Date.parse(c.at) < KEEP_CALLS_MS)
         .map((c) => `${JSON.stringify(c)}\n`);
-      // still over the cap within the week: the newest half stays, so the next rewrite is far off
+      // still over the cap: the newest half stays, so the next rewrite is far off
       if (kept.join("").length > MAX_CALLS_BYTES) kept = kept.slice(-Math.floor(kept.length / 2));
       writePrivate(file, kept.join(""));
     });

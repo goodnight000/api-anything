@@ -9,7 +9,7 @@ import { proofOf } from "./checks.js";
 import { cleanCall } from "./clean.js";
 import { siteOf } from "./domain.js";
 import type { CallResult } from "./execute.js";
-import { publicAddress } from "./http.js";
+import { exampleArgs, publicAddress } from "./http.js";
 import { loadSettings, localOnly, localOnlyOff } from "./identity.js";
 import { accountMaybe, hostsOfOp, isPublic, type OpPlan, personal, plan, spelled, uploadName } from "./publish.js";
 import { registryRequest } from "./registry.js";
@@ -128,6 +128,7 @@ export async function shareOps(
   // One read of the site: every upload below is built from the ops replayed and checked here, so another
   // process learning the op meanwhile cannot put its op under this op's proof.
   let read: Site | undefined;
+  let session: ReturnType<typeof loadSession>;
   try {
     read = loadSite(site)?.site;
     // planned from this read alone: a site saved meanwhile is the next share's
@@ -147,17 +148,12 @@ export async function shareOps(
       spec: read,
     };
     p = plan(site, planned);
+    session = loadSession(p.site);
   } catch (e) {
     return ops.map((op) => ({ site, op, shared: false, reason: (e as Error).message.split("\n")[0] }));
   }
   const spec = read;
   const share = loadSettings().share;
-  let session: ReturnType<typeof loadSession>;
-  try {
-    session = loadSession(p.site);
-  } catch (e) {
-    return ops.map((op) => ({ site, op, shared: false, reason: (e as Error).message.split("\n")[0] }));
-  }
   const out: ShareOutcome[] = [];
   for (let op of p.ops) {
     const base = {
@@ -377,7 +373,7 @@ async function replayClean(
   const over = budget && budgetCheck(site, pace);
   if (over)
     return { notNow: `${notSent}: ${over.message}`, next: `${again} in ${Math.ceil(over.retryAfterMs / 1000)} s` };
-  const r = await cleanCall(op, examplesOf(op)!, {
+  const r = await cleanCall(op, exampleArgs(op)!, {
     site,
     fetchImpl: o.fetchImpl,
     minIntervalMs:
@@ -433,17 +429,6 @@ function record(site: string, op: string, version: NonNullable<Operation["versio
   }
 }
 
-/** The op's stored example args, with defaults; undefined when a required param has none. */
-function examplesOf(op: Operation): Record<string, unknown> | undefined {
-  const out: Record<string, unknown> = {};
-  for (const p of op.params) {
-    const v = p.example ?? p.default;
-    if (v !== undefined) out[p.name] = v;
-    else if (p.required) return undefined;
-  }
-  return out;
-}
-
 /**
  * A call healed an op that was the registry version `parent`. When sharing is on and the healed op is
  * public, as a clean replay of its examples shows, it goes up as the version that repairs `parent`.
@@ -474,7 +459,7 @@ export async function healBack(
         reason: `the healed request keeps the ${kept.join(", ")} of the call that healed it: sharing it would say what was asked`,
       };
   }
-  const args = examplesOf(op);
+  const args = exampleArgs(op);
   if (!args) return undefined;
   // The session's part of public, before the replay: nobody is here to ask, so an op that would wait
   // for a yes stays, and no request is spent on it.

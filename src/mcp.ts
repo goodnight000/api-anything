@@ -16,7 +16,7 @@ import { AttachError, attached, userSessions } from "./attach.js";
 import { idleWork } from "./background.js";
 import { BATCH_CONCURRENCY, BatchItemSchema, type BatchResult, callReads, SITE_WIDTH } from "./batch.js";
 import { closeBrowser, keepBrowserWarm, ProfileInUse } from "./browser.js";
-import { type ContextAnswer, contextOf } from "./context.js";
+import { type ContextAnswer, contextOf, contextSaid, contextTop } from "./context.js";
 import { DeadlineExceeded, withinArgs } from "./deadline.js";
 import { describeOperation, inputSchema, type OutputHints } from "./describe.js";
 import { combine, EACH_MAX, type EachItem, expand } from "./each.js";
@@ -42,8 +42,8 @@ import { LockBusy } from "./lock.js";
 import {
   browserSource,
   cookieNames,
+  importAnswer,
   importSession,
-  importWarning,
   knownGuests,
   ownBrowserLogin,
   resolveLoginTarget,
@@ -77,7 +77,7 @@ import { siteSignatures } from "./signature.js";
 import { KEEP_SNAPSHOT_MS } from "./snapshots.js";
 import { type Operation, type Paging, readbackName } from "./spec.js";
 import { status } from "./status.js";
-import { listResolved, listSites, loadSite, siteNotes } from "./store.js";
+import { listResolved, listSites, loadSite, siteNotes, specOf } from "./store.js";
 import { addressOf, matchUrl, shownMatch, shownQuery } from "./url-match.js";
 import { VERSION } from "./version.js";
 import { badAddress, SHARED_NOTE } from "./vet.js";
@@ -371,13 +371,7 @@ const agentPulled = (site: string) => {
     return true;
   }
 };
-const isWrite = (site: string, op: string) => {
-  try {
-    return !!loadSite(site)?.site.operations.some((o) => o.name === op && !o.readOnly);
-  } catch {
-    return false;
-  }
-};
+const isWrite = (site: string, op: string) => !!specOf(site)?.operations.some((o) => o.name === op && !o.readOnly);
 const pulledWrite = (site: string, op: string) =>
   reply(
     {
@@ -659,17 +653,12 @@ function readsAt(query: string, site?: string) {
 
 /** The `find_context` answer, shared with the offline benchmark so it measures the real MCP payload. */
 export function findContextReply(c: ContextAnswer, query: string, at?: ReturnType<typeof readsAt>): Reply {
-  const top = c.sites[0];
-  const op = top?.ops.find((x) => x.named) ?? top?.ops[0];
+  const { top, op, siteOnly: named } = contextTop(c);
   const needs = op ? op.args.filter((a) => a.required).map((a) => a.name) : [];
   const args = Object.fromEntries(needs.map((n) => [n, "<value>"]));
   const tool = op?.write ? "call_write_operation" : "call_operation";
-  // The graph counts directly named ops before the text budget trims the list: a site-only question
-  // stays site-only even when only one operation survives rendering.
-  const namedCount = top ? (top.namedOpCount ?? (top.ops.some((x) => x.named) ? 1 : 0)) : 0;
   // an address names a page, never a write to send: with no read of that page the ops are the agent's to list
-  const pageOnly = !at && !!op?.write && !!addressOf(query);
-  const siteOnly = !!top && ((!!top.named && namedCount === 0 && (top.opCount ?? top.ops.length) > 1) || pageOnly);
+  const siteOnly = named || (!at && !!op?.write && !!addressOf(query));
   const also = c.also.length ? "; the also list is other sites that may fit better" : "";
   const next = !top
     ? "nothing in this machine's catalog matched: call find_sites with the same query to ask the shared catalog, or learn_site the page."
@@ -680,18 +669,7 @@ export function findContextReply(c: ContextAnswer, query: string, at?: ReturnTyp
     ok: true,
     query: shownQuery(query, at?.redacted),
     ...(at ? { candidates: at.candidates } : {}),
-    text: c.text,
-    sites: c.sites,
-    also: c.also,
-    ...(c.truncated ? { truncated: "budget" } : {}),
-    stats: {
-      nodes: c.stats.nodes,
-      edges: c.stats.edges,
-      loadMs: c.stats.loadMs,
-      queryMs: c.stats.queryMs,
-      cached: c.stats.cached,
-      chars: c.chars,
-    },
+    ...contextSaid(c),
     next: at?.next ?? next,
     // A write is named in `next`, with its warning, and never as a step to run: a ranked guess must
     // not be one tool call away from changing something on the site.
@@ -1502,12 +1480,7 @@ export function createToolset({
         // Page text may steer the agent. Node's probe and the window go only to a known site's own
         // baseUrl, which the user chose, or to an https page on a public host, as learn_site's trigger
         // does. Another port or path on a known site's host is the caller's address, not the user's.
-        let own: string | undefined;
-        try {
-          own = loadSite(t.site)?.site.baseUrl;
-        } catch {
-          // a corrupt spec vouches for no address
-        }
+        const own = specOf(t.site)?.baseUrl; // a corrupt spec vouches for no address
         const users = own !== undefined && t.url === own;
         const why = users ? undefined : badAddress(t.url);
         if (why)
@@ -1714,18 +1687,7 @@ async function importLogin(t: ReturnType<typeof resolveLoginTarget>, publicOnly:
       },
       true,
     );
-  const warning = importWarning(t.url, imported);
-  return reply({
-    ok: true,
-    site: t.site,
-    source: imported.source,
-    profile: `${imported.browser}/${imported.profile}`,
-    ...(imported.name ? { profileName: imported.name } : {}),
-    cookies: cookieNames(imported.cookies),
-    loggedIn: imported.signedIn,
-    renewed: imported.renewed,
-    ...(warning ? { warning } : {}),
-  });
+  return reply(importAnswer(t.site, t.url, imported));
 }
 
 /**

@@ -1,6 +1,6 @@
 /** What an uploaded or seeded version must pass, and what makes one `review`. docs/REGISTRY.md "Trust". */
 import { z } from "zod";
-import { templateRefs, walk } from "../../src/codec.js";
+import { slotRefs, walk } from "../../src/codec.js";
 import { siteOf } from "../../src/domain.js";
 import { type Evidence, requestSig, type SiteContext, triggerSig, versionHashText } from "../../src/registry-api.js";
 import { type Operation, OperationSchema, SiteSchema } from "../../src/spec.js";
@@ -209,12 +209,7 @@ export function reviewReasons(
   if (op.readOnly && method !== "GET" && method !== "HEAD" && !(method === "POST" && graphqlQuery(op)))
     reasons.push(`a read sent as ${method}${method === "POST" ? ", not a GraphQL query" : ""}`);
   const lookupSlots = op.slots.flatMap((s) => s.from?.slots ?? []);
-  // a ref is one whether it fills the whole leaf or a hole of the slot's template (http.ts holdsRef)
-  const refs = [
-    ...new Set(
-      [...op.slots, ...lookupSlots].flatMap((s) => [...(s.ref ? [s.ref] : []), ...templateRefs(s.template ?? "")]),
-    ),
-  ];
+  const refs = [...new Set([...op.slots, ...lookupSlots].flatMap(slotRefs))];
   if (refs.length) reasons.push(`sends the caller's own ${refs.join(", ")}`);
   // a lookup runs with the caller's cookies, and what it answers (a CSRF token under any name) goes into the read
   const derived = op.slots.filter((s) => s.from).map((s) => s.at.join(" > "));

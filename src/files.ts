@@ -4,6 +4,7 @@
  * savefile.ts writes the bytes. See DESIGN.md "Reads that answer a file".
  */
 import { createHash } from "node:crypto";
+import { decode } from "./codec.js";
 import { isHtmlType } from "./extract.js";
 import type { Operation, ResponseSpec } from "./spec.js";
 
@@ -167,12 +168,7 @@ function addressName(url: string | undefined, type: string): string | undefined 
   } catch {
     return undefined;
   }
-  try {
-    last = decodeURIComponent(last);
-  } catch {
-    /* kept as it is spelled */
-  }
-  const name = plainName(last);
+  const name = plainName(decode(last, false));
   const ext = name && EXTENSION.exec(name)?.[0];
   if (!ext) return undefined;
   const own = type === "application/octet-stream" || type === "text/plain" ? undefined : EXTENSIONS[type];

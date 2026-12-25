@@ -3,6 +3,7 @@
  * own `trigger.url` templates. Pure: it reads no file and sends nothing. The address is untrusted text:
  * it is compared with a template by plain string search, never made into a regex.
  */
+import { decode } from "./codec.js";
 import { DeadlineExceeded, withinArgs } from "./deadline.js";
 import { siteOf } from "./domain.js";
 import { requestArgs } from "./http.js";
@@ -44,15 +45,9 @@ interface Place {
   search: string;
 }
 
-/** Percent-decoded once; text that does not decode stays as it is. */
-const decode = (text: string) => {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
-};
-const decodeQuery = (text: string) => decode(text.replaceAll("+", " "));
+const decodePath = (text: string) => decode(text, false);
+/** The pluses go first, so text that does not decode still has its spaces, as in URLSearchParams. */
+const decodeQuery = (text: string) => decode(text.replaceAll("+", " "), false);
 
 /** A template's text, its holes read as `fillTemplate` reads them (`{{` and `}}` are braces). */
 function pattern(text: string, read: (literal: string) => string): Pattern {
@@ -77,7 +72,7 @@ const segmentsOf = (path: string) => {
 };
 
 const pageOf = (path: string, query: string | undefined): Page => ({
-  segments: segmentsOf(path).map((s) => pattern(s, decode)),
+  segments: segmentsOf(path).map((s) => pattern(s, decodePath)),
   query: (query ?? "")
     .split("&")
     .filter(Boolean)
@@ -207,7 +202,7 @@ function matchTitled(op: Operation, page: Page, at: Place, held: Held): Rank | u
   if (rank) return whole.into(held) ? [whole.titled ? -1 : 0, ...rank] : undefined;
   if (given.length !== page.segments.length + 1) return undefined;
   for (let title = given.length - 1; title >= 0; title--) {
-    if (PAGE_WORD.test(decode(given[title]!))) continue;
+    if (PAGE_WORD.test(decodePath(given[title]!))) continue;
     const own = new Held();
     const loose = matchPage(op, page, given.toSpliced(title, 1), at, own);
     if (!loose) continue;
@@ -252,7 +247,7 @@ function matchPage(
     // a page's address inside the path (web.archive.org/web/*/https://...) keeps its own end
     if (n === segments.length - 1 && whole(p) && URLISH.test(raw))
       raw += `${at.path.endsWith("/") ? "/" : ""}${at.search}`;
-    const text = decode(raw);
+    const text = decodePath(raw);
     const id = whole(p) ? cut?.(op, p.holes[0]!, text) : undefined;
     held.titled ||= id !== undefined;
     if (!fits(p, id ?? text, held)) return undefined;
@@ -440,7 +435,7 @@ export function shownMatch(m: UrlMatch): UrlMatch & { redacted?: string[] } {
 export function shownQuery(query: string, redacted = false): string {
   const u = addressOf(query);
   if (!u) return query;
-  if (redacted || segmentsOf(u.pathname).some((s) => isCredential("", decode(s)) || holdsCredential(decode(s))))
+  if (redacted || segmentsOf(u.pathname).some((s) => isCredential("", decodePath(s)) || holdsCredential(decodePath(s))))
     return u.origin;
   const page = query.trim().split(/[?#]/, 1)[0]!;
   return u.username || u.password ? page.replace(/^([a-z][a-z0-9+.-]*:\/\/)?[^/]*@/i, "$1") : page;

@@ -172,6 +172,9 @@ export function readPath(obj: unknown, steps: CompiledStep[]): unknown {
 export const step = (path: string, k: string) =>
   /^[A-Za-z_$][\w$-]*$/.test(k) ? (path ? `${path}.${k}` : k) : `${path}[${JSON.stringify(k)}]`;
 
+/** No data, as a caller sees it: null, "", [] or {}. */
+export const isEmpty = (d: unknown) => d == null || d === "" || (typeof d === "object" && !Object.keys(d).length);
+
 /** `s` as a regex that matches it literally. */
 export const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

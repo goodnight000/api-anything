@@ -3,7 +3,7 @@
  * led to. The op is learned from the request the site was asked, never from a redirect's target: that
  * is often a temporary address, signed for one download.
  */
-import { asText } from "./codec.js";
+import { asText, decode } from "./codec.js";
 import { answersFile, isPageType, mediaType } from "./files.js";
 import { REDIRECT } from "./http.js";
 import { matches } from "./match.js";
@@ -35,14 +35,6 @@ const DRESSING = new Set(["image", "font", "media", "stylesheet", "script"]);
 
 /** A page or JSON is a file only when the site says it is a download. */
 const isDownload = (e: Exchange) => /^\s*attachment\b/i.test(e.response?.headers["content-disposition"] ?? "");
-
-function decoded(text: string): string {
-  try {
-    return decodeURIComponent(text.replaceAll("+", " "));
-  } catch {
-    return text;
-  }
-}
 
 export interface FileRequest {
   id: number;
@@ -100,7 +92,7 @@ export function fileRequest(
     .map((v) => asText(v).toLowerCase())
     .filter(Boolean);
   const carried = ({ e }: { e: Exchange }) => {
-    const text = `${e.request.url}\n${decoded(e.request.url)}\n${e.request.body ?? ""}\n${decoded(e.request.body ?? "")}`;
+    const text = `${e.request.url}\n${decode(e.request.url, true)}\n${e.request.body ?? ""}\n${decode(e.request.body ?? "", true)}`;
     return values.filter((v) => text.toLowerCase().includes(v)).length;
   };
   const pool = o.match

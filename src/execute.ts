@@ -17,9 +17,9 @@ import {
 import { BudgetSpent, burstOf, limited, PaceConfigError, type SendBudget, StoppedWaiting, sitePace } from "./budget.js";
 import { type Changes, capChanges, changesOf } from "./changes.js";
 import { type Class, judge, signedInRead } from "./classify.js";
-import { asText, fillTemplate, templateRefs } from "./codec.js";
+import { asText, fillTemplate, holdsRef, slotRefs } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within, withinArgs } from "./deadline.js";
-import { getPath, MAX_PAGE_ELEMENTS, withinRange } from "./extract.js";
+import { getPath, isEmpty, MAX_PAGE_ELEMENTS, withinRange } from "./extract.js";
 import { answersFile, type FileData, fileCap, hideName, isFileRead, tierTwoOnly } from "./files.js";
 import { filterAnswer } from "./filter.js";
 import {
@@ -48,7 +48,7 @@ import {
   BrokenCompression,
   buildRequest,
   carriesSessionRefs,
-  holdsRef,
+  exampleArgs,
   MAX_BODY_BYTES,
   nextHop,
   pace,
@@ -92,6 +92,7 @@ import {
   type Session,
   saveSession,
   sessionFile,
+  sessionOrNone,
   siteOf,
   withLock,
 } from "./session.js";
@@ -141,6 +142,7 @@ import {
   rememberTier,
   SendSlotBusy,
   settleWrite,
+  specOf,
   staleMark,
   type WriteGate,
   type WriteStatus,
@@ -366,10 +368,7 @@ const SERVER_TRANSIENT_RETRIES = 2;
  * follow-up, with nothing to tell the two apart: never proof.
  */
 /** A session value (a bearer, a page-issued token) goes into the request, whole or inside a template. */
-const holdsSessionValue = (op: Operation) =>
-  op.slots.some(
-    (s) => s.ref?.startsWith("session:") || templateRefs(s.template ?? "").some((r) => r.startsWith("session:")),
-  );
+const holdsSessionValue = (op: Operation) => op.slots.flatMap(slotRefs).some((r) => r.startsWith("session:"));
 
 const notRun = (a?: Attempt) => a?.status !== undefined && NOT_EXECUTED.has(a.status) && !a.redirected && a.tier !== 3;
 
@@ -704,15 +703,6 @@ export function finish(r: Result, op: Operation | undefined, site: string | unde
 const REGION =
   "the site says this is not available from this network or region (HTTP 451): do not retry; tell the user";
 
-/** The site's spec on disk, or undefined when it is missing or cannot be read. */
-function specOf(site: string): Site | undefined {
-  try {
-    return loadSite(site)?.site;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * The wall `a` met, when it is one: a page the site wants finished first (a public read's consent
  * step among them), a bot challenge, or a refusal of this network. A 451 and a block with its own hint
@@ -840,17 +830,6 @@ function success(a: Attempt, extra: Partial<Result> = {}): Result {
   };
 }
 
-/** The op's stored example args, with defaults; undefined when a required param has none. */
-function exampleArgs(op: Operation): Record<string, unknown> | undefined {
-  const out: Record<string, unknown> = {};
-  for (const p of op.params) {
-    const v = p.example ?? p.default;
-    if (v !== undefined) out[p.name] = v;
-    else if (p.required) return undefined;
-  }
-  return out;
-}
-
 const sameArgs = (a: Record<string, unknown>, b: Record<string, unknown>, op: Operation) =>
   op.params.every((p) => asText(a[p.name] ?? p.default ?? "") === asText(b[p.name] ?? p.default ?? ""));
 
@@ -886,14 +865,6 @@ const unsavedNext = (site: string) =>
 /** A write's tier-3 run captured a session it could not save: the answer stands, the session may not. */
 const unsavedWarning = (site: string, why: string) =>
   `the session the site set during this call was not saved (${why}): later calls send the stored one, which the site may have replaced; ${unsavedNext(site)}`;
-
-const sessionOrNone = (site: string): Session | undefined => {
-  try {
-    return loadSession(site);
-  } catch {
-    return undefined;
-  }
-};
 
 /**
  * `text` without the live values of any of `sessions`; see `redact`. One pass over their union: a
@@ -1684,7 +1655,7 @@ async function readBack(
         const v = getPath(item, rb.find!.field);
         return v != null && typeof v !== "object" && asText(v).trim() === want;
       })
-    : !(read.data == null || read.data === "" || (typeof read.data === "object" && !Object.keys(read.data).length));
+    : !isEmpty(read.data);
   if (!found)
     return noted(
       `read back with ${name}: not found${read.truncated ? " in the part of its answer that fitted" : ""}, so it stays ${r.write}: the site may not show it yet; check the site before any retry`,

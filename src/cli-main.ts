@@ -76,6 +76,7 @@ import {
   loadHeals,
   loadSite,
   siteNotes,
+  specOf,
   updateSite,
   userSitesDir,
 } from "./store.js";
@@ -305,8 +306,8 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
   const {
     cookieNames,
     ImportRefused,
+    importAnswer,
     importSession,
-    importWarning,
     knownGuests,
     ownBrowserLogin,
     resolveLoginTarget,
@@ -393,22 +394,9 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
       );
     return runWindow("No signed-in session found in your browsers.");
   }
-  out({
-    ok: true,
-    site,
-    source: imported.source,
-    ...(imported.source !== "file" ? { profile: `${imported.browser}/${imported.profile}` } : {}),
-    ...(imported.name ? { profileName: imported.name } : {}),
-    ...(imported.email ? { account: imported.email } : {}),
-    cookies: cookieNames(imported.cookies),
-    loggedIn: imported.signedIn,
-    renewed: imported.renewed,
-    ...withWarning(importWarning(url, imported)),
-  });
+  out({ ...importAnswer(site, url, imported), ...(imported.email ? { account: imported.email } : {}) });
   return 0;
 }
-
-const withWarning = (warning: string | undefined) => (warning ? { warning } : {});
 
 async function cmdLogout({ pos }: Parsed): Promise<number> {
   const target = pos[0];
@@ -778,14 +766,18 @@ async function captureAgain(
   ].join(" ");
 }
 
+/** A flag's comma-separated values, with no blank one; none when it was not given. */
+const list = (text = "") =>
+  text
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
 /** --enum, --min and --max, by param name. */
 function allowedOf(v: Parsed["v"]): Record<string, Pick<Param, "enum" | "min" | "max">> {
   const out: Record<string, Pick<Param, "enum" | "min" | "max">> = {};
   for (const [k, x] of Object.entries(kv(v.enum))) {
-    const values = x
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const values = list(x);
     if (!values.length) throw new Fail(`--enum ${k}= lists no value`, "api-anything add --help");
     out[k] = { ...out[k], enum: values };
   }
@@ -1550,13 +1542,8 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
 }
 
 /** Whether the op is an installed write; a site or op that is not there is the call's to answer. */
-function writes(site: string, name: string): boolean {
-  try {
-    return loadSite(site)?.site.operations.find((o) => o.name === name)?.readOnly === false;
-  } catch {
-    return false;
-  }
-}
+const writes = (site: string, name: string): boolean =>
+  specOf(site)?.operations.find((o) => o.name === name)?.readOnly === false;
 
 /** A heal, for the human at the terminal: how, what changed, and how to take it back. */
 function healNote(site: string, op: string, h: NonNullable<CallResult["heal"]>): string {
@@ -1995,33 +1982,17 @@ async function cmdContext({ pos, v }: Parsed): Promise<number> {
       `--budget must be an integer from 200 to 4000, got "${v.budget}"`,
       "api-anything context book ratings --budget 1600",
     );
-  const { contextOf } = await import("./context.js");
+  const { contextOf, contextSaid, contextTop } = await import("./context.js");
   const c = contextOf(query, {
     ...(budget !== undefined ? { budget } : {}),
     ...(v.site ? { site: v.site } : {}),
   });
-  const top = c.sites[0];
-  const op = top?.ops.find((x) => x.named) ?? top?.ops[0];
-  // The graph counts directly named ops before the budget trims the list, so a site-only question
-  // does not start recommending a single op just because that op survived rendering.
-  const namedCount = top ? (top.namedOpCount ?? (top.ops.some((x) => x.named) ? 1 : 0)) : 0;
-  const siteOnly = !!top && !!top.named && namedCount === 0 && (top.opCount ?? top.ops.length) > 1;
+  const { top, op, siteOnly } = contextTop(c);
   const also = c.also.length ? " The also list holds other sites that may fit better." : "";
   out({
     ok: true,
     query,
-    text: c.text,
-    sites: c.sites,
-    also: c.also,
-    ...(c.truncated ? { truncated: "budget" } : {}),
-    stats: {
-      nodes: c.stats.nodes,
-      edges: c.stats.edges,
-      loadMs: c.stats.loadMs,
-      queryMs: c.stats.queryMs,
-      cached: c.stats.cached,
-      chars: c.chars,
-    },
+    ...contextSaid(c),
     next: !top
       ? "nothing on this machine matched: api-anything search asks the shared catalog, or api-anything learn learns the page"
       : siteOnly
@@ -2212,10 +2183,7 @@ async function cmdSetup({ v }: Parsed): Promise<number> {
     process.stderr.write(`${answersSummary({ ...r, ...(dryRun ? { dryRun: true as const } : {}) }).join("\n")}\n`);
     return 0;
   }
-  const agents = v.agents
-    ?.split(",")
-    .map((a) => a.trim())
-    .filter(Boolean);
+  const agents = v.agents === undefined ? undefined : list(v.agents);
   const unknown = agents?.filter((a) => a !== "all" && !(AGENTS as readonly string[]).includes(a));
   if (unknown?.length || agents?.length === 0)
     throw new Fail(
@@ -2285,13 +2253,16 @@ function waitOf(v: Parsed["v"], command: string): number | undefined {
   return ms;
 }
 
+/** --sites for mcp and serve: the only sites it answers for, each one installed. */
+function sitesOf(v: Parsed["v"]): string[] {
+  const sites = list(v.sites);
+  for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "api-anything sites lists them");
+  return sites;
+}
+
 async function cmdMcp({ v }: Parsed): Promise<number> {
   if (v["no-learn"]) (await load(import("./mcp-learn.js"))).learnTool.enabled = false;
-  const sites = (v.sites ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "api-anything sites lists them");
+  const sites = sitesOf(v);
   const waitMs = waitOf(v, "mcp");
   const filesDir = await serverFilesDir(v);
   if (v["print-config"]) {
@@ -2323,11 +2294,7 @@ async function cmdServe({ v }: Parsed): Promise<number> {
     import("./serve.js"),
   );
   if (v["no-learn"]) (await load(import("./mcp-learn.js"))).learnTool.enabled = false;
-  const sites = (v.sites ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "api-anything sites lists them");
+  const sites = sitesOf(v);
   const host = v.host ?? "127.0.0.1";
   const port = v.port === undefined ? DEFAULT_PORT : Number(v.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535)
@@ -2337,10 +2304,7 @@ async function cmdServe({ v }: Parsed): Promise<number> {
     throw new Fail(`--max-concurrent ${v["max-concurrent"]}: not a count`, "a whole number, at least 1");
   const waitMs = waitOf(v, "serve");
   const filesDir = await serverFilesDir(v);
-  const cors = (v.cors ?? [])
-    .flatMap((c) => c.split(","))
-    .map((c) => c.trim())
-    .filter(Boolean);
+  const cors = (v.cors ?? []).flatMap((c) => list(c));
   try {
     cors.forEach(originOf);
     if (v["public-url"]) new URL(v["public-url"]);

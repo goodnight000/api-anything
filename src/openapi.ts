@@ -18,8 +18,8 @@ import {
   listOperationsSchema,
   opDataSchema,
 } from "./schema.js";
-import type { Operation, Site } from "./spec.js";
-import { listSites, loadSite, siteNotes } from "./store.js";
+import type { Operation } from "./spec.js";
+import { listSites, siteNotes, specOf } from "./store.js";
 import { SHARED_NOTE } from "./vet.js";
 
 /** More concrete paths than this and the document is too big for a tool loader to read. */
@@ -289,12 +289,7 @@ export function openApiDocument(tools: Toolset, o: OpenApiOptions): JsonSchema {
 
   let left = MAX_OP_PATHS;
   for (const name of o.sites?.length ? o.sites : listSites()) {
-    let s: Site | undefined;
-    try {
-      s = loadSite(name)?.site;
-    } catch {
-      continue;
-    }
+    const s = specOf(name);
     if (!s) continue;
     const notes = siteNotes(s.name);
     for (const operation of s.operations) {

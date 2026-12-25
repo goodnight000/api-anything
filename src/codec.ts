@@ -185,6 +185,7 @@ export function asText(v: unknown): string {
 
 /* ------------------------------------------------------ percent-encoding */
 
+/** Percent-decoded once; text that does not decode stays as it is, pluses included. */
 export function decode(raw: string, plusIsSpace: boolean): string {
   try {
     return decodeURIComponent(plusIsSpace ? raw.replace(/\+/g, " ") : raw);
@@ -759,9 +760,22 @@ export function fillTemplate(template: string, vars: Record<string, unknown>): s
   );
 }
 
+/** The names in a template's `{name}` holes; `{{` and `}}` are braces, and refs are names too. */
+export const holesOf = (template: string): string[] =>
+  [...template.matchAll(/\{\{|\}\}|\{([^{}]+)\}/g)].flatMap((m) => (m[1] ? [m[1]] : []));
+
 /** The `{cookie:x}`/`{session:x}` holes of a template: a param's leaf can carry a credential too. */
 export const templateRefs = (template: string): string[] =>
   [...template.matchAll(/\{\{|\}\}|\{((?:cookie|session):[^{}]+)\}/g)].flatMap((m) => (m[1] ? [m[1]] : []));
+
+/** What a slot (an op's or its lookup's) takes from the session: the ref that fills its whole leaf, then its template's. */
+export const slotRefs = (s: { ref?: string; template?: string }): string[] => [
+  ...(s.ref ? [s.ref] : []),
+  ...templateRefs(s.template ?? ""),
+];
+
+/** A slot a cookie or session value fills, whole or as a hole in its template. */
+export const holdsRef = (s: { ref?: string; template?: string }) => slotRefs(s).length > 0;
 
 /** Literal text as a template: every brace doubled. */
 export const escapeTemplate = (text: string) => text.replace(/[{}]/g, (c) => c + c);
