@@ -40,6 +40,11 @@ describe("two guarded runs at once", { skip }, () => {
       if (url.pathname === "/item") sent.push(`${req.method} ${url.searchParams.get("id")}`);
       if (url.pathname === "/late") return void setTimeout(() => res.end("{}"), 1500);
       if (url.pathname.startsWith("/busy/")) return void res.end(JSON.stringify({ path: url.pathname }));
+      if (url.pathname === "/moved") return void res.writeHead(302, { location: "/one" }).end();
+      if (url.pathname === "/one") {
+        res.writeHead(200, { "content-type": "text/html" });
+        return void res.end(`<script>fetch("/busy/0")</script>`);
+      }
       if (url.pathname === "/deletes") {
         res.writeHead(200, { "content-type": "text/html" });
         return void res.end(
@@ -131,7 +136,9 @@ describe("two guarded runs at once", { skip }, () => {
       await ctx.unroute("**/*", passOn).catch(() => {});
       await new Promise((r) => setTimeout(r, 15));
     }
-    const recorded = (await reading).exchanges.slice(1).map((e) => {
+    const [page, ...rest] = (await reading).exchanges;
+    assert.equal(page!.request.url, `${base}/busy`);
+    const recorded = rest.map((e) => {
       const path = new URL(e.request.url).pathname;
       return `${path} ${e.response?.status} ${e.response?.body === `{"path":"${path}"}`} ${e.request.headers.accept}`;
     });
@@ -140,6 +147,38 @@ describe("two guarded runs at once", { skip }, () => {
       Array.from({ length: BUSY }, (_, i) => `/busy/${i} 200 true */*`).sort(),
       "each once, with its answer",
     );
+  });
+
+  test("a run with no guard has the page itself, before what the page sent, though routing goes on as it loads", async () => {
+    const ctx = await openBrowser({ profileDir: profileDir() });
+    const passOn = (route: Route) => route.fallback();
+    let over = false;
+    const switching = (async () => {
+      while (!over) {
+        await routeAll(ctx, passOn);
+        await ctx.unroute("**/*", passOn).catch(() => {});
+      }
+    })();
+    try {
+      for (let i = 0; i < 8; i++) {
+        const moved = i % 2 === 1;
+        const { exchanges, wait } = await capturePage({ url: `${base}/${moved ? "moved" : "one"}` });
+        if (moved) assert.equal(exchanges[0]!.request.url, `${base}/moved`);
+        assert.deepEqual(
+          exchanges
+            .slice(moved ? 1 : 0)
+            .map((e) => [e.id, e.resourceType, e.response?.status, (e.response?.body ?? "").slice(0, 9)]),
+          [
+            [moved ? 2 : 1, "document", 200, "<script>f"],
+            [moved ? 3 : 2, "fetch", 200, '{"path":"'],
+          ],
+        );
+        assert.equal(wait?.status, 200);
+      }
+    } finally {
+      over = true;
+      await switching;
+    }
   });
 
   // With a route on, Playwright answers every preflight itself, and what the site refuses would be sent
