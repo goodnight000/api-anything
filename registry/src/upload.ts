@@ -18,7 +18,10 @@ export const SiteContextSchema = z.object({
   displayName: z.string().max(100).optional(),
   description: z.string().optional(),
   loginCookies: z.array(z.string().max(200)).max(50).optional(),
-  pace: z.object({ minIntervalMs: z.number().optional(), perHour: z.number().optional() }).strict().optional(),
+  pace: z
+    .object({ minIntervalMs: z.number().optional(), perHour: z.number().optional(), burst: z.number().optional() })
+    .strict()
+    .optional(),
   notes: z.string().optional(),
 });
 
