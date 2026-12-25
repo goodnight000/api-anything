@@ -148,7 +148,7 @@
     },
     {
       "name": "getPackage",
-      "description": "A package's current release: its version, when it was published, its licence, whether it is deprecated, and its links.",
+      "description": "A package's current release: its version, when it was published, its licence, npm's deprecation notice (absent when it is not deprecated), and its links.",
       "request": {
         "method": "GET",
         "url": "https://registry.npmjs.org/%7Bname%7D",
