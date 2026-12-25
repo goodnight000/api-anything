@@ -181,9 +181,10 @@ describe("add: what it refuses to save, and what it doubts", () => {
 
   test("the page is not learned in place of its request whose answer was not read", async () => {
     // the page's address carries the example too, so it is the one candidate left
-    const unread = async (response?: Exchange["response"]) => {
+    const unread = async (response?: Exchange["response"], method = "GET") => {
       const capture = await captureOf(fx, "/stores?city=Sydney", "/api/stores?city=Sydney");
-      capture.exchanges[1] = { ...capture.exchanges[1]!, response };
+      const { request } = capture.exchanges[1]!;
+      capture.exchanges[1] = { ...capture.exchanges[1]!, request: { ...request, method }, response };
       return capture;
     };
     const lost = { status: 200, headers: {}, contentType: "application/json" };
@@ -204,7 +205,11 @@ describe("add: what it refuses to save, and what it doubts", () => {
     };
     await assert.rejects(add(await unread()), said(/none came before the run ended/));
     await assert.rejects(add(await unread(lost)), said(/the browser gave no body for it/));
-    await assert.rejects(add(await unread({ ...lost, body: "" })), said(/the browser gave no body for it/));
+    const empty = { ...lost, body: "" };
+    await assert.rejects(add(await unread(empty)), said(/the browser gave no body for it/));
+    // an answer that has no body lost none
+    for (const none of [await unread(empty, "HEAD"), await unread({ ...empty, headers: { "content-length": "0" } })])
+      await assert.rejects(add(none), (e: Error) => !/was not read/.test(e.message));
     await assert.rejects(add(await unread(), { response: { pick: ["name"] } }), said(/none came/));
     // pinned: the op's own request, and nothing was learned about its answer
     await assert.rejects(add(await unread(), { response: {}, match: { path: "/api/stores" } }), said(/none came/));

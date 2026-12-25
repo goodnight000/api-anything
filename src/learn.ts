@@ -518,8 +518,13 @@ function isUnread(e: Exchange): boolean {
   if (e.aborted) return false;
   if (!r) return true;
   if (r.status < 200 || r.status >= 300 || r.status === 204 || r.status === 205) return false;
-  // no JSON text is empty: the browser lost that body as well
-  if (r.body === "") return /[/+]json\b/i.test(r.contentType);
+  // no JSON text is empty: the browser lost that body as well, unless the answer is one that has none
+  if (r.body === "")
+    return (
+      /[/+]json\b/i.test(r.contentType) &&
+      e.request.method.toUpperCase() !== "HEAD" &&
+      r.headers["content-length"]?.trim() !== "0"
+    );
   return r.body === undefined && !isFileBody(r.contentType, undefined);
 }
 
