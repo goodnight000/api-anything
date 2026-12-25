@@ -71,7 +71,37 @@
             "downloads": "td[itemprop=interactionCount]",
             "files": "all:a[type][href*=\"/ebooks/\"]@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "authors": [
+              "text"
+            ],
+            "authorUrls": [
+              "text"
+            ],
+            "language": "text",
+            "subjects": [
+              "text"
+            ],
+            "subjectUrls": [
+              "text"
+            ],
+            "bookshelves": [
+              "text"
+            ],
+            "summary": "text",
+            "readingLevel": "text",
+            "released": "Jul 1, 2001",
+            "updated": "Oct 11, 2026",
+            "copyright": "text",
+            "downloadsLast30Days": "102671",
+            "files": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -148,7 +178,16 @@
             "headings": "all:h2",
             "text": ""
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "headings": [
+              "text"
+            ],
+            "text": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -208,7 +247,14 @@
             "entry": "a",
             "url": "a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "bookId": "1342",
+            "book": "text",
+            "downloads": "12411"
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -264,7 +310,13 @@
             "name": "",
             "url": "@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "shelfId": "82",
+            "name": "text"
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -337,7 +389,15 @@
             "downloads": "span.extra"
           }
         },
-        "key": "bookId"
+        "key": "bookId",
+        "sample": [
+          {
+            "bookId": "36",
+            "title": "text",
+            "author": "text",
+            "downloads": "32078"
+          }
+        ]
       },
       "params": [
         {
@@ -465,7 +525,15 @@
             "downloads": "span.extra"
           }
         },
-        "key": "bookId"
+        "key": "bookId",
+        "sample": [
+          {
+            "bookId": "46",
+            "title": "text",
+            "author": "text",
+            "downloads": "68780"
+          }
+        ]
       },
       "params": [
         {
@@ -592,7 +660,15 @@
             "downloads": "span.extra"
           }
         },
-        "key": "bookId"
+        "key": "bookId",
+        "sample": [
+          {
+            "bookId": "1260",
+            "title": "text",
+            "author": "text",
+            "downloads": "46153"
+          }
+        ]
       },
       "params": [
         {
@@ -702,7 +778,13 @@
             "author": "",
             "name": "a@id"
           }
-        }
+        },
+        "sample": [
+          {
+            "authorId": "text",
+            "author": "text"
+          }
+        ]
       },
       "params": [
         {

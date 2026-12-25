@@ -49,6 +49,14 @@
         ],
         "embedded": {
           "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>\\s*(\\{\"@context\":\"http://schema.org\",\"@type\":\"Movie\"[\\s\\S]*?)</script>"
+        },
+        "sample": {
+          "title": "text",
+          "runtimeMinutes": 116,
+          "contentRating": "…-13",
+          "releaseDate": "2026-10-23",
+          "genres": "text",
+          "url": "text"
         }
       },
       "params": [
@@ -128,7 +136,14 @@
             "title": "a.search__movie-title",
             "url": "a.search__movie-title@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "moviePath": "…-2026-246438"
+          }
+        ]
       },
       "params": [
         {

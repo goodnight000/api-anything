@@ -49,7 +49,16 @@
             "productId": "#page-root@data-product-id",
             "description": ".cmp-product-details-main__description"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "sourceUrl": "text",
+            "locale": "text",
+            "productId": "200463",
+            "description": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -124,7 +133,15 @@
             "sourceUrl": "a.cmp-category__item-link@href",
             "productId": "@data-product-id"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "sourceUrl": "text",
+            "productId": "200463",
+            "productSlug": "text"
+          }
+        ]
       },
       "params": [
         {

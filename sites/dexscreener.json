@@ -62,7 +62,53 @@
           "pairs[].pairAddress": "string",
           "pairs[].priceUsd": "string"
         },
-        "key": "pairAddress"
+        "key": "pairAddress",
+        "sample": [
+          {
+            "chain": "text",
+            "dex": "text",
+            "pairAddress": "text",
+            "baseSymbol": "text",
+            "baseName": "text",
+            "baseAddress": "text",
+            "quoteSymbol": "text",
+            "quoteAddress": "text",
+            "priceUsd": "0.0002071",
+            "priceInQuote": "0.000003371",
+            "changePercent": {
+              "h1": -0.17,
+              "h6": 2.35,
+              "h24": 1.15,
+              "m5": -0.04
+            },
+            "volumeUsd": {
+              "h24": 1258.27,
+              "h6": 14.14,
+              "h1": 1.36,
+              "m5": 2672.25
+            },
+            "trades": {
+              "m5": {},
+              "h1": {},
+              "h6": {},
+              "h24": {}
+            },
+            "liquidityUsd": 110999,
+            "fdvUsd": 207050,
+            "marketCapUsd": 207157,
+            "createdAtMs": 1716660000000,
+            "websites": [
+              {}
+            ],
+            "socials": [
+              {}
+            ],
+            "url": "text",
+            "labels": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -187,7 +233,51 @@
           "pairs[].pairAddress": "string",
           "pairs[].priceUsd": "string"
         },
-        "key": "pairAddress"
+        "key": "pairAddress",
+        "sample": [
+          {
+            "chain": "text",
+            "dex": "text",
+            "labels": [
+              "text"
+            ],
+            "pairAddress": "text",
+            "baseSymbol": "text",
+            "baseName": "text",
+            "baseAddress": "text",
+            "quoteSymbol": "text",
+            "quoteAddress": "text",
+            "priceUsd": "61.51",
+            "priceInQuote": "61.5131",
+            "changePercent": {
+              "m5": 0.08,
+              "h1": 0.51,
+              "h6": 2.63,
+              "h24": 4.03
+            },
+            "volumeUsd": {
+              "h24": 43451.4,
+              "h6": 8799.26,
+              "h1": 455.96,
+              "m5": 23.12
+            },
+            "trades": {
+              "m5": {},
+              "h1": {},
+              "h6": {},
+              "h24": {}
+            },
+            "liquidityUsd": 281721,
+            "createdAtMs": 1723700000000,
+            "websites": [
+              {}
+            ],
+            "socials": [
+              {}
+            ],
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -282,7 +372,49 @@
           "socials=info.socials",
           "url"
         ],
-        "key": "pairAddress"
+        "key": "pairAddress",
+        "sample": [
+          {
+            "chain": "text",
+            "dex": "text",
+            "pairAddress": "text",
+            "baseSymbol": "text",
+            "baseName": "text",
+            "baseAddress": "text",
+            "quoteSymbol": "text",
+            "quoteAddress": "text",
+            "priceUsd": "1.0012",
+            "priceInQuote": "0.01625",
+            "changePercent": {
+              "m5": 0.14,
+              "h1": 0.19,
+              "h6": 0.09,
+              "h24": 0.03
+            },
+            "volumeUsd": {
+              "h24": 4146890,
+              "h6": 1004370,
+              "h1": 81229.6,
+              "m5": 6260.45
+            },
+            "trades": {
+              "m5": {},
+              "h1": {},
+              "h6": {},
+              "h24": {}
+            },
+            "liquidityUsd": 485307,
+            "fdvUsd": 8054980000,
+            "marketCapUsd": 68815400000,
+            "createdAtMs": 1750070000000,
+            "websites": [],
+            "socials": [],
+            "url": "text",
+            "labels": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -385,7 +517,46 @@
           "socials=info.socials",
           "url"
         ],
-        "key": "pairAddress"
+        "key": "pairAddress",
+        "sample": [
+          {
+            "chain": "text",
+            "dex": "text",
+            "pairAddress": "text",
+            "baseSymbol": "text",
+            "baseName": "text",
+            "baseAddress": "text",
+            "quoteSymbol": "text",
+            "quoteAddress": "text",
+            "priceUsd": "1.0013",
+            "priceInQuote": "0.01625",
+            "changePercent": {
+              "m5": 0.15,
+              "h1": 0.18,
+              "h6": 0.13,
+              "h24": 0.04
+            },
+            "volumeUsd": {
+              "h24": 4146920,
+              "h6": 1004410,
+              "h1": 81264.4,
+              "m5": 6028.57
+            },
+            "trades": {
+              "m5": {},
+              "h1": {},
+              "h6": {},
+              "h24": {}
+            },
+            "liquidityUsd": 485312,
+            "fdvUsd": 8054960000,
+            "marketCapUsd": 68819300000,
+            "createdAtMs": 1750070000000,
+            "websites": [],
+            "socials": [],
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -450,6 +621,17 @@
           "boosts=totalAmount",
           "links",
           "url"
+        ],
+        "sample": [
+          {
+            "chain": "text",
+            "tokenAddress": "text",
+            "boosts": 100,
+            "links": [
+              {}
+            ],
+            "url": "text"
+          }
         ]
       },
       "params": [],
@@ -501,6 +683,16 @@
           "tokenAddress",
           "links",
           "url"
+        ],
+        "sample": [
+          {
+            "chain": "text",
+            "tokenAddress": "text",
+            "links": [
+              {}
+            ],
+            "url": "text"
+          }
         ]
       },
       "params": [],

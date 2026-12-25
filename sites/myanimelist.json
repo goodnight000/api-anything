@@ -95,7 +95,21 @@
             "members": "td:nth-child(8)"
           }
         },
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "20",
+            "title": "text",
+            "type": "text",
+            "episodes": "220",
+            "score": "8.03",
+            "startDate": "10-03-02",
+            "endDate": "02-08-07",
+            "members": "text",
+            "synopsis": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -292,7 +306,18 @@
             "score": "td:nth-child(5)"
           }
         },
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "2",
+            "title": "text",
+            "type": "text",
+            "volumes": "8",
+            "score": "9.46",
+            "synopsis": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -461,6 +486,41 @@
             "relatedUrls": "all:.related-entries .entry .title a@href",
             "streaming": "all:.broadcasts a.broadcast-item@title"
           }
+        },
+        "sample": {
+          "title": "text",
+          "english": "text",
+          "japanese": "text",
+          "score": "8.03",
+          "scoredBy": "2,187,993",
+          "rank": "729",
+          "popularity": "9",
+          "members": "text",
+          "type": "text",
+          "episodes": "220",
+          "status": "text",
+          "aired": "Oct 3, 2002 … Feb 8, 2007",
+          "premiered": "… 2002",
+          "broadcast": "… 19:30 (…)",
+          "studios": [
+            "text"
+          ],
+          "source": "text",
+          "genres": [
+            "text"
+          ],
+          "duration": "23 min. ….",
+          "ageRating": "text",
+          "synopsis": "text",
+          "related": [
+            "text"
+          ],
+          "relatedUrls": [
+            "text"
+          ],
+          "streaming": [
+            "text"
+          ]
         }
       },
       "params": [
@@ -571,6 +631,35 @@
             "related": "all:.related-entries .entry .content",
             "relatedUrls": "all:.related-entries .entry .title a@href"
           }
+        },
+        "sample": {
+          "title": "text",
+          "english": "text",
+          "japanese": "text",
+          "score": "9.46",
+          "scoredBy": "409,080",
+          "rank": "1",
+          "popularity": "1",
+          "members": "text",
+          "type": "text",
+          "volumes": "text",
+          "chapters": "text",
+          "status": "text",
+          "published": "Aug 25, 1989 … ?",
+          "genres": [
+            "text"
+          ],
+          "authors": [
+            "text"
+          ],
+          "serialization": "text",
+          "synopsis": "text",
+          "related": [
+            "text"
+          ],
+          "relatedUrls": [
+            "text"
+          ]
         }
       },
       "params": [
@@ -656,7 +745,20 @@
             "score": "td.score .score-label"
           }
         },
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "rank": "1",
+            "id": "52991",
+            "title": "text",
+            "score": "9.24",
+            "type": "text",
+            "episodes": "28",
+            "dates": "Sep 2023 - Mar 2024",
+            "members": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -770,7 +872,20 @@
             "score": "td.score .score-label"
           }
         },
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "rank": "1",
+            "id": "2",
+            "title": "text",
+            "score": "9.46",
+            "type": "text",
+            "volumes": "24",
+            "dates": "Aug 1989 -",
+            "members": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -893,7 +1008,28 @@
             "streaming": "all:.broadcast a.broadcast-item@title"
           }
         },
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "61987",
+            "title": "text",
+            "english": "… 2",
+            "score": "8.41",
+            "members": "text",
+            "startDate": "Oct 2, 2026",
+            "episodes": "12",
+            "duration": "23",
+            "genres": [
+              "text"
+            ],
+            "studio": "C2C",
+            "source": "4-…",
+            "streaming": [
+              "text"
+            ],
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -999,7 +1135,16 @@
             "mark": ".icon-episode-type-bg"
           }
         },
-        "key": "number"
+        "key": "number",
+        "sample": [
+          {
+            "number": "1",
+            "title": "text",
+            "japanese": "text",
+            "aired": "Oct 3, 2002",
+            "rating": "4.1"
+          }
+        ]
       },
       "params": [
         {
@@ -1090,7 +1235,16 @@
             "reason": ".detail-user-recs-text"
           }
         },
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "34572",
+            "title": "text",
+            "moreUsers": "text",
+            "reason": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -1178,7 +1332,15 @@
             "url": ".open a@href"
           }
         },
-        "key": "url"
+        "key": "url",
+        "sample": [
+          {
+            "date": "Apr 27, 2008",
+            "verdict": "text",
+            "text": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {

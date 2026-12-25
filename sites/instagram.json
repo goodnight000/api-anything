@@ -59,6 +59,20 @@
         ],
         "embedded": {
           "regex": "\"xig_user_by_username\":(\\{)\"pk\":\"\\d+\",\"username\""
+        },
+        "sample": {
+          "pk": "528817151",
+          "username": "text",
+          "full_name": "text",
+          "biography": "text",
+          "follower_count": 104363000,
+          "following_count": 92,
+          "is_verified": true,
+          "is_private": false,
+          "profile_pic_url": "text",
+          "bio_links": [
+            {}
+          ]
         }
       },
       "params": [
@@ -127,7 +141,10 @@
         ],
         "embedded": {
           "regex": "\"xig_user_by_username\":(\\{)\"pk\":\"\\d+\",\"polaris_ordered_timeline_connection\""
-        }
+        },
+        "sample": [
+          {}
+        ]
       },
       "params": [
         {
@@ -201,6 +218,19 @@
         ],
         "embedded": {
           "regex": "\"xig_polaris_media\":(\\{)"
+        },
+        "sample": {
+          "code": "…29N",
+          "author": "text",
+          "authorName": "text",
+          "caption": "text",
+          "posted": 1796680000,
+          "likes": 1513340,
+          "likesHidden": false,
+          "comments": 7110,
+          "kind": "text",
+          "imageText": "text",
+          "image": "text"
         }
       },
       "params": [
@@ -278,7 +308,16 @@
         ],
         "embedded": {
           "regex": "\"comments_connection\":(\\{)"
-        }
+        },
+        "sample": [
+          {
+            "commentId": "17932187613444733",
+            "text": "text",
+            "posted": 1798160000,
+            "likes": 0,
+            "replies": null
+          }
+        ]
       },
       "params": [
         {

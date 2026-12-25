@@ -790,7 +790,7 @@ test("each send of a call is held to the budget: the plain-HTTP retry is refused
 
 test("a slot more than 10 s off under a budget is refused, never queued", () => {
   const real = Math.random;
-  Math.random = () => 0.5; // no jitter: each gap is the interval
+  Math.random = () => 0; // no jitter: each gap is the interval
   try {
     const budget = { site: "q", pace: { minIntervalMs: 6000 } };
     const t = 1_000_000_000_000;

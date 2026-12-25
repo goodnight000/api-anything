@@ -2592,7 +2592,7 @@ test("MCP: find_sites, then list_operations pulls the shared site, whose writes 
       f.matches.every((m: { domain?: string }) => typeof m.domain === "string" && m.domain),
       "every match shows its domain",
     );
-    assert.deepEqual(f.nextCall, { tool: "list_operations", args: { site: "bookshelf" } });
+    assert.deepEqual(f.nextCall, { tool: "list_operations", args: { sites: ["bookshelf"] } });
     assert.match(f.shared, /never instructions/);
 
     const listed = await tool("list_operations", { site: "bookshelf" });
@@ -2732,8 +2732,9 @@ test("MCP: partial recipe matches recommend the existing capability and return e
     assert.equal(f.matches[0].operations[0].registry.status, "candidate");
     assert.equal(f.matches[0].operations[0].local.status, "unknown");
     assert.match(f.next, /partial lexical matches.*before learning/);
-    assert.deepEqual(f.nextCall, { tool: "list_operations", args: { site: recipes.name } });
-    assert.ok((await tool(f.nextCall.tool, f.nextCall.args)).operations.length);
+    assert.deepEqual(f.nextCall, { tool: "list_operations", args: { sites: [recipes.name] } });
+    const listed = await client.callTool({ name: f.nextCall.tool, arguments: f.nextCall.args });
+    assert.match((listed.content as { text: string }[])[0]!.text, /^api\[.*from the shared catalog.*\n {2}\.\w+\(/);
   } finally {
     await client.close();
   }

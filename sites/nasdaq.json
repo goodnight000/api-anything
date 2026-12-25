@@ -52,7 +52,14 @@
           "stockType",
           "exchange",
           "assetClass"
-        ]
+        ],
+        "sample": {
+          "symbol": "text",
+          "name": "text",
+          "stockType": "text",
+          "exchange": "text",
+          "assetClass": "text"
+        }
       },
       "params": [
         {
@@ -131,7 +138,17 @@
           "data[].symbol": "string",
           "data[].name": "string"
         },
-        "key": "symbol"
+        "key": "symbol",
+        "sample": [
+          {
+            "symbol": "text",
+            "name": "text",
+            "type": "text",
+            "exchange": "text",
+            "sector": "text",
+            "region": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -242,7 +259,23 @@
             "op": "ne",
             "value": 200
           }
-        ]
+        ],
+        "sample": {
+          "symbol": "text",
+          "companyName": "text",
+          "exchange": "text",
+          "marketStatus": "text",
+          "lastSale": "$94.07",
+          "netChange": "+0.48",
+          "percentChange": "+0.51%",
+          "asOf": "Dec 24, 2026",
+          "isRealTime": false,
+          "bid": "text",
+          "ask": "text",
+          "volume": "7,077,123.674677",
+          "dayRange": "text",
+          "yearRange": "67.27 - 100.56"
+        }
       },
       "params": [
         {
@@ -325,7 +358,29 @@
             "op": "ne",
             "value": 200
           }
-        ]
+        ],
+        "sample": {
+          "symbol": "text",
+          "periods": {
+            "value1": "text",
+            "value2": "12/31/2025",
+            "value3": "12/31/2024",
+            "value4": "12/31/2023",
+            "value5": "12/31/2022"
+          },
+          "incomeStatement": [
+            {}
+          ],
+          "balanceSheet": [
+            {}
+          ],
+          "cashFlow": [
+            {}
+          ],
+          "ratios": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -413,6 +468,15 @@
             "op": "ne",
             "value": 200
           }
+        ],
+        "sample": [
+          {
+            "quarterEnd": "Sep 2026",
+            "dateReported": "10/27/2026",
+            "eps": 0.91,
+            "consensus": "0.87",
+            "surprisePercent": "4.6"
+          }
         ]
       },
       "params": [
@@ -487,7 +551,16 @@
             "op": "ne",
             "value": 200
           }
-        ]
+        ],
+        "sample": {
+          "symbol": "text",
+          "quarters": [
+            {}
+          ],
+          "years": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -565,7 +638,16 @@
             "op": "ne",
             "value": 200
           }
-        ]
+        ],
+        "sample": {
+          "symbol": "text",
+          "average": 101.41,
+          "low": 88,
+          "high": 112,
+          "buy": 14,
+          "hold": 5,
+          "sell": 0
+        }
       },
       "params": [
         {
@@ -641,7 +723,14 @@
             "op": "ne",
             "value": 200
           }
-        ]
+        ],
+        "sample": {
+          "yield": "text",
+          "annualDividend": "text",
+          "exDividendDate": "text",
+          "payoutRatio": "text",
+          "payments": null
+        }
       },
       "params": [
         {
@@ -738,7 +827,13 @@
             "op": "ne",
             "value": 200
           }
-        ]
+        ],
+        "sample": {
+          "total": 34,
+          "rows": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -875,7 +970,14 @@
             "op": "ne",
             "value": 200
           }
-        ]
+        ],
+        "sample": {
+          "total": 40,
+          "underlying": "text",
+          "rows": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -997,6 +1099,19 @@
             "op": "ne",
             "value": 200
           }
+        ],
+        "sample": [
+          {
+            "symbol": "text",
+            "name": "text",
+            "time": "text",
+            "quarterEnd": "Nov/2026",
+            "epsForecast": "$1.29",
+            "estimates": "7",
+            "eps": "$1.30",
+            "surprisePercent": "0.78",
+            "marketCap": "$39,451,607,000"
+          }
         ]
       },
       "params": [
@@ -1090,6 +1205,18 @@
             "op": "ne",
             "value": 200
           }
+        ],
+        "sample": [
+          {
+            "symbol": "text",
+            "name": "text",
+            "exDividendDate": "12/22/2026",
+            "dividend": 0.06381,
+            "annualDividend": 0.76572,
+            "recordDate": "12/22/2026",
+            "paymentDate": "12/23/2026",
+            "announced": "12/21/2026"
+          }
         ]
       },
       "params": [
@@ -1172,7 +1299,19 @@
             "op": "ne",
             "value": 200
           }
-        ]
+        ],
+        "sample": {
+          "priced": [
+            {}
+          ],
+          "upcoming": null,
+          "filed": [
+            {}
+          ],
+          "withdrawn": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -1282,7 +1421,14 @@
             "op": "ne",
             "value": 200
           }
-        ]
+        ],
+        "sample": {
+          "total": 6942,
+          "asOf": "text",
+          "rows": [
+            {}
+          ]
+        }
       },
       "params": [
         {

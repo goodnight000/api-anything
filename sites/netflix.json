@@ -49,7 +49,17 @@
             "starring": "[data-uia=\"info-starring\"] > span:nth-child(2)",
             "creators": "[data-uia=\"info-creators\"] > span:nth-child(2)"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "synopsis": "text",
+            "genres": "text",
+            "cast": "text",
+            "starring": "text",
+            "creators": null
+          }
+        ]
       },
       "params": [
         {
@@ -129,7 +139,14 @@
             "url": "a@href",
             "titleId": "a@data-uia"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "titleId": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -205,7 +222,21 @@
             "synopses": "all:li[data-uia=\"episode-card\"] > div:nth-child(2) > div > p",
             "runtimeLabels": "all:li[data-uia=\"episode-card\"] > div:nth-child(1) > span"
           }
-        }
+        },
+        "sample": [
+          {
+            "selectedSeasonLabel": "text",
+            "episodeTitleLabels": [
+              "text"
+            ],
+            "synopses": [
+              "text"
+            ],
+            "runtimeLabels": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {

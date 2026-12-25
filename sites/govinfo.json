@@ -72,7 +72,41 @@
             "updated": "updatedate",
             "url": "legislationurl"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "type": "text",
+            "number": "1",
+            "congress": "119",
+            "introduced": "2025-05-20",
+            "originChamber": "text",
+            "sponsor": "text",
+            "latestActionDate": "2025-07-04",
+            "latestAction": "text",
+            "laws": [
+              "119-21"
+            ],
+            "committees": [
+              "text"
+            ],
+            "policyArea": "text",
+            "summaries": [
+              "text"
+            ],
+            "summaryStages": [
+              "text"
+            ],
+            "shortTitles": [
+              "text"
+            ],
+            "costEstimates": [
+              "text"
+            ],
+            "updated": "2026-05-08T14:41:30Z",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -192,7 +226,18 @@
             "rollCall": "recordedvotes > recordedvote > url"
           },
           "empty": "billstatus > bill"
-        }
+        },
+        "sample": [
+          {
+            "date": "2025-07-04",
+            "time": "14:31:40",
+            "action": "text",
+            "stage": "text",
+            "source": "text",
+            "committee": null,
+            "rollCall": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -303,7 +348,18 @@
             "latestAction": "latestaction > text"
           },
           "empty": "billstatus > bill"
-        }
+        },
+        "sample": [
+          {
+            "type": "text",
+            "number": "8415",
+            "congress": "119",
+            "title": "text",
+            "relationship": "text",
+            "latestActionDate": "2026-04-21",
+            "latestAction": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -416,6 +472,14 @@
           "date",
           "packageId=url~(BILLS-[0-9]+[a-z]+[0-9]+[a-z]+)",
           "url"
+        ],
+        "sample": [
+          {
+            "version": "text",
+            "date": "2025-07-01T04:00:00Z",
+            "packageId": "…-119hr1…",
+            "url": "text"
+          }
         ]
       },
       "params": [
@@ -523,7 +587,12 @@
           "fields": {
             "text": "pre"
           }
-        }
+        },
+        "sample": [
+          {
+            "text": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -606,7 +675,17 @@
         ],
         "shape": {
           "resultSet[].line1": "string"
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "details": "text",
+            "collection": "text",
+            "packageId": "…-119hr11218…",
+            "excerpt": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -719,6 +798,9 @@
         ],
         "shape": {
           "iTotalCount": "number"
+        },
+        "sample": {
+          "total": 213
         }
       },
       "params": [

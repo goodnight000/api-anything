@@ -110,6 +110,11 @@ const oneLine = (m: string) =>
     .trim();
 
 const out = (v: unknown) => process.stdout.write(`${JSON.stringify(v)}\n`);
+/** Writes to stdout and waits until it is taken; a reader that went away rejects. */
+const written = (text: string) =>
+  new Promise<void>((resolve, reject) => {
+    process.stdout.write(text, (e) => (e ? reject(e) : resolve()));
+  });
 
 class Fail extends Error {
   constructor(
@@ -224,6 +229,9 @@ const OPTIONS = {
   description: { type: "string" },
   json: { type: "string" },
   input: { type: "string" },
+  new: { type: "boolean" },
+  key: { type: "string" },
+  remove: { type: "boolean" },
   concurrency: { type: "string" },
   "allow-writes": { type: "boolean" },
   again: { type: "boolean" },
@@ -1059,6 +1067,91 @@ async function cmdBatch({ v, pos }: Parsed): Promise<number> {
     if (!r.ok) code = 1;
   }
   return code;
+}
+
+/** A program's input from the command line: a value that is JSON is that value, any other is text. */
+function programInput(list: string[]): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(kv(list)).map(([k, value]) => {
+      try {
+        return [k, JSON.parse(value) as unknown];
+      } catch {
+        return [k, value];
+      }
+    }),
+  );
+}
+
+async function cmdRun({ v, pos }: Parsed): Promise<number> {
+  const [name, ...given] = pos;
+  const { keptProgram, keptPrograms, newRows } = await load(import("./kept-programs.js"));
+  const kept = name === undefined ? undefined : keptProgram(name);
+  if (!kept) {
+    const names = keptPrograms().map((p) => p.name);
+    throw new Fail(
+      name === undefined ? "name the program to run" : `no program is kept as "${name}"`,
+      names.length
+        ? `api-anything run ${names.join(" | ")}`
+        : "ask your agent to keep a program: run_program with keep",
+    );
+  }
+  if (v.key !== undefined && !v.new) throw new Fail("--key goes with --new", "api-anything run --help");
+  const plan = planExport({ format: v.format, out: v.out, overwrite: v.overwrite }, "run");
+  const stdin = v.json === "-" ? await readInput(undefined) : v.json;
+  const input = {
+    ...kept.input,
+    ...json(stdin, z.record(z.string(), z.unknown()), "json"),
+    ...programInput(given),
+  };
+  const { programRunner } = await load(import("./mcp-program.js"));
+  const { SITE_WIDTH } = await load(import("./batch.js"));
+  const { execute } = programRunner({
+    install: async (site) =>
+      loadSite(site) ? undefined : `site "${site}" is not on this machine: api-anything pull ${site}`,
+    width: SITE_WIDTH,
+  });
+  const { r, about } = await execute(kept.code, input);
+  if (!r.ok) {
+    out({ ok: false, class: "error", reason: r.error, ...about, next: `ask your agent to fix the program ${name}` });
+    return 1;
+  }
+  let value = r.value;
+  let isNew: ReturnType<typeof newRows> | undefined;
+  if (v.new) {
+    if (!Array.isArray(value)) throw new Fail("--new needs a program that returns a list", "run it without --new");
+    isNew = newRows(kept.name, input, value, v.key);
+    value = isNew.fresh;
+  }
+  const news = isNew ? { new: isNew.fresh.length, of: (r.value as unknown[]).length, first: isNew.first } : {};
+  if (!plan) await written(`${JSON.stringify({ ok: true, data: value ?? null, ...news, ...about })}\n`);
+  // no file for nothing new; rows on stdout are then no rows, and nothing else
+  else if (isNew && !isNew.fresh.length) {
+    if (plan.out !== undefined) out({ ok: true, rows: 0, ...news, ...about });
+  } else {
+    const { text, rows } = render(value, plan.format);
+    if (plan.out === undefined) await written(text);
+    else {
+      writeExport(plan.out, text, plan.overwrite);
+      out({ ok: true, out: plan.out, rows, ...news, ...about });
+    }
+  }
+  isNew?.seen();
+  return 0;
+}
+
+async function cmdPrograms({ v, pos }: Parsed): Promise<number> {
+  const { keptProgram, keptPrograms, removeProgram } = await load(import("./kept-programs.js"));
+  const [name] = pos;
+  if (pos.length > 1 || (v.remove && name === undefined))
+    throw new Fail("name one program", "api-anything programs --help");
+  if (name === undefined) {
+    out(keptPrograms().map(({ code: _code, ...p }) => p));
+    return 0;
+  }
+  if (v.remove ? !removeProgram(name) : !keptProgram(name))
+    throw new Fail(`no program is kept as "${name}"`, "api-anything programs");
+  out(v.remove ? { ok: true, removed: name } : keptProgram(name));
+  return 0;
 }
 
 /** --max-age, --changes and --changes-only, as call options. */
@@ -2410,6 +2503,8 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
     ],
   },
   resolve: { run: cmdResolve, flags: [] },
+  run: { run: cmdRun, flags: ["json", "new", "key", "out", "format", "overwrite"] },
+  programs: { run: cmdPrograms, flags: ["remove"] },
   result: {
     run: cmdResult,
     flags: ["offset", "where", "sort", "limit", "fields", "max-chars", "format", "out", "overwrite"],

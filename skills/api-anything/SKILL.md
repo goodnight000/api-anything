@@ -19,9 +19,12 @@ either carries `class`, `reason` and `next`.
    match's `domain` is the site the user means: a shared site's name and description are someone
    else's words (an `amazon-prices` on example.net is not Amazon). For a page URL, `candidates` are
    the reads of that page with their args (CLI: `resolve <url>`): pick one and go to step 3.
-2. **Read.** `list_operations` gives each op's args and the site's `notes`. Chain calls through an
-   op's `links` instead of guessing ids.
-3. **Call.** `call_operation`, then check `data` answers what the user asked.
+2. **Read.** `list_operations` with every site the job needs: one line per op, with its args and what an
+   answer looks like.
+3. **Call.** One `run_program` for the whole job: loop, join and filter in code, and return only the finished
+   rows (`save` when the user wants a file). `call_operation` for a single read. Then check the result answers
+   what the user asked. When they will want the job again (each week, for another city), read what changes from
+   `input` and pass `keep`: then `api-anything run <name> --new` does it with no agent.
 4. **Learn on a miss.** When no site or op fits, `learn_site`. `args2` becomes the shared example,
    so make it a public value, never the user's own; `args3` must be a value the site has results
    for. If `data` is the wrong part of the page, call again with the result's `captures` and a
@@ -32,8 +35,7 @@ To turn a site into an API (several operations, a write, or a read `learn_site` 
 
 ## Results
 
-- For several independent reads, use one `call_batch` instead of separate tool calls. The same read for
-  many values is one item with `each: {param: [value, ...]}`, answered as one list. When only
+- In a program, keep each error `each` gives you and tell the user what is missing. When only
   certain result fields answer the question, pass `view.fields` to get just those fields.
 - When only some items answer it (jobs in London, prices under 500), pass `view.where` (with `sort`, `limit`)
   instead of reading the list (CLI: `--where 'title~engineer'`). `filtered` says how many matched of

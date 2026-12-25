@@ -3,6 +3,9 @@
   "displayName": "Open Library",
   "baseUrl": "https://openlibrary.org",
   "description": "Open Library (the Internet Archive's book catalog): book search from the site's search page, and a work's or an author's record from the site's own JSON. Public, logged out.",
+  "pace": {
+    "minIntervalMs": 1000
+  },
   "operations": [
     {
       "name": "searchBooks",
@@ -64,7 +67,19 @@
             "editions": "span.resultDetails a"
           },
           "empty": "p.search-no-direct-match__message"
-        }
+        },
+        "sample": [
+          {
+            "workId": "…59800W",
+            "title": "text",
+            "author": [
+              "text"
+            ],
+            "authorId": "text",
+            "firstPublished": "… 1969",
+            "editions": "92 …"
+          }
+        ]
       },
       "params": [
         {
@@ -155,7 +170,25 @@
           "subjects",
           "subjectPlaces=subject_places",
           "coverId=covers[0]"
-        ]
+        ],
+        "sample": {
+          "workId": "…59800W",
+          "title": "text",
+          "description": {
+            "type": "text",
+            "value": "text"
+          },
+          "authorIds": [
+            "text"
+          ],
+          "subjects": [
+            "…_…=1970"
+          ],
+          "subjectPlaces": [
+            "text"
+          ],
+          "coverId": 10618500
+        }
       },
       "params": [
         {
@@ -231,7 +264,17 @@
           "deathDate=death_date",
           "bio",
           "alternateNames=alternate_names"
-        ]
+        ],
+        "sample": {
+          "authorId": "text",
+          "name": "text",
+          "birthDate": "21 October 1929",
+          "deathDate": "22 January 2018",
+          "bio": "text",
+          "alternateNames": [
+            "text"
+          ]
+        }
       },
       "params": [
         {
@@ -299,6 +342,26 @@
           "isbn13=isbn_13",
           "pages=number_of_pages",
           "languages=languages[*].key"
+        ],
+        "sample": [
+          {
+            "editionId": "/…57649219M",
+            "title": "text",
+            "publishers": [
+              "text"
+            ],
+            "publishDate": "2005",
+            "pages": 103,
+            "languages": [
+              "text"
+            ],
+            "isbn13": [
+              "9780241677377"
+            ],
+            "isbn10": [
+              "0758755996"
+            ]
+          }
         ]
       },
       "params": [
@@ -371,6 +434,12 @@
           "workId=key",
           "title",
           "firstPublished=first_publish_date"
+        ],
+        "sample": [
+          {
+            "workId": "/…47388111W",
+            "title": "text"
+          }
         ]
       },
       "params": [
@@ -445,6 +514,16 @@
           "title",
           "authors=authors[*].name",
           "firstPublished=first_publish_year"
+        ],
+        "sample": [
+          {
+            "workId": "/…21177W",
+            "title": "text",
+            "authors": [
+              "text"
+            ],
+            "firstPublished": 1846
+          }
         ]
       },
       "params": [
@@ -520,7 +599,22 @@
           "pages=number_of_pages",
           "works=works[*].key",
           "authors=authors[*].key"
-        ]
+        ],
+        "sample": {
+          "editionId": "/…7353617M",
+          "title": "text",
+          "publishers": [
+            "text"
+          ],
+          "publishDate": "October 1, 1988",
+          "pages": 96,
+          "works": [
+            "/…45804W"
+          ],
+          "authors": [
+            "text"
+          ]
+        }
       },
       "params": [
         {

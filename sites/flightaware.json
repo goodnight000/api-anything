@@ -149,6 +149,33 @@
           "arrivesExpected=gateArrivalTimes.estimated",
           "arrivesActual=gateArrivalTimes.actual",
           "aircraft=aircraftTypeFriendly"
+        ],
+        "sample": [
+          {
+            "flightId": "…286-1797922091-…-253p:0",
+            "status": "text",
+            "cancelled": false,
+            "diverted": false,
+            "from": "text",
+            "fromName": "text",
+            "fromCity": "text",
+            "fromTerminal": "text",
+            "fromGate": "A9",
+            "fromZone": "text",
+            "to": "text",
+            "toName": "text",
+            "toCity": "text",
+            "toTerminal": "5",
+            "toGate": null,
+            "toZone": "text",
+            "departsScheduled": 1798170000,
+            "departsExpected": 1798170000,
+            "departsActual": 1798090000,
+            "arrivesScheduled": 1798210000,
+            "arrivesExpected": 1798210000,
+            "arrivesActual": 1798130000,
+            "aircraft": "… 777-200 (…)"
+          }
         ]
       },
       "params": [
@@ -228,6 +255,22 @@
           "arriveZone=flightArrivalTime~tz\">(\\w+)<",
           "status=flightStatus",
           "aircraft=aircraftType"
+        ],
+        "sample": [
+          {
+            "flight": "…1780",
+            "airline": "text",
+            "from": "text",
+            "to": "text",
+            "departDay": "text",
+            "departs": "06:13PM",
+            "departZone": "text",
+            "arriveDay": "text",
+            "arrives": "08:33PM",
+            "arriveZone": "text",
+            "status": "text",
+            "aircraft": "B739"
+          }
         ]
       },
       "params": [

@@ -51,6 +51,16 @@
         ],
         "embedded": {
           "regex": "window\\.initData\\.symbolInfo\\s*=\\s*(\\{[^\\n]*\\});"
+        },
+        "sample": {
+          "instrument": "text",
+          "symbol": "text",
+          "name": "text",
+          "exchange": "text",
+          "instrumentType": "text",
+          "currency": "text",
+          "isin": "US0378331005",
+          "timeZone": "text"
         }
       },
       "params": [
@@ -131,7 +141,14 @@
             "symbol": "a",
             "name": "a[data-overflow-tooltip-text]"
           }
-        }
+        },
+        "sample": [
+          {
+            "instrument": "text",
+            "symbol": "text",
+            "name": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -267,7 +284,41 @@
           "data[].s": "string",
           "data[].d": "array"
         },
-        "key": "symbol"
+        "key": "symbol",
+        "sample": [
+          {
+            "symbol": "text",
+            "name": "text",
+            "exchange": "text",
+            "type": "text",
+            "price": 760.19,
+            "currency": "text",
+            "changePercent": -1.40591,
+            "volume": 15600900,
+            "dataDelay": "…_…_900",
+            "marketCap": 871769000000,
+            "statementCurrency": "text",
+            "pe": 6.86074,
+            "priceToSales": 4.82425,
+            "evToEbitda": 5.14697,
+            "revenueTtm": 183158000000,
+            "revenueGrowthPercent": 332.875,
+            "epsTtm": 110.803,
+            "epsGrowthPercent": 953.26,
+            "grossMarginPercent": 84.6389,
+            "operatingMarginPercent": 80.0047,
+            "netMarginPercent": 69.3063,
+            "roePercent": 104.476,
+            "debtToEquity": 0.025755,
+            "dividendYieldPercent": 0.0732786,
+            "sector": "text",
+            "industry": "text",
+            "analystRating": 1.16667,
+            "yearChangePercent": 173.45,
+            "nextEarningsSeconds": 1806410000,
+            "lastFiscalPeriodEndSeconds": 1796000000
+          }
+        ]
       },
       "params": [
         {
@@ -406,6 +457,9 @@
         ],
         "shape": {
           "totalCount": "number"
+        },
+        "sample": {
+          "total": 153
         }
       },
       "params": [
@@ -528,7 +582,41 @@
           "data[].s": "string",
           "data[].d": "array"
         },
-        "key": "symbol"
+        "key": "symbol",
+        "sample": [
+          {
+            "symbol": "text",
+            "name": "text",
+            "exchange": "text",
+            "type": "text",
+            "price": 141.83,
+            "currency": "text",
+            "changePercent": 0.72438,
+            "volume": 116821000,
+            "dataDelay": "…_…_900",
+            "marketCap": 3379440000000,
+            "statementCurrency": "text",
+            "pe": 15.2397,
+            "priceToSales": 9.41284,
+            "evToEbitda": 13.6487,
+            "revenueTtm": 361807000000,
+            "revenueGrowthPercent": 93.3329,
+            "epsTtm": 9.3066,
+            "epsGrowthPercent": 130.51,
+            "grossMarginPercent": 74.9206,
+            "operatingMarginPercent": 66.0819,
+            "netMarginPercent": 62.535,
+            "roePercent": 117.364,
+            "debtToEquity": 0.145174,
+            "dividendYieldPercent": 0.369292,
+            "sector": "text",
+            "industry": "text",
+            "analystRating": 1.29167,
+            "yearChangePercent": -24.5344,
+            "nextEarningsSeconds": 1803470000,
+            "lastFiscalPeriodEndSeconds": 1793400000
+          }
+        ]
       },
       "params": [
         {
@@ -589,7 +677,17 @@
         "shape": {
           "items[].title": "string",
           "items[].published": "number"
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "publishedSeconds": 1798150000,
+            "provider": "text",
+            "path": "text",
+            "paywall": true,
+            "link": "text"
+          }
+        ]
       },
       "params": [
         {

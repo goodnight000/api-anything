@@ -83,7 +83,24 @@
           "topics=tags[*].slug",
           "asOf=updatedAt"
         ],
-        "key": "slug"
+        "key": "slug",
+        "sample": [
+          {
+            "slug": "…-2026",
+            "title": "text",
+            "endDate": "2027-01-13T03:59:00Z",
+            "volumeUsd": 30522,
+            "volume24hUsd": 2607.92,
+            "volume1wUsd": 6225.16,
+            "liquidityUsd": 18065.3,
+            "openInterestUsd": 11367.4,
+            "closed": false,
+            "topics": [
+              "text"
+            ],
+            "asOf": "2026-12-25T02:36:17.447264Z"
+          }
+        ]
       },
       "params": [
         {
@@ -247,6 +264,26 @@
         "shape": {
           "slug": "string",
           "title": "string"
+        },
+        "sample": {
+          "slug": "text",
+          "title": "text",
+          "rules": "text",
+          "resolutionSource": "text",
+          "startDate": "2026-10-27T20:10:28Z",
+          "endDate": "2027-03-18T03:59:00Z",
+          "closed": false,
+          "volumeUsd": 1518850,
+          "volume24hUsd": 6242.03,
+          "liquidityUsd": 532023,
+          "openInterestUsd": 340707,
+          "topics": [
+            "text"
+          ],
+          "marketSlugs": [
+            "text"
+          ],
+          "asOf": "2026-12-25T02:34:15.633366Z"
         }
       },
       "params": [
@@ -346,7 +383,32 @@
           "markets[].question": "string",
           "markets[].slug": "string"
         },
-        "key": "slug"
+        "key": "slug",
+        "sample": [
+          {
+            "question": "text",
+            "outcome": "50+ …",
+            "slug": "text",
+            "outcomes": "text",
+            "prices": "[\"0.01\", \"0.99\"]",
+            "yesPrice": "0.01",
+            "bestBid": 0.009,
+            "bestAsk": 0.011,
+            "lastTradePrice": 0.01,
+            "spread": 0.002,
+            "change1d": -0.001,
+            "change1w": -0.004,
+            "volumeUsd": 235943,
+            "volume24hUsd": 556.446,
+            "liquidityUsd": 90547.9,
+            "startDate": "2026-10-27T20:10:28Z",
+            "endDate": "2027-03-18T03:59:00Z",
+            "closed": false,
+            "firstOutcomeId": "text",
+            "secondOutcomeId": "text",
+            "asOf": "2026-12-25T02:34:05.394709Z"
+          }
+        ]
       },
       "params": [
         {
@@ -452,6 +514,30 @@
         "shape": {
           "question": "string",
           "outcomePrices": "string"
+        },
+        "sample": {
+          "question": "text",
+          "outcome": "50+ …",
+          "slug": "text",
+          "outcomes": "text",
+          "prices": "[\"0.01\", \"0.99\"]",
+          "yesPrice": "0.01",
+          "bestBid": 0.009,
+          "bestAsk": 0.011,
+          "lastTradePrice": 0.01,
+          "spread": 0.002,
+          "change1d": -0.001,
+          "change1w": -0.004,
+          "volumeUsd": 235943,
+          "volume24hUsd": 556.446,
+          "liquidityUsd": 90547.9,
+          "startDate": "2026-10-27T20:10:28Z",
+          "endDate": "2027-03-18T03:59:00Z",
+          "closed": false,
+          "rules": "text",
+          "firstOutcomeId": "text",
+          "secondOutcomeId": "text",
+          "asOf": "2026-12-25T02:34:05.394709Z"
         }
       },
       "params": [
@@ -537,7 +623,13 @@
           "data[].timestamp": "number",
           "data[].price": "number"
         },
-        "key": "atSeconds"
+        "key": "atSeconds",
+        "sample": [
+          {
+            "atSeconds": 1797560000,
+            "price": 0.014
+          }
+        ]
       },
       "params": [
         {

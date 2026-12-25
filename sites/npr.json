@@ -49,7 +49,14 @@
             "title": "a",
             "url": "a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "storyId": "…-s1-6088206"
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -108,7 +115,14 @@
             "title": "a",
             "url": "a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "storyId": "g-s1-161067"
+          }
+        ]
       },
       "params": [
         {
@@ -182,7 +196,17 @@
             "date": ".story-head > p:nth-of-type(2)",
             "paragraphs": "all:.paragraphs-container > p"
           }
-        }
+        },
+        "sample": [
+          {
+            "headline": "text",
+            "byline": "text",
+            "date": "text",
+            "paragraphs": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {

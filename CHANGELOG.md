@@ -8,6 +8,9 @@ Every release is on [npm](https://www.npmjs.com/package/api-anything). The check
 ### Added
 
 - **A call can return only the items you need.** `view.where` keeps the items of a list that hold every condition, `sort` orders them and `limit` takes the first (or last) n, so an agent no longer reads 3,000 jobs to find 100. It works in `call_operation`, `call_batch` and `get_result`, in the library, over REST, and as `--where 'title~engineer' --where 'price<500' --sort -price --limit 20` in the CLI, exports included. Prices such as "$1,299.00" compare as numbers, ISO dates as dates. The answer says how many items matched out of how many were read, and whether that was one page of a longer list.
+- **A whole job in one short program.** An agent with a browser writes one script and reads only its result; an agent with API Anything called tool after tool and read everything. The new MCP tool `run_program` lets it write a program that reads any operation, loops, joins and filters, and returns only what matters, or saves it as a spreadsheet file. Programs run in a separate JavaScript engine that cannot reach your files, network or environment, and they only read.
+- **Keep a job and run it again without an agent.** `run_program` with `keep` names a program; `api-anything run <name>` runs it again in seconds, for nothing, with other input if you like, to JSON or a spreadsheet file. `--new` gives only what earlier runs did not have, so a weekly job search shows this week's jobs. `api-anything programs` lists them.
+- `list_operations` takes several `sites` and answers one line per operation, with what an answer looks like: a third to a fifth of the text. 832 operations have a recorded sample, with every word and name cut out.
 - **One read for many values.** An item of `call_batch` takes `each: {param: [value, ...]}`: the agent writes the read once and gets one list back, with the values that failed named beside it, up to 100 calls.
 - A pick path can use a key the item itself holds: `time[$dist-tags.latest]`.
 - When a filter names several fields for one condition and no item has one of them, the others are searched and `filtered.noSuchField` names it; the whole answer was refused.
@@ -15,8 +18,9 @@ Every release is on [npm](https://www.npmjs.com/package/api-anything). The check
 
 ### Changed
 
-- **Batches are many times faster.** Up to six reads of a site run side by side, and the first 20 go without a wait (it was one at a time, and five), when you are not signed in to it and it sets no limit of its own. The rate over a longer time is what it was, about one a second. On one busy machine, thirty npm packages took 55 s and now take 2 to 17 s, and nineteen trials took 18 s and now take 0.5 to 3 s.
+- **Batches are many times faster.** Up to six reads of a site run side by side, and the first 20 go without a wait (it was one at a time, and five), when you are not signed in to it and it sets no limit of its own. The rate over a longer time is what it was, about one a second, and sites that publish a stricter limit keep it (Crossref and crates.io: one request at a time). On one busy machine, thirty npm packages took 55 s and now take 2 to 17 s, and nineteen trials took 18 s and now take 0.5 to 3 s.
 - Large JSON answers are read several times faster: numbers are only checked one by one when one is too long for JavaScript.
+- The MCP server's own tool descriptions are less than half as long, which every session pays for.
 - `list_operations` no longer lists fields a second time to say their type is unknown.
 
 ## 0.11.0, 2026-12-24

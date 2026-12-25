@@ -466,8 +466,9 @@ test("MCP learn_site loads only https pages on a public host; the CLI's learn ta
     }
     // a goto step loads an address as the trigger does
     const { tools } = await client.listTools();
+    // what a second call takes is in the answer, not in the listing that every session pays for
     const schema = tools.find((t) => t.name === "learn_site")!.inputSchema.properties!;
-    assert.ok(schema.steps && schema.paging, "learn_site takes steps and paging");
+    assert.equal("steps" in schema, false);
     const r = await client.callTool({
       name: "learn_site",
       arguments: {
