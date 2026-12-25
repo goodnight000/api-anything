@@ -5,8 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# A pull request's newer commit stops the run of the one before. A commit on main always gets its whole
+# run, in a group of its own: in a shared one, even without cancelling, a second waiting run replaces the first.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -36,7 +38,7 @@ jobs:
       - run: npm run smoke:pack
 
   test:
-    # The whole suite, split by file. 22 is the oldest supported Node; its fetch decodes fewer
+    # The whole suite, split by file (test/shard.ts). 22 is the oldest supported Node; its fetch decodes fewer
     # encodings than 24's.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -54,26 +56,32 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
+      # A new machine's first Chrome can take over 30 s to start beside the test files that wait for it.
+      - run: >-
+          node -e "require('playwright-core').chromium.launch({ channel: 'chrome', timeout: 120000 }).then((b) => b.close())"
       # The browser tests drive the runner's installed Google Chrome; login opens a visible window.
       # REQUIRE_BROWSER=1 fails the run when no browser is found, where the browser tests would skip.
-      # Most of a browser test is waiting, so more files run at once than the runner has cores. Node reads
-      # its options only before the files, so `npm test -- --test-shard` would run every file in every shard.
-      - run: >-
-          xvfb-run -a node --import tsx --test --test-concurrency=6 --test-shard=${{ matrix.shard }}/4
-          "test/*.test.ts" "test/edge/*.test.ts" "registry/test/*.test.ts"
+      # Most of a browser test is waiting, so more files run at once than the runner has cores.
+      - run: xvfb-run -a node --import tsx test/shard.ts ${{ matrix.shard }}/4 --concurrency 6
         env:
           REQUIRE_BROWSER: "1"
 
   windows:
-    # In more parts than Linux: a Windows runner takes about twice as long for the same files.
+    # In more parts than Linux: a Windows runner starts later and runs fewer files at once.
     runs-on: windows-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
-    name: windows (${{ matrix.shard }}/5)
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    name: windows (${{ matrix.shard }}/8)
     steps:
+      # The tests write their homes and Chrome profiles to the temp folder. By default that is on C:, where a new
+      # profile's first page takes about 1 s, and 4 to 7 s beside three others; on the runner's own disk, under 1 s.
+      # npm's cache moves too: smoke:pack is mostly one npm install.
+      - name: Temporary files and npm's cache on the fast disk
+        run: |
+          "DEFAULT_TEMP=$env:TEMP", "TEMP=$env:RUNNER_TEMP", "TMP=$env:RUNNER_TEMP", "npm_config_cache=$env:RUNNER_TEMP\npm-cache" >> $env:GITHUB_ENV
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -81,14 +89,26 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      # a new machine's first Chrome can take over 30 s to start beside four test files that wait for it
+      # as on Linux
       - run: >-
           node -e "require('playwright-core').chromium.launch({ channel: 'chrome', timeout: 120000 }).then((b) => b.close())"
-      - run: >-
-          node --import tsx --test --test-shard=${{ matrix.shard }}/5
-          "test/*.test.ts" "test/edge/*.test.ts" "registry/test/*.test.ts"
+      # Four files at once leave the four cores some room; with five or six, waits inside tests ran out.
+      # The first part gives up 100 s of tests, four files at a time, for the 25 s that its two other steps take.
+      - run: node --import tsx test/shard.ts ${{ matrix.shard }}/8 --concurrency 4 --reserve 100
+        env:
+          REQUIRE_BROWSER: "1"
       - run: npm run smoke:pack
         if: ${{ !cancelled() && matrix.shard == 1 }}
+      # A user's home can be on another drive than the package, and under a short 8.3 name, as the default temp
+      # folder is here: what copies files from one to the other runs once more there. Learning in Chrome copies none.
+      - name: Files copied between two drives
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        run: >-
+          node --import tsx --test --test-reporter=spec --test-skip-pattern="learned side by side"
+          test/skill.test.ts test/files.test.ts test/setup.test.ts
+        env:
+          TEMP: ${{ env.DEFAULT_TEMP }}
+          TMP: ${{ env.DEFAULT_TEMP }}
 
   python:
     # The Python client in python/: build it, install the wheel in a fresh venv and run the unit tests

@@ -3,7 +3,9 @@
 Every release is on [npm](https://www.npmjs.com/package/api-anything). The checks made before releases 0.2.0 to
 0.5.0 are in [RELEASE-READINESS.md at 0.10.1](https://github.com/goodnight000/api-anything/blob/v0.10.1/docs/RELEASE-READINESS.md).
 
-## Unreleased
+## 0.12.0, 2026-12-25
+
+Agents do much more with each step. Restart your agent after updating, so that it sees the new tools. As before, the sites that came with an older version change only with the update.
 
 ### Added
 
@@ -22,6 +24,20 @@ Every release is on [npm](https://www.npmjs.com/package/api-anything). The check
 - Large JSON answers are read several times faster: numbers are only checked one by one when one is too long for JavaScript.
 - The MCP server's own tool descriptions are less than half as long, which every session pays for.
 - `list_operations` no longer lists fields a second time to say their type is unknown.
+- `find_sites` now points to `list_operations {sites}`, whose answer is text. `list_operations {site}` still answers JSON.
+- The wait between two requests to a site is never shorter than its interval. It could be 30% shorter.
+
+### Fixed
+
+- `call` with a Google Maps search address works again, the README's first example among them. 0.11.0 answered that two reads have the page.
+
+And six edge cases, all by @ildirimzadeh (#430, thanks):
+
+- Learning an operation again keeps which of its params are optional, and which keys its lookups leave out.
+- An upload that leaves out an optional text field sends its file in the right place.
+- "Too many requests" on an error page is seen when the page's markup splits the words.
+- An empty search page that also shows a sign-in form reads as no results, not as signed out.
+- A missing page that embeds a captcha no longer pauses the whole site.
 
 ## 0.11.0, 2026-12-24
 

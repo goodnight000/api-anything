@@ -88,7 +88,11 @@ export const FILE_BYTES = (name: string): Buffer =>
 const APP_VERSION = "2026.09.27-a1b2c3";
 /** A public web-app bearer, the same for every visitor (X's pattern); the API refuses requests without it. */
 export const PUBLIC_BEARER = "Bearer AAAAAAAAAAAAAAAAAAAAAFixturePublicBearer0000";
-const id22 = () => randomBytes(16).toString("base64url"); // 22 url-safe chars
+/** 22 url-safe chars, one of them a digit: about 1 in 5,000 has none and reads as words, which a rescan takes for a name. */
+const id22 = (): string => {
+  const id = randomBytes(16).toString("base64url");
+  return /\d/.test(id) ? id : id22();
+};
 
 // The page JS. One bundle for every page, dispatching on location.pathname, like a real SPA entry.
 const appJs = (s: Fixture["state"]) => `(()=>{

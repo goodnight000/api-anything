@@ -40,7 +40,7 @@ export interface SiteContext {
   description?: string;
   loginCookies?: string[];
   /** the site's request budget (spec.ts `pace`); the shared rules bound it (vet.ts LIMITS) */
-  pace?: { minIntervalMs?: number; perHour?: number };
+  pace?: { minIntervalMs?: number; perHour?: number; burst?: number };
   /** caller notes (the `<site>.md` text before `## Maintainer notes`), at most 8 KB */
   notes?: string;
   /**

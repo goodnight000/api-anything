@@ -115,6 +115,21 @@ test("every bundled read's page, filled with its example args, is that read agai
   assert.deepEqual(missed.sort(), PACKED);
 });
 
+test("an address the README or the docs call is one read's page, so the command runs as printed", () => {
+  const docs = ["README.md", "INSTALL.md", ...readdirSync(join(root, "docs")).map((f) => `docs/${f}`)];
+  const called = docs
+    .filter((f) => f.endsWith(".md"))
+    .flatMap((f) => [
+      ...readFileSync(join(root, f), "utf8").matchAll(
+        /api-anything call ['"]?(https?:[^\s'"`]+|[\w.-]+\.\w+\/[^\s'"`]+)/g,
+      ),
+    ])
+    .map((m) => m[1]!);
+  assert.ok(called.length >= 2, "the README's own example is among them");
+  for (const address of new Set(called))
+    assert.equal(matchUrl(address, bundled).length, 1, `${address}: ${matchUrl(address, bundled).map((m) => m.op)}`);
+});
+
 test("host, scheme, slash, extra query and fragment", () => {
   const s = siteOf("s", "https://www.shop.example", [
     { name: "item", trigger: "https://www.shop.example/item/A-{id}", params: [{ name: "id" }] },
