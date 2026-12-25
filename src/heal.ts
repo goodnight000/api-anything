@@ -144,7 +144,7 @@ function attachedJar(site: string, shared = false): StoredCookie[] | undefined {
   return attached() && !shared ? sessionOrNone(site)?.cookies : undefined;
 }
 
-/** One transport try, judged. `ambiguous`: no response came back, so a write may have run. */
+/** One transport try, judged. */
 export interface Attempt {
   tier: 1 | 2 | 3;
   class: Class;
@@ -155,7 +155,6 @@ export interface Attempt {
   nextPage?: string | number;
   hasMore?: boolean;
   total?: number;
-  ambiguous?: boolean;
   /** the args may be the problem (data missing, or a bare 403); see Classified.missing */
   missing?: boolean;
   /** picked fields gone from an answer that has the rest (in `data`); see Classified.lost */
@@ -828,7 +827,6 @@ export function cutShort(op: Pick<Operation, "trigger" | "readOnly">, capture: C
     tier: 3,
     class: "error",
     reason: `the trigger's steps were cut short ${at}: ${waitReport(capture)}`,
-    ambiguous: true,
     // a write may have left: its own status says what to check, and nothing here says to send it again
     ...(op.readOnly
       ? {
