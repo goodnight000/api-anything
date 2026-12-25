@@ -81,6 +81,7 @@ Update to get the deeper versions of sites you already have. An install keeps it
 - Cookies imported from Firefox 142 and later keep their real expiry (#417, thanks @abhiishek-sharma).
 - `clinicaltrials` answers again: the site refused the requests it used. It now has status, phase and place filters.
 - `greenhouse.listJobs` finds the jobs of companies whose board leads to their own careers page (Stripe, Databricks, Airbnb).
+- A call made from inside a browser page no longer fails when the site answers with a redirect while requests in that page are being watched: for a call that sends no cookies, a site whose front page leads to another address, a browser behind `API_ANYTHING_PROXY`, or a call beside a learning run. It ended with "its answer was not seen, so where it leads is unknown", and a redirected write was reported as one that may have run (#406).
 
 ## 0.10.1, 2026-12-23
 

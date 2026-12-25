@@ -1157,8 +1157,9 @@ a JSON string's contents and in base64; an encrypted, hashed or split copy is no
 `next` says not to retry (for a write: to check the site first, since the request the redirect
 answered was sent). At tier 2 a page's own `fetch()` would follow a redirect with every header and
 the body, so the page fetches with `redirect: "manual"`. It is then told nothing about the redirect,
-not even its status, so each hop's status and Location are read from what Playwright saw of the
-request. The origin page or another call may have sent the same request at the same moment (same
+not even its status, so each hop's status and Location are read from the page's own DevTools session
+(Playwright reports no answer for a redirect that is not followed while the page's requests are routed,
+as they are beside a guarded run or behind a proxy). The origin page or another call may have sent the same request at the same moment (same
 method, address and body): if their redirects differ, this call's cannot be told apart and it fails
 saying so. Cookies a hop sets are in the profile for the next, as with a browser's own redirect.
 At tier 1 the jar follows a browser's rule for an answer that came over plain http (a hop of the
