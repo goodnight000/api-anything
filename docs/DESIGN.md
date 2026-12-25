@@ -3169,7 +3169,7 @@ behind the Keychain; storing them less protected than the browser did would undo
   first time a process has a key for a home whose `sealed.json` does not say `migrated`, the existing
   session, capture, snapshot and result files are sealed in place (each keeps its modification time, which
   pruning reads). Each session (and snapshot) is re-read and sealed under the same lock its writers
-  take (`tryLock(sessionFile(site))`), so an update made meanwhile is not lost; `withLock` is re-entrant
+  take (`withLock(sessionFile(site), ..., 1000)`), so an update made meanwhile is not lost; `withLock` is re-entrant
   within a process, so a caller already holding that lock (migration starts inside the first save)
   seals it at once. A session whose lock stays busy for 1 s, or a corrupt or unwritable file, is left
   for the next process or the next `status` (which retries even in a long-lived MCP server), and

@@ -571,11 +571,6 @@ export interface TriggerRun {
   others?: { stopped: string[]; left: string[] };
 }
 
-/**
- * The matching exchange that is this run's answer: one carrying the run's args (a softFrom page
- * fires its own request first) and judged ok (a bot interstitial may precede the real page),
- * the latest on a tie.
- */
 /** The args the page's own request is learned from: a response range's bounds that no slot fills are the caller's slice, which a picker never sends. */
 function withoutRangeOnly(op: Operation, args: Args): Args {
   const bounds = [op.response.range?.from, op.response.range?.to];
@@ -621,6 +616,11 @@ function carriesArgs(op: Operation, e: Exchange, args: Args): boolean {
   });
 }
 
+/**
+ * The matching exchange that is this run's answer: one carrying the run's args (a softFrom page
+ * fires its own request first) and judged ok (a bot interstitial may precede the real page),
+ * the latest on a tie.
+ */
 function pickHit(op: Operation, hits: Exchange[], args: Args): Exchange | undefined {
   // An answer to another query is never a fallback. Compare the declared parameter positions,
   // including short values and structured args; substring ranking is only a discovery aid.
@@ -1089,7 +1089,6 @@ export interface AddResult {
   preview?: { count?: number; first: unknown };
   /** an op of that name existed and was overwritten */
   replaced: boolean;
-  /** the op was kept and one thing replaced: its response recipe, or (given alone) its description */
 }
 
 /** Put `{name}` back where an example value sits in a literal step (a typed value, a selector). */
@@ -2222,6 +2221,14 @@ function becameWrite(op: Operation, candidate: Operation): string | undefined {
   return undefined;
 }
 
+/** The recapture's run did not get as far as the op's request, for a reason of the page's or the browser's. */
+const inconclusive = (attempt: Attempt): HealResult => ({
+  outcome: "failed",
+  attempt,
+  transient: true,
+  reason: attempt.reason,
+});
+
 /**
  * Rescan, then recapture; a candidate is saved only after `validate` (a replay) says ok.
  * A write's validation is the write itself, so a write gets exactly one validation in total.
@@ -2250,16 +2257,15 @@ export async function healOperation(
   const scanned = loadSite(site)?.site.shared
     ? undefined
     : await rescan(site, op, callArgs, o.fetchImpl).catch(() => undefined);
-  const swapped = scanned ? `rescan swapped ${scanned.diff}, replay said ${"%s"}` : "";
+  let tried = "rescan found nothing new";
   if (scanned) {
     budget--;
     last = await o.validate(scanned.operation);
     if (last.class === "ok") return saveHealed(site, op, scanned.operation, "rescan", last, [callArgs]);
-    if (learnedNothing(last))
-      return { outcome: "failed", attempt: last, transient: true, reason: swapped.replace("%s", last.reason) };
-    if (!budget) return { outcome: "failed", attempt: last, reason: swapped.replace("%s", last.reason) };
+    tried = `rescan swapped ${scanned.diff}, replay said ${last.reason}`;
+    if (learnedNothing(last)) return { outcome: "failed", attempt: last, transient: true, reason: tried };
+    if (!budget) return { outcome: "failed", attempt: last, reason: tried };
   }
-  const tried = scanned ? swapped.replace("%s", last!.reason) : "rescan found nothing new";
   if (o.browser === false)
     return {
       outcome: "failed",
@@ -2286,35 +2292,22 @@ export async function healOperation(
   } catch (e) {
     const reason = `the browser run failed: ${(e as Error).message.split("\n")[0]}`;
     // another process holds the profile: nothing about the op was learned
-    if (e instanceof ProfileInUse)
-      return {
-        outcome: "failed",
-        attempt: { tier: 3, class: "error", reason, hint: PROFILE_HINT },
-        transient: true,
-        reason,
-      };
+    if (e instanceof ProfileInUse) return inconclusive({ tier: 3, class: "error", reason, hint: PROFILE_HINT });
     // nor when the attached browser was refused or did not answer
-    if (e instanceof AttachError)
-      return { outcome: "failed", attempt: { tier: 3, class: "error", reason, hint: e.next }, transient: true, reason };
+    if (e instanceof AttachError) return inconclusive({ tier: 3, class: "error", reason, hint: e.next });
     // the page did not load: nothing it would have sent was seen
-    if (e instanceof PageUnreachable)
-      return { outcome: "failed", attempt: { tier: 3, class: "error", reason, server: true }, transient: true, reason };
+    if (e instanceof PageUnreachable) return inconclusive({ tier: 3, class: "error", reason, server: true });
     return { outcome: "failed", attempt: last, reason };
   }
   const wall = run.matched ? undefined : challengePage(run.capture);
-  if (wall) return { outcome: "failed", attempt: wall, transient: true, reason: wall.reason };
-  if (!run.matched && run.loginWall) {
-    return {
-      outcome: "failed",
-      transient: true,
-      attempt: { tier: 3, class: "auth", reason: `the trigger landed on a sign-in page (${run.loginWall})` },
+  if (wall) return inconclusive(wall);
+  if (!run.matched && run.loginWall)
+    return inconclusive({
+      tier: 3,
+      class: "auth",
       reason: `the trigger landed on a sign-in page (${run.loginWall})`,
-    };
-  }
-  if (run.consent) {
-    const a = consentAttempt(3, run.consent);
-    return { outcome: "failed", transient: true, attempt: a, reason: a.reason };
-  }
+    });
+  if (run.consent) return inconclusive(consentAttempt(3, run.consent));
   // A read learns from what left the browser. What its guard stopped is not the read's request: learned,
   // it would be replayed from here as one (seen: a GET read healed into the POST its click sends).
   const exchanges = op.readOnly ? run.capture.exchanges.filter((e) => !e.aborted) : run.capture.exchanges;
@@ -2322,15 +2315,11 @@ export async function healOperation(
     const down = pageDown(run.capture);
     if (down) {
       o.onPageDown?.(down);
-      return { outcome: "failed", attempt: down, transient: true, reason: down.reason };
+      return inconclusive(down);
     }
     const cut = cutShort(op, run.capture);
-    if (cut) return { outcome: "failed", attempt: cut, transient: true, reason: cut.reason };
-    return {
-      outcome: "failed",
-      attempt: last,
-      reason: firedNothing(op, run.capture),
-    };
+    if (cut) return inconclusive(cut);
+    return { outcome: "failed", attempt: last, reason: firedNothing(op, run.capture) };
   }
   let seen: Attempt | undefined;
   try {
