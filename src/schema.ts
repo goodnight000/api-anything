@@ -277,6 +277,7 @@ export function programSchema(): JsonSchema {
       truncated: str,
       saved: str,
       rows: count,
+      kept: object({ name: str, replaced: bool, run: str }),
       first: {},
       log: strings,
       healed: objects,

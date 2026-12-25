@@ -36,6 +36,7 @@ import { PROFILE_HINT } from "./heal.js";
 import { publicAddress } from "./http.js";
 import { localOnlyOff } from "./identity.js";
 import { type Job, Jobs, type Permits } from "./jobs.js";
+import { keptPrograms } from "./kept-programs.js";
 import { prepareLink } from "./links.js";
 import { LockBusy } from "./lock.js";
 import {
@@ -340,6 +341,13 @@ export function asTable(data: unknown): unknown {
   const columns = [...keys];
   const table = { columns, rows: data.map((x) => columns.map((c) => (Object.hasOwn(x, c) ? x[c] : null))) };
   return JSON.stringify(table).length < sourceSize ? table : data;
+}
+
+/** The programs kept on this machine, so that an agent asked for one runs it instead of writing it again. */
+function keptNote(): string {
+  const names = keptPrograms().map((p) => p.name);
+  if (!names.length) return "";
+  return `Kept programs, for run_program {name}: ${names.slice(0, 20).join(", ")}${names.length > 20 ? ", ..." : ""}. `;
 }
 
 /** What `returns` does not already say of an op's result: the fields whose type is known, and whether it is a list. */
@@ -876,6 +884,7 @@ export function createToolset({
         `Calls these websites' own data requests directly, usually over plain HTTP: ${listSites().join(", ")}. ` +
         "For data from any of them, use this before web search or a browser: list_operations with every site the job needs, then one run_program that does the whole job (call_operation for a single read). " +
         "For any other website, find_sites; when nothing fits, learn_site. " +
+        keptNote() +
         "Send a write only when the user asked for that exact action, and never ask for a password. " +
         UNTRUSTED_NOTE,
     },
@@ -1342,9 +1351,9 @@ export function createToolset({
       annotations: PROGRAM_HINTS,
     },
     (input: ProgramInput) =>
-      asJob(`program ${JSON.stringify([input.code, input.save ?? null, !!input.fresh])}`, READ_NOTE, async () => {
+      asJob(`program ${JSON.stringify(input)}`, READ_NOTE, async () => {
         try {
-          const r = await program(input);
+          const r = await program.answer(input);
           return replyBoth(r, "data" in r ? { ...r, data: asTable(r.data) } : r, !r.ok);
         } catch (e) {
           if (!(e instanceof ExportError)) throw e;

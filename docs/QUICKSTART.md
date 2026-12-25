@@ -98,7 +98,7 @@ To run from a checkout instead: `npm ci`, then `npm run cli -- <command>` (for e
 | `find_context` | ranks this machine's operations for a question, in one local call ([CONTEXT.md](CONTEXT.md)) |
 | `find_sites` | searches the shared catalog and this machine's sites by words, a domain or a URL |
 | `list_operations` | what each site you name can do, a line per operation; fetches a shared site on first use |
-| `run_program` | a whole job in one short program: read many things, join and filter them, return or save the result |
+| `run_program` | a whole job in one short program: read many things, join and filter them, return or save the result; `keep` makes it one you can run again with `api-anything run <name>` |
 | `call_operation` | calls a read; fetches a shared site on first use |
 | `call_batch` | many reads at once: up to 20 items, or one read for up to 100 values (`each`) |
 | `call_write_operation` | calls a write; only on a server started with `--allow-writes` |

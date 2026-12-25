@@ -60,6 +60,7 @@ holds the evidence behind it, including the api-anything bugs that must not come
 | `src/profile-state.ts`, `src/sqlite.ts`, `src/quiet.ts` | whether api-anything's own Chrome profile may hold a site's sign-in: a cookie name not known to be anonymous, offline; node:sqlite loaded without its warning; dropping one named warning of Node's or undici's |
 | `src/serve.ts`, `src/openapi.ts` | `serve`: MCP over HTTP, REST endpoints that run the MCP tools' own handlers (`createToolset`), the token, Origin and Host guards; the OpenAPI 3.1 document (docs/SERVE.md) |
 | `src/program.ts`, `src/program-worker.ts` | a program an agent writes: its limits, whose reads go when (`Turns`), and the thread with the separate JavaScript engine it runs in |
+| `src/kept-programs.ts` | programs kept to run again by name, and the rows a `run --new` has not seen |
 | `src/mcp-program.ts` | the MCP tool `run_program`: what a program may read, what the next one may reuse, and where `save` writes |
 | `src/signature.ts`, `src/sample.ts` | an op in one line for a program's author; what its answer looks like, words cut out (`response.sample`) |
 | `src/jobs.ts` | an MCP call still running at its deadline answers with a job; identical calls join it |

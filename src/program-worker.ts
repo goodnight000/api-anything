@@ -8,6 +8,8 @@ import { newQuickJSWASMModuleFromVariant, type QuickJSDeferredPromise } from "qu
 
 export interface ProgramStart {
   code: string;
+  /** what the program reads as `input`, as JSON text */
+  input: string;
   /** computing time in all, waiting for reads not counted */
   cpuMs: number;
   memoryBytes: number;
@@ -22,7 +24,7 @@ export type FromProgram =
 export type ToProgram = { read: number; answer: string } | { read: number; error: string };
 
 /**
- * What a program finds: `api`, `each`, `all` and `console.log`. An answer's paging is on its list as
+ * What a program finds: `api`, `each`, `all`, `input` and `console.log`. An answer's paging is on its list as
  * properties JSON leaves out, so a list stays a plain list to everything else.
  */
 const PRELUDE = `(() => {
@@ -63,6 +65,8 @@ const PRELUDE = `(() => {
     return items;
   };
   Object.assign(globalThis, { api, each, all, console: { log: (...a) => log(a.map(text).join(" ")) } });
+  globalThis.input = parse(globalThis.__input);
+  delete globalThis.__input;
   const { stringify } = JSON;
   return (value) => stringify(value);
 })();`;
@@ -71,7 +75,7 @@ const port = parentPort!;
 const send = (m: FromProgram): void => {
   port.postMessage(m);
 };
-const { code, cpuMs, memoryBytes } = workerData as ProgramStart;
+const { code, input, cpuMs, memoryBytes } = workerData as ProgramStart;
 
 const engine = await newQuickJSWASMModuleFromVariant(import("@jitl/quickjs-wasmfile-release-sync"));
 const runtime = engine.newRuntime();
@@ -106,6 +110,7 @@ give("__read", (site, op, args) => {
   return promise.handle;
 });
 give("__log", (line) => send({ log: vm.getString(line) }));
+vm.newString(input).consume((h) => vm.setProp(vm.global, "__input", h));
 
 /** An error of the program's as one line, with the line of its own text it came from. */
 function said(e: unknown): string {

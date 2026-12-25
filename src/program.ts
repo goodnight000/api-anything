@@ -37,14 +37,19 @@ const HERE = import.meta.url;
 /** Beside this file: TypeScript when run from source, else the built entry. */
 const WORKER = new URL(HERE.endsWith(".ts") ? "./program-worker.ts" : "./program-worker.js", HERE);
 
-export function runProgram(code: string, read: Read, limits: Partial<typeof LIMITS> = {}): Promise<ProgramResult> {
+export function runProgram(
+  code: string,
+  read: Read,
+  limits: Partial<typeof LIMITS> = {},
+  input: Record<string, unknown> = {},
+): Promise<ProgramResult> {
   const { totalMs, cpuMs, memoryBytes } = { ...LIMITS, ...limits };
   const log: string[] = [];
   let logged = 0;
   let reads = 0;
   return new Promise((resolve) => {
     const worker = new Worker(WORKER, {
-      workerData: { code, cpuMs, memoryBytes } satisfies ProgramStart,
+      workerData: { code, input: JSON.stringify(input), cpuMs, memoryBytes } satisfies ProgramStart,
       // nothing of this process is the program's to see, even if it left its engine
       env: {},
       stdout: true,
