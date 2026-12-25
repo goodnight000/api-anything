@@ -258,6 +258,75 @@
       ]
     },
     {
+      "name": "getArticleText",
+      "description": "Article paragraphs in page order as plain text, including citation markers.",
+      "request": {
+        "method": "GET",
+        "url": "https://en.wikipedia.org/wiki/%7Btitle%7D",
+        "headers": {
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+          "upgrade-insecure-requests": "1",
+          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
+          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
+          "sec-ch-ua-mobile": "?0",
+          "sec-ch-ua-platform": "\"macOS\""
+        }
+      },
+      "slots": [
+        {
+          "param": "title",
+          "at": [
+            "path:1"
+          ]
+        }
+      ],
+      "volatile": [],
+      "trigger": {
+        "url": "https://en.wikipedia.org/wiki/{title}"
+      },
+      "match": {
+        "method": "GET",
+        "host": "en.wikipedia.org",
+        "path": "/wiki/*"
+      },
+      "response": {
+        "format": "html",
+        "contentType": "text/html; charset=UTF-8",
+        "html": {
+          "items": "#mw-content-text .mw-parser-output p",
+          "fields": {
+            "text": ""
+          }
+        },
+        "sample": [
+          {
+            "text": "text"
+          }
+        ]
+      },
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "article title or URL key, such as Ada_Lovelace",
+          "example": "Ada_Lovelace"
+        }
+      ],
+      "readOnly": true,
+      "minTier": 1,
+      "learnedLoggedIn": false,
+      "checks": [
+        {
+          "args": {
+            "title": "Zzqqxx_no_such_page_xyz"
+          },
+          "expect": "input",
+          "purpose": "a missing article is input, not drift"
+        }
+      ]
+    },
+    {
       "name": "getSections",
       "description": "Article table of contents in page order: displayed heading and hierarchical number, and an anchor URL.",
       "request": {
@@ -388,75 +457,6 @@
           {
             "category": "1815 …",
             "url": "text"
-          }
-        ]
-      },
-      "params": [
-        {
-          "name": "title",
-          "type": "string",
-          "required": true,
-          "description": "article title or URL key, such as Ada_Lovelace",
-          "example": "Ada_Lovelace"
-        }
-      ],
-      "readOnly": true,
-      "minTier": 1,
-      "learnedLoggedIn": false,
-      "checks": [
-        {
-          "args": {
-            "title": "Zzqqxx_no_such_page_xyz"
-          },
-          "expect": "input",
-          "purpose": "a missing article is input, not drift"
-        }
-      ]
-    },
-    {
-      "name": "getArticleText",
-      "description": "Article paragraphs in page order as plain text, including citation markers.",
-      "request": {
-        "method": "GET",
-        "url": "https://en.wikipedia.org/wiki/%7Btitle%7D",
-        "headers": {
-          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
-          "upgrade-insecure-requests": "1",
-          "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36",
-          "sec-ch-ua": "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
-          "sec-ch-ua-mobile": "?0",
-          "sec-ch-ua-platform": "\"macOS\""
-        }
-      },
-      "slots": [
-        {
-          "param": "title",
-          "at": [
-            "path:1"
-          ]
-        }
-      ],
-      "volatile": [],
-      "trigger": {
-        "url": "https://en.wikipedia.org/wiki/{title}"
-      },
-      "match": {
-        "method": "GET",
-        "host": "en.wikipedia.org",
-        "path": "/wiki/*"
-      },
-      "response": {
-        "format": "html",
-        "contentType": "text/html; charset=UTF-8",
-        "html": {
-          "items": "#mw-content-text .mw-parser-output p",
-          "fields": {
-            "text": ""
-          }
-        },
-        "sample": [
-          {
-            "text": "text"
           }
         ]
       },

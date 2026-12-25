@@ -1412,17 +1412,25 @@ async function readsAt(address: string) {
   const hidden = candidates.some((c) => c.redacted)
     ? "; put a redacted arg's value back in from the address first"
     : "";
-  return { candidates, hidden, only: matches.length === 1 ? matches[0] : undefined };
+  // the likeliest is first (matchUrl); two sites that both claim the page are the user's to tell apart
+  const pick = matches.every((m) => m.site === matches[0]!.site) ? matches[0] : undefined;
+  return { candidates, hidden, pick };
 }
 
 /** The installed reads a page's address is, each with its ready call. Nothing is sent. */
 async function cmdResolve({ pos }: Parsed): Promise<number> {
   if (!pos[0]) throw new Fail("missing <url>", "api-anything resolve https://arxiv.org/abs/1706.03762");
-  const { candidates, hidden, only } = await readsAt(pos[0]);
+  const { candidates, hidden, pick } = await readsAt(pos[0]);
   out({
     ok: true,
     candidates,
-    next: `${only ? "run its command" : "choose the one whose description fits, and run its command"}${hidden}`,
+    next: `${
+      candidates.length === 1
+        ? "run its command"
+        : pick
+          ? "run the command of the one whose description fits; the likeliest is first, and call <url> runs it"
+          : "choose the one whose description fits, and run its command"
+    }${hidden}`,
   });
   return 0;
 }
@@ -1430,13 +1438,13 @@ async function cmdResolve({ pos }: Parsed): Promise<number> {
 async function cmdCall({ v, pos }: Parsed): Promise<number> {
   // a page's address in place of <site> <op>: a site name holds no slash
   const at = pos[0]?.includes("/") ? await readsAt(pos[0]) : undefined;
-  if (at && !at.only)
+  if (at && !at.pick)
     throw new Fail(
-      `${at.candidates.length} reads have this address as their page`,
+      `${at.candidates.length} reads of different sites have this address as their page`,
       `choose the one whose description fits, and run its command${at.hidden}`,
       { candidates: at.candidates },
     );
-  const [site, name, ...rest] = at?.only ? [at.only.site, at.only.op, ...pos.slice(1)] : pos;
+  const [site, name, ...rest] = at?.pick ? [at.pick.site, at.pick.op, ...pos.slice(1)] : pos;
   if (!site || !name) throw new Fail("missing <site> <op>", "api-anything call --help");
   if (v["max-tier"] !== undefined && !/^[123]$/.test(v["max-tier"]))
     throw new Fail(`--max-tier must be 1, 2 or 3, got "${v["max-tier"]}"`, "pass --max-tier 1, 2 or 3");
@@ -1462,9 +1470,11 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
       }
     } else base = json(v.json, z.record(z.string(), z.unknown()), "json") ?? {};
   }
-  const args = { ...at?.only?.args, ...base, ...kv(rest) };
+  const args = { ...at?.pick?.args, ...base, ...kv(rest) };
   const files = cliFiles(v);
-  const resolved = at ? { resolved: { site, op: name } } : {};
+  // the page's other reads are said, so a pick that was not meant is one command away from the right one
+  const also = at?.candidates.slice(1).map((c) => c.command);
+  const resolved = at ? { resolved: { site, op: name, ...(also?.length ? { also } : {}) } } : {};
   // A shared site this machine lacks is fetched first, as MCP does: an agent with a shell finds it by name.
   // It is marked as an agent's pull, so MCP keeps its writes hidden until a human runs pull.
   let pulled = false;
