@@ -29,7 +29,9 @@ Agents do much more with each step. Restart your agent after updating, so that i
 
 ### Fixed
 
-Six edge cases, all by @ildirimzadeh (#430, thanks):
+- `call` with a Google Maps search address works again, the README's first example among them. 0.11.0 answered that two reads have the page.
+
+And six edge cases, all by @ildirimzadeh (#430, thanks):
 
 - Learning an operation again keeps which of its params are optional, and which keys its lookups leave out.
 - An upload that leaves out an optional text field sends its file in the right place.
