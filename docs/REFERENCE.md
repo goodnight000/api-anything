@@ -233,7 +233,8 @@ The `add` and `call` output is real, from 2026-09-27, shortened; the `capture` l
 shape (ids and sizes vary). `--pick`
 accepts `name=path` to rename a field, `name=path~regex` to keep the part of a string the
 regex's group 1 finds (`publicId=navigationUrl~/in/([^/?]+)`), and `[*]` in a path collects from every array item
-(`sections[*].items` joins each section's items); items with none of the picked fields are dropped. If the preview is wrong, fix the recipe: re-run
+(`sections[*].items` joins each section's items). `[$path]` is the key that the item's own path holds
+(`publishedAt=time[$dist-tags.latest]`); items with none of the picked fields are dropped. If the preview is wrong, fix the recipe: re-run
 `add <site> <op> --from <one of the captures>` with the recipe flags (`--extract`, `--pick`,
 `--html`, `--embedded`). No browser is needed, and no `--example`: the operation's stored examples
 are used, so its params stay. From a capture made with other values, pass those with `--example`.
@@ -845,9 +846,9 @@ printf '%s\n' \
 - One JSONL result per line, in input order: `{id, site, op, ...callResult}`. Without an id the
   1-based line number is used. The normal `class`, `retry`, `next`, `nextCall`, `nextPage`,
   `hasMore` and `truncated` fields are kept. Args are not echoed.
-- Sequential by default. `--concurrency 1..4` allows different sites to run together; a site's
-  own items stay sequential, including case variants of its name. Every call uses the normal
-  per-site pacing and cool-downs. After a rate limit or block starts a cool-down, remaining
+- One site at a time by default; `--concurrency 1..4` runs that many together. Up to six plain-HTTP
+  reads of a site you are not signed in to run side by side; every other site's items stay one at a time.
+  Every call uses the normal per-site pacing and cool-downs. After a rate limit or block starts a cool-down, remaining
   valid reads of that site answer from it without sending; other sites continue.
 - At most 200 lines and 4 MiB of input. `--limit 1..200` lowers the line cap. Oversized input
   fails before any call. Empty input emits nothing. A malformed or blank line gets its own
@@ -875,9 +876,9 @@ try {
 
 `BatchItem`, `BatchOptions` and `BatchResult` are exported types. The array cap is 200;
 `maxItems` can only lower it. Invalid bounds or an oversized array throw before sending; invalid
-items fail individually. Options also accept `timeoutMs` and `fetchImpl`, but no write, force
-or pacing override. Breaking iteration starts no more calls and waits for those already running
-(at most four) to finish.
+items fail individually. Options also accept `timeoutMs`, `fetchImpl` and `siteWidth` (how many signed-out
+reads of one site run side by side: 1 by default, at most 6), but no write, force or pacing override. Breaking
+iteration starts no more calls and waits for those already running to finish.
 
 ## Result views and local continuation
 
@@ -897,21 +898,73 @@ view refuses as `input`), per item; empty projections stay `{}` so indexes do no
 extraction/pick happen first. A view cannot restore fields that recipe discarded.
 `maxChars` must be an integer from 256 to 200,000 and caps `data`, not its envelope.
 
+### Only the items you need: `where`, `sort`, `limit`
+
+A long list costs its reader every item in it. Choose from it in the call instead:
+
+```sh
+api-anything call greenhouse listAllJobs company=figma \
+  --where 'title~engineer' --where 'location~london' --sort -updatedAt --limit 20 --fields title,url
+api-anything result <resultId> --where 'title~designer'   # the same answer again, with no request
+```
+
+MCP and the library take the same as data, in `view`:
+
+```json
+{"where": [{"field": "title", "op": "contains", "value": ["engineer", "developer"]},
+           {"field": "price", "op": "lt", "value": 500}],
+ "sort": "-price", "limit": 20, "fields": ["title", "price"]}
+```
+
+| `op` | `--where` | holds when |
+|---|---|---|
+| `contains`, `not_contains` | `title~engineer`, `title!~senior` | the text is in the value, or is not |
+| `eq`, `ne` | `city=London`, `city!=London` | the value is the same, or is not |
+| `lt`, `lte`, `gt`, `gte` | `price<500`, `price<=500`, `posted>2026-12-01`, `rating>=4.5` | the number or ISO date is before or after |
+| `exists` | `salary`, `!salary` (`"value": false`) | the item has a value there, or has none |
+
+- Every condition must hold. A list as `value` (`title~engineer|developer`; `\|` is a bar) means any of
+  them. Quote a `--where` in the shell: `<`, `>`, `|`, `!` and `$` mean something there.
+- `field` is a path into the item, as `--fields` takes: `location.name`, `teams[*].name` (any of the values).
+  A list of paths means any of them: `["location", "offices[*].city"]`, on the CLI `'location|offices[*].city~london'`.
+  `where` reads the whole item, so a field `--fields` leaves out can be used.
+- Text ignores letter case. `$1,299.00`, `£415,000`, `20 €`, `4.8` and `12%` compare as numbers;
+  `$100 - $200`, `1.2M`, `12,50` and `€1.299` (which two countries read as two numbers) are not guessed at.
+  Dates are ISO (`2026-12-24`, `2026-12-24T09:00:00Z`); against a date with no time, days are compared.
+- Over MCP and in the library, `eq` with a number finds `$1,299.00`; with text it compares text, so `"007"` is not `"7"`.
+  On the CLI a plain number is a number.
+- An item whose value is missing or cannot be compared matches nothing, `ne` and `not_contains` included.
+- `sort` puts items with no value last. `limit` -5 is the last five in order, for a history that comes
+  oldest first.
+- The answer has `filtered`: `matched` of the `read` items, `shown` when `limit` left some out,
+  `notCompared`, `unsorted`, and `pageOnly` when other pages of the list were not searched. `note` says it in
+  a sentence. An export's summary has it too.
+- A field no item has is `input` and names the fields there are; when it is one of several in a condition's
+  `field` list, the others are searched and `filtered.noSuchField` names it. An object with exactly one list in it is
+  filtered there (`filtered.list`); any other answer that is not a list is `input`. The answer is kept, so
+  `result` with a corrected filter needs no request.
+- `batch` takes `--where` and `--sort` for every line; a line's own `view` wins, key by key. Its `--limit`
+  is still the number of lines, so an item's limit goes in its `view`.
+- With `--changes`, what is compared is what the view leaves of both answers: an item that starts to match is
+  added, and one that stops, or that `limit` pushes out, is removed.
+- On a write they change nothing, and `warning` says so.
+### The rest of a cut answer
+
 A cut answer has `resultId`, `more` and `truncation`, independent of the site's `nextPage`/`hasMore`:
 `truncation` gives the same cut as counts (`shownItems`/`totalItems` for a list, `shownChars`,
 `totalChars` where measured, `capChars`, `resultId`), so a program need not read `truncated`'s
 sentence.
 MCP `get_result` takes `more` unchanged. CLI `result` takes its id and the corresponding
-`--offset`, `--fields`, `--max-chars`, and `--format` flags. It only reads the local kept answer,
+`--offset`, `--where`, `--sort`, `--limit`, `--fields`, `--max-chars`, and `--format` flags. It only reads the local kept answer,
 with no site request or spec change. To reshape from the start, use just the id and new fields.
 Normal offsets count items. An oversized single item or non-list answer instead returns
 `more.format: "json"` with offset 0: `get_result` (`result --format json`) returns `encoding:
 "json"` and `data` string fragments of the full projected answer's JSON. Concatenate those
 fragments, then `JSON.parse`; do not append the initial shortened preview. Offsets then count
-characters. Restart at offset 0 when changing fields in that mode.
+characters. Restart at offset 0 when changing the view in that mode.
 
 The full extracted answer, before the call's view, is private local user data. At most 20 cut
-answers, in files of at most 16 MiB together (about 12 MiB of answers when sealed; an answer over that alone is
+or filtered answers, in files of at most 16 MiB together (about 12 MiB of answers when sealed; an answer over that alone is
 not kept, and its cut answer says so), are kept in `API_ANYTHING_HOME/results/<resultId>.json` (default `~/.api-anything`), with 0600
 permissions in a 0700 directory and sealed like the session when the home seals, for 15 minutes without renewal. Expired answers are removed
 on the next successful call or result access; an expired or evicted id fails locally, never
@@ -959,7 +1012,8 @@ api-anything result <resultId> --out stories.tsv
 
 `api-anything mcp` serves [these tools](QUICKSTART.md#the-tools-an-agent-gets) over stdio. `call_operation`
 also takes `maxTier` 1..3 and `trace`, as the CLI's `--max-tier` and `--trace`; `call_batch` takes
-`concurrency` 1..4; `call_write_operation` takes `again` and `idempotencyKey`; `list_operations` with
+`concurrency` 1..4, and an item's `each: {param: [value, ...]}` is one read for many values, answered as one
+list (at most 100 calls in all; `{ok, results}` in input order); `call_write_operation` takes `again` and `idempotencyKey`; `list_operations` with
 `prepare` builds a linked call without executing it. Of these tools, all but `call_write_operation`, `login` and
 `learn_site` are advertised read-only.
 
@@ -1063,8 +1117,9 @@ module. The Python client has its own typed generator (`python -m api_anything g
 - api-anything automates your own browser session on your own accounts. It is meant for things you
   could do by hand, at human pace. Requests to one site are spaced about 1 s apart (0.7 to 1.3 s, at
   random), at every tier and across processes: separate CLI runs and agents in parallel queue up for
-  the same slot. The first five plain-HTTP reads in a row go at once when you are not signed in to the
-  site; the ones after make up for it. `--min-interval <duration>` sets the interval for one call or batch, subject to
+  the same slot. The first 20 plain-HTTP reads in a row go at once when you are not signed in to the
+  site; the ones after make up for it. A site's spec may state another number (`pace.burst`: 100 for npm's
+  registry, none for a site known to be strict). `--min-interval <duration>` sets the interval for one call or batch, subject to
   the spec's pacing floor. A trigger run is a page load, which may fire many requests of the page's own.
 - When a site answers a rate limit, api-anything leaves it alone for its Retry-After (at most 30
   minutes), or 3 minutes without one; after a block at every tier, or a 451, for 10 minutes. Calls

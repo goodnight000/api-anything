@@ -14,13 +14,14 @@ import {
   pageFetch,
   profileCookies,
 } from "./browser.js";
-import { BudgetSpent, limited, PaceConfigError, type SendBudget, sitePace } from "./budget.js";
+import { BudgetSpent, burstOf, limited, PaceConfigError, type SendBudget, StoppedWaiting, sitePace } from "./budget.js";
 import { type Changes, capChanges, changesOf } from "./changes.js";
 import { type Class, judge, signedInRead } from "./classify.js";
 import { asText, fillTemplate, templateRefs } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within, withinArgs } from "./deadline.js";
 import { getPath, MAX_PAGE_ELEMENTS, withinRange } from "./extract.js";
 import { answersFile, type FileData, fileCap, hideName, isFileRead, tierTwoOnly } from "./files.js";
+import { filterAnswer } from "./filter.js";
 import {
   type Attempt,
   challengePage,
@@ -67,6 +68,10 @@ import { derive, LookupFailed, sendDerived } from "./lookup.js";
 import { profileHolds } from "./profile-state.js";
 import { CleartextRefused, refuseCleartext } from "./proxy.js";
 import {
+  type AnswerLimits,
+  type FilterNote,
+  filterNote,
+  keepResult,
   projectView,
   type ResultCursor,
   type ResultSlice,
@@ -115,6 +120,7 @@ export { bareCall };
 import {
   appendCall,
   BLOCKED_COOL_MS,
+  BURST,
   beginWrite,
   budgetCheck,
   type CoolDown,
@@ -275,6 +281,8 @@ export interface CallResult {
   /** the same cut as counts, so a program need not read the sentence: shown against total and cap */
   truncation?: Truncation;
   resultId?: string;
+  /** with the view's where, sort or limit: how many items matched out of how many were read, and whether that was one page */
+  filtered?: FilterNote;
   /** Local continuation of this answer, not the site's nextPage. */
   more?: ResultCursor;
   /**
@@ -390,6 +398,10 @@ interface Ctx {
   gen: string;
   /** the site's budget, held to at each send (`pace`) */
   budget?: SendBudget;
+  /** how many sends of a read with nobody's account behind it may go at once; 0: the caller or a budget set a pace */
+  burst: number;
+  /** `SendOptions.afterWait` of this call's sends */
+  afterWait?: () => void;
   /** the site's `loginCookies`: which cookies of its jar show a sign-in */
   loginCookies?: string[];
   /** signing in again failed minutes ago with this same session: no browser step of it, and no heal, is repeated */
@@ -523,6 +535,34 @@ export function unsendable(site: string, op: Operation, e: unknown): Result {
 export function callSession(site: Pick<Site, "shared">, op: Operation, session: Session, theirs = false): Session {
   if (bareCall(site, op)) return NO_SESSION;
   return theirs ? boundSession(session) : session;
+}
+
+/** Whether a read has nobody's account behind it: no login on record, no sign-in cookie, no stored value it sends. */
+const nobodys = (op: Operation, session: Session, loginCookies?: string[]): boolean =>
+  op.readOnly &&
+  !op.learnedLoggedIn &&
+  !op.slots.some(holdsRef) &&
+  !session.source &&
+  !loggedIn(session.cookies, loginCookies, session.guestCookies);
+
+/**
+ * Whether calls of a read may run beside each other: tier 1, nobody's account behind them, and no budget
+ * spacing them (`burstOf`). A session's calls stay one at a time, since each may rotate its cookies.
+ */
+export function readsTogether(siteName: string, opName: string): boolean {
+  try {
+    const site = loadSite(siteName)?.site;
+    const op = site?.operations.find((o) => o.name === opName);
+    return (
+      !!site &&
+      !!op &&
+      Math.max(op.minTier ?? 1, rememberedTier(site.name, op.name) ?? 1) <= 1 &&
+      burstOf(sitePace(site), BURST) > 1 &&
+      nobodys(op, callSession(site, op, loadSession(site.name)), site.loginCookies)
+    );
+  } catch {
+    return false; // the call itself says what is wrong
+  }
 }
 
 /** Headers a browser computes per request about itself: Node's fetch carrying them is not Chrome's TLS. */
@@ -1023,15 +1063,8 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
         fetchImpl: ctx.opts.fetchImpl,
         timeoutMs: ctx.opts.timeoutMs,
         minIntervalMs: ctx.opts.minIntervalMs,
-        // only a read with nobody's account behind it (`noLogin`), where neither the caller nor a budget set a pace
-        burst:
-          op.readOnly &&
-          !op.learnedLoggedIn &&
-          !op.slots.some(holdsRef) &&
-          ctx.opts.minIntervalMs === undefined &&
-          !ctx.budget &&
-          !session.source &&
-          !loggedIn(session.cookies, ctx.loginCookies, session.guestCookies),
+        burst: nobodys(op, session, ctx.loginCookies) ? ctx.burst : 0,
+        afterWait: ctx.afterWait,
         // tiers 2 and 3 are the browser's, out of this guard's reach
         publicOnly: guarded,
         gen: ctx.gen,
@@ -1076,7 +1109,9 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
             : {}),
           // the page's own cookies, unless they may not go (`bare`)
           ...(none ? { credentials: "omit" as const } : {}),
-          pace: () => pace(ctx.site, ctx.opts.minIntervalMs, ctx.budget),
+          pace: async () => {
+            await pace(ctx.site, ctx.opts.minIntervalMs, ctx.budget);
+          },
           // attached: what tier 1 may send of the user's own spec; someone else's spec gets none put in.
           // Neither it nor an op an agent learned over MCP runs in the user's own context of the browser.
           ...(ctx.shared ? {} : { jar: session.cookies, own: !o.publicOnly }),
@@ -1106,7 +1141,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
     });
   } catch (thrown) {
     // nothing was sent: the call ends with the budget's answer (`run`)
-    if (thrown instanceof BudgetSpent) throw thrown;
+    if (thrown instanceof BudgetSpent || thrown instanceof StoppedWaiting) throw thrown;
     const e = thrown instanceof LookupFailed && thrown.cause instanceof ProfileInUse ? thrown.cause : thrown;
     // A body we cannot read says nothing about the recipe. A lookup failure
     // also means the operation's own request never left.
@@ -1797,6 +1832,26 @@ interface Keep {
 }
 
 /**
+ * A read that answered, and a view that names what the answer does not hold. The site's answer is kept, so
+ * the corrected view costs no request; the call log and the registry have it as the ok answer it was.
+ */
+function unanswerable(out: CallResult, reason: string, opts: CallOptions, limits: AnswerLimits): CallResult {
+  const { data, ...rest } = out;
+  const resultId = opts.callOnly ? undefined : keepResult(data, limits);
+  return {
+    ...rest,
+    ok: false,
+    class: "input",
+    reason,
+    next: resultId
+      ? `correct the view and pass it to get_result with this resultId (CLI: api-anything result ${resultId}): the answer is kept, so no site request is needed`
+      : "correct the view and call again",
+    retry: "after_fix",
+    ...(resultId ? { resultId } : {}),
+  };
+}
+
+/**
  * An ok answer as the caller asked for it: kept as the cache entry, compared with its watcher's
  * baseline and kept in its place, then shaped by its view. `hit`: the cache entry this answer is,
  * served from it (not kept again). Only a `changes` call moves a baseline. `unkept`: why this answer
@@ -1811,56 +1866,65 @@ function shape(
   unkept?: string,
 ): CallResult {
   let changes: Changes | undefined;
+  const limits: AnswerLimits = {
+    // the stream's own cut (the view's is added below)
+    ...(out.truncated ? { truncated: out.truncated } : {}),
+    ...(out.nextPage !== undefined ? { nextPage: out.nextPage } : {}),
+    ...(out.hasMore !== undefined ? { hasMore: out.hasMore } : {}),
+    ...(out.total !== undefined ? { total: out.total } : {}),
+  };
+  const at = hit?.at ?? clock.now();
+  if (keep && !unkept && !hit)
+    saveSnapshot(keep.cache, { at, op: keep.op, ...(out.tier ? { tier: out.tier } : {}), data: out.data, ...limits });
+  if (op.paging) limits.paged = true;
+  // what a write answered is the record of what it did: nothing in a view hides it
+  if (!op.readOnly) limits.ofWrite = true;
+  const { where, sort, limit, ...rest } = opts.view ?? {};
+  const unfiltered = !op.readOnly && (where || sort !== undefined || limit !== undefined);
+  const view: ResultView | undefined = op.readOnly ? opts.view : rest;
+  if (unfiltered) {
+    const note = "view.where, sort and limit are for reads: this write's answer is not filtered";
+    out = { ...out, warning: out.warning ? `${out.warning}; ${note}` : note };
+  }
+  const chosen = filterAnswer(out.data, view);
+  // before the baseline moves: a caller who saw no changes must still be told of them
+  if ("problem" in chosen) return unanswerable(out, chosen.problem, opts, limits);
+  const filtered = chosen.filtered ? { filtered: filterNote(chosen.filtered, view, limits) } : {};
   if (keep && unkept) {
     if (keep.watch) changes = { first: true, retained: false, reason: unkept };
-  } else if (keep) {
-    const kept = {
-      data: out.data,
-      ...(out.nextPage !== undefined ? { nextPage: out.nextPage } : {}),
-      ...(out.hasMore !== undefined ? { hasMore: out.hasMore } : {}),
-      ...(out.total !== undefined ? { total: out.total } : {}),
-      // the stream's own cut (the view's is added below): an answer kept, and served, says it
-      ...(out.truncated ? { truncated: out.truncated } : {}),
-    };
-    const at = hit?.at ?? clock.now();
-    if (!hit) saveSnapshot(keep.cache, { at, op: keep.op, ...(out.tier ? { tier: out.tier } : {}), ...kept });
-    if (keep.watch) {
-      const now = { full: out.data, shown: projectView(out.data, opts.view) };
-      const swapped = swapSnapshot(keep.watch, (prev) => {
-        // a baseline of another recipe answers another shape: no comparison, a new start
-        const base = prev && prev.op === keep.recipe ? prev : undefined;
-        // a cache entry older than the baseline would move it back
-        const compared = base && {
-          ...changesOf(asAnswer(base, opts), now, base.at, op.response.key),
-          // what a cut baseline lacked shows as added: the comparison says it was cut
-          ...(base.truncated ? { sinceTruncated: base.truncated } : {}),
-        };
-        if (compared && base.at > at) return { out: compared };
-        return { out: compared || { first: true as const }, next: { at, op: keep.recipe, ...kept } };
-      });
-      changes = swapped.out;
-      if (swapped.saved && !swapped.saved.kept)
-        changes = {
-          ...changes,
-          retained: false,
-          reason: `this answer was not kept as the baseline: ${swapped.saved.reason}; the next call compares with the one before it`,
-        };
-      changes = capChanges(changes, opts.view?.maxChars);
-    }
+  } else if (keep?.watch) {
+    const { paged: _paged, ofWrite: _write, ...kept } = limits;
+    const now = { full: chosen.value, shown: projectView(chosen.value, view) };
+    const swapped = swapSnapshot(keep.watch, (prev) => {
+      // a baseline of another recipe answers another shape: no comparison, a new start
+      const base = prev && prev.op === keep.recipe ? prev : undefined;
+      const before = base && asAnswer(base, view);
+      // a cache entry older than the baseline would move it back
+      const compared = before && {
+        ...changesOf(before, now, base.at, op.response.key),
+        // what a cut baseline lacked shows as added: the comparison says it was cut
+        ...(base.truncated ? { sinceTruncated: base.truncated } : {}),
+      };
+      if (compared && base.at > at) return { out: compared };
+      return { out: compared || { first: true as const }, next: { at, op: keep.recipe, data: out.data, ...kept } };
+    });
+    changes = swapped.out;
+    if (swapped.saved && !swapped.saved.kept)
+      changes = {
+        ...changes,
+        retained: false,
+        reason: `this answer was not kept as the baseline: ${swapped.saved.reason}; the next call compares with the one before it`,
+      };
+    changes = capChanges(changes, view?.maxChars);
   }
   // a write keeps its data: changesOnly is a read's
   if (opts.changesOnly && op.readOnly) {
     const { data: _data, ...rest } = out;
-    return { ...rest, ...(changes ? { changes } : {}) };
+    return { ...rest, ...filtered, ...(changes ? { changes } : {}) };
   }
   const viewed: ResultSlice = opts.whole
-    ? { data: projectView(out.data, opts.view) }
-    : resultView(out.data, opts.view, undefined, opts.callOnly, {
-        truncated: out.truncated,
-        nextPage: out.nextPage,
-        hasMore: out.hasMore,
-        total: out.total,
-      });
+    ? { data: projectView(chosen.value, view), ...filtered }
+    : resultView(out.data, view, undefined, opts.callOnly, limits, chosen);
   if (viewed.truncated && out.total !== undefined) viewed.truncated += `; the site counts ${out.total} in all`;
   if (viewed.truncated && out.nextPage !== undefined)
     viewed.truncated += `; nextPage starts after the last item of this page, cut or not${opts.callOnly ? "" : "; more stays on this page"}`;
@@ -1889,7 +1953,11 @@ const notWritable = (why: string, sent: string): Result => ({
   retry: "after_fix",
 });
 
-const asAnswer = (s: Snapshot, opts: CallOptions) => ({ full: s.data, shown: projectView(s.data, opts.view) });
+/** A baseline as the view reads it; undefined when it held no list to filter as this one is. */
+function asAnswer(s: Snapshot, view?: ResultView) {
+  const chosen = filterAnswer(s.data, view, true);
+  return "problem" in chosen ? undefined : { full: chosen.value, shown: projectView(chosen.value, view) };
+}
 
 /** Call one operation. Never throws for site-side failures; the result carries class, reason and next. */
 export async function call(
@@ -1917,7 +1985,7 @@ async function callOperation(
       ok: false,
       class: "input",
       reason: problem,
-      next: "check view.fields and view.maxChars; do not put them in the site's args",
+      next: "check view.where, sort, limit, fields and maxChars; do not put them in the site's args",
       retry: "after_fix",
       ms: Date.now() - t0,
     };
@@ -2095,6 +2163,7 @@ async function run(
       retry: "after_fix",
     });
   }
+  const burst = opts.minIntervalMs === undefined ? burstOf(budget, BURST) : 0;
   if (budget.minIntervalMs !== undefined)
     opts = { ...opts, minIntervalMs: Math.max(opts.minIntervalMs ?? 1000, budget.minIntervalMs) };
   // A write's readback is part of the write the user asked for: its sends are counted, never refused.
@@ -2155,6 +2224,13 @@ async function run(
   } catch (e) {
     return done(unsendable(siteName, op, e));
   }
+  if (isFileRead(op) && (opts.view?.where || opts.view?.sort !== undefined || opts.view?.limit !== undefined))
+    return done({
+      ok: false,
+      class: "input",
+      reason: `view.where, sort and limit choose from a list, and ${op.name} answers a file`,
+      next: "leave them off; nothing was sent",
+    });
   if (isFileRead(op) && opts.filesDir !== undefined)
     try {
       filesDirectory(opts.filesDir);
@@ -2232,6 +2308,12 @@ async function run(
       : undefined
     : cooling(siteName, proof ? undefined : op.name);
   if (held) return done(cooled(held, site, op));
+  // calls that run beside each other reserve their slots ahead: one told to stop meanwhile holds the rest
+  let stop: CoolDown | undefined;
+  const stopped = () => {
+    stop = cooling(siteName, op.name);
+    if (stop) throw new StoppedWaiting();
+  };
   // An early answer, before a write's ledger; each send is held to the budget again as it goes (`reserveSend`).
   const over = sendBudget && !sendBudget.exempt ? budgetCheck(siteName, budget) : undefined;
   if (over) return overBudget(over);
@@ -2347,6 +2429,8 @@ async function run(
     gen,
     ...seen,
     ...(sendBudget ? { budget: sendBudget } : {}),
+    burst,
+    ...(!write && !proof && !opts.ignoreCoolDown ? { afterWait: stopped } : {}),
     ...(site.loginCookies ? { loginCookies: site.loginCookies } : {}),
     get hold() {
       return hold;
@@ -2625,6 +2709,7 @@ async function run(
     return await ladder();
   } catch (e) {
     if (e instanceof BudgetSpent) return overBudget(e);
+    if (e instanceof StoppedWaiting && stop) return done(cooled(stop, site, op));
     throw e;
   }
 }
@@ -2688,6 +2773,7 @@ export async function heal(
     shared: site.shared,
     unconfirmed: capped,
     gen: randomBytes(8).toString("hex"),
+    burst: 0,
     ...seen,
   };
   const tier = Math.min(Math.max(op.minTier, rememberedTier(siteName, op.name) ?? 1), 2) as Tier;

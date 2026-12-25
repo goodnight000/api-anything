@@ -130,7 +130,9 @@ export interface SendOptions {
   /** gap between requests to one site, ±30% (default 1 s); 0 sends without pacing */
   minIntervalMs?: number;
   /** a signed-out read at the default interval: a few in a row go at once (`pace`) */
-  burst?: boolean;
+  burst?: number;
+  /** called when the send waited for its slot, before it goes: throws when the site said stop meanwhile */
+  afterWait?: () => void;
   /**
    * someone else's spec, or a candidate verified in the background: the request and every redirect hop
    * must be https to a public host (`badAddress`) that resolves to no loopback, private, link-local,
@@ -534,9 +536,6 @@ export function buildRequest(
     }
     req = setAt(req, slot.at, v);
   }
-  // once every slot is filled: a repeated key's steps count the ones before it
-  if (omitted.length) req = withoutKeys(req, omitted);
-
   // A file param's slot names the multipart field; its bytes replace the template's part.
   const fileParts = new Map<string, FileArg>();
   for (const name of fileParams) {
@@ -550,7 +549,17 @@ export function buildRequest(
     if (fileParts.has(slot)) throw new Error(`more than one file param fills multipart slot ${JSON.stringify(slot)}`);
     fileParts.set(slot, file);
   }
-  if (fileParts.size) req = setFileSlots(req, fileParts);
+  if (fileParts.size) {
+    // Drop omitted query keys separately; omitted multipart form parts go in the same pass as file
+    // replacement so dropping an earlier text part of the same name does not shift a file slot's index.
+    const queryOmitted = omitted.filter((s) => /^query(?:\[\d+\])?:/.test(s));
+    const formOmitted = omitted.filter((s) => /^form(?:\[\d+\])?:/.test(s));
+    if (queryOmitted.length) req = withoutKeys(req, queryOmitted);
+    req = setFileSlots(req, fileParts, formOmitted);
+  } else if (omitted.length) {
+    // once every slot is filled: a repeated key's steps count the ones before it
+    req = withoutKeys(req, omitted);
+  }
 
   // Header values must be bytes: a value that is not ASCII goes percent-encoded, as a browser sends a URL.
   for (const [k, h] of Object.entries(req.headers))
@@ -615,11 +624,12 @@ export class BadHeader extends Error {
  * `BudgetSpent` without reserving when the send would go over it. `burst`: the first few in a row wait
  * for nothing (`reserveSend`).
  */
-export async function pace(site: string, minIntervalMs = 1000, budget?: SendBudget, burst = false): Promise<void> {
-  if (minIntervalMs <= 0 && !budget) return;
+export async function pace(site: string, minIntervalMs = 1000, budget?: SendBudget, burst = 0): Promise<boolean> {
+  if (minIntervalMs <= 0 && !budget) return false;
   const at = reserveSend(site, Math.max(0, minIntervalMs), Date.now(), budget, burst);
   const wait = at - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  return wait > 0;
 }
 
 export const REDIRECT = new Set([301, 302, 303, 307, 308]);
@@ -806,7 +816,7 @@ export async function send(
 ): Promise<Sent> {
   const req = buildRequest(op, args, session, opts.gen, opts.files);
   if (opts.publicOnly) await refusePrivate(op, req.url);
-  await pace(opts.site, opts.minIntervalMs, opts.budget, opts.burst);
+  if (await pace(opts.site, opts.minIntervalMs, opts.budget, opts.burst)) opts.afterWait?.();
   const timeoutMs = opts.timeoutMs ?? 30_000;
   const signal = AbortSignal.timeout(timeoutMs);
   let hop: RequestWithFileBody = {

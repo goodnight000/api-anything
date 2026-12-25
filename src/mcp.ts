@@ -14,13 +14,23 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import * as z from "zod";
 import { AttachError, attached, userSessions } from "./attach.js";
 import { idleWork } from "./background.js";
-import { BATCH_CONCURRENCY, BatchItemSchema, callReads } from "./batch.js";
+import { BATCH_CONCURRENCY, BatchItemSchema, type BatchResult, callReads, SITE_WIDTH } from "./batch.js";
 import { closeBrowser, keepBrowserWarm, ProfileInUse } from "./browser.js";
 import { type ContextAnswer, contextOf } from "./context.js";
 import { DeadlineExceeded, withinArgs } from "./deadline.js";
-import { describeOperation, inputSchema } from "./describe.js";
+import { describeOperation, inputSchema, type OutputHints } from "./describe.js";
+import { combine, EACH_MAX, type EachItem, expand } from "./each.js";
 import { type CallOptions, call, type NextCall } from "./execute.js";
 import { returnedFields } from "./extract.js";
+import {
+  FILTER_OPS,
+  MAX_CONDITIONS,
+  MAX_FIELD_CHARS,
+  MAX_FIELDS,
+  MAX_LIMIT,
+  MAX_VALUE_CHARS,
+  MAX_VALUES,
+} from "./filter.js";
 import { PROFILE_HINT } from "./heal.js";
 import { publicAddress } from "./http.js";
 import { localOnlyOff } from "./identity.js";
@@ -88,7 +98,9 @@ const DRAIN_MS = 3_000;
 const END_MS = 7_000;
 /** A sign-in window nobody closes is closed after this, so it does not hold the browser profile forever. */
 const WINDOW_MS = 10 * 60_000;
-const viewSchema = z.object({
+const cell = z.union([z.string().max(MAX_VALUE_CHARS), z.number(), z.boolean()]);
+/** How an answer is shaped, a write's too. */
+const shapeSchema = z.object({
   fields: z
     .array(z.string().min(1).max(512))
     .min(1)
@@ -102,6 +114,36 @@ const viewSchema = z.object({
     .max(MAX_RESULT_CHARS)
     .optional()
     .describe("JSON data budget; default 20000"),
+});
+/** A read's view also chooses its items. */
+const path = z.string().min(1).max(MAX_FIELD_CHARS);
+const viewSchema = z.object({
+  where: z
+    .array(
+      z.object({
+        field: z.union([path, z.array(path).min(1).max(MAX_FIELDS)]),
+        op: z.enum(FILTER_OPS),
+        value: z
+          .union([cell, z.array(cell).min(1).max(MAX_VALUES)])
+          .optional()
+          .describe("a list means any of them; none for exists"),
+      }),
+    )
+    .min(1)
+    .max(MAX_CONDITIONS)
+    .optional()
+    .describe(
+      "keep only items holding every condition; field is a pick path (a[*].b: any of them), or a list of them for either; text ignores case, numbers (also as $1,299) and ISO dates compare as such",
+    ),
+  sort: z.string().min(1).max(MAX_FIELD_CHARS).optional().describe("a field, or -field for descending"),
+  limit: z
+    .number()
+    .int()
+    .min(-MAX_LIMIT)
+    .max(MAX_LIMIT)
+    .optional()
+    .describe("the first n items after sorting; -n the last n"),
+  ...shapeSchema.shape,
 });
 
 /** A read's cache and comparison, the same for one call and a batch. */
@@ -275,6 +317,16 @@ export function asTable(data: unknown): unknown {
   return JSON.stringify(table).length < sourceSize ? table : data;
 }
 
+/** What `returns` does not already say of an op's result: the fields whose type is known, and whether it is a list. */
+function typedOutput({ cardinality, fields }: OutputHints): { output?: Partial<OutputHints> } {
+  const known = Object.fromEntries(Object.entries(fields).filter(([, f]) => f.type !== undefined));
+  const output = {
+    ...(cardinality === "unknown" ? {} : { cardinality }),
+    ...(Object.keys(known).length ? { fields: known } : {}),
+  };
+  return Object.keys(output).length ? { output } : {};
+}
+
 /**
  * A site an agent pulled over MCP: its writes stay hidden whatever the server allows (see registry.ts pull).
  * A site that does not load counts as one; call() then says why it does not, in its own fields.
@@ -407,7 +459,16 @@ const INPUT = {
     trace: z.boolean().optional().describe("add trace: each attempt the call made, to see why it was slow or failed"),
   },
   callBatch: {
-    items: z.array(BatchItemSchema).max(20),
+    items: z
+      .array(
+        BatchItemSchema.extend({
+          each: z
+            .record(z.string(), z.array(cell).min(1).max(EACH_MAX))
+            .optional()
+            .describe("{param: [value, ...]}: the same read for each value of one param, answered as one list"),
+        }),
+      )
+      .max(20),
     concurrency: z.number().int().min(1).max(BATCH_CONCURRENCY).optional(),
     ...watchSchema,
   },
@@ -425,7 +486,7 @@ const INPUT = {
       .unknown()
       .meta(z.toJSONSchema(fileInput, { target: "draft-7" }))
       .optional(),
-    view: viewSchema.optional(),
+    view: shapeSchema.optional(),
     again: z
       .boolean()
       .optional()
@@ -950,7 +1011,7 @@ export function createToolset({
     "list_operations",
     {
       description:
-        "List a site's operations, each with a JSON Schema of its args (inputSchema), output cardinality and field type hints (unknown when not recorded), links to other operations, and the site's notes. Call this before call_operation. An uninstalled shared site is pulled first (reads only). To prepare a linked call without executing it, set prepare to {op, link: <zero-based link index>, item: <one selected result object>, args?: <other required target args>}; returns nextCall with complete call_operation args. It never chooses an item or runs a link.",
+        "List a site's operations, each with a JSON Schema of its args (inputSchema), what it returns (output: a list or one, and the field types on record), links to other operations, and the site's notes. Call this before call_operation. An uninstalled shared site is pulled first (reads only). To prepare a linked call without executing it, set prepare to {op, link: <zero-based link index>, item: <one selected result object>, args?: <other required target args>}; returns nextCall with complete call_operation args. It never chooses an item or runs a link.",
       inputSchema: INPUT.listOperations,
       outputSchema: OUTPUT.listOperations,
       annotations: LOCAL_HINTS,
@@ -1008,7 +1069,7 @@ export function createToolset({
                 ...(o.readback ? { readback: readbackName(o.readback) } : {}),
                 ...(o.response.key ? { key: o.response.key } : {}),
                 inputSchema: d.params,
-                output: d.output,
+                ...typedOutput(d.output),
                 ...(d.links ? { links: d.links } : {}),
               };
             }),
@@ -1094,10 +1155,13 @@ export function createToolset({
     "A rate answer with budget: true is the site's own request budget, spent: nothing was sent; wait retryAfterMs. " +
     UNTRUSTED_NOTE;
 
+  const FILTER =
+    "When only some items of a list answer the question, choose them with view {where: [{field, op, value}], sort?, limit?} instead of reading the whole list: filtered says how many matched of how many were read, and pageOnly that other pages were not searched.";
+
   server.registerTool(
     "call_operation",
     {
-      description: `Call a site's read operation. For a site from find_sites, first check its match's domain is the site the user means. To watch something (new posts, a price), pass changes or changesOnly: changes {since, added, removed, changed, unchanged} compare with the previous ok answer for the same args, {first: true} the first time; maxAgeMs answers from a recent one without a request. A read whose output has sha256 answers a file: data is its {name, type, bytes, sha256${filesDir === undefined ? "}; this server has no files directory, so it saves none" : ", path}, path being where this server saved it"}. ${RESULT}${allowWrites ? " A write goes through call_write_operation." : " Writes are disabled on this server."}`,
+      description: `Call a site's read operation. ${FILTER} For a site from find_sites, first check its match's domain is the site the user means. To watch something (new posts, a price), pass changes or changesOnly: changes {since, added, removed, changed, unchanged} compare with the previous ok answer for the same args, {first: true} the first time; maxAgeMs answers from a recent one without a request. A read whose output has sha256 answers a file: data is its {name, type, bytes, sha256${filesDir === undefined ? "}; this server has no files directory, so it saves none" : ", path}, path being where this server saved it"}. ${RESULT}${allowWrites ? " A write goes through call_write_operation." : " Writes are disabled on this server."}`,
       inputSchema: INPUT.callOperation,
       outputSchema: OUTPUT.callResult,
       annotations: READ_HINTS,
@@ -1110,13 +1174,13 @@ export function createToolset({
     "call_batch",
     {
       description:
-        "Call up to 20 reads of installed sites, with ordered results. Use list_operations first (it pulls missing sites); check each site's domain is the one the user means. Takes items {id?, site, op, args?, view?}; missing ids are 1-based positions; an item's view {fields?, maxChars?} shapes that item's answer. Returns {ok, results: [{id, site, op, ...callResult}]}. Partial failures do not stop the batch; writes answer input: writes are not batched, even on a writes-enabled server. concurrency defaults to 1, at most 4 across different sites; same-site calls remain sequential and respect pacing and cool-downs. maxAgeMs, changes and changesOnly apply to every item, as in call_operation. " +
-        RESULT,
+        `Call many reads of installed sites at once: use it, not repeated call_operation, for the same read of several things. Use list_operations first (it pulls missing sites); check each site's domain is the one the user means. Takes up to 20 items {id?, site, op, args?, each?, view?}. For one read of many values write one item with each {param: [value, ...]} (args holds the params they share), never an item per value: its data is one list of every value's rows, each row with its value under the param's name; failed says which values did not answer and why, partial which were cut or have further pages, omitted which were left out for size. At most ${EACH_MAX} calls in all. Missing ids are 1-based positions; an item's view {where, sort, limit, fields} picks and shapes its rows as call_operation's does. Returns {ok, results: [{id, site, op, ...}]} in order, each result as call_operation answers it. A failure does not stop the others. Writes are not batched. concurrency is how many sites run at once (default 4). maxAgeMs, changes and changesOnly apply to every item without each. ` +
+        UNTRUSTED_NOTE,
       inputSchema: INPUT.callBatch,
       outputSchema: OUTPUT.callBatch,
       annotations: READ_HINTS,
     },
-    ({ items, concurrency = 1, ...rest }) => {
+    ({ items, concurrency = BATCH_CONCURRENCY, ...rest }) => {
       const watch = watchOf(rest);
       // one permit per call running at once; a server allowing fewer runs fewer at once, and a site's
       // calls run one at a time, so a batch never holds a permit it cannot use
@@ -1126,11 +1190,53 @@ export function createToolset({
         `batch ${JSON.stringify([items, concurrency, watch])}`,
         READ_NOTE,
         async () => {
+          const groups = (items as EachItem[]).map((item, i) => ({
+            item,
+            id: item.id ?? i + 1,
+            ...(item.each && Object.keys(watch).some((k) => k !== "maxAgeMs")
+              ? { problem: "changes compares one call's answers: give each value an item of its own, without each" }
+              : expand(item)),
+          }));
+          const calls = groups.flatMap((g) => ("problem" in g ? [] : g.calls.map((c) => ({ ...c, id: g.id }))));
+          if (calls.length > EACH_MAX)
+            return reply(
+              {
+                ok: false,
+                class: "input",
+                reason: `${calls.length} calls, counting every each value; a batch makes at most ${EACH_MAX}`,
+                next: "split it into several batches",
+                retry: "after_fix",
+              },
+              true,
+            );
+          const oneRow = groups.flatMap((g) => ("problem" in g ? [] : g.calls.map(() => g.param !== undefined)));
+          const answers: BatchResult[] = [];
+          for await (const r of callReads(calls, {
+            concurrency: width,
+            // a server that allows so many calls at once counts one for each site
+            siteWidth: permits ? 1 : SITE_WIDTH,
+            oneRow: (i) => oneRow[i]!,
+            maxItems: EACH_MAX,
+            filesDir,
+            ...watch,
+          }))
+            answers.push(r);
           const results = [];
           const tabled = [];
-          let index = 0;
-          for await (const r of callReads(items, { concurrency: width, maxItems: 20, filesDir, ...watch })) {
-            const item = items[index++]!;
+          for (const g of groups) {
+            const { item } = g;
+            let r: BatchResult;
+            if ("problem" in g)
+              r = {
+                ...{ id: g.id, site: item.site, op: item.op, ok: false, class: "input", reason: g.problem, ms: 0 },
+                retry: "after_fix",
+                next: "fix this item before sending it again",
+                nextCall: { action: "fix_args" },
+              };
+            else {
+              const own = answers.splice(0, g.calls.length);
+              r = g.param === undefined ? own[0]! : combine(g.id, item, g.param, g.values, own);
+            }
             const result = {
               ...r,
               ...(r.next ? { next: mcpNext(r.next) } : {}),
@@ -1158,7 +1264,7 @@ export function createToolset({
     "get_result",
     {
       description:
-        "Read or reshape a kept extracted answer locally, without requesting the site. Pass more unchanged to continue, or resultId and fields/maxChars to reproject from the start. offset counts items; with format json it counts characters and data is a JSON fragment (encoding json): concatenate fragments, then JSON.parse. Kept for 15 minutes, at most 20 answers. Changing fields in JSON-fragment mode requires restarting at offset 0.",
+        "Read or reshape a kept extracted answer locally, without requesting the site. Pass more unchanged to continue, or resultId with where/sort/limit (as call_operation's view: only the items you need) or fields/maxChars to reshape from the start. offset counts items; with format json it counts characters and data is a JSON fragment (encoding json): concatenate fragments, then JSON.parse. Kept for 15 minutes, at most 20 answers. Changing the view in JSON-fragment mode requires restarting at offset 0.",
       inputSchema: INPUT.getResult,
       outputSchema: OUTPUT.getResult,
       annotations: LOCAL_HINTS,

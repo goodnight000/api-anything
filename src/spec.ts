@@ -417,6 +417,8 @@ export const OperationSchema = z
 /** The most a budget can say: an hour between requests, and one a second over the hour (store.ts keeps that many sends). */
 export const MAX_PACE_INTERVAL_MS = 60 * 60_000;
 export const MAX_PER_HOUR = 3600;
+/** The most signed-out reads a spec's `pace.burst` lets go at once. */
+export const MAX_PACE_BURST = 100;
 
 export const SiteSchema = z.object({
   name: z.string().regex(/^[a-z0-9][a-z0-9._-]*$/i),
@@ -434,11 +436,14 @@ export const SiteSchema = z.object({
   /**
    * The site's request budget, over the default pacing: a longer gap between sends, and a cap on
    * requests an hour. A call that would exceed it answers `rate` without sending. API_ANYTHING_PACE overrides it.
+   * `burst`: how many signed-out reads may go at once before the default pacing spaces them, where the site is
+   * known to take more than the default (a public API); none go at once under a gap or a cap.
    */
   pace: z
     .object({
       minIntervalMs: z.number().int().positive().max(MAX_PACE_INTERVAL_MS).optional(),
       perHour: z.number().int().positive().max(MAX_PER_HOUR).optional(),
+      burst: z.number().int().positive().max(MAX_PACE_BURST).optional(),
     })
     .optional(),
   operations: z.array(OperationSchema).default([]),

@@ -3,6 +3,22 @@
 Every release is on [npm](https://www.npmjs.com/package/api-anything). The checks made before releases 0.2.0 to
 0.5.0 are in [RELEASE-READINESS.md at 0.10.1](https://github.com/goodnight000/api-anything/blob/v0.10.1/docs/RELEASE-READINESS.md).
 
+## Unreleased
+
+### Added
+
+- **A call can return only the items you need.** `view.where` keeps the items of a list that hold every condition, `sort` orders them and `limit` takes the first (or last) n, so an agent no longer reads 3,000 jobs to find 100. It works in `call_operation`, `call_batch` and `get_result`, in the library, over REST, and as `--where 'title~engineer' --where 'price<500' --sort -price --limit 20` in the CLI, exports included. Prices such as "$1,299.00" compare as numbers, ISO dates as dates. The answer says how many items matched out of how many were read, and whether that was one page of a longer list.
+- **One read for many values.** An item of `call_batch` takes `each: {param: [value, ...]}`: the agent writes the read once and gets one list back, with the values that failed named beside it, up to 100 calls.
+- A pick path can use a key the item itself holds: `time[$dist-tags.latest]`.
+- When a filter names several fields for one condition and no item has one of them, the others are searched and `filtered.noSuchField` names it; the whole answer was refused.
+- npm's `getPackage` says when the current version was published and whether it is deprecated, and Greenhouse's `listAllJobs` gives each job's offices and departments, so neither question needs a second round of calls.
+
+### Changed
+
+- **Batches are many times faster.** Up to six reads of a site run side by side, and the first 20 go without a wait (it was one at a time, and five), when you are not signed in to it and it sets no limit of its own. The rate over a longer time is what it was, about one a second. On one busy machine, thirty npm packages took 55 s and now take 2 to 17 s, and nineteen trials took 18 s and now take 0.5 to 3 s.
+- Large JSON answers are read several times faster: numbers are only checked one by one when one is too long for JavaScript.
+- `list_operations` no longer lists fields a second time to say their type is unknown.
+
 ## 0.11.0, 2026-12-24
 
 Update to get the deeper versions of sites you already have. An install keeps its own copy of the sites it came with, so Google Maps' reviews and hours, and the repaired Greenhouse and ClinicalTrials.gov, arrive only with this release.

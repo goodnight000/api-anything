@@ -216,6 +216,7 @@ test("rate: a failed page is a limit only when what it shows says so, and a page
 
   const limits: Observed[] = [
     html(403, page("<h1>Too many requests</h1><p>Try again later.</p>")),
+    html(503, page("<p>Too many <strong>requests</strong></p>")),
     html(503, page("<title>Slow down</title>")),
     html(429, page("<h1>Not found</h1>")),
     { ...html(404, page("<h1>Not found</h1>")), headers: { "content-type": "text/html", "retry-after": "60" } },
@@ -226,6 +227,8 @@ test("rate: a failed page is a limit only when what it shows says so, and a page
     html(404, '{"error":"rate limit exceeded"}'),
   ];
   for (const r of limits) assert.equal(cls(listing, r), "rate", `${r.status} ${r.body}`);
+  // markup-split rate text on a 404/410 stays not-found
+  assert.equal(cls(listing, html(404, page("<p>Too many <strong>requests</strong></p>"))), "input");
 });
 
 test("rate: any failure that names its wait in Retry-After; a 2xx with one is still its answer", () => {
@@ -340,6 +343,18 @@ test("a small page whose recipe finds its items is not walled by a CAPTCHA widge
   // a vendor's interstitial markers stay a wall whatever data the page carries
   const dd = '<script src="https://ct.captcha-delivery.com/c.js"></script>';
   assert.equal(cls(page, html(200, `<html><body>${dd}${rows}</body></html>`)), "blocked");
+  // a 404/410 page that loads a CAPTCHA widget in its layout is not a bot wall
+  const byPath = op({
+    request: { method: "GET", url: "https://example.com/anime/999999", headers: {} },
+    slots: [{ param: "id", at: ["path:1"] }],
+    params: [{ name: "id" }],
+    response: { format: "html", html: { items: "h1", fields: { title: "" } } },
+  });
+  for (const status of [404, 410]) {
+    assert.equal(cls(byPath, html(status, `<html><body><h1>Not found</h1>${widget}</body></html>`)), "input");
+    // an actual interstitial marker on a 404 still blocks
+    assert.equal(cls(byPath, html(status, `<html><body>${dd}</body></html>`)), "blocked");
+  }
 });
 
 test("a sign-in form that embeds a CAPTCHA widget is auth; a CAPTCHA page with no sign-in form is blocked", () => {
@@ -803,12 +818,23 @@ test("an html recipe's empty selector: a no-results page with no list container 
   // the message must be shown: one the page keeps hidden under a missing list says nothing
   assert.equal(cls(told, html(200, '<html><body><p class="none" hidden>No results</p></body></html>')), "drift");
   assert.equal(cls(told, html(200, '<html><body><p class="other">Moved</p></body></html>')), "drift");
-  // items on the page win over the message; a sign-in page is auth whatever it also shows
+  // items on the page win over the message; an explicit empty selector shown on the page wins over a sign-in modal/form
   const rows = html(
     200,
     '<html><body><ul class="r"><li><span class="title">Dune</span></li></ul><p class="none"></p></body></html>',
   );
   assert.deepEqual(judge(told, rows).data, [{ t: "Dune" }]);
+  const emptyWithLogin = html(
+    200,
+    '<html><body><p class="none">No results</p><form action="/login"><input name="username"><input type="password" name="password"></form></body></html>',
+  );
+  assert.deepEqual(judge(told, emptyWithLogin), { class: "ok", reason: "no results", data: [] });
+  // if the empty selector is hidden or absent, the sign-in form still reads as auth
+  const hiddenWithLogin = html(
+    200,
+    '<html><body><p class="none" hidden>No results</p><form action="/login"><input name="username"><input type="password" name="password"></form></body></html>',
+  );
+  assert.equal(cls(told, hiddenWithLogin), "auth");
   assert.deepEqual(emptyResults(message.body, { ...recipe, empty: "p.none" }), '"p.none" is on the page');
   assert.equal(emptyResults(message.body, recipe), undefined);
   assert.match(emptyResults('<ul class="r"></ul>', recipe)!, /container of "ul.r li" is on the page and empty/);

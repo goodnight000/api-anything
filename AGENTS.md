@@ -17,6 +17,7 @@ holds the evidence behind it, including the api-anything bugs that must not come
 | `src/outline.ts` | a compact summary of a captured response, for choosing a request and a recipe |
 | `src/classify.ts` | response -> ok/drift/auth/rate/blocked/input/error; `judge` also extracts |
 | `src/extract.ts` | parse, extract, pick, cap |
+| `src/filter.ts` | a view's `where`, `sort` and `limit`: the items of an answer's list to return, what a cell compares as, and the CLI's `--where`; pure |
 | `src/format.ts` | `--format` and `--out`: an answer's rows as csv, tsv, jsonl or json, the formula guard, and the file they go to |
 | `src/stream.ts` | server-sent event streams: the bounds every read of one keeps to, and their decoding into a list of events |
 | `src/deadline.ts` | the time limit on reading an answer and on testing a call's args: synchronous work stopped from outside (Node's `vm` timeout); Node only, so no module the registry Worker bundles imports it |

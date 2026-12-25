@@ -1047,7 +1047,7 @@ the site's slot on by `minIntervalMs` times a random 0.7 to 1.3: about a second 
 period. A caller's `minIntervalMs` (`--min-interval 0|50ms|2s|1m` on `call` and `batch`) takes the
 1 s default's place, and a spec's `pace.minIntervalMs` sets a floor under either. A call-only call keeps its own floor,
 `CALL_ONLY_MIN_INTERVAL_MS` (about 1.43 s), so its shortest jittered gap is still a second and a
-lower ask is raised to it. Up to five tier-1 reads in a row (`BURST`) go at once when nobody's account is
+lower ask is raised to it. Up to 20 tier-1 reads in a row (`BURST`) go at once when nobody's account is
 behind them: no login on record, no sign-in cookie, no stored value the op sends, not learned signed in,
 no budget, no `minIntervalMs` asked for (learning and `verify` ask for theirs). A browser
 opening one page sends more. They run ahead of the interval and it catches up, so the rate over time is
@@ -1086,14 +1086,17 @@ verification for a candidate with an operation or site hold.
 **A site's budget** (`budget.ts`). Pacing and cool-downs keep one burst polite and leave a site alone
 once it says stop. A scheduled caller (cron every 10 minutes, five fare searches each) never bursts
 and never hears stop until the wall comes: Google serves its anti-bot page after about 50 automated
-requests (issue #84). So a site may carry a budget, `pace: {minIntervalMs?, perHour?}` in its spec,
+requests (issue #84). So a site may carry a budget, `pace: {minIntervalMs?, perHour?, burst?}` in its spec,
 which `API_ANYTHING_PACE` overrides: entries `interval=<duration>` (at most 1h) and `perHour=<n>` (1
 to 3600) for every site, or prefixed `<site>:` for one (its own entry wins), with 0 turning either
 off. An entry that does not parse makes every call `error`, saying so, rather than run unbudgeted;
 that is the user's own setting, so it is reported to nobody. No bundled site has one, so nothing is
 slower by default. `minIntervalMs` replaces the 1 s default pacing interval when larger (a caller's
 own `minIntervalMs` cannot go below it). A spec's `perHour` is a whole number from 1 to 3600 and its
-`minIntervalMs` at most an hour (spec.ts), so the count kept is never shorter than the cap.
+`minIntervalMs` at most an hour (spec.ts), so the count kept is never shorter than the cap. `burst` (1
+to 100) takes `BURST`'s place where the site is known to take it: a public API made for programs, such as
+npm's registry (100). Under an interval or a cap, the spec's or the user's, nothing goes at once whatever
+`burst` says. The rate over time stays one per interval.
 
 The budget is held at every request a call actually sends: tier 1 and each lookup, a tier-2 fetch
 (and its resend after the page navigated), a tier-3 run, and every retry inside the call (the
@@ -1920,8 +1923,8 @@ carries `truncation` as counts, so a program never parses English: `shownItems` 
 a list, `shownChars`, `totalChars` where it is measured (absent for a list, whose length is not read
 past the cap), `capChars`, and `resultId` when the full answer is kept locally.
 
-A call-level `view: {fields?: string[], maxChars?: number}` comes after classification and the
-stored extraction/pick recipe, before the cap. It never changes the spec or the site's args.
+A call-level `view: {where?, sort?, limit?, fields?: string[], maxChars?: number}` comes after classification and the
+stored extraction/pick recipe, before the cap (`where`, `sort` and `limit`: below). It never changes the spec or the site's args.
 `fields` uses pick's paths and `name=path`, per item of a list or on an object. Its regex form
 (`path~regex`) is refused (`input`): the agent that names a view may be acting on page text, a
 pattern can backtrack for minutes on a kept answer, and nothing interrupts a running match. Unlike a stored pick, a view keeps an empty projected item as `{}`, so item indexes
@@ -1929,7 +1932,53 @@ stay stable. It cannot recover fields the stored recipe already discarded. `maxC
 integer from 256 to 200,000 JSON characters, default 20,000; the cap is on `data`, not the result
 envelope.
 
-When a view is cut, `results.ts` keeps the full extracted answer, before the call's view, in a file of
+**Choosing items: `where`, `sort`, `limit`** (`filter.ts`, pure). A complete list is often thousands of
+items of which a question needs ten, and every item an answer returns passes through the caller's model.
+A read's view therefore also takes `where?: {field, op, value?}[]`, `sort?: string` and `limit?: number`,
+applied to the extracted answer in that order, before `fields` (a condition may read what `fields`
+leaves out) and before the cap.
+- *Conditions* are data, not a query language, and all must hold; a list as `value` means any of them.
+  No pattern is ever made from one, for the reason `fields` refuses a regex. `field` is a pick path into
+  the item, checked by `parsePath`. When it finds a list (`tags`, `teams[*].name`), any of its values may
+  hold the condition, as may any of several fields' when `field` is a list of paths (at most 10; a posting's main place and
+  its other places are two fields, and "in London" means either); a field the item lacks adds no value. `ne` and `not_contains` are the opposite of `eq` and `contains`, so there none may.
+  `op` is `contains`, `not_contains`, `eq`, `ne`, `gt`, `gte`, `lt`, `lte` or `exists`. `exists` takes no
+  value, or `false`; null, `""` and `[]` are not there.
+- *Text* compares without letter case, in Unicode NFC; `eq` ignores spaces at the ends.
+- *Numbers.* A cell is a number when it is one, or is text of at most 64 characters that is one number and
+  nothing else: an optional sign, digits plain or with commas between groups (`1,299`, `1,29,999`),
+  a point before decimals, and beside it `%`, a currency symbol (with up to three letters, `US$`) or an ISO
+  4217 code. A range, `1.2M`, `500+`, `12,50`, `1 299` and `4.8 out of 5` are not numbers, and neither is
+  money with one point and three decimals (`€1.299`), which is 1299 in half of Europe. `gt`, `gte`, `lt`
+  and `lte` need a number or an ISO date as `value` (`input` otherwise). `eq` and `ne` compare as numbers
+  when either side is a number by type; two texts are compared as text, so an id `007` is not `7`, and
+  `$1,299.00` is found with `1299`, not `"1299"`.
+- *Dates* are ISO 8601: `YYYY-MM-DD`, or that with a time (`T` or a space, seconds and an offset optional).
+  When either side has no time, the calendar days as written are compared. With two times the instants are;
+  when only one names its offset they cannot be compared.
+- *A cell that is missing, null, or cannot be compared never matches*, `ne` and `not_contains` included, and
+  the answer counts the items left out for that reason alone (`notCompared`).
+- *`sort`* is one field, `-field` for descending, and stable. The order is by number when more than half of
+  the values present are numbers, else by date on the same test, else by text without letter case. Items
+  with no value of that kind come last in both directions, counted in `unsorted`.
+- *`limit`* n keeps the first n after sorting; -n the last n, in order, for a history that comes oldest first.
+- *What it says.* `filtered: {matched, read, shown?, list?, notCompared?, unsorted?, pageOnly?, note}`:
+  `matched` of the `read` items held every condition, and `limit` left `shown`. `pageOnly` says the items
+  were one page of the list: the answer has a `nextPage` or `hasMore`, the site's `total` is more than was
+  read, or the op pages and the answer does not say whether there is more. A caller who asked for the last
+  page of a list with no total gets no `pageOnly`. Nothing follows pages. `note` is all of it in a sentence.
+- *What it refuses.* A field that no item has is `input`, naming the fields there are (at most 40), never an
+  empty list; so is a field that holds only objects, or for `sort` a list. An answer that is not a list is
+  `input`, except an object that holds exactly one list, reached through objects as an export's rows are:
+  that list is filtered in place, the rest of the object stays, and `filtered.list` is its path. The site did
+  answer such a call, so the answer is kept and `next` names `get_result` with its `resultId`: the corrected
+  view costs no request, and the call log and the registry's report have the `ok` it was. A malformed
+  condition, or a filter on an op that answers a file, is `input` before anything is sent.
+- *Bounds.* 20 conditions, 100 values each, 500 characters a value, 512 a field, 4,000 bytes of JSON for
+  `where` (a cut answer's `more` repeats it, over REST in an address), `limit` up to 100,000.
+- *Writes.* A write's answer is the record of what it did: `where`, `sort` and `limit` on one change
+  nothing, and `warning` says so. MCP and REST do not offer them there.
+When a view is cut, or its filter left items out, `results.ts` keeps the full extracted answer, before the call's view, in a file of
 its own, `API_ANYTHING_HOME/results/<resultId>.json` (otherwise `~/.api-anything/results/`), atomically written
 under the store's lock with 0700 directories and 0600 files, and sealed like a snapshot when the home
 seals (see Sealed files). Disk rather than MCP memory lets
@@ -1946,7 +1995,9 @@ never kept in plaintext in a home that seals. A file that cannot be opened (seal
 since changed, or damaged) is not such a failure: its answer is gone, as an expired one is, and stops
 no other from being kept.
 
-A cut call returns `resultId` and `more: {resultId, offset, fields?, maxChars?, format?}`.
+A cut call returns `resultId` and `more: {resultId, offset, where?, sort?, limit?, fields?, maxChars?, format?}`; offsets
+count what the filter left. A filtered answer that fits returns the `resultId` alone: nothing of it is left to
+read, and another filter of the same answer needs no request.
 `get_result` (CLI `result <id>`, library `getResult`) reads it without a site request, spec
 lookup, classification, or healing. Normally `offset` is an item index and `data` is the next
 list slice, capped on whole items. Pass `more` unchanged for the same view, or pass just the
@@ -1959,10 +2010,10 @@ without a new site request. Changing the projection in JSON-fragment mode requir
 at offset 0. Missing, expired, or evicted ids fail locally and never rerun the call.
 
 **Exports** (`format.ts`; CLI `call` and `result` with `--format csv|tsv|jsonl` or `--out <file>`). A
-cap that saves an agent tokens would lose rows from a file, so an export takes the projected answer with
+cap that saves an agent tokens would lose rows from a file, so an export takes the filtered and projected answer with
 no cap (`CallOptions.whole`, `GetResultOptions.whole`, both internal: neither MCP nor a host offers
 them), and `--max-chars` does not cut it. What the answer itself lacks is said: `nextPage` and
-`hasMore` for one page of a list, `truncated` for a stream read to a bound. A kept answer carries these
+`hasMore` for one page of a list, `truncated` for a stream read to a bound, `filtered` for the rows a filter chose. A kept answer carries these
 three (`limits`, beside the kept answer), so `result` says them too. Rows are a list of objects, the one list
 of objects inside the answer, or an object with no list in it. Two lists, a list of plain values or a
 scalar are refused rather than guessed at, since a wrong guess is a file that looks right. The `next`
@@ -2168,7 +2219,11 @@ default: a plain call writes none.
   (key or hash), its value as it is (`1` and `"1"` are two) and its occurrence among items with the
   same value, so no value can stand for another's repeat or hash. Anything else is compared by leaf
   path (`a.b`, `["x.y"]`; a list inside is one leaf): `added: [{path, to}]`, `removed: [{path, from}]`,
-  `changed: [{path, from, to}]`. With `view.fields` both answers are projected the same way first, so
+  `changed: [{path, from, to}]`. With `view.where`, `sort` or `limit` both answers are filtered the same way first, the
+  baseline (kept whole) as the view reads it now: what is compared is the list the view returns, so an item that
+  starts to match is `added`, and one that stops, or that `limit` pushes out, is `removed`, though the site still
+  has it. A field missing from the baseline matches nothing there; a baseline that held no list to filter is
+  no baseline (`{first: true}`); a view refused for this answer (`input`) moves no baseline, so its changes are still to come. With `view.fields` both answers are projected the same way first, so
   what is compared is what is returned, while an item's key is still read from the whole item (a view
   without the id still matches items). The changes, their truncation note included, are capped at the
   view's `maxChars`: the longest of the three lists loses its last entries, and `truncated` counts
@@ -3145,20 +3200,31 @@ independent alternative.
     and `alternatives` URLs are shown the same way, and so are the request URLs and bodies `inspect`
     shows (keeping its `--example` values). None is `data`, which stays the site's answer
   - `add <site> <op> --trigger <url-template> --example k=v [--example2 k=v] [--match ...] [--pick ...] [--paging ...] [--write]`
-  - `call <site> <op> [k=v ...] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--allow-writes] [--again] [--idempotency-key <k>] [--force] [--format csv|tsv|jsonl] [--out <file>] [--overwrite] [--trace]` (`--force`: send through a cool-down; success clears the applicable holds; `--max-age` and `--changes`: see Watching, and `--format` and `--out`: see Exports, both under Response extraction)
+  - `call <site> <op> [k=v ...] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--allow-writes] [--again] [--idempotency-key <k>] [--force] [--where <cond> ...] [--sort <field>] [--limit <n>] [--format csv|tsv|jsonl] [--out <file>] [--overwrite] [--trace]` (`--force`: send through a cool-down; success clears the applicable holds; `--max-age` and `--changes`: see Watching, and `--format` and `--out`: see Exports, both under Response extraction)
     accepts `--json -` for an args object on stdin (at most 4 MiB); positional `k=v` overrides its keys.
+    `--where` is a condition as `field~text` (`whereOf`): `~` contains, `!~` not_contains, `=` (or `==`) eq, `!=` ne, `<`,
+    `<=`, `>`, `>=`; a field alone is `exists`, `!field` its opposite; `|` between values means any of them, and
+    a plain number after `=` or `!=` is a number. The first operator outside a quoted key ends the field.
   - `batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3]`
     reads JSONL `{id?, site, op, args?}` from the file or stdin (the default). `batch.ts`'s
     `callReads` delegates every valid item to `call()` with writes off and no cool-down or pacing
     override. A write's refusal becomes `input`, `"writes are not batched"`, `write: "not_sent"`;
     no batch entry point takes `allowWrites`. Results are `{id, site, op, ...callResult}`, in input
     order, with every retry, paging and truncation field intact, never the input args. An omitted id
-    becomes its 1-based input position. The default is sequential; concurrency is at most four
-    different sites, and one site's items (case variants included) never overlap or change order.
-    This keeps `store.ts`'s send slots and lets a call record its cool-down before that site's next
-    item checks it. Valid reads during a cool-down answer from it without sending. Other failures
+    becomes its 1-based input position. `concurrency` is how many different sites run at once, one by
+    default and at most four. One site's items (case variants included) start in input order, and up to
+    `siteWidth` of them run side by side when nobody's account is behind them (`readsTogether`: tier 1 now, no
+    login, no stored value, no budget, no `minIntervalMs` asked for; asked again before each one starts, since an
+    answer may have signed the session in). The library's default is
+    one; the CLI and MCP ask for six (`SITE_WIDTH`), the connections a browser opens to one host. Waiting for
+    each answer before the next request made a batch of thirty as slow as thirty calls. Every other site's
+    items never overlap, so a session's cookies rotate in order. Once an item answers `rate` or `blocked`, or
+    needed a browser, the rest of that site's go one at a time, so each sees the cool-down the last one recorded.
+    One already waiting for its send slot looks again before it goes (`afterWait`), so only requests already at the
+    site were sent too: at most five. Valid reads during a cool-down answer from it without sending. Other failures
     do not stop later items. `--max-age`, `--changes`, `--changes-only` and `--watch` apply to every item, as for
-    `call`. No automatic pagination or retry of an entire batch.
+    `call`, and so do `--where` and `--sort`, under each item's own `view`, whose keys win. `--limit` is the batch's
+    own, so an item's limit is in its `view`. No automatic pagination or retry of an entire batch.
     Sites must be installed first; a batch does not pull them implicitly. The whole input is bounded
     before any call: at most 200 lines (a lower `--limit` only), 4 MiB. An oversized input fails as a
     whole; a malformed or blank line gets its own `input` result, without quoting its contents. A
@@ -3223,7 +3289,8 @@ independent alternative.
     spec, the user's copy first, up to its `## Maintainer notes` heading; the rest of the file is
     for people working on the spec), `heal <site> <op>`, `export <site>`, `mcp`
   - `ops <site> <op> --schema` describes the stored operation without a call:
-    `{site, op, description?, readOnly, params, output: {cardinality, fields}, links?}`. `params` is the same JSON
+    `{site, op, description?, readOnly, params, output: {cardinality, fields}, links?}` (MCP's `list_operations`
+    leaves out of `output` what is unknown, since `returns` already names the fields). `params` is the same JSON
     Schema MCP advertises. Cardinality is `list`, `one` or `unknown`, derived from the response
     recipe and stored learned shape, never the op's name or prose. A field has an optional `type`
     and `source` (`declared` by an HTML/pick recipe, `observed` in the stored learned shape, or
@@ -3462,9 +3529,15 @@ independent alternative.
     re-imports by itself, so the `login` tool would only import the same cookies once more. The
     prose `next` keeps its rewrite: it carries what the fields do not (check the site first, then
     re-learn), and the other tools' `next` strings have no `nextCall`.
-  - `call_batch` takes at most 20 `items` and an optional `concurrency` (1..4). It runs
-    `callReads` with that lower cap and returns `{ok, results}`; `ok` is true only when all items
-    succeeded. It has read-only, idempotent, non-destructive, open-world hints even on a
+  - `call_batch` takes at most 20 `items` and an optional `concurrency` (1..4, default 4). It runs
+    `callReads` and returns `{ok, results}`; `ok` is true only when all items succeeded. An item's `each`
+    (`each.ts`, `{param: [value, ...]}`) is that read once per value, at most 100 calls in a batch. Its result
+    is one list of every value's rows, the value under the param's name (`<param>Arg` when the rows' own field
+    of that name says something else), with `failed`, `partial` (cut, or with more pages) and `omitted` (past
+    the size cap) naming the values they are about. `view.where` treats an answer that is one record as one row,
+    and `sort` and `limit` are over every value's rows. An agent writes and reads every item it sends: thirty
+    npm look-ups cost 7,400 characters of input as items and 450 as one `each`. It does not combine with
+    `changes`, which compares one call's answers. A server with `permits` runs one call of a site at a time. It has read-only, idempotent, non-destructive, open-world hints even on a
     writes-enabled server. Each item's data uses `asTable`, and its `next`/`nextCall` use MCP
     terms; a retry names `call_operation` with that item's args, never a repeat of the batch.
     As with `call_operation`, a batch still running at the deadline answers with a job, and

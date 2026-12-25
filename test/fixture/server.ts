@@ -66,6 +66,18 @@ export const LISTINGS = (): Listing[] => [
   { id: "c3", ref: "R-3", title: "Lamp", price: 20, url: "/l/c3", seller: { name: "Cy" } },
 ];
 
+const PLACES = ["New York, NY", "Paris, France", "Berlin, Germany", "London, UK", "Tokyo, Japan", "Dublin, Ireland"];
+/** A careers board as one answer: 900 jobs, whose pay is text and whose place is an object. A handful are engineers in London. */
+export const JOBS = Array.from({ length: 900 }, (_, i) => ({
+  id: 5000 + i,
+  title: ["Software Engineer", "Product Designer", "Account Executive", "ENGINEERING Manager", "Recruiter"][i % 5]!,
+  location: { name: PLACES[(i * 7) % 41] ?? "Remote" },
+  teams: [{ name: ["Core", "Web", "Sales"][i % 3]! }],
+  salary: `£${60 + ((i * 37) % 90)},${String((i * 13) % 1000).padStart(3, "0")}`,
+  posted_at: new Date(Date.UTC(2026, 10, 1) + i * 3_600_000).toISOString(),
+  url: `https://jobs.example/${5000 + i}`,
+}));
+
 /** A file's bytes for a name: a PDF's head, a mark to search for, a NUL and bytes that are no UTF-8. */
 export const FILE_BYTES = (name: string): Buffer =>
   Buffer.concat([
@@ -1095,6 +1107,13 @@ document.getElementById("gql").onclick=()=>fetch("/api/gql",{method:"POST",heade
       });
     }
 
+    if (p === "/api/jobs") {
+      const page = u.searchParams.get("page");
+      if (!page) return json(res, 200, { company: "Acme", jobs: JOBS });
+      const half = JOBS.length / 2;
+      const jobs = page === "1" ? JOBS.slice(0, half) : JOBS.slice(half);
+      return json(res, 200, { jobs, next: page === "1" ? 2 : null, total: JOBS.length });
+    }
     if (p === "/api/listings" && req.method === "POST") {
       const added = { id: randomBytes(3).toString("hex"), ...(JSON.parse(body || "{}") as Omit<Listing, "id">) };
       listings.push(added);
