@@ -608,9 +608,18 @@ operations use the attached browser. Each bridge answer and `api-anything status
 
 A bridge fetch keeps tier 2's rules: each redirect hop is checked against the caller's policy
 before it is followed, a cleartext address that would carry a session is refused, pacing, timeout
-and response-size limits apply, and temporary request/response relay files are removed when the
-call ends, including on failure. Not tested against a real site or extension: the tests use a
-stubbed CLI and the fixture.
+and response-size limits apply, and event streams stop at the same idle/total/byte bounds. The hop
+script (including any request body) is passed on stdin to `browse execute --file -`, not on the
+command line, so request bodies over 4 KB do not hit command-line limits and no request relay file
+is created. The response body is read in slices under Browse's 100,000-character `page.evaluate`
+limit and written from the script to a caller-named file in Browse's file sandbox, then read and
+deleted by api-anything. File-response reads are refused before anything is sent. If a CLI failure
+happens after the response filename is chosen but before `files.dir` is known, cleanup waits until
+a later call learns the directory; a tab id or `files.dir` the failed CLI never reported cannot be
+cleaned up. On Windows an npm-installed `browse` `.cmd` shim runs through `cmd.exe`. Verified once
+on Windows against real Chrome with OpenCode Browse 0.5.2 and its connected extension 0.5.1 on
+`https://example.com/`: HTTP 200, a 577-character HTML body (redirects and streaming not exercised
+there). The test suite otherwise uses a stub CLI and the fixture.
 
 ### Health: `api-anything status [site]`
 

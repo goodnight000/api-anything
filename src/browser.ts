@@ -31,11 +31,8 @@ import {
   attached,
   attachLock,
   attachSetting,
-  browseEnv,
   browseMode,
-  browseName,
   browseOnlyRefusal,
-  browseRefusal,
   CONNECT_MS,
   chromeRefused,
   discovered,
@@ -411,7 +408,7 @@ export function openBrowser({
   headless?: boolean;
   own?: boolean;
 }): Promise<BrowserContext> {
-  const refused = sessionsRefusal() ?? browseRefusal();
+  const refused = sessionsRefusal();
   if (refused) return Promise.reject(refused);
   const cdp = attachSetting();
   if (browseMode() && !cdp)
@@ -2538,25 +2535,17 @@ export async function pageFetch(o: {
 }): Promise<PageFetchResult> {
   return notingLoss(async () => {
     if (o.bridge || (browseMode() && !attached())) {
-      const refused = browseRefusal();
-      if (refused) throw refused;
       if (!o.own)
         throw new AttachError(
-          `${browseName()} (${browseEnv()}) runs only the user's own operations: a spec someone else wrote and an operation an agent learned over MCP are refused`,
+          "the OpenCode Browse bridge (API_ANYTHING_BROWSE) runs only the user's own operations: a spec someone else wrote and an operation an agent learned over MCP are refused",
           "unset API_ANYTHING_BROWSE to use api-anything's own browser for it, or set API_ANYTHING_CDP for the DevTools-attached browser",
         );
-      return fetchViaBrowse({
-        origin: o.origin,
-        url: o.url,
-        method: o.method,
-        headers: o.headers,
-        ...(o.body !== undefined ? { body: o.body } : {}),
-        ...(o.bodyBase64 !== undefined ? { bodyBase64: o.bodyBase64 } : {}),
-        ...(o.timeoutMs !== undefined ? { timeoutMs: o.timeoutMs } : {}),
-        ...(o.redirect ? { redirect: o.redirect } : {}),
-        ...(o.credentials ? { credentials: o.credentials } : {}),
-        ...(o.pace ? { pace: o.pace } : {}),
-      });
+      if (o.file)
+        throw new AttachError(
+          "the OpenCode Browse bridge (API_ANYTHING_BROWSE) does not read file responses",
+          "unset API_ANYTHING_BROWSE to use api-anything's own browser for this file read, or set API_ANYTHING_CDP for the DevTools-attached browser",
+        );
+      return fetchViaBrowse(o);
     }
     return fetchInPage(o);
   });

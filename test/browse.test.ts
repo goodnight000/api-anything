@@ -1,15 +1,15 @@
 ﻿/**
- * The OpenCode Browse bridge (API_ANYTHING_BROWSE): env/refusal rules, and the tier-2 fetch through
- * a stubbed `browse` CLI. No real Chrome, relay or network: the stub reads the script's options and
- * answers the way `browse execute` does.
+ * The OpenCode Browse bridge (API_ANYTHING_BROWSE): env/refusal rules, the tier-2 fetch through a
+ * stubbed `browse` CLI that enforces Browse's 100,000-character evaluate result limit and keeps
+ * response files in its own private sandbox folder, and a whole call through a stub binary.
  */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { AttachError, browseBinary, browseMode, browseRefusal } from "../src/attach.js";
+import { createContext, runInContext } from "node:vm";
+import { AttachError, browseBinary, browseMode } from "../src/attach.js";
 import { type BrowseCli, type BrowseCliResult, browseHopScript, fetchViaBrowse } from "../src/browse.js";
 import { browserAvailable, openBrowser, pageFetch } from "../src/browser.js";
 import { call } from "../src/execute.js";
@@ -47,13 +47,13 @@ interface HopOpts {
   headers: Record<string, string>;
   body?: string;
   bodyBase64?: string;
-  bodyFile?: string;
   credentials: "include" | "omit";
   left: number;
   gotoTimeoutMs: number;
   stream: { idle: number; max: number; cap: number };
   markerStart: string;
   markerEnd: string;
+  bodyFile: string;
 }
 
 const OK_STATUS: BrowseCliResult = {
@@ -70,20 +70,166 @@ const result = (stdout: string, code = 0, stderr = "", timedOut = false): Browse
   timedOut,
 });
 
-function parseOpts(args: string[]): HopOpts {
-  const code = args[args.indexOf("--code") + 1]!;
-  const m = /^const OPTS = (.*);$/m.exec(code);
-  assert.ok(m, "script carries OPTS");
+function parseOpts(input: string): HopOpts {
+  const m = /^const O = (.*);$/m.exec(input);
+  assert.ok(m, "the stdin script carries O");
   return JSON.parse(m[1]!) as HopOpts;
 }
 
-function stub(handler: (args: string[]) => BrowseCliResult | Promise<BrowseCliResult>) {
-  const calls: string[][] = [];
-  const cli: BrowseCli = async (_binary, args) => {
-    calls.push(args);
-    return handler(args);
+/** Values from the script's VM realm have that realm's prototypes; compare them as plain data. */
+const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+interface FakeFetchCall {
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+  credentials?: string;
+  redirect?: string;
+}
+
+interface FakeResponseSpec {
+  status?: number;
+  headers?: Record<string, string>;
+  url?: string;
+  type?: string;
+  body?: string;
+  stream?: { value: Uint8Array; done: false }[];
+}
+
+function fakeResponse(spec: FakeResponseSpec) {
+  const map = new Map(Object.entries(spec.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+  const headers = {
+    forEach: (cb: (value: string, key: string) => void) => {
+      for (const [k, v] of map) cb(v, k);
+    },
+    get: (k: string) => map.get(k.toLowerCase()) ?? null,
   };
-  return { cli, calls };
+  if (spec.stream) {
+    let i = 0;
+    return {
+      type: spec.type ?? "basic",
+      status: spec.status ?? 200,
+      url: spec.url ?? "",
+      headers,
+      body: {
+        getReader: () => ({
+          read: () => (i < spec.stream!.length ? Promise.resolve(spec.stream![i++]!) : new Promise(() => {})),
+          cancel: async () => {},
+        }),
+      },
+    };
+  }
+  return {
+    type: spec.type ?? "basic",
+    status: spec.status ?? 200,
+    url: spec.url ?? "",
+    headers,
+    text: async () => spec.body ?? "",
+  };
+}
+
+interface FakeState {
+  pageUrl?: string;
+  fetch?: (url: string, init: FakeFetchCall) => FakeResponseSpec | Promise<FakeResponseSpec>;
+  exchanges?: unknown[];
+  fetchCalls?: FakeFetchCall[];
+  maxEvalChars?: number;
+  evalCalls?: number;
+  written?: { name: string; data: string }[];
+}
+
+/** Run a hop script in a fresh page-like context whose evaluate enforces Browse's 100,000-char limit. */
+async function runScript(script: string, dir: string, state: FakeState): Promise<string> {
+  const opts = parseOpts(script);
+  state.fetchCalls ??= [];
+  state.written ??= [];
+  state.maxEvalChars = 0;
+  state.evalCalls = 0;
+  const sandbox = createContext({
+    URL,
+    Uint8Array,
+    TextDecoder,
+    AbortSignal,
+    atob: globalThis.atob,
+    btoa: globalThis.btoa,
+    setTimeout,
+    clearTimeout,
+    fetch: async (url: string, init: FakeFetchCall) => {
+      state.fetchCalls!.push({
+        url,
+        method: init.method,
+        headers: init.headers,
+        body: init.body,
+        credentials: init.credentials,
+        redirect: init.redirect,
+      });
+      state.exchanges ??= [];
+      const spec = state.fetch ? await state.fetch(url, init) : { status: 200, body: "ok", url };
+      return fakeResponse({ url, ...spec });
+    },
+  });
+  const files = {
+    dir,
+    write: async (name: string, data: string) => {
+      state.written!.push({ name, data });
+      writeFileSync(join(dir, name), data, "utf8");
+    },
+  };
+  const network = {
+    start: async () => {},
+    stop: async () => ({ exchanges: state.exchanges ?? [] }),
+  };
+  const page = {
+    url: () => state.pageUrl ?? `${opts.origin}/`,
+    goto: async (url: string) => {
+      state.pageUrl = `${new URL(url).origin}/`;
+    },
+    evaluate: async (fn: (arg: unknown) => unknown, arg: unknown) => {
+      const value = await fn(arg);
+      const size = typeof value === "string" ? value.length : (JSON.stringify(value)?.length ?? 0);
+      if (size > 100_000) throw new Error(`eval: the result is ${size} characters; return less`);
+      state.evalCalls!++;
+      state.maxEvalChars = Math.max(state.maxEvalChars!, size);
+      return value;
+    },
+  };
+  const run = runInContext(`(async (page, files, network) => {\n${script}\n})`, sandbox) as (
+    page: unknown,
+    files: unknown,
+    network: unknown,
+  ) => Promise<string>;
+  return await run(page, files, network);
+}
+
+function fakeCli(dir: string, state: FakeState = {}) {
+  const calls: { args: string[]; input?: string }[] = [];
+  const cli: BrowseCli = async (_binary, args, _timeoutMs, input = "") => {
+    calls.push({ args, ...(input ? { input } : {}) });
+    assert.equal(args.includes("--code"), false, "the script never travels in argv");
+    if (args[0] === "status") return OK_STATUS;
+    if (args[0] === "tabs") return result('{"closed":[4242]}');
+    assert.equal(args[0], "execute");
+    assert.deepEqual(args.slice(1, 3), ["--file", "-"]);
+    try {
+      const out = await runScript(input, dir, state);
+      return result(`tab: 4242\n\n${out}\n`);
+    } catch (e) {
+      return result("tab: 4242\n\n", 1, `Error: ${(e as Error).message}\n`);
+    }
+  };
+  return { cli, calls, state };
+}
+
+function stub(handler: (args: string[], input: string) => BrowseCliResult | Promise<BrowseCliResult>) {
+  const calls: string[][] = [];
+  const inputs: string[] = [];
+  const cli: BrowseCli = async (_binary, args, _timeoutMs, input = "") => {
+    calls.push(args);
+    inputs.push(input);
+    return handler(args, input);
+  };
+  return { cli, calls, inputs };
 }
 
 async function withSandbox(fn: (dir: string) => Promise<void>): Promise<void> {
@@ -98,21 +244,26 @@ async function withSandbox(fn: (dir: string) => Promise<void>): Promise<void> {
 async function withBrowseEnv(fn: () => Promise<void>): Promise<void> {
   const before = {
     browse: process.env.API_ANYTHING_BROWSE,
+    bin: process.env.API_ANYTHING_BROWSE_BIN,
     cdp: process.env.API_ANYTHING_CDP,
     sessions: process.env.API_ANYTHING_CDP_SESSIONS,
   };
   process.env.API_ANYTHING_BROWSE = "1";
+  delete process.env.API_ANYTHING_BROWSE_BIN;
   delete process.env.API_ANYTHING_CDP;
   delete process.env.API_ANYTHING_CDP_SESSIONS;
   try {
     await fn();
   } finally {
-    if (before.browse === undefined) delete process.env.API_ANYTHING_BROWSE;
-    else process.env.API_ANYTHING_BROWSE = before.browse;
-    if (before.cdp === undefined) delete process.env.API_ANYTHING_CDP;
-    else process.env.API_ANYTHING_CDP = before.cdp;
-    if (before.sessions === undefined) delete process.env.API_ANYTHING_CDP_SESSIONS;
-    else process.env.API_ANYTHING_CDP_SESSIONS = before.sessions;
+    for (const [name, value] of [
+      ["API_ANYTHING_BROWSE", before.browse],
+      ["API_ANYTHING_BROWSE_BIN", before.bin],
+      ["API_ANYTHING_CDP", before.cdp],
+      ["API_ANYTHING_CDP_SESSIONS", before.sessions],
+    ] as const) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
   }
 }
 
@@ -125,13 +276,9 @@ test("API_ANYTHING_BROWSE parsing, binary override and coexistence", () => {
   }
   assert.equal(browseBinary({}), undefined);
   assert.equal(browseBinary({ API_ANYTHING_BROWSE_BIN: "  C:\\tools\\browse.exe " }), "C:\\tools\\browse.exe");
-  assert.equal(browseRefusal({ API_ANYTHING_BROWSE: "1" }), undefined);
-  // Coexistence: the bridge setting and a DevTools endpoint no longer refuse each other.
-  assert.equal(browseRefusal({ API_ANYTHING_BROWSE: "1", API_ANYTHING_CDP: "chrome" }), undefined);
-  assert.equal(browseRefusal({ API_ANYTHING_CDP: "chrome" }), undefined);
 });
 
-test("browse mode refuses non-own page fetches and lets an attached browser handle its own", async () => {
+test("browse mode refuses non-own fetches and file responses before starting the CLI", async () => {
   await withBrowseEnv(async () => {
     assert.equal(browserAvailable(), true);
     await assert.rejects(
@@ -152,6 +299,22 @@ test("browse mode refuses non-own page fetches and lets an attached browser hand
         /runs only the user's own operations/.test(e.message) &&
         /unset API_ANYTHING_BROWSE/.test(e.next),
     );
+    process.env.API_ANYTHING_BROWSE_BIN = join(tmpdir(), "api-anything-no-such-browse-cli-12345");
+    await assert.rejects(
+      pageFetch({
+        origin: "http://127.0.0.1:9",
+        url: "http://127.0.0.1:9/api",
+        method: "GET",
+        headers: {},
+        profileDir: join(tmpdir(), "api-anything-browse-profile"),
+        own: true,
+        file: () => 1024,
+      }),
+      (e: unknown) =>
+        e instanceof AttachError &&
+        /does not read file responses/.test(e.message) &&
+        !/could not be started/.test(e.message),
+    );
     process.env.API_ANYTHING_CDP = "http://127.0.0.1:9222";
     await assert.rejects(
       pageFetch({
@@ -167,7 +330,7 @@ test("browse mode refuses non-own page fetches and lets an attached browser hand
   });
 });
 
-test("the generated hop script compiles and carries its markers", () => {
+test("the hop script compiles and keeps redirect manual", () => {
   const script = browseHopScript({
     origin: "http://127.0.0.1:9",
     url: "http://127.0.0.1:9/api?q=1",
@@ -179,6 +342,7 @@ test("the generated hop script compiles and carries its markers", () => {
     stream: { idle: 3000, max: 10000, cap: 1024 },
     markerStart: "__S__",
     markerEnd: "__E__",
+    bodyFile: "api-anything-browse-test.body",
   });
   assert.doesNotThrow(() => new Function("page", "files", "network", `return (async () => {${script}})();`));
   assert.match(script, /__S__/);
@@ -188,22 +352,10 @@ test("the generated hop script compiles and carries its markers", () => {
 
 test("a page fetch reads its response body from the relay sandbox and closes its tab", async () => {
   await withSandbox(async (dir) => {
-    const bodyFile = "api-anything-browse-test.body";
-    const responsePath = join(dir, bodyFile);
-    const seen: HopOpts[] = [];
-    const { cli, calls } = stub((args) => {
-      if (args[0] === "status") return OK_STATUS;
-      if (args[0] === "tabs") return result('{"closed":[4242]}');
-      const o = parseOpts(args);
-      seen.push(o);
-      writeFileSync(responsePath, "hello from the page", "utf8");
-      return result(
-        `tab: 4242\n\n${o.markerStart}${JSON.stringify({
-          ok: true,
-          meta: { status: 200, headers: { "content-type": "text/plain" }, url: o.url, ms: 4, bodyFile, filesDir: dir },
-        })}${o.markerEnd}\n`,
-      );
-    });
+    const state: FakeState = {
+      fetch: () => ({ status: 200, headers: { "content-type": "text/plain" }, body: "hello from the page" }),
+    };
+    const { cli, calls } = fakeCli(dir, state);
     const r = await fetchViaBrowse(
       {
         origin: "http://127.0.0.1:9",
@@ -218,46 +370,119 @@ test("a page fetch reads its response body from the relay sandbox and closes its
     assert.equal(r.body, "hello from the page");
     assert.equal(r.url, "http://127.0.0.1:9/api");
     assert.equal(r.redirected, false);
-    assert.equal(existsSync(responsePath), false);
-    assert.equal(seen[0]!.origin, "http://127.0.0.1:9");
-    assert.equal(seen[0]!.method, "GET");
-    assert.deepEqual(seen[0]!.headers, { accept: "application/json", cookie: "sid=1" });
-    assert.equal(seen[0]!.credentials, "include");
     assert.deepEqual(
-      calls.map((a) => a[0]),
+      calls.map((c) => c.args[0]),
       ["status", "execute", "tabs"],
     );
-    assert.equal(calls[1]!.includes("--tab"), false);
-    assert.deepEqual(calls[2], ["tabs", "close", "--tab", "4242"]);
+    const execute = calls[1]!;
+    assert.equal(execute.args.includes("--tab"), false);
+    assert.equal(execute.args.join(" ").includes("sid=1"), false, "headers travel on stdin, not argv");
+    assert.equal(execute.args.join(" ").includes("__AA_BROWSE_"), false, "the script travels on stdin");
+    assert.match(execute.input ?? "", /const O = /);
+    assert.deepEqual(calls[2]!.args, ["tabs", "close", "--tab", "4242"]);
+    assert.equal(state.fetchCalls?.length, 1);
+    assert.equal(state.fetchCalls![0]!.url, "http://127.0.0.1:9/api");
+    assert.equal(state.fetchCalls![0]!.method, "GET");
+    assert.deepEqual(plain(state.fetchCalls![0]!.headers), { accept: "application/json", cookie: "sid=1" });
+    assert.equal(state.fetchCalls![0]!.body, undefined);
+    assert.equal(state.fetchCalls![0]!.credentials, "include");
+    assert.equal(state.fetchCalls![0]!.redirect, "manual");
+    assert.equal(state.written?.length, 1);
+    assert.equal(state.written![0]!.data, "hello from the page");
+    assert.equal(existsSync(join(dir, state.written![0]!.name)), false);
+  });
+});
+
+test("a response body over 100,000 characters with NULs travels in slices under the limit", async () => {
+  await withSandbox(async (dir) => {
+    const big = "a\u0000b\ud83d\ude00".repeat(25_000);
+    assert.ok(big.length > 100_000);
+    const state: FakeState = {
+      fetch: () => ({ status: 200, headers: { "content-type": "text/plain" }, body: big }),
+    };
+    const { cli, calls } = fakeCli(dir, state);
+    const r = await fetchViaBrowse(
+      {
+        origin: "http://127.0.0.1:9",
+        url: "http://127.0.0.1:9/big",
+        method: "GET",
+        headers: {},
+        timeoutMs: 10_000,
+      },
+      cli,
+    );
+    assert.equal(r.status, 200);
+    assert.equal(r.body, big);
+    assert.equal(state.written?.[0]?.data, big);
+    assert.ok((state.evalCalls ?? 0) > 2, "the body is read in several evaluate slices");
+    assert.ok((state.maxEvalChars ?? 0) <= 100_000);
+    assert.equal(calls.filter((c) => c.args[0] === "execute").length, 1);
+    assert.equal(existsSync(join(dir, state.written![0]!.name)), false);
+  });
+});
+
+test("an idle event stream is cut by the script and reported", async () => {
+  await withSandbox(async (dir) => {
+    const state: FakeState = {
+      fetch: () => ({
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+        stream: [{ value: new TextEncoder().encode("data: one\n\n"), done: false }],
+      }),
+    };
+    const script = browseHopScript({
+      origin: "http://127.0.0.1:9",
+      url: "http://127.0.0.1:9/events",
+      method: "GET",
+      headers: {},
+      credentials: "include",
+      left: 2000,
+      gotoTimeoutMs: 1500,
+      stream: { idle: 20, max: 2000, cap: 1024 },
+      markerStart: "__S__",
+      markerEnd: "__E__",
+      bodyFile: "stream.body",
+    });
+    const out = await runScript(script, dir, state);
+    assert.match(out, /^__S__/);
+    assert.match(out, /__E__$/);
+    const data = JSON.parse(out.slice(5, -5)) as {
+      ok: boolean;
+      meta: { cut?: string; ms: number; filesDir: string };
+    };
+    assert.equal(data.ok, true);
+    assert.equal(data.meta.cut, "idle");
+    assert.ok(data.meta.ms >= 15);
+    assert.equal(data.meta.filesDir, dir);
+    assert.equal(state.written?.[0]?.data, "data: one\n\n");
   });
 });
 
 test("a redirect is followed one hop at a time with its next request from the caller's policy", async () => {
   await withSandbox(async (dir) => {
-    const bodyFile = "api-anything-browse-redirect.body";
-    const responsePath = join(dir, bodyFile);
-    const hops: HopOpts[] = [];
-    const { cli, calls } = stub((args) => {
-      if (args[0] === "status") return OK_STATUS;
-      if (args[0] === "tabs") return result('{"closed":[4242]}');
-      const o = parseOpts(args);
-      hops.push(o);
-      if (hops.length === 1)
-        return result(
-          `tab: 4242\n\n${o.markerStart}${JSON.stringify({
-            ok: true,
-            opaque: true,
-            redirects: [{ status: 302, location: "/next", headers: { location: "/next", "x-hop": "one" } }],
-          })}${o.markerEnd}\n`,
-        );
-      writeFileSync(responsePath, "done", "utf8");
-      return result(
-        `tab: 4242\n\n${o.markerStart}${JSON.stringify({
-          ok: true,
-          meta: { status: 200, headers: { "content-type": "text/plain" }, url: o.url, ms: 2, bodyFile, filesDir: dir },
-        })}${o.markerEnd}\n`,
-      );
-    });
+    let hop = 0;
+    const state: FakeState = {
+      fetch: (url) => {
+        hop++;
+        if (hop === 1) {
+          state.exchanges = [
+            {
+              request: { method: "POST", url: "http://127.0.0.1:9/redirect" },
+              response: {
+                status: 302,
+                headers: [
+                  { name: "Location", value: "/next" },
+                  { name: "X-Hop", value: "one" },
+                ],
+              },
+            },
+          ];
+          return { type: "opaqueredirect", url };
+        }
+        return { status: 200, headers: { "content-type": "text/plain" }, body: "done", url };
+      },
+    };
+    const { cli, calls } = fakeCli(dir, state);
     const asked: { from: string; status: number; location: string; taken: number }[] = [];
     const r = await fetchViaBrowse(
       {
@@ -267,33 +492,34 @@ test("a redirect is followed one hop at a time with its next request from the ca
         headers: { "content-type": "text/plain" },
         body: "small",
         timeoutMs: 5000,
-        redirect: (from, status, location, taken) => {
-          asked.push({ from: from.url, status, location, taken });
+        redirect: (from, status_, location, taken) => {
+          asked.push({ from: from.url, status: status_, location, taken });
           return { url: "http://127.0.0.1:9/next", method: "GET", headers: { "x-next": "1" } };
         },
       },
       cli,
     );
     assert.deepEqual(asked, [{ from: "http://127.0.0.1:9/redirect", status: 302, location: "/next", taken: 0 }]);
-    assert.equal(hops.length, 2);
-    assert.equal(hops[0]!.body, "small");
-    assert.equal(hops[1]!.url, "http://127.0.0.1:9/next");
-    assert.equal(hops[1]!.method, "GET");
-    assert.deepEqual(hops[1]!.headers, { "x-next": "1" });
-    assert.equal(hops[1]!.body, undefined);
+    assert.equal(hop, 2);
+    assert.equal(state.fetchCalls?.[0]?.body, "small");
+    assert.equal(state.fetchCalls?.[1]?.url, "http://127.0.0.1:9/next");
+    assert.equal(state.fetchCalls?.[1]?.method, "GET");
+    assert.deepEqual(plain(state.fetchCalls?.[1]?.headers), { "x-next": "1" });
+    assert.equal(state.fetchCalls?.[1]?.body, undefined);
     assert.equal(r.status, 200);
     assert.equal(r.body, "done");
     assert.equal(r.redirected, true);
-    assert.equal(calls.filter((a) => a[0] === "tabs").length, 1);
-    assert.equal(existsSync(responsePath), false);
+    assert.equal(calls.filter((c) => c.args[0] === "tabs").length, 1);
+    assert.equal(state.written?.length, 1);
+    assert.equal(existsSync(join(dir, state.written![0]!.name)), false);
   });
 });
 
 test("without a redirect policy the redirect itself is the answer", async () => {
-  const { cli } = stub((args) => {
+  const { cli, calls } = stub((args, input) => {
     if (args[0] === "status") return OK_STATUS;
     if (args[0] === "tabs") return result('{"closed":[4242]}');
-    const o = parseOpts(args);
+    const o = parseOpts(input);
     return result(
       `tab: 4242\n\n${o.markerStart}${JSON.stringify({
         ok: true,
@@ -311,6 +537,7 @@ test("without a redirect policy the redirect itself is the answer", async () => 
   assert.equal(r.headers["x-hop"], "one");
   assert.equal(r.body, "");
   assert.equal(r.redirected, true);
+  assert.deepEqual(calls.at(-1), ["tabs", "close", "--tab", "4242"]);
 });
 
 test("redirects that cannot be told apart or were redacted are refused", async () => {
@@ -329,10 +556,10 @@ test("redirects that cannot be told apart or were redacted are refused", async (
     },
   ];
   for (const c of cases) {
-    const { cli } = stub((args) => {
+    const { cli } = stub((args, input) => {
       if (args[0] === "status") return OK_STATUS;
       if (args[0] === "tabs") return result('{"closed":[4242]}');
-      const o = parseOpts(args);
+      const o = parseOpts(input);
       return result(
         `tab: 4242\n\n${o.markerStart}${JSON.stringify({ ok: true, opaque: true, redirects: c.redirects })}${o.markerEnd}\n`,
       );
@@ -354,49 +581,58 @@ test("redirects that cannot be told apart or were redacted are refused", async (
   }
 });
 
-test("a large request body travels through a temporary relay file that is removed afterwards", async () => {
+test("request bodies over 4 KB travel in the stdin script, never in argv or a relay file", async () => {
   await withSandbox(async (dir) => {
-    const body = "x".repeat(5000);
-    const bodyFile = "api-anything-browse-request-test.body";
-    const responsePath = join(dir, bodyFile);
-    let seen: HopOpts | undefined;
-    let fromFile: string | undefined;
-    const { cli } = stub(async (args) => {
-      if (args[0] === "status") return OK_STATUS;
-      if (args[0] === "tabs") return result('{"closed":[4242]}');
-      const o = parseOpts(args);
-      seen = o;
-      if (o.bodyFile) fromFile = await readFile(join(tmpdir(), o.bodyFile), "utf8");
-      writeFileSync(responsePath, "ok", "utf8");
-      return result(
-        `tab: 4242\n\n${o.markerStart}${JSON.stringify({
-          ok: true,
-          meta: { status: 200, headers: {}, url: o.url, ms: 1, bodyFile, filesDir: dir },
-        })}${o.markerEnd}\n`,
-      );
-    });
+    const body = "request-body-".repeat(500);
+    assert.ok(body.length > 4096);
+    const state: FakeState = { fetch: () => ({ status: 200, body: "ok" }) };
+    const { cli, calls } = fakeCli(dir, state);
     const r = await fetchViaBrowse(
       {
         origin: "http://127.0.0.1:9",
         url: "http://127.0.0.1:9/upload",
         method: "POST",
-        headers: { "content-type": "text/plain" },
+        headers: { "content-type": "text/plain", authorization: "Bearer SECRET" },
         body,
         timeoutMs: 5000,
       },
       cli,
     );
     assert.equal(r.status, 200);
-    assert.ok(seen?.bodyFile);
-    assert.equal(seen.body, undefined);
-    assert.equal(seen.bodyBase64, undefined);
-    assert.equal(fromFile, body);
-    assert.equal(existsSync(join(tmpdir(), seen.bodyFile)), false);
+    assert.equal(state.fetchCalls?.[0]?.body, body);
+    const execute = calls.find((c) => c.args[0] === "execute")!;
+    assert.equal(execute.args.join(" ").includes("request-body-"), false);
+    assert.equal(execute.args.join(" ").includes("SECRET"), false);
+    assert.equal(execute.input?.includes(body), true);
+    assert.equal(dir.includes("request-body-"), false);
+
+    const bytes = Buffer.from([0, 1, 2, 255, ...Buffer.from("binary-body-".repeat(400))]);
+    const state2: FakeState = { fetch: () => ({ status: 200, body: "ok" }) };
+    const second = fakeCli(dir, state2);
+    await fetchViaBrowse(
+      {
+        origin: "http://127.0.0.1:9",
+        url: "http://127.0.0.1:9/upload",
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        bodyBase64: bytes.toString("base64"),
+        timeoutMs: 5000,
+      },
+      second.cli,
+    );
+    assert.deepEqual(Array.from(state2.fetchCalls?.[0]?.body as Uint8Array), Array.from(bytes));
+    assert.equal(
+      second.calls
+        .find((c) => c.args[0] === "execute")!
+        .args.join(" ")
+        .includes(bytes.toString("base64")),
+      false,
+    );
   });
 });
 
 test("setup, relay and execute failures say what happened and still close a tab that was opened", async () => {
-  const run = (handler: (args: string[]) => BrowseCliResult, timeoutMs = 5000) => {
+  const run = (handler: (args: string[], input: string) => BrowseCliResult, timeoutMs = 5000) => {
     const { cli, calls } = stub(handler);
     return {
       calls,
@@ -434,10 +670,10 @@ test("setup, relay and execute failures say what happened and still close a tab 
   await assert.rejects(failed.promise, /OpenCode Browse failed to run the page fetch: Error: boom/);
   assert.deepEqual(failed.calls.at(-1), ["tabs", "close", "--tab", "777"]);
 
-  const fetchFailed = run((args) => {
+  const fetchFailed = run((args, input) => {
     if (args[0] === "status") return OK_STATUS;
     if (args[0] === "tabs") return result('{"closed":[4242]}');
-    const o = parseOpts(args);
+    const o = parseOpts(input);
     return result(
       `tab: 4242\n\n${o.markerStart}${JSON.stringify({ ok: false, phase: "fetch", error: "Failed to fetch" })}${o.markerEnd}\n`,
     );
@@ -450,10 +686,10 @@ test("setup, relay and execute failures say what happened and still close a tab 
   }, 2000);
   await assert.rejects(timedOut.promise, /no response within 2000 ms/);
 
-  const captureRefused = run((args) => {
+  const captureRefused = run((args, input) => {
     if (args[0] === "status") return OK_STATUS;
     if (args[0] === "tabs") return result('{"closed":[4242]}');
-    const o = parseOpts(args);
+    const o = parseOpts(input);
     return result(
       `tab: 4242\n\n${o.markerStart}${JSON.stringify({ ok: false, phase: "capture", error: "network capture did not start" })}${o.markerEnd}\n`,
     );
@@ -465,41 +701,13 @@ test("setup, relay and execute failures say what happened and still close a tab 
   );
 });
 
-test("a truncated event stream and an unexpected body file name are reported", async () => {
-  const truncated = stub((args) => {
-    if (args[0] === "status") return OK_STATUS;
-    if (args[0] === "tabs") return result('{"closed":[4242]}');
-    const o = parseOpts(args);
-    return result(
-      `tab: 4242\n\n${o.markerStart}${JSON.stringify({
-        ok: true,
-        meta: {
-          status: 200,
-          headers: { "content-type": "text/event-stream" },
-          url: o.url,
-          cut: "idle",
-          ms: 4000,
-          bodyFile: "x",
-          filesDir: tmpdir(),
-        },
-      })}${o.markerEnd}\n`,
-    );
-  });
-  await assert.rejects(
-    fetchViaBrowse(
-      { origin: "http://127.0.0.1:9", url: "http://127.0.0.1:9/events", method: "GET", headers: {}, timeoutMs: 5000 },
-      truncated.cli,
-    ),
-    /unexpected response body file name/,
-  );
-
+test("a truncated event stream is mapped to the stream-cut reason", async () => {
   await withSandbox(async (dir) => {
-    const bodyFile = "api-anything-browse-stream.body";
-    writeFileSync(join(dir, bodyFile), "data: one\n\n", "utf8");
-    const link = stub((args) => {
+    const { cli } = stub((args, input) => {
       if (args[0] === "status") return OK_STATUS;
       if (args[0] === "tabs") return result('{"closed":[4242]}');
-      const o = parseOpts(args);
+      const o = parseOpts(input);
+      writeFileSync(join(dir, o.bodyFile), "data: one\n\n", "utf8");
       return result(
         `tab: 4242\n\n${o.markerStart}${JSON.stringify({
           ok: true,
@@ -509,7 +717,6 @@ test("a truncated event stream and an unexpected body file name are reported", a
             url: o.url,
             cut: "idle",
             ms: 4000,
-            bodyFile,
             filesDir: dir,
           },
         })}${o.markerEnd}\n`,
@@ -517,11 +724,60 @@ test("a truncated event stream and an unexpected body file name are reported", a
     });
     const r = await fetchViaBrowse(
       { origin: "http://127.0.0.1:9", url: "http://127.0.0.1:9/events", method: "GET", headers: {}, timeoutMs: 5000 },
-      link.cli,
+      cli,
     );
     assert.equal(r.status, 200);
     assert.equal(r.body, "data: one\n\n");
     assert.match(r.truncated ?? "", /no event for 3 s/);
+  });
+});
+
+test("a lost CLI answer closes a known tab and cleans the caller-named response file when files.dir is next known", async () => {
+  await withSandbox(async (dir) => {
+    let orphan: string | undefined;
+    const first = stub((args, input) => {
+      if (args[0] === "status") return OK_STATUS;
+      if (args[0] === "tabs") return result('{"closed":[777]}');
+      const o = parseOpts(input);
+      orphan = join(dir, o.bodyFile);
+      writeFileSync(orphan, "written before the answer was lost", "utf8");
+      return result("tab: 777\n\n", 1, "Error: connection lost\n");
+    });
+    await assert.rejects(
+      fetchViaBrowse(
+        { origin: "http://127.0.0.1:9", url: "http://127.0.0.1:9/api", method: "GET", headers: {}, timeoutMs: 5000 },
+        first.cli,
+      ),
+      /OpenCode Browse failed to run the page fetch: Error: connection lost/,
+    );
+    assert.ok(orphan);
+    assert.equal(existsSync(orphan), true, "files.dir was not learned yet");
+    assert.deepEqual(first.calls.at(-1), ["tabs", "close", "--tab", "777"]);
+    const orphanPath = orphan;
+
+    let current: string | undefined;
+    const second = stub((args, input) => {
+      if (args[0] === "status") return OK_STATUS;
+      if (args[0] === "tabs") return result('{"closed":[4242]}');
+      const o = parseOpts(input);
+      current = join(dir, o.bodyFile);
+      writeFileSync(current, "ok", "utf8");
+      return result(
+        `tab: 4242\n\n${o.markerStart}${JSON.stringify({
+          ok: true,
+          meta: { status: 200, headers: {}, url: o.url, ms: 1, filesDir: dir },
+        })}${o.markerEnd}\n`,
+      );
+    });
+    const r = await fetchViaBrowse(
+      { origin: "http://127.0.0.1:9", url: "http://127.0.0.1:9/api", method: "GET", headers: {}, timeoutMs: 5000 },
+      second.cli,
+    );
+    assert.equal(r.status, 200);
+    assert.equal(r.body, "ok");
+    assert.equal(existsSync(orphanPath), false, "the earlier orphan file is removed once files.dir is known");
+    assert.ok(current);
+    assert.equal(existsSync(current), false);
   });
 });
 
@@ -537,8 +793,6 @@ test("browse mode refuses tier-2 runs of shared specs, MCP-learned ops and write
         assert.match(r.next ?? "", next);
         assert.equal(fx.calls.length, sent, "nothing was sent to the site");
       };
-      // a pulled spec must be https-only, so this one is not against the localhost fixture; the refusal
-      // comes before any request is built
       saveSite(
         parseSite({
           name: "pulled",
@@ -637,40 +891,7 @@ test("call result and status schemas include the bridge marker", () => {
   assert.ok((siteStatusSchema() as { properties?: Record<string, unknown> }).properties?.bridge);
 });
 
-test("a large request body's temporary relay file is removed when the CLI fails after opening a tab", async () => {
-  const body = "x".repeat(5000);
-  let requestFile: string | undefined;
-  const { cli, calls } = stub((args) => {
-    if (args[0] === "status") return OK_STATUS;
-    if (args[0] === "tabs") return result('{"closed":[4242]}');
-    const o = parseOpts(args);
-    requestFile = o.bodyFile;
-    return result("tab: 4242\n\n", 1, "Error: execute crashed\n");
-  });
-  await assert.rejects(
-    fetchViaBrowse(
-      {
-        origin: "http://127.0.0.1:9",
-        url: "http://127.0.0.1:9/upload",
-        method: "POST",
-        headers: { "content-type": "text/plain" },
-        body,
-        timeoutMs: 5000,
-      },
-      cli,
-    ),
-    /execute crashed/,
-  );
-  assert.ok(requestFile, "the body went through a relay temp file");
-  assert.equal(existsSync(join(tmpdir(), requestFile)), false);
-  assert.deepEqual(calls.at(-1), ["tabs", "close", "--tab", "4242"]);
-});
-
-const stubSkip = process.platform === "win32" ? "a #! stub cannot be spawned directly on Windows" : false;
-
-test("a bridge-answered call says so, even with an attached CDP setting that would not answer", {
-  skip: stubSkip,
-}, async () => {
+test("a bridge-answered call says so, even with an attached CDP setting that would not answer", async () => {
   const fx = await startFixture();
   const dir = mkdtempSync(join(tmpdir(), "api-anything-browse-bin-"));
   const saved = {
@@ -680,13 +901,12 @@ test("a bridge-answered call says so, even with an attached CDP setting that wou
     sessions: process.env.API_ANYTHING_CDP_SESSIONS,
   };
   try {
-    const bodyFile = "api-anything-browse-test.body";
-    const script = join(dir, "browse-stub.mjs");
+    const binStub = join(dir, "browse-stub.mjs");
     writeFileSync(
-      script,
+      binStub,
       [
-        "#!/usr/bin/env node",
-        "import { writeFileSync } from 'node:fs';",
+        "import { readFileSync, writeFileSync } from 'node:fs';",
+        "import { join } from 'node:path';",
         "const args = process.argv.slice(2);",
         "const out = (s) => process.stdout.write(s);",
         "if (args[0] === 'status') {",
@@ -694,25 +914,28 @@ test("a bridge-answered call says so, even with an attached CDP setting that wou
         "} else if (args[0] === 'tabs') {",
         "  out('{\"closed\":[4242]}');",
         "} else {",
-        "  const code = args[args.indexOf('--code') + 1];",
-        "  const opts = JSON.parse(/^const OPTS = (.*);$/m.exec(code)[1]);",
-        "  const start = JSON.parse(/^const START = (.*);$/m.exec(code)[1]);",
-        "  const end = JSON.parse(/^const END = (.*);$/m.exec(code)[1]);",
-        "  const r = await fetch(opts.url, { method: opts.method, headers: opts.headers });",
+        "  const source = readFileSync(0, 'utf8');",
+        "  const opts = JSON.parse(/^const O = (.*);$/m.exec(source)[1]);",
+        "  const r = await fetch(opts.url, { method: opts.method, headers: opts.headers, body: opts.body });",
         "  const text = await r.text();",
         "  const headers = {};",
         "  r.headers.forEach((v, k) => { headers[k] = v; });",
-        `  const bodyPath = ${JSON.stringify(join(dir, bodyFile))};`,
-        "  writeFileSync(bodyPath, text);",
-        "  out('tab: 4242\\n\\n' + start + JSON.stringify({",
+        `  writeFileSync(join(${JSON.stringify(dir)}, opts.bodyFile), text);`,
+        "  out('tab: 4242\\n\\n' + opts.markerStart + JSON.stringify({",
         "    ok: true,",
-        `    meta: { status: r.status, headers, url: opts.url, ms: 1, bodyFile: ${JSON.stringify(bodyFile)}, filesDir: ${JSON.stringify(dir)} },`,
-        "  }) + end + '\\n');",
+        `    meta: { status: r.status, headers, url: opts.url, ms: 1, filesDir: ${JSON.stringify(dir)} },`,
+        "  }) + opts.markerEnd + '\\n');",
         "}",
       ].join("\n"),
       "utf8",
     );
-    chmodSync(script, 0o755);
+    let bin = binStub;
+    if (process.platform === "win32") {
+      bin = join(dir, "browse.cmd");
+      writeFileSync(bin, '@echo off\r\nnode "%~dp0browse-stub.mjs" %*\r\n', "ascii");
+    } else {
+      chmodSync(binStub, 0o755);
+    }
     saveSite(
       parseSite({
         name: "own",
@@ -721,7 +944,7 @@ test("a bridge-answered call says so, even with an attached CDP setting that wou
       }),
     );
     process.env.API_ANYTHING_BROWSE = "1";
-    process.env.API_ANYTHING_BROWSE_BIN = script;
+    process.env.API_ANYTHING_BROWSE_BIN = bin;
     process.env.API_ANYTHING_CDP = "http://127.0.0.1:9";
     delete process.env.API_ANYTHING_CDP_SESSIONS;
     const sent = fx.calls.length;
@@ -730,7 +953,10 @@ test("a bridge-answered call says so, even with an attached CDP setting that wou
     assert.equal(r.tier, 2);
     assert.equal(r.bridge, true);
     assert.equal(fx.calls.length - sent, 1);
-    assert.equal(existsSync(join(dir, bodyFile)), false);
+    assert.deepEqual(
+      readdirSync(dir).filter((name) => name.endsWith(".body")),
+      [],
+    );
   } finally {
     for (const [name, value] of [
       ["API_ANYTHING_BROWSE", saved.browse],

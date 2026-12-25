@@ -544,11 +544,6 @@ export function status(site?: string, now = Date.now()): Status {
       detail: `${settings}: until it reads, this install is local-only, and sharing and verification are off`,
       next: settingsFix(),
     });
-  return {
-    ok: true,
-    storage: kept.storage,
-    sites,
-    problems: [...problems, ...kept.problems],
-    ...(browseMode() ? { bridge: true as const } : {}),
-  };
+  const bridge = browseMode() ? { bridge: true as const } : {};
+  return { ok: true, storage: kept.storage, sites, problems: [...problems, ...kept.problems], ...bridge };
 }

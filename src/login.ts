@@ -6,7 +6,7 @@
  * of a site from a browser profile waits for a person's yes (`ImportRefused` without one).
  */
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { AttachError, attachEndpoint, attached, browseEnv, browseMode, userSessions } from "./attach.js";
+import { AttachError, attachEndpoint, attached, browseMode, userSessions } from "./attach.js";
 import { addCookiesToProfile, browserAvailable, clearProfileSite, forgetAttachedSite, login } from "./browser.js";
 import { dropCaptures, profileDir } from "./heal.js";
 import { publicAddress } from "./http.js";
@@ -619,9 +619,9 @@ export function ownBrowserLogin(site: string) {
   return { ok: true as const, site, source: "browser", opened: false, reason: NO_WINDOW, next: noWindowNext(site) };
 }
 const BROWSE_NO_WINDOW = () =>
-  `no window was opened: with ${browseEnv()}, tier-2 fetches run in the Chrome the user is signed into, and there is no sign-in window of api-anything's own`;
+  "no window was opened: with API_ANYTHING_BROWSE, tier-2 fetches run in the Chrome the user is signed into, and there is no sign-in window of api-anything's own";
 const browseNoWindowNext = (site: string) =>
-  `ask the user to sign in to ${site} (or clear what its page asks) in the Chrome they are signed into; then retry the call. To use api-anything's own browser window instead, unset ${browseEnv()}`;
+  `ask the user to sign in to ${site} (or clear what its page asks) in the Chrome they are signed into; then retry the call. To use api-anything's own browser window instead, unset API_ANYTHING_BROWSE`;
 const NO_WINDOW =
   "no window was opened: with API_ANYTHING_CDP_SESSIONS=user, calls of the user's own specs run in the attached browser's own context and use the sign-ins it holds";
 const noWindowNext = (site: string) =>

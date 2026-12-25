@@ -1864,9 +1864,16 @@ own reads through the bridge. Shared/catalog specs, `publicOnly` operations, wri
 `login --window` are refused before a send while bridge-only. With `API_ANYTHING_CDP` attached,
 bridge-eligible own reads still go through Browse; other eligible attached operations use CDP.
 The bridge keeps tier-2 safety: per-hop redirect decisions from the caller policy before following,
-cleartext addresses carrying sessions refused, pacing, timeout, response cap, and relay
-request/response temporary-file cleanup at call end on success or failure. A successful result
-and `status` report the bridge with `bridge: true`.
+cleartext addresses carrying sessions refused, pacing, timeout, response cap, and event-stream cut
+bounds. Each hop's script travels on stdin to `browse execute --file -` (not in `--code` or argv),
+with any request body inside it; no request relay file is written. Response bodies are read back in
+base64 slices under Browse's 100,000-character `page.evaluate` limit, written to Browse's file
+sandbox under a caller-chosen name from the script, then read and deleted on the caller side.
+File-response reads are refused before sending. If the CLI answer is lost after the response file
+was named, its cleanup waits until a later call learns `files.dir`; a tab id or `files.dir` the
+failed CLI never reported cannot be cleaned or found, which remains a gap. On Windows an
+npm-installed `.cmd`/`.bat` shim is retried through `cmd.exe /d /s /c` after a direct spawn fails
+with `ENOENT`/`EINVAL`. A successful result and `status` report the bridge with `bridge: true`.
 
 ## Outbound proxy (`proxy.ts`)
 

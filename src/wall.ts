@@ -3,7 +3,7 @@
  * finished first) is told to do, from what that call may carry: `call`, the cool-down's answer and
  * `status` all ask here, so none of them suggests a step that cannot reach the call.
  */
-import { attached, browseEnv, browseMode, browseName, userSessions, windowWhere } from "./attach.js";
+import { attached, browseMode, userSessions, windowWhere } from "./attach.js";
 import type { NextCall, Retry } from "./execute.js";
 import { pageLogin } from "./login.js";
 import type { Operation, Site } from "./spec.js";
@@ -34,16 +34,10 @@ export function bareCall(site: Pick<Site, "shared">, op: Operation): boolean {
  */
 export type Reach = "window" | "own-browser" | "own-tab" | "browse" | "guest" | "none";
 
-const bridgeHandles = (shared: Site["shared"], op: Operation): boolean =>
-  !shared && browseMode() && !op.publicOnly && op.readOnly;
-
 const reachOf = (shared: Site["shared"], op?: Operation): Reach => {
   if (shared) return attached() ? "own-browser" : "window";
-  if (op) {
-    if (bridgeHandles(shared, op)) return "browse";
-    return userSessions() ? "own-tab" : "window";
-  }
-  return browseMode() && !attached() ? "browse" : userSessions() ? "own-tab" : "window";
+  if (op ? browseMode() && !op.publicOnly && op.readOnly : browseMode() && !attached()) return "browse";
+  return userSessions() ? "own-tab" : "window";
 };
 
 /**
@@ -95,25 +89,17 @@ const OWN_TAB =
 /** The step for an op an agent learned over MCP while the user's own specs run in the browser's own context. */
 const guestOnly = (site: string, op: Operation) =>
   browseMode() && !attached()
-    ? `${op.name} was learned by an agent over MCP, so it sends none of the user's cookies and the ${browseName()} (${browseEnv()}) does not run it. Ask the user to unset ${browseEnv()} and run api-anything login ${site} --window, then retry once with it unset; or to learn the page themselves, which makes the op theirs: api-anything add ${site} ${op.name} ...`
+    ? `${op.name} was learned by an agent over MCP, so it sends none of the user's cookies and the OpenCode Browse bridge (API_ANYTHING_BROWSE) does not run it. Ask the user to unset API_ANYTHING_BROWSE and run api-anything login ${site} --window, then retry once with it unset; or to learn the page themselves, which makes the op theirs: api-anything add ${site} ${op.name} ...`
     : `${op.name} was learned by an agent over MCP, so it runs in api-anything's own context of the attached browser, not in the user's (API_ANYTHING_CDP_SESSIONS=user), and what the user clears in a tab of their own does not reach it. Ask the user to unset API_ANYTHING_CDP_SESSIONS and run api-anything login ${site} --window, then retry once with it unset; or to learn the page themselves, which makes the op theirs: api-anything add ${site} ${op.name} ...`;
 
 /** What ends the wait after a block there: `login --window` opens nothing in that mode, and still counts as the user having looked. */
 const thenLogin = (site: string) =>
   `then run api-anything login ${site} --window, which opens no window in this mode and ends the wait after a block; then retry once`;
+/** The place a wall is cleared through the extension bridge: the Chrome the user is signed into. */
+const BROWSE_TAB = "in the Chrome they are signed into (API_ANYTHING_BROWSE runs tier-2 fetches there)";
 
-/** The step in the user's own browser, for each wall they can answer in a tab of theirs. */
-function ownTabStep(site: string, w: Wall): string {
-  if (w.kind === "consent")
-    return `${wallSaid(w)}, which api-anything never makes for the user: ask the user to open ${site}'s page ${OWN_TAB} and make the choice there; ${thenLogin(site)}`;
-  if (w.kind === "refused")
-    return `${wallSaid(w)} (a 403 with no challenge or sign-in to clear): do not retry as it is; the page may show why: ask the user to open ${site}'s page ${OWN_TAB}; ${thenLogin(site)}`;
-  return `${wallSaid(w)}: ask the user to open ${site}'s page ${OWN_TAB} and clear the challenge there; ${thenLogin(site)}`;
-}
-
-/** The step for a wall met through the extension bridge: the user clears it in the Chrome they are signed into. */
-function browseStep(site: string, w: Wall): string {
-  const where = `in the Chrome they are signed into (${browseEnv()} runs tier-2 fetches there)`;
+/** The step for each wall the user answers in a tab of their own (attached or through the bridge). */
+function ownTabStep(site: string, w: Wall, where: string): string {
   if (w.kind === "consent")
     return `${wallSaid(w)}, which api-anything never makes for the user: ask the user to open ${site}'s page ${where} and make the choice there; ${thenLogin(site)}`;
   if (w.kind === "refused")
@@ -157,9 +143,9 @@ export function wallStep(
     return { next: `${wallSaid(w)}: ${ownBrowser(site)}`, nextCall: { action: "report" }, retry: "after_fix" };
   if (reach === "guest")
     return { next: `${wallSaid(w)}: ${guestOnly(site, op)}`, nextCall: { action: "report" }, retry: "after_fix" };
+  const step = reach === "browse" ? BROWSE_TAB : reach === "own-tab" ? OWN_TAB : undefined;
   return {
-    next:
-      reach === "own-tab" ? ownTabStep(site, w) : reach === "browse" ? browseStep(site, w) : windowStep(site, w, page),
+    next: step ? ownTabStep(site, w, step) : windowStep(site, w, page),
     nextCall: { action: "login", mode: "window", ...(page ? { url: page } : {}) },
     retry: "after_fix",
   };
@@ -186,13 +172,9 @@ export function coolStep(
     };
   if (reach === "guest" && op)
     return { next: `${wait}. ${guestOnly(site, op)}`, nextCall: { action: "report" }, retry: "after_fix" };
-  if (reach === "own-tab")
+  if (reach === "own-tab" || reach === "browse")
     return {
-      next: `${wait}. To look sooner, ask the user to open ${site}'s page ${OWN_TAB} and clear what it shows there; ${thenLogin(site)}`,
-    };
-  if (reach === "browse")
-    return {
-      next: `${wait}. To look sooner, ask the user to open ${site}'s page in the Chrome they are signed into and clear what it shows there; ${thenLogin(site)}`,
+      next: `${wait}. To look sooner, ask the user to open ${site}'s page ${reach === "own-tab" ? OWN_TAB : "in the Chrome they are signed into"} and clear what it shows there; ${thenLogin(site)}`,
     };
   return {
     next: `${wait}. To look sooner, ask the user to run api-anything login ${site} --window${windowWhere()} (a login ends the wait), then retry once`,

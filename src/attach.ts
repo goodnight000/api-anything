@@ -29,35 +29,21 @@ export const attachSetting = (): string | undefined => process.env.API_ANYTHING_
 /** Whether the browser tiers attach to a running browser instead of launching api-anything's own. */
 export const attached = (): boolean => !!attachSetting();
 
-const switchedOn = (raw: string | undefined): boolean => {
-  const v = raw?.trim().toLowerCase();
+/** `API_ANYTHING_BROWSE`: tier-2 fetches of the user's own reads through OpenCode Browse; unset/off/0/false/no disables. */
+export const browseMode = (env: NodeJS.ProcessEnv = process.env): boolean => {
+  const v = env.API_ANYTHING_BROWSE?.trim().toLowerCase();
   return !!v && v !== "0" && v !== "false" && v !== "off" && v !== "no";
 };
-
-/**
- * `API_ANYTHING_BROWSE`: tier-2 page fetches of the user's own read operations through the Chrome
- * the OpenCode Browse extension is connected to. Unset, off, or `0`/`false`/`no`: not used.
- */
-export const browseMode = (env: NodeJS.ProcessEnv = process.env): boolean => switchedOn(env.API_ANYTHING_BROWSE);
-
-/** The setting that turned the bridge on: for refusal messages and their `next`. */
-export const browseEnv = (): string => "API_ANYTHING_BROWSE";
-
-/** The bridge's name in messages. */
-export const browseName = (): string => "OpenCode Browse bridge";
 
 /** `API_ANYTHING_BROWSE_BIN`: the `browse` CLI to run (default: `browse` on PATH). */
 export const browseBinary = (env: NodeJS.ProcessEnv = process.env): string | undefined =>
   env.API_ANYTHING_BROWSE_BIN?.trim() || undefined;
 
-/** The bridge runs alongside API_ANYTHING_CDP rather than refusing it. */
-export const browseRefusal = (_env: NodeJS.ProcessEnv = process.env): AttachError | undefined => undefined;
-
 /** What a browser run the bridge cannot do answers: only tier-2 fetches of the user's own reads. */
 export const browseOnlyRefusal = (what: string) =>
   new AttachError(
-    `${what} is not available with ${browseEnv()}: the ${browseName()} only runs tier-2 page fetches of the user's own read operations in the Chrome the user is signed into`,
-    `unset ${browseEnv()} to use api-anything's own browser for captures, logins and other browser runs`,
+    `${what} is not available with API_ANYTHING_BROWSE: the OpenCode Browse bridge only runs tier-2 page fetches of the user's own read operations in the Chrome the user is signed into`,
+    "unset API_ANYTHING_BROWSE to use api-anything's own browser for captures, logins and other browser runs",
   );
 
 const START =
