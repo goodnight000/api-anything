@@ -237,7 +237,7 @@
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://apps.apple.com/us/app/id{appId}"
+        "url": "https://apps.apple.com/us/app/id{appId}?see-all=reviews"
       },
       "match": {
         "method": "GET",

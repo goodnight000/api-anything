@@ -108,10 +108,16 @@ function templateOf(url: string): Template | undefined {
 /** What the address gives each param; false when a param would get two different values. */
 class Held {
   readonly values = new Map<string, string>();
+  /** a value is an id whose title was cut off */
+  titled = false;
   set(param: string, value: string): boolean {
     const had = this.values.get(param);
     if (had === undefined) this.values.set(param, value);
     return had === undefined || had === value;
+  }
+  /** Gives `other` all of these; false when it holds another value for one. */
+  into(other: Held): boolean {
+    return [...this.values].every(([param, value]) => other.set(param, value));
   }
 }
 
@@ -158,13 +164,73 @@ function takesSlashes(op: Operation, param: string): boolean {
   return [p?.example, p?.default, ...checked].some((v) => typeof v === "string" && v.includes("/"));
 }
 
+const NUMBER = /^\d+$/;
+/** One lower-case word is a page of the site (`/reviews`), never taken for a title. */
+const PAGE_WORD = /^[a-z]+$/;
+
+/** Whether a param takes ids or codes only: its pattern refuses a word and words, or it is a number, or shown as one. */
+const takesNoWords = (op: Operation, param: string): boolean => {
+  const p = op.params.find((x) => x.name === param);
+  if (p?.pattern !== undefined) {
+    const takes = new RegExp(`^(?:${p.pattern})$`);
+    return !["words", "some words", "some-words"].some((text) => takes.test(text));
+  }
+  return p?.type === "number" || NUMBER.test(String(p?.example ?? ""));
+};
+
+/**
+ * `35959740-circe` where the param takes only the number: a site puts the page's title behind its id, and
+ * reads the id alone. Undefined when the param takes the text as it is, or not even the number.
+ */
+function idOf(op: Operation, param: string, text: string): string | undefined {
+  const id = /^(\d+)[-.]./.exec(text)?.[1];
+  const p = op.params.find((x) => x.name === param);
+  const pattern = p?.pattern ?? (p?.type === "number" ? "-?\\d+(?:\\.\\d+)?" : undefined);
+  if (id === undefined || pattern === undefined) return undefined;
+  const takes = new RegExp(`^(?:${pattern})$`);
+  return !takes.test(text) && takes.test(id) ? id : undefined;
+}
+
 /** How closely a template names the address, most telling first: compared in order, more is better. */
 type Rank = number[];
 
-/** Whether the place is the template's page. A param it leaves out is judged later, with the rest of the args. */
-function matchPage(op: Operation, page: Page, at: Place, held: Held): Rank | undefined {
-  const { segments } = page;
+/**
+ * `matchPage`, or the same without the page's title: behind the id (`idOf`), or else one segment of its own,
+ * `/app/504230/Celeste`, `/app/spotify/id324684580`. That one only beside an id, a number in a param that
+ * takes no words, and only when it is no plain word: `/item/7/reviews` is another page of the site, not an
+ * item with a title. An address has one title, so never both. A match without a title is before one with.
+ */
+function matchTitled(op: Operation, page: Page, at: Place, held: Held): Rank | undefined {
   const given = segmentsOf(at.path);
+  const whole = new Held();
+  const rank = matchPage(op, page, given, at, whole, idOf);
+  if (rank) return whole.into(held) ? [whole.titled ? -1 : 0, ...rank] : undefined;
+  if (given.length !== page.segments.length + 1) return undefined;
+  for (let title = given.length - 1; title >= 0; title--) {
+    if (PAGE_WORD.test(decode(given[title]!))) continue;
+    const own = new Held();
+    const loose = matchPage(op, page, given.toSpliced(title, 1), at, own);
+    if (!loose) continue;
+    const beside = [page.segments[title - 1], page.segments[title]].flatMap((p) => p?.holes ?? []);
+    if (beside.some((hole) => NUMBER.test(own.values.get(hole) ?? "") && takesNoWords(op, hole)))
+      return own.into(held) ? [-1, ...loose] : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Whether the place is the template's page. A param it leaves out is judged later, with the rest of the args.
+ * `cut`: takes a title off a param's text (`idOf`), which `held.titled` then says.
+ */
+function matchPage(
+  op: Operation,
+  page: Page,
+  given: string[],
+  at: Place,
+  held: Held,
+  cut?: typeof idOf,
+): Rank | undefined {
+  const { segments } = page;
   const extra = given.length - segments.length;
   const whole = (p: Pattern) => p.holes.length === 1 && p.literals.every((l) => !l);
   let spans = -1;
@@ -186,7 +252,10 @@ function matchPage(op: Operation, page: Page, at: Place, held: Held): Rank | und
     // a page's address inside the path (web.archive.org/web/*/https://...) keeps its own end
     if (n === segments.length - 1 && whole(p) && URLISH.test(raw))
       raw += `${at.path.endsWith("/") ? "/" : ""}${at.search}`;
-    if (!fits(p, decode(raw), held)) return undefined;
+    const text = decode(raw);
+    const id = whole(p) ? cut?.(op, p.holes[0]!, text) : undefined;
+    held.titled ||= id !== undefined;
+    if (!fits(p, id ?? text, held)) return undefined;
   }
   let queryHeld = 0;
   for (const [key, p] of page.query) {
@@ -207,6 +276,43 @@ function matchPage(op: Operation, page: Page, at: Place, held: Held): Rank | und
     queryHeld,
     -Math.max(0, extra),
   ];
+}
+
+/** Words of a name or a path, lower case and singular: `listChannelVideos`, `/product-reviews/`. */
+const wordsOf = (text: string): string[] =>
+  (text.match(/[A-Z]?[a-z]+|[A-Z]+(?![a-z])/g) ?? []).map((w) =>
+    w
+      .toLowerCase()
+      .replace(/ies$/, "y")
+      .replace(/(?<=..[^s])s$/, ""),
+  );
+/** Reads of something about a page's list, never the list: `countJobs`, `searchFilters`. */
+const ABOUT = new Set(["count", "filter", "metadata", "summary"]);
+
+/** An op's name in words, without a `get` or `list` that says nothing of what it reads. */
+const nameWords = (op: Operation): string[] => {
+  const words = wordsOf(op.name);
+  return ["get", "list"].includes(words[0] ?? "") && words.length > 1 ? words.slice(1) : words;
+};
+
+/** 0 for a count, a filter list or a summary: nobody's meaning of a page while the page's own read is there. */
+const mainRead = (op: Operation): number => {
+  const name = nameWords(op);
+  return ABOUT.has(name[0]!) || ABOUT.has(name.at(-1)!) ? 0 : 1;
+};
+
+/**
+ * How likely a read is the one meant, among reads whose templates name the address equally well; more is
+ * better. First, how much of its name the page's own path says: at `/release/{id}` that is all of
+ * `getRelease` and half of `getReleaseTracks`. Then, whether the address had to be more than words for it:
+ * `/46802735` is a product's id, though it could be a search. Reads still equal keep the spec's order,
+ * whose author puts the main one first.
+ */
+function likelihood(op: Operation, held: Held): Rank {
+  const path = new Set(wordsOf(op.trigger.url.replace(/^[a-z]+:\/\/[^/]*|[?#].*$|\{[^{}]*\}/gi, " ")));
+  const name = nameWords(op);
+  const strict = [...held.values.keys()].some((param) => takesNoWords(op, param));
+  return [name.filter((w) => path.has(w)).length / name.length, strict ? 1 : 0];
 }
 
 /**
@@ -252,8 +358,8 @@ function checkedArgs(op: Operation, held: Held): Record<string, unknown> | undef
 }
 
 /**
- * The reads of `sites` whose page `address` is, the most specific template first. Every one that fits is
- * returned: which is meant is the caller's choice. A write is never among them.
+ * The reads of `sites` whose page `address` is, the likeliest first: the most specific template, then
+ * `likelihood`, with counts and filter lists last. Every one that fits is returned. A write is never among them.
  *
  * An address is a template's page when the host is the same (with or without `www.`, by an alias too),
  * each literal path segment and query param is there, and what stands at the holes passes the params'
@@ -277,19 +383,28 @@ export function matchUrl(address: string, sites: Iterable<Site>): UrlMatch[] {
       if (!t || (t.route && !route)) continue;
       const held = new Held();
       if (!hosts.some((h) => fits(t.host, h, held))) continue;
-      const rank = matchPage(op, t.page, page, held);
-      const inner = t.route && matchPage(op, t.route, route!, held);
+      let rank: Rank | undefined;
+      let inner: Rank | undefined;
+      try {
+        // the params' own patterns are asked, and a slow one ends its site's matches as below
+        rank = withinArgs(() => matchTitled(op, t.page, page, held));
+        inner = t.route && withinArgs(() => matchTitled(op, t.route!, route!, held));
+      } catch {
+        break;
+      }
       if (!rank || (t.route && !inner)) continue;
       let args: Record<string, unknown> | undefined;
+      let likely: Rank = [];
       try {
         args = checkedArgs(op, held);
+        if (args) likely = withinArgs(() => likelihood(op, held));
       } catch {
         // a pattern that is slow ends its own site's matches, so a site full of them cannot hold the caller
         break;
       }
       if (args)
         found.push({
-          rank: rank.map((n, i) => n + (inner?.[i] ?? 0)),
+          rank: [mainRead(op), ...rank.map((n, i) => n + (inner?.[i] ?? 0)), ...likely],
           match: {
             site: site.name,
             op: op.name,
