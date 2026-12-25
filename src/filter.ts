@@ -58,7 +58,11 @@ const isScalar = (v: unknown): v is FilterValue =>
 
 // --- what a cell is read as ---
 
-const fold = (v: FilterValue) => String(v).normalize("NFC").toLowerCase();
+/** For matching. Composing takes the square of a run of combining marks, so text with a run no word has is left as it is. */
+const fold = (v: FilterValue) => {
+  const text = String(v);
+  return (/\p{M}{32}/u.test(text) ? text : text.normalize("NFC")).toLowerCase();
+};
 
 let codes: Set<string> | undefined;
 const isCurrency = (code: string): boolean => {
@@ -88,6 +92,8 @@ function numberOf(v: unknown): number | undefined {
   if (money.some((x) => /^[A-Z]{3}$/.test(x) && !isCurrency(x))) return undefined;
   if (money.length && fraction.length === 4 && /^[1-9]\d{0,2}$/.test(whole)) return undefined;
   const n = Number(`${whole.replaceAll(",", "")}${fraction}`);
+  // two such integers can round to one number: an id's order is not known
+  if (Number.isInteger(n) && !Number.isSafeInteger(n)) return undefined;
   return sign === undefined && inner === undefined ? n : (sign ?? inner) === "+" ? n : -n;
 }
 
@@ -251,6 +257,7 @@ export function listsIn(data: Row, max = 6): { path: string; keys: string[]; lis
   for (let i = 0; i < queue.length && out.length < max; i++) {
     const { keys, value } = queue[i]!;
     for (const [k, v] of Object.entries(value)) {
+      if (out.length >= max) break;
       const at = [...keys, k];
       if (Array.isArray(v)) out.push({ path: at.join("."), keys: at, list: v });
       else if (isRecord(v)) queue.push({ keys: at, value: v });
@@ -294,7 +301,9 @@ function emptyList(path: string, items: unknown[]): boolean {
 /** Why no item can answer for this field, given what each has there. */
 function fieldProblem(path: string, found: unknown[], items: unknown[], use: "compare" | "sort" | "exists") {
   if (!items.length) return undefined;
-  const there = found.filter((v) => v !== undefined);
+  // through `[*]`, an empty list says nothing about the names inside it
+  const inside = path.includes("[*]");
+  const there = found.filter((v) => v !== undefined && !(inside && Array.isArray(v) && !v.length));
   if (!there.length && emptyList(path, items)) return undefined;
   if (!there.length) return `no item has ${JSON.stringify(path)}; ${namesIn(items)}`;
   if (use === "exists") return undefined;
@@ -338,7 +347,7 @@ export function filterAnswer(
     return {
       problem:
         inside.length > 1
-          ? `view.where, sort and limit need one list, and the answer holds more than one list (${inside.map((l) => l.path).join(", ")})`
+          ? `view.where, sort and limit need one list, and the answer holds more than one list (${inside.map((l) => (l.path.length > 80 ? `${l.path.slice(0, 80)}…` : l.path)).join(", ")})`
           : "view.where, sort and limit choose from a list, and the answer is not a list",
     };
 

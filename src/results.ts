@@ -57,6 +57,8 @@ export interface AnswerLimits {
   total?: number;
   /** the op pages, whether or not this answer says there is more */
   paged?: true;
+  /** a write's answer: no view chooses from it */
+  ofWrite?: true;
 }
 
 export const RESULT_TTL_MS = 15 * 60_000;
@@ -233,6 +235,7 @@ function slice(
   value: unknown,
   opts: GetResultOptions,
   hint = "fields/maxChars to shape output",
+  choose = true,
 ): ResultSlice & { next?: number; format?: "json" } {
   const max = opts.maxChars ?? 20_000;
   const offset = opts.offset ?? 0;
@@ -248,7 +251,7 @@ function slice(
     };
   }
   const rest = Array.isArray(value) ? value.slice(offset) : value;
-  const capped = capOutput(rest, max, `${Array.isArray(value) ? WHERE_HINT : ""}${hint}`);
+  const capped = capOutput(rest, max, `${!Array.isArray(value) ? "" : choose ? WHERE_HINT : "use "}${hint}`);
   if (!capped.truncated) return capped;
   if (Array.isArray(rest) && Array.isArray(capped.data)) {
     const n = capped.data.length;
@@ -258,7 +261,7 @@ function slice(
   return { ...capped, next: 0, format: "json" };
 }
 
-function cursor(id: string, r: ReturnType<typeof slice>, view: ResultView): ResultSlice {
+function cursor(id: string, r: ReturnType<typeof slice>, view: ResultView, choose = true): ResultSlice {
   const { next, format, ...out } = r;
   return {
     ...out,
@@ -276,7 +279,7 @@ function cursor(id: string, r: ReturnType<typeof slice>, view: ResultView): Resu
             ...(view.fields ? { fields: view.fields } : {}),
             ...(view.maxChars !== undefined ? { maxChars: view.maxChars } : {}),
           },
-          truncated: `${out.truncated}; use get_result with more (CLI: api-anything result ${id}), or where/fields/maxChars to reshape the kept answer; no site request`,
+          truncated: `${out.truncated}; use get_result with more (CLI: api-anything result ${id}), or ${choose ? "where/" : ""}fields/maxChars to reshape the kept answer; no site request`,
         }
       : {}),
   };
@@ -323,6 +326,7 @@ export function filterNote(f: Filtered, view: ResultView = {}, limits: AnswerLim
     shown !== undefined ? `these are the ${view.limit! < 0 ? "last" : "first"} ${shown}` : "",
     f.notCompared ? `${f.notCompared} left out had no value that could be compared` : "",
     f.unsorted ? `${f.unsorted} with no value to sort by come last` : "",
+    limits.truncated ? `the answer itself is not whole: ${limits.truncated}` : "",
     pageOnly ? `only this page was searched: the list ${more ? "has" : "may have"} more pages` : "",
   ];
   return { ...f, ...(pageOnly ? { pageOnly } : {}), note: note.filter(Boolean).join("; ") };
@@ -340,7 +344,7 @@ export function resultView(
   limits?: AnswerLimits,
   chosen: { value: unknown; filtered?: Filtered } = { value },
 ): ResultSlice {
-  const r = slice(project(chosen.value, view.fields), view, callOnly ? HOST_HINT : undefined);
+  const r = slice(project(chosen.value, view.fields), view, callOnly ? HOST_HINT : undefined, !limits?.ofWrite);
   const { next: _next, format: _format, ...cut } = r;
   const f = chosen.filtered;
   const out = { ...cut, ...(f ? { filtered: filterNote(f, view, limits) } : {}) };
@@ -353,7 +357,7 @@ export function resultView(
     return out;
   }
   const id = keepResult(value, limits, now);
-  if (id !== undefined) return { ...out, ...cursor(id, r, view) };
+  if (id !== undefined) return { ...out, ...cursor(id, r, view, !limits?.ofWrite) };
   return r.truncated
     ? { ...out, truncated: `${r.truncated}; local retention failed; the full answer is not available` }
     : out;
@@ -378,11 +382,13 @@ export function getResult(
       alive(now);
       const found = read(id, now);
       if (!found) return { ok: false, class: "input", reason: "result not found, expired, or evicted" };
+      const { paged: _paged, ofWrite: write, ...limits } = found.limits ?? {};
+      if (write && (opts.where || opts.sort !== undefined || opts.limit !== undefined))
+        return { ok: false, class: "input", reason: "where, sort and limit are for reads: this is a write's answer" };
       const chosen = filterAnswer(found.data, opts);
       if ("problem" in chosen) return { ok: false, class: "input", reason: chosen.problem };
       const value = project(chosen.value, opts.fields);
       const filtered = chosen.filtered ? { filtered: filterNote(chosen.filtered, opts, found.limits) } : {};
-      const { paged: _paged, ...limits } = found.limits ?? {};
       if (opts.whole) return { ok: true, class: "ok", data: value, ...limits, ...filtered };
       if (!Array.isArray(value) && opts.format !== "json" && (opts.offset ?? 0) !== 0)
         return {
@@ -395,7 +401,7 @@ export function getResult(
       return {
         ok: true,
         class: "ok",
-        ...cursor(id, slice(value, opts), opts),
+        ...cursor(id, slice(value, opts, undefined, !write), opts, !write),
         ...filtered,
         ...(total !== undefined ? { total } : {}),
       };

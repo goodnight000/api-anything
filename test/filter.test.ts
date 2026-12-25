@@ -248,6 +248,39 @@ describe("what is not a filter of this answer", () => {
     assert.deepEqual(whereOf("!at|also"), { field: ["at", "also"], op: "exists", value: false });
   });
 
+  test("page text cannot make a condition slow, or an error long", () => {
+    const marks = `a${"\u0315".repeat(60_000)}${"\u0300".repeat(60_000)}`;
+    const t0 = process.cpuUsage();
+    assert.deepEqual(ids([{ id: 1, x: marks }], { where: [{ field: "x", op: "contains", value: "b" }] }), []);
+    const { user } = process.cpuUsage(t0);
+    assert.ok(user < 1_000_000, `${user / 1000} ms of CPU`);
+    // composed and decomposed text is still one text
+    assert.deepEqual(ids([{ id: 1, x: "Cafe\u0301" }], { where: [{ field: "x", op: "eq", value: "CAFÉ" }] }), [1]);
+    const many = { ["k".repeat(2000)]: Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [`a${i}`, []])) };
+    const r = filterAnswer(many, { limit: 1 });
+    assert.ok(
+      "problem" in r && /more than one list/.test(r.problem) && r.problem.length < 1000,
+      JSON.stringify(r).slice(0, 80),
+    );
+  });
+
+  test("a wrong name inside a list is refused though another item's list is empty", () => {
+    const items = [{ jobs: [] }, { jobs: [{ title: "text" }] }];
+    for (const op of ["ne", "eq"] as const)
+      assert.match(problem(items, { where: [{ field: "jobs[*].titel", op, value: "foo" }] }), /jobs\[\*\]\.title/);
+  });
+
+  test("integers too large to be exact are not put in order", () => {
+    const [low, high] = ["9007199254740992", "9007199254740993"];
+    const r = filterAnswer([{ x: high }], { where: [{ field: "x", op: "gt", value: 5 }] });
+    assert.deepEqual("filtered" in r && r.filtered, { matched: 0, read: 1, notCompared: 1 });
+    assert.match(filterProblem({ where: [{ field: "x", op: "gt", value: low! }] }) ?? "", /must be a number/);
+    assert.deepEqual(left([{ x: high }, { x: low }], { sort: "x", limit: 1 }), [{ x: low }]);
+    assert.deepEqual(left([{ x: high }, { x: low }], { where: [{ field: "x", op: "eq", value: high! }] }), [
+      { x: high },
+    ]);
+  });
+
   test("a field no item has names the fields there are; an empty list has no fields to know", () => {
     const items = [{ id: 1, place: { city: "x" }, teams: [{ name: "y" }], "a.b": 1 }];
     for (const f of [{ where: [{ field: "titel", op: "exists" as const, value: false }] }, { sort: "-titel" }]) {

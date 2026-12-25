@@ -10,7 +10,7 @@ import { callReads } from "../src/batch.js";
 import { call } from "../src/execute.js";
 import type { Condition } from "../src/filter.js";
 import { createServer } from "../src/mcp.js";
-import { getResult, type ResultCursor } from "../src/results.js";
+import { getResult, type ResultCursor, resultView } from "../src/results.js";
 import { parseSite } from "../src/spec.js";
 import { saveSite } from "../src/store.js";
 import { cli as runCli } from "./fixture/cli-run.js";
@@ -304,6 +304,25 @@ test("a write is sent once whatever its view asks, and its answer is never filte
   assert.equal(r.filtered, undefined);
   assert.match(r.warning!, /where, sort and limit are for reads/);
   assert.equal(fx.calls.filter((c) => c.method === "POST").length, 1);
+});
+
+test("what is kept of an answer still says what it was: a write's, one page's, or a stream cut short", async () => {
+  const rows = Array.from({ length: 40 }, (_, id) => ({ id, notes: "n".repeat(100) }));
+  const written = resultView(rows, { maxChars: 256 }, undefined, false, { ofWrite: true });
+  assert.doesNotMatch(written.truncated ?? "", /where/);
+  const hidden = getResult(written.resultId!, { where: [{ field: "id", op: "eq", value: -1 }] });
+  assert.match("reason" in hidden ? hidden.reason : "", /for reads/);
+  assert.equal(getResult(written.resultId!).ok, true);
+
+  const wrong = await call("jobs", "blind", {}, { ...opts, view: { sort: "nope" } });
+  assert.equal(wrong.class, "input");
+  const fixed = getResult(wrong.resultId!, { limit: 1 });
+  assert.equal(fixed.ok && fixed.filtered?.pageOnly, true);
+
+  const cut = "the event stream was still open after 10 s, so it was read no further";
+  const kept = resultView(rows, { maxChars: 256 }, undefined, false, { truncated: cut });
+  const part = getResult(kept.resultId!, { limit: 1 });
+  assert.ok(part.ok && part.filtered?.note.includes(cut), JSON.stringify(part).slice(0, 300));
 });
 
 test("a batch filters each item by its own view, and a bad one fails that item alone", async () => {

@@ -1848,7 +1848,9 @@ function shape(
   const at = hit?.at ?? clock.now();
   if (keep && !unkept && !hit)
     saveSnapshot(keep.cache, { at, op: keep.op, ...(out.tier ? { tier: out.tier } : {}), data: out.data, ...limits });
+  if (op.paging) limits.paged = true;
   // what a write answered is the record of what it did: nothing in a view hides it
+  if (!op.readOnly) limits.ofWrite = true;
   const { where, sort, limit, ...rest } = opts.view ?? {};
   const unfiltered = !op.readOnly && (where || sort !== undefined || limit !== undefined);
   const view: ResultView | undefined = op.readOnly ? opts.view : rest;
@@ -1859,12 +1861,11 @@ function shape(
   const chosen = filterAnswer(out.data, view);
   // before the baseline moves: a caller who saw no changes must still be told of them
   if ("problem" in chosen) return unanswerable(out, chosen.problem, opts, limits);
-  if (op.paging) limits.paged = true;
   const filtered = chosen.filtered ? { filtered: filterNote(chosen.filtered, view, limits) } : {};
   if (keep && unkept) {
     if (keep.watch) changes = { first: true, retained: false, reason: unkept };
   } else if (keep?.watch) {
-    const { paged: _paged, ...kept } = limits;
+    const { paged: _paged, ofWrite: _write, ...kept } = limits;
     const now = { full: chosen.value, shown: projectView(chosen.value, view) };
     const swapped = swapSnapshot(keep.watch, (prev) => {
       // a baseline of another recipe answers another shape: no comparison, a new start
