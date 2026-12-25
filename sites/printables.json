@@ -317,7 +317,7 @@
             "categoryId": "4",
             "designer": "text",
             "designerHandle": "text",
-            "license": "CC0",
+            "license": "…0",
             "materials": [
               "text"
             ],
@@ -502,7 +502,7 @@
         "sample": {
           "id": "3161",
           "name": "text",
-          "slug": "3d-benchy",
+          "slug": "3d-…",
           "summary": "text",
           "rating": "4.9407459868",
           "ratingCount": 4236,
@@ -516,7 +516,7 @@
           "firstPublished": "2019-05-23T11:24:37+00:00",
           "modified": "2025-02-14T09:26:45.114781+00:00",
           "category": [
-            "3D Printers"
+            "3D …"
           ],
           "designer": "text",
           "designerHandle": "text",
@@ -657,7 +657,7 @@
           {
             "id": "1194094",
             "name": "text",
-            "slug": "3d-benchy",
+            "slug": "3d-…",
             "rating": "0",
             "ratingCount": 0,
             "likes": 4,
@@ -672,7 +672,7 @@
             "categoryId": "40",
             "designer": "text",
             "designerHandle": "text",
-            "license": "CC0",
+            "license": "…0",
             "materials": [],
             "nsfw": false
           }
@@ -756,7 +756,7 @@
             "id": "1",
             "name": "text",
             "path": [
-              "3D Printers"
+              "3D …"
             ]
           }
         ]

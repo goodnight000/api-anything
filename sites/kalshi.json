@@ -71,7 +71,7 @@
         "key": "event",
         "sample": [
           {
-            "event": "KXFEDDECISION-27JAN",
+            "event": "…-27JAN",
             "series": "text",
             "title": "text",
             "subtitle": "text",
@@ -79,7 +79,7 @@
             "volume": 5594560,
             "openMarkets": 5,
             "outcomes": [
-              "Hike 25bps"
+              "… 25…"
             ],
             "yesBids": [
               "0.8700"
@@ -246,7 +246,7 @@
         "key": "event",
         "sample": [
           {
-            "event": "KXFED-27JAN",
+            "event": "…-27JAN",
             "title": "text",
             "subtitle": "text",
             "category": "text",
@@ -365,7 +365,7 @@
           "event.event_ticker": "string"
         },
         "sample": {
-          "event": "KXFEDDECISION-27JAN",
+          "event": "…-27JAN",
           "series": "text",
           "title": "text",
           "subtitle": "text",
@@ -467,7 +467,7 @@
           {
             "ticker": "text",
             "title": "text",
-            "outcome": "Cut >25bps",
+            "outcome": "… >25…",
             "status": "text",
             "yesBid": "0.0000",
             "yesAsk": "0.0100",
@@ -590,7 +590,7 @@
         "sample": {
           "ticker": "text",
           "title": "text",
-          "outcome": "Hike 25bps",
+          "outcome": "… 25…",
           "status": "text",
           "yesBid": "0.8700",
           "yesAsk": "0.8800",
@@ -604,7 +604,7 @@
           "openTime": "2025-09-29T14:00:00Z",
           "closeTime": "2027-01-27T18:59:00Z",
           "result": null,
-          "event": "KXFEDDECISION-27JAN",
+          "event": "…-27JAN",
           "rules": "text",
           "moreRules": "text",
           "expectedSettlement": "2027-01-27T19:05:00Z"

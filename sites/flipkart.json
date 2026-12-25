@@ -104,7 +104,7 @@
         },
         "sample": [
           {
-            "pid": "COMGZUYDGFJGHZR4",
+            "pid": "…4",
             "title": "text",
             "subtitle": "text",
             "price": 65990,
@@ -115,7 +115,7 @@
             "reviewCount": 2528,
             "stock": "text",
             "keySpecs": [
-              "512 GB SSD"
+              "512 GB …"
             ],
             "path": "text"
           }
@@ -600,7 +600,7 @@
           "regex": "ld\\+json\"[^>]*>\\s*(\\[)"
         },
         "sample": {
-          "pid": "MOBHQV9YCUG4ZQZK",
+          "pid": "…9…4…",
           "title": "text",
           "brand": "text",
           "price": 89100,
@@ -714,7 +714,7 @@
           {
             "name": "text",
             "value": [
-              "DDR4"
+              "…4"
             ]
           }
         ]

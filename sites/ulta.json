@@ -59,7 +59,7 @@
           "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>(\\{\"@context\":\"https://schema.org/\",\"@type\":\"Product\"[\\s\\S]*?)</script>"
         },
         "sample": {
-          "familyId": "pimprod2007111",
+          "familyId": "…2007111",
           "sku": "2551167",
           "name": "text",
           "brand": "text",

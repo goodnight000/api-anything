@@ -91,8 +91,8 @@
             "classified": "20260630",
             "reported": "20260708",
             "distribution": "text",
-            "quantity": "560 bottles",
-            "codes": "Lot 3244413; Exp. 12/31/2028",
+            "quantity": "560 …",
+            "codes": "… 3244413; …. 12/31/2028",
             "voluntary": "text",
             "state": "text",
             "country": "text",
@@ -400,7 +400,7 @@
               "text"
             ],
             "applicationNumbers": [
-              "ANDA077095"
+              "…077095"
             ],
             "effective": "20261217",
             "indications": "text"
@@ -549,7 +549,7 @@
               "text"
             ],
             "applicationNumbers": [
-              "NDA209637"
+              "…209637"
             ],
             "drugClass": [
               "text"
@@ -808,7 +808,7 @@
               "text"
             ],
             "indications": [
-              "Type 2 diabetes mellitus"
+              "… 2 …"
             ],
             "reporterType": "5",
             "sex": "2"
@@ -1075,7 +1075,7 @@
         ],
         "sample": [
           {
-            "applicationNumber": "NDA213051",
+            "applicationNumber": "…213051",
             "sponsor": "text",
             "products": [
               {}

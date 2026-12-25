@@ -71,7 +71,7 @@
         },
         "sample": [
           {
-            "id": "pr71542103",
+            "id": "…71542103",
             "magnitude": 3,
             "place": "text",
             "time": 1798160000000,
@@ -184,7 +184,7 @@
           "url=properties.url"
         ],
         "sample": {
-          "id": "official20110311054624120_30",
+          "id": "…20110311054624120_30",
           "magnitude": 9.1,
           "type": "text",
           "place": "text",
@@ -300,7 +300,7 @@
         },
         "sample": [
           {
-            "id": "official20110311054624120_30",
+            "id": "…20110311054624120_30",
             "magnitude": 9.1,
             "place": "text",
             "time": 1299820000000,

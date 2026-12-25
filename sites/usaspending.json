@@ -106,7 +106,7 @@
         "sample": [
           {
             "awardId": "text",
-            "awardNumber": "W58RGZ05C0338",
+            "awardNumber": "W58…05C0338",
             "recipient": "text",
             "amountUsd": 566626000,
             "agency": "text",
@@ -355,7 +355,7 @@
         "sample": [
           {
             "awardId": "text",
-            "awardNumber": "W58RGZ19C0027",
+            "awardNumber": "W58…19C0027",
             "recipient": "text",
             "amountUsd": 1896160000,
             "agency": "text",
@@ -607,7 +607,7 @@
         "sample": [
           {
             "awardId": "text",
-            "awardNumber": "IND17PC00097",
+            "awardNumber": "…17…00097",
             "recipient": "text",
             "amountUsd": 1797950,
             "agency": "text",
@@ -935,12 +935,12 @@
         },
         "sample": {
           "awardId": "text",
-          "awardNumber": "W912CH26CA009",
+          "awardNumber": "W912…26…009",
           "category": "text",
           "type": "text",
           "description": "text",
           "recipient": "text",
-          "recipientUei": "H87XAJ4YQJ15",
+          "recipientUei": "H87…4…15",
           "parentRecipient": "text",
           "recipientState": "text",
           "obligatedUsd": 265382000,
@@ -1222,7 +1222,7 @@
         "sample": [
           {
             "recipient": "text",
-            "uei": "ZH4NVFG3Z526",
+            "uei": "…4…3Z526",
             "obligatedUsd": 1581730000
           }
         ]

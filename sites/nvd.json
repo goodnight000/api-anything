@@ -74,7 +74,7 @@
         ],
         "sample": [
           {
-            "id": "CVE-2003-0545",
+            "id": "…-2003-0545",
             "description": "text",
             "score": 9.8,
             "severity": "text",
@@ -246,7 +246,7 @@
         ],
         "sample": [
           {
-            "id": "CVE-2026-123085",
+            "id": "…-2026-123085",
             "description": "text",
             "score": 6.5,
             "severity": "text",
@@ -405,7 +405,7 @@
         ],
         "sample": [
           {
-            "id": "CVE-2006-1547",
+            "id": "…-2006-1547",
             "description": "text",
             "score": 7.5,
             "severity": "text",
@@ -528,7 +528,7 @@
           "references=references[*].url"
         ],
         "sample": {
-          "id": "CVE-2021-44228",
+          "id": "…-2021-44228",
           "description": "text",
           "score": 10,
           "severity": "text",
@@ -538,7 +538,7 @@
           "exploitedSince": "2021-12-10",
           "vector": "text",
           "weaknesses": [
-            "CWE-20"
+            "…-20"
           ],
           "exploitedAction": "text",
           "exploitedActionDue": "2021-12-24",
@@ -895,7 +895,7 @@
         ],
         "sample": [
           {
-            "id": "CVE-2021-42340",
+            "id": "…-2021-42340",
             "description": "text",
             "score": 7.5,
             "severity": "text",

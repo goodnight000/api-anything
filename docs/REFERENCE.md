@@ -1165,7 +1165,7 @@ module. The Python client has its own typed generator (`python -m api_anything g
 ## Safety and terms of service
 
 - api-anything automates your own browser session on your own accounts. It is meant for things you
-  could do by hand, at human pace. Requests to one site are spaced about 1 s apart (0.7 to 1.3 s, at
+  could do by hand, at human pace. Requests to one site are spaced about 1 s apart (1 to 1.3 s, at
   random), at every tier and across processes: separate CLI runs and agents in parallel queue up for
   the same slot. The first 20 plain-HTTP reads in a row go at once when you are not signed in to the
   site; the ones after make up for it. A site's spec may state another number (`pace.burst`: 100 for npm's

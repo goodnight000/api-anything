@@ -163,24 +163,24 @@
           "url": "text",
           "description": "text",
           "ingredients": [
-            "1 tbsp olive oil"
+            "1 …"
           ],
           "instructions": [
             "text"
           ],
-          "prepTime": "PT10M",
-          "cookTime": "PT45M",
-          "totalTime": "PT55M",
+          "prepTime": "…10M",
+          "cookTime": "…45M",
+          "totalTime": "…55M",
           "servings": 4,
           "nutrition": {
-            "calories": "445 calories",
-            "fatContent": "10 grams fat",
-            "saturatedFatContent": "3 grams saturated fat",
-            "carbohydrateContent": "64 grams carbohydrates",
-            "sugarContent": "7 grams sugar",
-            "fiberContent": "2 grams fiber",
-            "proteinContent": "30 grams protein",
-            "sodiumContent": "1.2 milligram of sodium"
+            "calories": "445 …",
+            "fatContent": "10 …",
+            "saturatedFatContent": "3 …",
+            "carbohydrateContent": "64 …",
+            "sugarContent": "7 …",
+            "fiberContent": "2 …",
+            "proteinContent": "30 …",
+            "sodiumContent": "1.2 … of …"
           },
           "category": "text",
           "cuisine": "text"

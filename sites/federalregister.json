@@ -119,9 +119,9 @@
             "publicationDate": "2026-05-29",
             "effectiveOn": "2026-11-05",
             "commentsCloseOn": "2026-07-31",
-            "citation": "91 FR 32007",
+            "citation": "91 … 32007",
             "dockets": [
-              "Docket No.: NIST 2026-0034"
+              "… 2026-0034"
             ],
             "abstract": "text",
             "url": "text"
@@ -537,7 +537,7 @@
             "dates": "text",
             "cfr": [],
             "docket": [
-              "Docket No. 2023-6"
+              "…. 2023-6"
             ],
             "metadata": "text",
             "rin": null,
@@ -644,16 +644,16 @@
           "title": "text",
           "type": "text",
           "action": "text",
-          "citation": "89 FR 42602",
+          "citation": "89 … 42602",
           "publicationDate": "2024-05-15",
           "effectiveOn": "2024-07-15",
           "commentsCloseOn": null,
           "commentUrl": null,
           "dockets": [
-            "Docket No. BOEM-2023-0005"
+            "…-2023-0005"
           ],
           "rins": [
-            "1010-AE04"
+            "1010-…04"
           ],
           "cfr": [
             {}
@@ -665,7 +665,7 @@
           "pages": 161,
           "abstract": "text",
           "commentCount": 0,
-          "regulationsGovDocument": "BOEM-2023-0005-0251",
+          "regulationsGovDocument": "…-2023-0005-0251",
           "corrections": [],
           "correctionOf": null,
           "executiveOrder": null,

@@ -82,7 +82,7 @@
         "sample": [
           {
             "mint": "text",
-            "chain": "eip155:4663",
+            "chain": "…155:4663",
             "name": "text",
             "symbol": "text",
             "marketCapUsd": 48449900,
@@ -94,7 +94,7 @@
             "createdAtMs": 1782850000000,
             "lastTradeAtMs": 1798170000000,
             "asOfMs": 1798170000000,
-            "protocol": "pancakeswap_v2",
+            "protocol": "…_v2",
             "website": "text",
             "twitter": "text",
             "telegram": "text",

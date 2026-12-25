@@ -109,7 +109,7 @@
         "key": "adId",
         "sample": [
           {
-            "adId": "1dxBju",
+            "adId": "1…",
             "title": "text",
             "price": 1199,
             "currency": "text",
@@ -357,7 +357,7 @@
         "key": "adId",
         "sample": [
           {
-            "adId": "1dOkLH",
+            "adId": "1…",
             "title": "text",
             "price": 850,
             "currency": "text",
@@ -581,7 +581,7 @@
             "text"
           ],
           "attributeValues": [
-            "iPhone 16 Pro Max"
+            "… 16 …"
           ],
           "city": "text",
           "region": "text",

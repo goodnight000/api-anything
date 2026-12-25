@@ -100,7 +100,7 @@
         },
         "sample": [
           {
-            "articleId": "NI112N022-A11"
+            "articleId": "…112N022-A11"
           }
         ]
       },
@@ -792,7 +792,7 @@
         "sample": [
           {
             "size": "5.5",
-            "sku": "NI112N022-A110060000",
+            "sku": "…112N022-A110060000",
             "price": "99",
             "currency": "text",
             "availability": "text"

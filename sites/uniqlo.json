@@ -99,7 +99,7 @@
               "text"
             ],
             "sizes": [
-              "3XL"
+              "3…"
             ],
             "offers": [
               "text"
@@ -340,7 +340,7 @@
               "text"
             ],
             "sizes": [
-              "3XL"
+              "3…"
             ],
             "offers": [
               "text"
@@ -540,13 +540,13 @@
         "sample": {
           "total": 141,
           "colorCodes": [
-            "COL00"
+            "…00"
           ],
           "colorNames": [
             "text"
           ],
           "sizeCodes": [
-            "BNC080"
+            "…080"
           ],
           "sizeNames": [
             "text"
@@ -930,7 +930,7 @@
             "text": "text",
             "date": 1797870000,
             "size": "text",
-            "color": "69 NAVY",
+            "color": "69 …",
             "fit": 3,
             "helpfulVotes": 0
           }

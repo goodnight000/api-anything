@@ -638,7 +638,7 @@ export function recordPushed(site: string, print: string, now = Date.now()): voi
 
 const paceFile = () => join(home(), "pace.json");
 const ownSlots = new Map<string, number>();
-/** A gap between two sends is the interval ± this share of it: an exact period is a robot's. */
+/** A gap between two sends is the interval and up to this share more: never less than a site asks for, and no exact period. */
 export const PACE_JITTER = 0.3;
 
 /**
@@ -666,7 +666,7 @@ export class SendSlotBusy extends LockBusy {}
 
 /**
  * Reserve the next moment a request may go to `site`, and move the site's slot on by the interval
- * ±`PACE_JITTER`. Under a `budget` the same step checks it (throwing `BudgetSpent`, reserving
+ * and up to `PACE_JITTER` of it more. Under a `budget` the same step checks it (throwing `BudgetSpent`, reserving
  * nothing) and counts the send when the budget caps the hour, so two callers can never both take the
  * last request of an hour. The slots are kept in pace.json and the counts in sends.json, both under
  * pace.json's lock, so separate processes (a CLI loop, agents in parallel) queue up too; a home that
@@ -685,7 +685,7 @@ export function reserveSend(
   budget?: SendBudget,
   burst = 0,
 ): number {
-  const gap = Math.round(intervalMs * (1 - PACE_JITTER + Math.random() * 2 * PACE_JITTER));
+  const gap = Math.round(intervalMs * (1 + Math.random() * PACE_JITTER));
   const debt = `${site} burst`; // no site's name holds a space (`safeName`)
   const t = (slots: Record<string, unknown>, k: string) => (typeof slots[k] === "number" ? slots[k] : 0);
   const free = (slots: Record<string, unknown>) => (burst ? t(slots, debt) - (burst - 1) * intervalMs : t(slots, site));

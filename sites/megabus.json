@@ -65,7 +65,7 @@
             "canonicalURL": "text",
             "originCity": "text",
             "destinationCity": "text",
-            "routeCode": "PP04",
+            "routeCode": "…04",
             "stopCount": "2",
             "advertisedFastestDuration": "text",
             "advertisedMaximumServices": "text"

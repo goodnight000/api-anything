@@ -113,7 +113,7 @@
           {
             "listingId": "text",
             "title": "text",
-            "type": "3d-model",
+            "type": "3d-…",
             "category": "text",
             "price": 0,
             "currency": "text",
@@ -352,7 +352,7 @@
         "sample": {
           "listingId": "text",
           "title": "text",
-          "type": "3d-model",
+          "type": "3d-…",
           "category": "text",
           "description": "text",
           "price": 22.92,
@@ -374,7 +374,7 @@
             "total": 0
           },
           "formats": [
-            "3ds Max"
+            "3…"
           ],
           "seller": "text",
           "sellerUrl": "text",
@@ -615,7 +615,7 @@
           {
             "listingId": "text",
             "title": "text",
-            "type": "3d-model",
+            "type": "3d-…",
             "category": "text",
             "price": 0,
             "currency": "text",

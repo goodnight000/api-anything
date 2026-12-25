@@ -83,7 +83,7 @@
         },
         "sample": [
           {
-            "id": "y0sF5xhGreA",
+            "id": "y0…5…",
             "title": "text",
             "channel": "text",
             "views": "29,741,715 views"
@@ -385,9 +385,9 @@
         },
         "sample": [
           {
-            "id": "qwL3u2PcwuA",
+            "id": "…3u2…",
             "title": "text",
-            "views": "145 thousand views",
+            "views": "145 … views",
             "published": "2 days ago"
           }
         ]
@@ -481,7 +481,7 @@
         "sample": {
           "title": "text",
           "owner": "text",
-          "count": "13 videos"
+          "count": "13 …"
         }
       },
       "params": [
@@ -574,7 +574,7 @@
         },
         "sample": [
           {
-            "videoId": "V4DDt30Aat4",
+            "videoId": "V4…30…4",
             "title": "text",
             "channel": "text",
             "duration": "1:30"

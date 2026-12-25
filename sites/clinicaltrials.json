@@ -112,18 +112,18 @@
         },
         "sample": [
           {
-            "nctId": "NCT03777852",
+            "nctId": "…03777852",
             "title": "text",
             "status": "text",
             "phases": [
-              "PHASE1"
+              "…1"
             ],
             "studyType": "text",
             "conditions": [
               "text"
             ],
             "interventions": [
-              "TDM1"
+              "…1"
             ],
             "sponsor": "text",
             "enrollment": 110,
@@ -132,7 +132,7 @@
             "completionDate": "2022-02-28",
             "lastUpdated": "2019-04-16",
             "hasResults": false,
-            "acronym": "P6 and PONV"
+            "acronym": "P6 …"
           }
         ]
       },
@@ -600,13 +600,13 @@
           "protocolSection.statusModule.overallStatus": "string"
         },
         "sample": {
-          "nctId": "NCT01110954",
+          "nctId": "…01110954",
           "title": "text",
           "officialTitle": "text",
           "status": "text",
           "whyStopped": "text",
           "phases": [
-            "PHASE2"
+            "…2"
           ],
           "studyType": "text",
           "design": {
@@ -619,7 +619,7 @@
             "text"
           ],
           "interventions": [
-            "PD L 506"
+            "… L 506"
           ],
           "arms": [
             {}
@@ -803,7 +803,7 @@
             "type": "text",
             "title": "text",
             "description": "text",
-            "timeFrame": "After week 68",
+            "timeFrame": "… week 68",
             "statistic": "text",
             "dispersion": "text",
             "unit": "text",

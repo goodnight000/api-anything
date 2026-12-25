@@ -5,7 +5,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 import { type LearnSiteInput, type LearnSiteResult, learnSite } from "./learnsite.js";
-import { asTable, listedAs, mcpNext, mcpNextCall, outputSchema, type Reply, reply } from "./mcp.js";
+import { asTable, mcpNext, mcpNextCall, outputSchema, type Reply, reply } from "./mcp.js";
 import { learnSiteSchema } from "./schema.js";
 import { PagingSchema, TriggerStepSchema } from "./spec.js";
 import { badAddress } from "./vet.js";
@@ -27,10 +27,35 @@ const DESCRIPTION =
   "Learn an operation nobody has shared yet: after find_sites found nothing that answers the user. " +
   "Give the page that shows the answer (trigger, with {param} placeholders), the user's values (args) and two other real values you pick (args2, args3). " +
   "It loads the page in a browser, picks the data request, and checks it. data answers the user; signature is the new operation. " +
-  "If data is the wrong part of the page, call again with the same args, the result's captures, and pickRequest from alternatives or a recipe (extract and pick, html, embedded). " +
-  "When someone already shared an operation for the page, that is called instead (reused; fresh: true learns anyway). " +
-  "steps that click to page 2 teach a list's paging. " +
-  "A public read is shared only if the user turned sharing on; ask when next says to. Reads only. On failure follow next once.";
+  "If data is the wrong part of the page, options in the answer says how to call again. " +
+  "A public read is shared only if the user turned sharing on; ask when next says to. Reads only.";
+
+/**
+ * Taken and not listed: they are for a second call, and every session pays for what is listed. `OPTIONS`
+ * comes with each answer instead.
+ */
+const MORE = z.object({
+  pickRequest: z.number().int().optional(),
+  extract: z.string().optional(),
+  pick: z.array(z.string()).optional(),
+  html: z
+    .object({ items: z.string(), fields: z.record(z.string(), z.string()), empty: z.string().optional() })
+    .optional(),
+  embedded: z.string().optional(),
+  responseFile: z.boolean().optional(),
+  captures: z.tuple([z.string(), z.string()]).optional(),
+  fresh: z.boolean().optional(),
+  write: z.boolean().optional(),
+  steps: z.array(TriggerStepSchema).optional(),
+  paging: PagingSchema.optional(),
+});
+const OPTIONS =
+  "If data is not what the user asked for, call learn_site again with the same arguments and any of: " +
+  "captures (this answer's: no browser is opened); pickRequest (an id from alternatives); " +
+  'for JSON, extract (path to the list: data.items) and pick (["name", "price=offer.price"]); ' +
+  'for a page, html ({"items": "li.x", "fields": {"name": "a@title"}, "empty": ".none"}) or embedded (a regex, group 1 where the JSON starts); ' +
+  'steps ([{"action": "click", "selector": "#more"}]; also fill, press, wait, goto), which clicked to page 2 teach a list\'s paging; ' +
+  "paging ({param, next?, total?}: paths in the whole answer); responseFile: true when the answer is a file; fresh: true to learn it although someone shared one.";
 
 /** `asJob`: the server's deadline, so a learn still loading pages answers with a job, as any slow tool does. */
 export function registerLearn(
@@ -42,7 +67,7 @@ export function registerLearn(
     "learn_site",
     {
       description: DESCRIPTION,
-      inputSchema: {
+      inputSchema: z.looseObject({
         trigger: z.string().describe("https://site.com/search?q={q}"),
         args: ARGS.describe("the user's values"),
         args2: ARGS.describe("another real value; it becomes the shared example, so nothing of the user's"),
@@ -50,40 +75,27 @@ export function registerLearn(
         site: z.string().optional(),
         op: z.string().optional().describe("its name, such as searchBooks"),
         intent: z.string().optional().describe("what it does, in general words: it is shared"),
-        pickRequest: z.number().int().optional().describe("an id from alternatives"),
-        extract: z.string().optional().describe("path into the JSON: data.items"),
-        pick: z.array(z.string()).optional().describe("fields per item; name=path renames"),
-        html: z
-          .object({ items: z.string(), fields: z.record(z.string(), z.string()), empty: z.string().optional() })
-          .optional()
-          .describe('css: {"items":"li.x","fields":{"name":"a@title"},"empty":".none"}'),
-        embedded: z.string().optional().describe("regex for JSON in the page; group 1 is its start"),
-        responseFile: z.boolean().optional().describe("the answer is a file"),
-        captures: z.array(z.string()).min(2).max(2).optional().describe("an earlier result's"),
-        fresh: z.boolean().optional(),
-        write: z.boolean().optional().describe("not supported here"),
-        steps: listedAs(z.array(TriggerStepSchema), {
-          type: "array",
-          items: { type: "object" },
-          description:
-            '[{"action":"click","selector":"#more"}]; actions: click, fill, press, wait (ms, selector or value), goto (value)',
-        }).optional(),
-        paging: listedAs(PagingSchema, {
-          type: "object",
-          description:
-            "{param, next?, total?} when the automatic pick is wrong: next and total are paths in the whole answer",
-        }).optional(),
-      },
+      }),
       outputSchema: outputSchema(learnSiteSchema()),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
-    ({ captures, ...rest }) => {
-      const input: LearnSiteInput = {
-        ...rest,
-        ...(captures && captures[0] !== undefined && captures[1] !== undefined
-          ? { captures: [captures[0], captures[1]] }
-          : {}),
-      };
+    async ({ trigger, args, args2, args3, site, op, intent, ...rest }) => {
+      const more = MORE.safeParse(rest);
+      if (!more.success)
+        return reply(
+          {
+            ok: false,
+            class: "input",
+            error: z.prettifyError(more.error),
+            next: "fix the arguments and call again",
+            options: OPTIONS,
+          },
+          true,
+        );
+      const named = { trigger, args, args2, args3, site, op, intent, ...more.data };
+      const input = Object.fromEntries(
+        Object.entries(named).filter(([, v]) => v !== undefined),
+      ) as unknown as LearnSiteInput;
       return o.asJob(`learn ${JSON.stringify(input)}`, LEARN_NOTE, async () => {
         let r: LearnSiteResult;
         // a write is refused by learnSite whatever its trigger
@@ -143,6 +155,7 @@ export function registerLearn(
             ...(r.data !== undefined ? { data: asTable(r.data) } : {}),
             ...(r.next ? { next: mcpNext(r.next) } : {}),
             ...(nextCall ? { nextCall } : {}),
+            options: OPTIONS,
           },
           !r.ok,
         );

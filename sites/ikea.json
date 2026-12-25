@@ -247,22 +247,22 @@
             "url": "text",
             "address": "text",
             "storeHours": [
-              "Sunday 10:00 AM - 8:00 PM"
+              "… 10:00 AM - 8:00 PM"
             ],
             "clickCollectHours": [
-              "Sunday 9:00 AM - 7:30 PM"
+              "… 9:00 AM - 7:30 PM"
             ],
             "smallandHours": [
-              "Saturday 11:00 AM - 9:00 PM"
+              "… 11:00 AM - 9:00 PM"
             ],
             "restaurantHours": [
-              "Sunday 10:00 AM - 7:00 PM"
+              "… 10:00 AM - 7:00 PM"
             ],
             "bistroHours": [
-              "Sunday 10:00 AM - 8:00 PM"
+              "… 10:00 AM - 8:00 PM"
             ],
             "closed": [
-              "12/25/2026 Christmas Day"
+              "12/25/2026 … Day"
             ],
             "specialStoreHours": [
               "text"

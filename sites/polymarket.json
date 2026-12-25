@@ -86,7 +86,7 @@
         "key": "slug",
         "sample": [
           {
-            "slug": "mexico-annual-inflation-2026",
+            "slug": "…-2026",
             "title": "text",
             "endDate": "2027-01-13T03:59:00Z",
             "volumeUsd": 30522,
@@ -387,7 +387,7 @@
         "sample": [
           {
             "question": "text",
-            "outcome": "50+ bps decrease",
+            "outcome": "50+ …",
             "slug": "text",
             "outcomes": "text",
             "prices": "[\"0.01\", \"0.99\"]",
@@ -517,7 +517,7 @@
         },
         "sample": {
           "question": "text",
-          "outcome": "50+ bps decrease",
+          "outcome": "50+ …",
           "slug": "text",
           "outcomes": "text",
           "prices": "[\"0.01\", \"0.99\"]",

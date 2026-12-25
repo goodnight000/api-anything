@@ -185,7 +185,7 @@
           {
             "symbol": "text",
             "companyName": "text",
-            "isin": "INE009A01021",
+            "isin": "…009A01021",
             "lastPrice": 1083.5,
             "change": -22.5,
             "changePercent": -2.03,
@@ -216,7 +216,7 @@
             "priceBand": "995.40-1216.60",
             "annualVolatility": "36.87",
             "indices": [
-              "NIFTY 50"
+              "… 50"
             ],
             "orderBook": {
               "buyPrice1": 0,
@@ -348,7 +348,7 @@
         ],
         "sample": [
           {
-            "index": "NIFTY 50",
+            "index": "… 50",
             "week": -1.4,
             "month": -4.12,
             "threeMonths": 8.33,
@@ -593,7 +593,7 @@
         "key": "index",
         "sample": [
           {
-            "index": "NIFTY 50",
+            "index": "… 50",
             "group": "text",
             "last": 25280.4,
             "change": -245.6,
@@ -686,7 +686,7 @@
         "key": "symbol",
         "sample": [
           {
-            "symbol": "NIFTY 50",
+            "symbol": "… 50",
             "companyName": "text",
             "lastPrice": 25280.4,
             "change": -245.6,
@@ -1102,7 +1102,7 @@
             "recordDate": "17-Jan-2026",
             "faceValue": "1",
             "series": "text",
-            "isin": "INE467B01029"
+            "isin": "…467B01029"
           }
         ]
       },

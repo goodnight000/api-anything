@@ -1,8 +1,9 @@
 /** The MCP tool `run_program`: what a program (`program.ts`) may read, and where its result goes. */
+import { lstatSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import * as z from "zod";
-import { type CallOptions, type CallResult, call, readsTogether } from "./execute.js";
+import { type CallOptions, type CallResult, call, signedOutRead } from "./execute.js";
 import { capOutput } from "./extract.js";
 import { ExportError, planExport, render, writeExport } from "./format.js";
 import { type Answer, PROGRAM_CODE_CHARS, PROGRAM_READS, type Read, runProgram, Turns } from "./program.js";
@@ -49,11 +50,18 @@ export interface ProgramDeps {
 
 export function programRunner(deps: ProgramDeps) {
   const kept = new Map<string, { at: number; answer: Promise<Answer>; chars: number }>();
-  /** files this server wrote: only those may be written over */
-  const written = new Set<string>();
+  /** files this server wrote, as it left them: only such a file may be written over */
+  const written = new Map<string, string>();
+  /** Which file is at a path, and in what state; undefined when there is none. */
+  const stateOf = (path: string): string | undefined => {
+    const s = lstatSync(path, { throwIfNoEntry: false, bigint: true });
+    return s && `${s.dev} ${s.ino} ${s.size} ${s.mtimeNs}`;
+  };
+  const ours = (path: string): boolean => written.has(path) && written.get(path) === stateOf(path);
   const callOp = deps.callOp ?? call;
 
-  function reuse(key: string, make: () => Promise<Answer>, fresh: boolean): Promise<Answer> {
+  /** `keeps`: asked once there is an answer, whether another program may have it. */
+  function reuse(key: string, make: () => Promise<Answer>, keeps: () => boolean, fresh: boolean): Promise<Answer> {
     const now = Date.now();
     for (const [k, v] of kept) if (now - v.at > REUSE_MS) kept.delete(k);
     const held = kept.get(key);
@@ -64,6 +72,10 @@ export function programRunner(deps: ProgramDeps) {
     kept.set(key, entry);
     answer.then(
       (a) => {
+        if (!keeps()) {
+          if (kept.get(key) === entry) kept.delete(key);
+          return;
+        }
         entry.chars = JSON.stringify(a.data).length;
         let chars = [...kept.values()].reduce((n, e) => n + e.chars, 0);
         for (const [k, e] of kept) {
@@ -88,7 +100,7 @@ export function programRunner(deps: ProgramDeps) {
     if (save !== basename(save) || /[\\/:]/.test(save) || save.startsWith("."))
       throw new ExportError(`save takes a plain file name, not ${JSON.stringify(save)}`, 'such as "jobs.csv"');
     const path = join(dir, save);
-    return { path, plan: planExport({ out: path, overwrite: written.has(path) }, "call")! };
+    return { path, plan: planExport({ out: path, overwrite: ours(path) }, "call")! };
   }
 
   return async ({ code, save, fresh = false }: ProgramInput): Promise<Record<string, unknown> & { ok: boolean }> => {
@@ -112,6 +124,8 @@ export function programRunner(deps: ProgramDeps) {
           )}`,
         );
       if (!found.readOnly) throw new Error(`${site}.${op} is a write: a program only reads`);
+      // a browser's own profile may be signed in where the session here is not
+      let plain = false;
       const ask = async (): Promise<Answer> => {
         const opts: CallOptions = {
           whole: true,
@@ -119,6 +133,7 @@ export function programRunner(deps: ProgramDeps) {
           ...(deps.filesDir !== undefined ? { filesDir: deps.filesDir } : {}),
         };
         const r: CallResult = await turns.take(site, op, () => callOp(site, op, args, opts));
+        plain = (r.tier ?? 1) === 1;
         if (r.healed) healed.push({ site, op, ...r.heal });
         if (!r.ok)
           throw new Error([`${site}.${op}: ${r.class}: ${r.reason ?? "failed"}`, r.next].filter(Boolean).join(". "));
@@ -130,14 +145,14 @@ export function programRunner(deps: ProgramDeps) {
           ...(found.paging ? { pageParam: found.paging.param } : {}),
         };
       };
-      if (!readsTogether(site, op)) return ask();
+      if (!signedOutRead(site, op)) return ask();
       const key = JSON.stringify([spec.name, op, Object.entries(args).sort(([a], [b]) => (a < b ? -1 : 1))]);
       // a program asked for fresh answers still reads each thing once
       const first = fresh && !again.has(key);
       again.add(key);
-      return reuse(key, ask, first);
+      return reuse(key, ask, () => plain && signedOutRead(site, op), first);
     };
-    const r = await runProgram(code, read);
+    const r = await runProgram(code, read).finally(() => turns.close());
     const about = {
       ...(r.log.length ? { log: r.log } : {}),
       ...(healed.length ? { healed } : {}),
@@ -149,8 +164,9 @@ export function programRunner(deps: ProgramDeps) {
       return { ok: true, data: data ?? null, ...(truncated ? { truncated } : {}), ...about };
     }
     const { text, rows } = render(r.value, to.plan.format);
-    writeExport(to.path, text, to.plan.overwrite);
-    written.add(to.path);
+    // asked again: the program may have run for minutes
+    writeExport(to.path, text, ours(to.path));
+    written.set(to.path, stateOf(to.path)!);
     const first = Array.isArray(r.value) ? r.value.slice(0, 3) : r.value;
     return { ok: true, saved: to.path, rows, first: capOutput(first, 2_000).data, ...about };
   };

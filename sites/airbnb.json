@@ -554,9 +554,9 @@
           "dates=selectedDates"
         ],
         "sample": {
-          "total": "$509 USD total",
+          "total": "$509 USD …",
           "lines": [
-            "4 nights x $120.70 USD"
+            "4 … x $120.70 USD"
           ],
           "amounts": [
             "$482.80 USD"

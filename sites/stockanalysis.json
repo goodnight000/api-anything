@@ -455,7 +455,7 @@
             "listing": "text",
             "price": "1,083.50",
             "change": "-22.50 (-2.03%)",
-            "asOf": "Dec 24, 2026, 3:38 PM IST",
+            "asOf": "Dec 24, 2026, 3:38 PM …",
             "extendedPrice": null,
             "extendedAsOf": null,
             "marketCap": "4.39T -35.8%",
@@ -566,7 +566,7 @@
           {
             "label": "text",
             "values": [
-              "FY 2025"
+              "… 2025"
             ]
           }
         ]
@@ -696,7 +696,7 @@
           {
             "label": "text",
             "values": [
-              "FY 2026"
+              "… 2026"
             ]
           }
         ]
@@ -873,7 +873,7 @@
           {
             "label": "text",
             "values": [
-              "FY 2021"
+              "… 2021"
             ]
           }
         ]

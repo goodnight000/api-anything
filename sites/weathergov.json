@@ -174,7 +174,7 @@
         "sample": {
           "station": "text",
           "stationId": "text",
-          "observationTime": "24 Dec 06:15 PM PST",
+          "observationTime": "24 Dec 06:15 PM …",
           "temperature": "45",
           "humidity": "81",
           "windSpeed": "6",

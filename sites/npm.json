@@ -421,7 +421,7 @@
           "name": "text",
           "version": "7.1.2",
           "description": "text",
-          "license": "Apache-2.0",
+          "license": "…-2.0",
           "engines": {
             "node": ">=16.20.0"
           },
@@ -500,11 +500,11 @@
           "distTags": {
             "dev": "3.9.4",
             "tag-for-publishing-older-releases": "4.1.6",
-            "insiders": "4.6.2-insiders.20220225",
+            "insiders": "4.6.2-….20220225",
             "latest": "7.1.2",
-            "beta": "7.1.0-beta",
-            "rc": "7.1.1-rc",
-            "next": "7.2.0-dev.20261217.1"
+            "beta": "7.1.0-…",
+            "rc": "7.1.1-…",
+            "next": "7.2.0-….20261217.1"
           },
           "time": {
             "created": "2012-10-01T15:35:39.553Z"

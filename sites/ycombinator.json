@@ -206,7 +206,7 @@
           "name": "text",
           "oneLiner": "text",
           "description": "text",
-          "batch": "Winter 2009",
+          "batch": "… 2009",
           "status": "text",
           "yearFounded": 2008,
           "teamSize": 6132,
@@ -568,7 +568,7 @@
             "skills": [
               "text"
             ],
-            "postedAgo": "over 1 year",
+            "postedAgo": "… 1 year",
             "companyActiveAgo": "text"
           }
         ]
@@ -707,7 +707,7 @@
             "experience": "5+ years",
             "visa": "text",
             "skills": [],
-            "postedAgo": "about 11 hours",
+            "postedAgo": "… 11 hours",
             "companyActiveAgo": null
           }
         ]

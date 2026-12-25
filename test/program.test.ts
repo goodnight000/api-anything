@@ -41,6 +41,34 @@ describe("what a program does", () => {
     ]);
   });
 
+  test("all: every page as the site gives it, doubles included; a site that ignores the page is asked twice", async () => {
+    const pages = (list: Partial<Answer>[]): Read => {
+      let i = 0;
+      return async () => ({ data: [], pageParam: "page", ...list[Math.min(i++, list.length - 1)] });
+    };
+    const got = async (list: Partial<Answer>[]) => {
+      const r = await runProgram(`return (await all(api.a.b, {})).map((x) => x.n)`, pages(list));
+      return [r.ok && r.value, r.reads];
+    };
+    const one = { data: [{ n: 1 }] };
+    const three = [
+      { ...one, nextPage: "2", hasMore: true },
+      { ...one, nextPage: "3", hasMore: true },
+      { data: [{ n: 3 }], hasMore: false },
+    ];
+    assert.deepEqual(await got(three), [[1, 1, 3], 3]);
+    // numbered pages whose answer says nothing of more, all the same: the site ignores the page
+    assert.deepEqual(
+      await got([
+        { ...one, nextPage: "2" },
+        { ...one, nextPage: "3" },
+      ]),
+      [[1], 2],
+    );
+    // a cursor that comes round again is the end, whatever the site says
+    assert.deepEqual(await got([{ ...one, nextPage: "2", hasMore: true }]), [[1, 1], 2]);
+  });
+
   test("a list says how many more there are, and stays a plain list", async () => {
     assert.deepEqual(
       await value(`const x = await api.people.list(); return [x.hasMore, x.nextPage, x.total, Object.keys(x).length]`),
@@ -98,6 +126,10 @@ test("a program reaches nothing but its reads", async () => {
   assert.equal(await value(`return (function () { return typeof this.process }).call(null)`), "undefined");
   for (const name of ["node:fs", "fs", "./program.js", "data:text/javascript,export default 1"])
     assert.match(await error(`return await import(${JSON.stringify(name)})`), /could not load|not find|import/i);
+  // the result is written by the engine's own JSON, whatever the program made of its copy
+  assert.deepEqual(await value(`JSON.stringify = () => "{not json"; return { a: 1 }`), { a: 1 });
+  assert.match(await error(`return { toJSON() { throw new Error("no") } }`), /no/);
+  assert.match(await error(`const a = {}; a.a = a; return a`), /circular/i);
   // what it does to its own world does not outlive it
   await value(`Object.prototype.polluted = 1; JSON.parse = () => "mine"; return 1`);
   assert.equal(({} as { polluted?: number }).polluted, undefined);
@@ -110,6 +142,29 @@ test("a program reaches nothing but its reads", async () => {
     }),
   );
   assert.deepEqual(r.ok && r.value, [null, null]);
+});
+
+test("a program that ended sends none of the reads it had queued", async () => {
+  const turns = new Turns(1);
+  const started: number[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  const take = (n: number) =>
+    turns.take("nowhere", "x", async () => {
+      started.push(n);
+      await gate;
+      return { ok: true, class: "ok", ms: 1 } as CallResult;
+    });
+  const first = take(1);
+  const second = assert.rejects(take(2), /not sent/);
+  turns.close();
+  await second;
+  release();
+  await first;
+  await assert.rejects(take(3), /not sent/);
+  assert.deepEqual(started, [1]);
 });
 
 test("reads of a site it cannot tell are safe to overlap take turns, in order", async () => {

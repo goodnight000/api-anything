@@ -73,7 +73,7 @@
         "sample": {
           "name": "text",
           "defaultVersion": "1.0.230",
-          "license": "MIT OR Apache-2.0",
+          "license": "…-2.0",
           "description": "text",
           "repository": "text",
           "homepage": "text",
@@ -258,7 +258,7 @@
             "created": "2026-12-08T22:29:31.624491Z",
             "downloads": 43496900,
             "yanked": false,
-            "license": "MIT OR Apache-2.0",
+            "license": "…-2.0",
             "rustVersion": "1.71"
           }
         ]

@@ -90,7 +90,7 @@
           {
             "title": "text",
             "range": "text",
-            "modelCode": "SM-S741BLGDEUB",
+            "modelCode": "…-S741…",
             "price": "699",
             "listPrice": "699",
             "currency": "text",
@@ -101,7 +101,7 @@
               "text"
             ],
             "modelCodes": [
-              "SM-S741BLGDEUB"
+              "…-S741…"
             ],
             "path": "text",
             "section": "text",
@@ -501,7 +501,7 @@
         ],
         "sample": [
           {
-            "modelCode": "SM-S741BLGDEUB",
+            "modelCode": "…-S741…",
             "title": "text",
             "options": [
               "128 GB"

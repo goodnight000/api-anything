@@ -71,7 +71,7 @@
           "author": "text",
           "task": "text",
           "library": "text",
-          "license": "apache-2.0",
+          "license": "…-2.0",
           "parameters": 1543490000,
           "downloads": 3036230,
           "likes": 6584,
@@ -174,7 +174,7 @@
         },
         "sample": [
           {
-            "id": "crux82/squad_it",
+            "id": "…82/…_…",
             "author": "text",
             "downloads": 744,
             "likes": 7,
@@ -269,7 +269,7 @@
           "lastModified"
         ],
         "sample": {
-          "id": "openai/gsm8k",
+          "id": "…8k",
           "description": "text",
           "downloads": 2016870,
           "likes": 2029,
@@ -375,7 +375,7 @@
         },
         "sample": [
           {
-            "id": "Minthy/ToriiGate-0.5-Gradio",
+            "id": "…-0.5-…",
             "title": "text",
             "emoji": "text",
             "sdk": "text",
@@ -918,7 +918,7 @@
         ],
         "sample": [
           {
-            "id": "rajpurkar/squad_v2",
+            "id": "…_v2",
             "author": "text",
             "downloads": 168942,
             "likes": 473,
@@ -1041,7 +1041,7 @@
         ],
         "sample": [
           {
-            "id": "BlinkDL/RWKV-Gradio-2",
+            "id": "…-2",
             "author": "text",
             "title": "text",
             "emoji": "text",

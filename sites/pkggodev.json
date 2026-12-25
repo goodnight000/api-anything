@@ -63,7 +63,7 @@
             "importedBy": "48,574",
             "version": "v1.5.3",
             "published": "Jun 14, 2024",
-            "license": "BSD-2-Clause"
+            "license": "…-2-…"
           }
         ]
       },
@@ -150,10 +150,10 @@
             "kind": [
               "text"
             ],
-            "version": "Version: go1.27.5",
-            "published": "Published: Dec 8, 2026",
-            "license": "BSD-3-Clause",
-            "imports": "Imports: 45",
+            "version": "…1.27.5",
+            "published": "…: Dec 8, 2026",
+            "license": "…-3-…",
+            "imports": "…: 45",
             "importedBy": "text",
             "synopsis": "text",
             "repository": "text"

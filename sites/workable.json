@@ -85,7 +85,7 @@
           "benefits": "string"
         },
         "sample": {
-          "shortcode": "D692D75BF4",
+          "shortcode": "D692D75…4",
           "title": "text",
           "department": [],
           "location": {
@@ -235,7 +235,7 @@
         ],
         "sample": [
           {
-            "shortcode": "545D2DEA08",
+            "shortcode": "545D2…08",
             "title": "text",
             "department": [
               "text"
@@ -407,7 +407,7 @@
         },
         "sample": [
           {
-            "shortcode": "81B46579FE",
+            "shortcode": "81B46579…",
             "title": "text",
             "department": "text",
             "city": "text",

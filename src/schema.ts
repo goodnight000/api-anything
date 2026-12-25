@@ -463,6 +463,7 @@ export function learnSiteSchema(): JsonSchema {
       reused: object({ site: str, op: str, status: str }),
       warnings: strings,
       captures: strings,
+      options: str,
       saved: str,
       wall: oneOf(["consent"]),
       job: str,

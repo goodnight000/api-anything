@@ -70,14 +70,14 @@
         },
         "sample": [
           {
-            "workId": "OL59800W",
+            "workId": "…59800W",
             "title": "text",
             "author": [
               "text"
             ],
             "authorId": "text",
-            "firstPublished": "First published in 1969",
-            "editions": "92 editions"
+            "firstPublished": "… 1969",
+            "editions": "92 …"
           }
         ]
       },
@@ -172,7 +172,7 @@
           "coverId=covers[0]"
         ],
         "sample": {
-          "workId": "OL59800W",
+          "workId": "…59800W",
           "title": "text",
           "description": {
             "type": "text",
@@ -182,7 +182,7 @@
             "text"
           ],
           "subjects": [
-            "award:hugo_award=1970"
+            "…_…=1970"
           ],
           "subjectPlaces": [
             "text"
@@ -345,7 +345,7 @@
         ],
         "sample": [
           {
-            "editionId": "/books/OL57649219M",
+            "editionId": "/…57649219M",
             "title": "text",
             "publishers": [
               "text"
@@ -437,7 +437,7 @@
         ],
         "sample": [
           {
-            "workId": "/works/OL47388111W",
+            "workId": "/…47388111W",
             "title": "text"
           }
         ]
@@ -517,7 +517,7 @@
         ],
         "sample": [
           {
-            "workId": "/works/OL21177W",
+            "workId": "/…21177W",
             "title": "text",
             "authors": [
               "text"
@@ -601,7 +601,7 @@
           "authors=authors[*].key"
         ],
         "sample": {
-          "editionId": "/books/OL7353617M",
+          "editionId": "/…7353617M",
           "title": "text",
           "publishers": [
             "text"
@@ -609,7 +609,7 @@
           "publishDate": "October 1, 1988",
           "pages": 96,
           "works": [
-            "/works/OL45804W"
+            "/…45804W"
           ],
           "authors": [
             "text"

@@ -157,7 +157,7 @@
           "tomatometer": "86",
           "criticReviews": 364,
           "dateCreated": "2010-07-16",
-          "contentRating": "PG-13",
+          "contentRating": "…-13",
           "genres": [
             "text"
           ],
@@ -412,10 +412,10 @@
         "sample": [
           {
             "title": "text",
-            "url": "/m/titan_2026_2",
+            "url": "/m/…_2026_2",
             "tomatometer": "26%",
             "audienceScore": "82%",
-            "releaseInfo": "Opened Dec 22, 2026"
+            "releaseInfo": "… Dec 22, 2026"
           }
         ]
       },

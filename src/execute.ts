@@ -133,7 +133,6 @@ import {
   loadSite,
   markStale,
   moveRecoveryHold,
-  PACE_JITTER,
   RATE_COOL_MS,
   type RecoveryHold,
   type Resolved,
@@ -352,7 +351,7 @@ const HEAL_GUARD_MS = 10 * 60_000;
  * A call-only call's least interval: its shortest jittered gap between two sends is still a second
  * (`minIntervalMs` can raise it, never lower it; call-only is the one place that floor holds).
  */
-const CALL_ONLY_MIN_INTERVAL_MS = 1000 / (1 - PACE_JITTER);
+const CALL_ONLY_MIN_INTERVAL_MS = 1000;
 // A write is retried only when the server certainly did not run it; timeouts and 5xx are ambiguous.
 const NOT_EXECUTED = new Set([400, 401, 403, 404]);
 /**
@@ -545,6 +544,17 @@ const nobodys = (op: Operation, session: Session, loginCookies?: string[]): bool
   !session.source &&
   !loggedIn(session.cookies, loginCookies, session.guestCookies);
 
+/** Whether a read of the site as it is now has nobody's account behind it (`nobodys`). */
+export function signedOutRead(siteName: string, opName: string): boolean {
+  try {
+    const site = loadSite(siteName)?.site;
+    const op = site?.operations.find((o) => o.name === opName);
+    return !!site && !!op && nobodys(op, callSession(site, op, loadSession(site.name)), site.loginCookies);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Whether calls of a read may run beside each other: tier 1, nobody's account behind them, and no budget
  * spacing them (`burstOf`). A session's calls stay one at a time, since each may rotate its cookies.
@@ -558,7 +568,7 @@ export function readsTogether(siteName: string, opName: string): boolean {
       !!op &&
       Math.max(op.minTier ?? 1, rememberedTier(site.name, op.name) ?? 1) <= 1 &&
       burstOf(sitePace(site), BURST) > 1 &&
-      nobodys(op, callSession(site, op, loadSession(site.name)), site.loginCookies)
+      signedOutRead(site.name, op.name)
     );
   } catch {
     return false; // the call itself says what is wrong

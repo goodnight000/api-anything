@@ -100,9 +100,9 @@
         ],
         "sample": [
           {
-            "id": "anthropic/claude-opus-5.6",
+            "id": "…-5.6",
             "author": "text",
-            "model": "claude-opus-5.6",
+            "model": "…-5.6",
             "name": "text",
             "promptPrice": "0.000004",
             "completionPrice": "0.00002",
@@ -314,9 +314,9 @@
         ],
         "sample": [
           {
-            "id": "meta/muse-ember-1.1",
+            "id": "…-1.1",
             "author": "text",
-            "model": "deepseek-v4.1-flash-1214",
+            "model": "…-v4.1-…-1214",
             "name": "text",
             "promptPrice": "0.0000003",
             "completionPrice": "0.0000012",
@@ -455,9 +455,9 @@
         ],
         "sample": [
           {
-            "id": "openai/gpt-6.3-astra",
+            "id": "…-6.3-…",
             "author": "text",
-            "model": "gpt-6.3-astra",
+            "model": "…-6.3-…",
             "name": "text",
             "promptPrice": "0.000008",
             "completionPrice": "0.00004",
@@ -612,7 +612,7 @@
           "providers=endpoints[*].provider_name"
         ],
         "sample": {
-          "id": "openai/gpt-4o",
+          "id": "…-4o",
           "name": "text",
           "description": "text",
           "created": 1715560000,
@@ -725,13 +725,13 @@
         "sample": [
           {
             "provider": "text",
-            "tag": "akashml/fp8",
+            "tag": "…8",
             "promptPrice": "0.0000001",
             "completionPrice": "0.00000032",
             "discount": 0,
             "contextLength": 131072,
             "maxOutput": 16384,
-            "quantization": "fp8",
+            "quantization": "…8",
             "uptimeLastDay": 99.7211,
             "latencyLast30m": null,
             "throughputLast30m": null,
@@ -875,7 +875,7 @@
             "rank": "1",
             "name": "text",
             "author": "text",
-            "tokens": "110T tokens",
+            "tokens": "110T …",
             "change": "+73%"
           }
         ]

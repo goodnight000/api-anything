@@ -478,7 +478,7 @@ test("find_sites' schema names what the catalog was not sent, beside what stayed
   assert.deepEqual(props.notSent, { type: "string" });
 });
 
-test("MCP and OpenAPI schemas emit no tuple prefixItems and validate learn_site captures", async () => {
+test("MCP and OpenAPI schemas emit no tuple prefixItems", async () => {
   const { createToolset } = await import("../src/mcp.js");
   const { openApiDocument } = await import("../src/openapi.js");
 
@@ -490,14 +490,7 @@ test("MCP and OpenAPI schemas emit no tuple prefixItems and validate learn_site 
 
   const learn = tools.find((t) => t.name === "learn_site");
   assert.ok(learn, "learn_site is registered");
-  const captures = learn.inputSchema.properties?.captures as Record<string, unknown> | undefined;
-  assert.deepEqual(captures, {
-    type: "array",
-    items: { type: "string" },
-    minItems: 2,
-    maxItems: 2,
-    description: captures?.description,
-  });
+  assert.ok(learn.inputSchema.additionalProperties !== false, "its unlisted options may be sent");
 
   const checkSchema = (node: unknown, path: string): void => {
     if (Array.isArray(node)) {

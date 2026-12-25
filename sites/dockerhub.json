@@ -64,7 +64,7 @@
         "sample": [
           {
             "name": "text",
-            "updated": "Dec 8, 2026 at 10:44 am",
+            "updated": "Dec 8, 2026 … 10:44 am",
             "digests": [],
             "platforms": [],
             "sizes": []
@@ -165,7 +165,7 @@
             "description": "text",
             "stars": null,
             "pulls": null,
-            "updated": "Updated 17 days ago",
+            "updated": "… 17 days ago",
             "badges": []
           }
         ]

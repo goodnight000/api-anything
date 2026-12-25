@@ -450,7 +450,7 @@
           "homepage": "text",
           "source": "text",
           "keywords": [
-            "psr-3"
+            "…-3"
           ]
         }
       },
@@ -607,9 +607,9 @@
         },
         "sample": [
           {
-            "advisoryId": "PKSA-9324-b785-svmw",
+            "advisoryId": "…-9324-b785-…",
             "title": "text",
-            "cve": "CVE-2026-149628",
+            "cve": "…-2026-149628",
             "severity": "text",
             "affectedVersions": "text",
             "reportedAt": "2026-12-16 08:16:58",

@@ -26,10 +26,11 @@ export type ToProgram = { read: number; answer: string } | { read: number; error
  * properties JSON leaves out, so a list stays a plain list to everything else.
  */
 const PRELUDE = `(() => {
-  const read = globalThis.__read, log = globalThis.__log;
+  const read = globalThis.__read, log = globalThis.__log, { parse } = JSON;
   delete globalThis.__read; delete globalThis.__log;
+  const text = (v) => (typeof v === "string" ? v : JSON.stringify(v) ?? String(v));
   const ask = async (site, op, args) => {
-    const got = JSON.parse(await read(site, op, JSON.stringify(args ?? {})));
+    const got = parse(await read(site, op, JSON.stringify(args ?? {})));
     const { data, ...page } = got;
     if (data && typeof data === "object")
       for (const [k, value] of Object.entries(page)) if (!(k in data)) Object.defineProperty(data, k, { value });
@@ -43,20 +44,27 @@ const PRELUDE = `(() => {
       try { return { value, data: await fn(value, i) }; } catch (e) { return { value, error: String(e?.message ?? e) }; }
     }));
   const all = async (operation, args = {}, maxPages = 20) => {
-    const items = [], seen = new Set();
+    const items = [], asked = new Set();
+    let last;
     for (let page = 0, next = {}; page < maxPages; page++) {
       const got = await operation({ ...args, ...next });
       if (!Array.isArray(got)) throw new Error("all() follows an operation that answers a list, page by page");
-      const before = seen.size;
-      for (const item of got) { const key = JSON.stringify(item); if (!seen.has(key)) { seen.add(key); items.push(item); } }
-      if (got.nextPage === undefined || got.hasMore === false || seen.size === before) return items;
+      // a site that ignores the page asked for answers the first one again, and says nothing of more
+      const same = text(got);
+      if (same === last && got.hasMore !== true) return items;
+      last = same;
+      items.push(...got);
+      const cursor = text(got.nextPage);
+      if (!got.length || got.nextPage === undefined || got.hasMore === false || asked.has(cursor)) return items;
+      asked.add(cursor);
       next = { [got.pageParam]: got.nextPage };
     }
     Object.defineProperty(items, "hasMore", { value: true });
     return items;
   };
-  const text = (v) => (typeof v === "string" ? v : JSON.stringify(v) ?? String(v));
   Object.assign(globalThis, { api, each, all, console: { log: (...a) => log(a.map(text).join(" ")) } });
+  const { stringify } = JSON;
+  return (value) => stringify(value);
 })();`;
 
 const port = parentPort!;
@@ -123,19 +131,18 @@ const settle = () => {
   const r = timed(() => runtime.executePendingJobs());
   if (r.error) return end({ done: true, error: said(r.error.consume((h) => vm.dump(h))) });
   const state = vm.getPromiseState(main);
-  if (state.type === "fulfilled")
-    return end({ done: true, ...(vm.typeof(state.value) === "string" ? { value: vm.getString(state.value) } : {}) });
+  if (state.type === "fulfilled") {
+    const out = timed(() => vm.callFunction(written, vm.undefined, state.value));
+    if (out.error) return end({ done: true, error: said(out.error.consume((h) => vm.dump(h))) });
+    return end({ done: true, ...(vm.typeof(out.value) === "string" ? { value: vm.getString(out.value) } : {}) });
+  }
   if (state.type === "rejected") return end({ done: true, error: said(vm.dump(state.error)) });
   if (!waiting.size) end({ done: true, error: "the program waits for something that never happens" });
 };
 
-vm.unwrapResult(vm.evalCode(PRELUDE, "prelude.js")).dispose();
-const started = timed(() =>
-  vm.evalCode(
-    `(async () => { const out = await (async () => {\n${code}\n})(); return JSON.stringify(out); })()`,
-    "program.js",
-  ),
-);
+/** Writes the result as JSON, with the engine's own JSON whatever the program made of its copy. */
+const written = vm.unwrapResult(vm.evalCode(PRELUDE, "prelude.js"));
+const started = timed(() => vm.evalCode(`(async () => {\n${code}\n})()`, "program.js"));
 if (started.error) end({ done: true, error: said(started.error.consume((h) => vm.dump(h))) });
 const main = started.error ? vm.undefined : started.value;
 if (!started.error) settle();

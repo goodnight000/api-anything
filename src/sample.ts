@@ -1,7 +1,8 @@
 /**
  * What an operation's answer looks like, for the author of a program (`response.sample`): the shape of its
  * first records and how its numbers and dates are written, which field names do not say ("1,529,353 ratings",
- * "4.22", a list where one record was expected). Words are cut out, so no one's text goes into a spec.
+ * "4.22", a list where one record was expected). A word is cut out unless it is a unit or a month, so no one's
+ * text goes into a spec, and a stranger's spec has no sentence for an agent to read.
  */
 const MAX_FIELDS = 40;
 const MAX_DEPTH = 3;
@@ -12,14 +13,21 @@ const NAMES =
   /name|title|label|handle|login|user|seller|author|person|owner|contact|company|player|artist|channel|member|creator|designer|phone|mobile|mail|fax|address|street/i;
 /** Names written by the site as keys (a table's rows) are its words too. */
 const KEY = /^[\w$-]{1,40}$/;
-/** A number, a date or a code, with at most three short words around it: "$1,299.00", "393 pages", "2026-12-24". */
-const FORMATTED = /^(?=.*\d)[^A-Za-z\u00c0-\uffff]*(?:[A-Za-z]{1,12}[^A-Za-z\u00c0-\uffff]*){0,3}$/;
+/** Words that say how a number is meant. */
+const UNITS =
+  /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|mon|tue|wed|thu|fri|sat|sun|am|pm|utc|gmt|usd|eur|gbp|inr|jpy|cad|aud|us|sec|secs|seconds?|mins?|minutes?|hrs?|hours?|days?|weeks?|months?|years?|yrs?|ago|km|mi|miles?|meters?|ft|sq|sqft|mph|kg|lbs?|oz|kb|mb|gb|tb|px|k|m|b|t|bn|ratings?|reviews?|votes?|views?|pages?|points?|results?|items?|stars?|likes?|comments?|followers|downloads|of|out|st|nd|rd|th|x)$/i;
+/** `v` with every other word as "…"; undefined when it has no digit or is too long to be a value. */
+function digits(v: string): string | undefined {
+  if (v.length > 40 || !/\d/.test(v) || /:\/\/|@/.test(v)) return undefined;
+  // letters inside a code (NCT03777852, v3b) are a word too, but one between digits is its form (09:00Z, 2T5)
+  const shown = v.replace(/[\p{L}\p{M}]+/gu, (word) => (word.length === 1 || UNITS.test(word) ? word : "…"));
+  return shown.replace(/…(?:[\s,;:.'’"()&/-]*…)+/g, "…").trim();
+}
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 function text(v: string, field: string): string {
-  if (v.length <= 32 && !NAMES.test(field) && !/:\/\/|@/.test(v) && FORMATTED.test(v)) return v;
-  return "text";
+  return (NAMES.test(field) ? undefined : digits(v)) ?? "text";
 }
 
 /** One value standing for all of `values`, found at the same place of several records. */

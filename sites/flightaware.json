@@ -152,7 +152,7 @@
         ],
         "sample": [
           {
-            "flightId": "BAW286-1797922091-airline-253p:0",
+            "flightId": "…286-1797922091-…-253p:0",
             "status": "text",
             "cancelled": false,
             "diverted": false,
@@ -174,7 +174,7 @@
             "arrivesScheduled": 1798210000,
             "arrivesExpected": 1798210000,
             "arrivesActual": 1798130000,
-            "aircraft": "Boeing 777-200 (twin-jet)"
+            "aircraft": "… 777-200 (…)"
           }
         ]
       },
@@ -258,7 +258,7 @@
         ],
         "sample": [
           {
-            "flight": "ASA1780",
+            "flight": "…1780",
             "airline": "text",
             "from": "text",
             "to": "text",

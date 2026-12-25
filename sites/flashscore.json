@@ -62,12 +62,12 @@
         "sample": {
           "eventId": "text",
           "sport": "text",
-          "competition": "FA Cup - 1/32-finals",
+          "competition": "… - 1/32-…",
           "competitionPath": "text",
           "country": "text",
-          "homeId": "4fGZN2oK",
+          "homeId": "4…2…",
           "homeName": "text",
-          "awayId": "ppjDR086",
+          "awayId": "…086",
           "awayName": "text"
         }
       },
@@ -171,8 +171,8 @@
           {
             "label": "text",
             "pairUrl": "text",
-            "first": "everton-KluSTr9s",
-            "second": "leeds-tUxUbLR2"
+            "first": "…9s",
+            "second": "…2"
           }
         ]
       },

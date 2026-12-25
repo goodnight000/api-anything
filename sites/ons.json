@@ -77,7 +77,7 @@
             "title": "text",
             "type": "text",
             "seriesId": "A9F5",
-            "datasetId": "MM23",
+            "datasetId": "…23",
             "path": "text",
             "released": "2026-12-16T00:00:00.000Z",
             "summary": null
@@ -241,7 +241,7 @@
           "title": "text",
           "seriesId": "D7G7",
           "unit": "text",
-          "note": "Change over 12 months  ",
+          "note": "… 12 months",
           "latest": "3.6",
           "latestPeriod": "2026 NOV",
           "released": "2026-12-16T00:00:00.000Z",

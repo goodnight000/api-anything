@@ -140,7 +140,7 @@
           {
             "name": "text",
             "url": "text",
-            "summary": "Removed in 3.13.",
+            "summary": "… 3.13.",
             "deprecated": "text"
           }
         ]
@@ -211,7 +211,7 @@
           {
             "title": "text",
             "headings": [
-              "9.3.1. Class Definition Syntax¶"
+              "9.3.1. …¶"
             ],
             "paragraphs": [
               "text"

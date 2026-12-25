@@ -149,7 +149,7 @@
           "name": "text",
           "description": "text",
           "url": "text",
-          "style": "FQ1759-200",
+          "style": "…1759-200",
           "color": "text",
           "price": 165,
           "currency": "text"
@@ -449,7 +449,7 @@
             "url": "text",
             "color": "text",
             "slug": "text",
-            "style": "IR2012-001"
+            "style": "…2012-001"
           }
         ]
       },

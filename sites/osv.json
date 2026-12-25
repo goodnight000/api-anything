@@ -69,7 +69,7 @@
             "id": "text",
             "summary": "text",
             "aliases": [
-              "CVE-2020-28500"
+              "…-2020-28500"
             ],
             "severity": "text",
             "cvss": [
@@ -300,14 +300,14 @@
           "summary": "text",
           "details": "text",
           "aliases": [
-            "CVE-2021-44228"
+            "…-2021-44228"
           ],
           "severity": "text",
           "cvss": [
             "text"
           ],
           "cwes": [
-            "CWE-20"
+            "…-20"
           ],
           "packages": [
             "text"
@@ -410,7 +410,7 @@
               "2.15.0"
             ],
             "lastAffected": [
-              "1.2.1.2-jre17"
+              "1.2.1.2-…17"
             ]
           }
         ]
@@ -512,7 +512,7 @@
             "summary": "text",
             "published": "2026-07-11T00:31:48Z",
             "fix": "text",
-            "severity": "Severity - 6.3 (Medium)"
+            "severity": "… - 6.3 (…)"
           }
         ]
       },

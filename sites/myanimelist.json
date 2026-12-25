@@ -499,9 +499,9 @@
           "type": "text",
           "episodes": "220",
           "status": "text",
-          "aired": "Oct 3, 2002 to Feb 8, 2007",
-          "premiered": "Fall 2002",
-          "broadcast": "Thursdays at 19:30 (JST)",
+          "aired": "Oct 3, 2002 … Feb 8, 2007",
+          "premiered": "… 2002",
+          "broadcast": "… 19:30 (…)",
           "studios": [
             "text"
           ],
@@ -509,7 +509,7 @@
           "genres": [
             "text"
           ],
-          "duration": "23 min. per ep.",
+          "duration": "23 min. ….",
           "ageRating": "text",
           "synopsis": "text",
           "related": [
@@ -645,7 +645,7 @@
           "volumes": "text",
           "chapters": "text",
           "status": "text",
-          "published": "Aug 25, 1989 to ?",
+          "published": "Aug 25, 1989 … ?",
           "genres": [
             "text"
           ],
@@ -1013,7 +1013,7 @@
           {
             "id": "61987",
             "title": "text",
-            "english": "Black Clover Season 2",
+            "english": "… 2",
             "score": "8.41",
             "members": "text",
             "startDate": "Oct 2, 2026",
@@ -1023,7 +1023,7 @@
               "text"
             ],
             "studio": "C2C",
-            "source": "4-koma manga",
+            "source": "4-…",
             "streaming": [
               "text"
             ],

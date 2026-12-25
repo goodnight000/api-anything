@@ -79,10 +79,10 @@
               "text"
             ],
             "classifiers": [
-              "5 - Production/Stable"
+              "5 - …"
             ],
             "license": "text",
-            "requiresPython": "Requires Python >=3.10"
+            "requiresPython": "… >=3.10"
           }
         ]
       },

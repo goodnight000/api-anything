@@ -431,7 +431,7 @@
         },
         "sample": [
           {
-            "version": "14.0.1-beta2",
+            "version": "14.0.1-…2",
             "released": "2026-09-21T10:12:19.9230000",
             "downloads": "215,742",
             "prerelease": "text",
@@ -595,7 +595,7 @@
         },
         "sample": [
           {
-            "framework": ".NETFramework 4.6.2",
+            "framework": ".… 4.6.2",
             "packages": [
               "text"
             ],

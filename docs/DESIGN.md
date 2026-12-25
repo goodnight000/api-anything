@@ -1043,10 +1043,11 @@ Requests to one site are paced at every tier: tier 1's sends, tier 2's page fetc
 once Chrome is up, so its start overlaps it) and tier 3's trigger runs take the site's next send
 slot. The slots are kept in `pace.json` in the home, read and moved on under its lock, so separate
 processes (a CLI loop, agents in parallel, an MCP server beside them) queue up as one. Each send moves
-the site's slot on by `minIntervalMs` times a random 0.7 to 1.3: about a second apart, never one fixed
+the site's slot on by `minIntervalMs` times a random 1 to 1.3: a second or a little more apart, so never closer than a
+site asks for and never one fixed
 period. A caller's `minIntervalMs` (`--min-interval 0|50ms|2s|1m` on `call` and `batch`) takes the
 1 s default's place, and a spec's `pace.minIntervalMs` sets a floor under either. A call-only call keeps its own floor,
-`CALL_ONLY_MIN_INTERVAL_MS` (about 1.43 s), so its shortest jittered gap is still a second and a
+`CALL_ONLY_MIN_INTERVAL_MS` (a second), and a
 lower ask is raised to it. Up to 20 tier-1 reads in a row (`BURST`) go at once when nobody's account is
 behind them: no login on record, no sign-in cookie, no stored value the op sends, not learned signed in,
 no budget, no `minIntervalMs` asked for (learning and `verify` ask for theirs). A browser
@@ -3588,22 +3589,23 @@ independent alternative.
     - *Reads.* `Turns` runs up to six signed-out reads of a site side by side, as a batch does (`readsTogether`),
       and every other site's one at a time, in the order asked. A signed-out answer read in the last 5 minutes is
       used again by the next program, which is often a second look at the first one's data; `fresh` reads it
-      again. A signed-in answer never is.
+      again. A signed-in answer never is, nor one whose call signed the session in or needed a browser. Reads still
+      waiting for their turn when a program ends are not sent.
     - *`save`* writes the rows with `format.ts` (csv, tsv, json or jsonl; the formula guard included) and answers
       with the path, the count and the first three, so an agent never copies a hundred rows out by hand. The file
       goes to `--files-dir`, else to the folder a stdio server was started in, unless that is the home folder or
       the root; `serve` has only `--files-dir`. A plain name only, not one that starts with a dot, and never over
-      a file this server did not write itself.
+      a file this server did not write itself, or that changed since.
   - **`list_operations {sites}`** answers text, one line per read (`signature.ts`): `op({args}) -> what an answer
     looks like // what it is`, a param shared by several ops explained once. It is a third to a fifth of the JSON.
     What an answer looks like is the spec's `response.sample` (`sample.ts`): its first records with every word
     cut out, so `"326,664 ratings"` and a list where one record was expected are seen before a program is
     written. A shared spec's sample is held to that form (`isSample`, in vet.ts): it reaches an agent, so it may
-    hold no sentence and no name. `test/record-samples.ts` records them from the live sites. `{sites: [one],
+    hold no sentence: a value keeps its digits, and every word but a unit or a month becomes `…`. `test/record-samples.ts` records them from the live sites. `{sites: [one],
     full: true}` is the JSON; it, `{site}` and `prepare` are taken and not listed, since an agent shown both forms
     chose the long one.
   - **What the tools' own text costs.** Every session pays for it before it does anything, so it is kept to what
-    changes what an agent does: 23,200 characters became 11,400. `listedAs` lists a rarely used argument in
+    changes what an agent does: 23,200 characters became 9,700, `learn_site`'s options for a second call among what moved into its answer. `listedAs` lists a rarely used argument in
     brief and still checks it whole.
   - `call_batch` takes at most 20 `items` and an optional `concurrency` (1..4, default 4). It runs
     `callReads` and returns `{ok, results}`; `ok` is true only when all items succeeded. An item's `each`

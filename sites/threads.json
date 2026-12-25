@@ -70,7 +70,7 @@
         },
         "sample": [
           {
-            "code": "DhSPHUWAZl7",
+            "code": "…7",
             "author": "text",
             "verified": false,
             "text": "text",
@@ -316,7 +316,7 @@
         },
         "sample": [
           {
-            "code": "DhV9XLaHwIA",
+            "code": "…9…",
             "author": "text",
             "verified": true,
             "text": "text",
@@ -454,7 +454,7 @@
           "regex": "\"result\":\\{\"data\":\\{\"media\":(\\{)"
         },
         "sample": {
-          "code": "DhV9XLaHwIA",
+          "code": "…9…",
           "author": "text",
           "verified": true,
           "text": "text",
@@ -571,7 +571,7 @@
         },
         "sample": [
           {
-            "code": "DhV9wEoH-2m",
+            "code": "…9…-2m",
             "text": "text",
             "posted": 1798140000,
             "likes": 11,

@@ -56,7 +56,7 @@
         },
         "sample": [
           {
-            "itemKey": "App_400",
+            "itemKey": "…_400",
             "title": "text",
             "url": "text",
             "price": "C$ 2.49",
@@ -159,8 +159,8 @@
             "publishers": "text",
             "releaseDate": "25 Jan, 2018",
             "price": null,
-            "finalPrice": "CDN$ 6.49",
-            "initialPrice": "CDN$ 25.99",
+            "finalPrice": "…$ 6.49",
+            "initialPrice": "…$ 25.99",
             "discount": "-75%",
             "platforms": [
               "text"
@@ -349,7 +349,7 @@
         },
         "sample": [
           {
-            "itemKey": "App_2694490",
+            "itemKey": "…_2694490",
             "title": "text",
             "url": "text",
             "price": "C$ 51.99",

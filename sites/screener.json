@@ -148,10 +148,10 @@
         "sample": [
           {
             "name": "text",
-            "priceAsOf": "24 Dec - close price",
+            "priceAsOf": "24 Dec - …",
             "dayChange": "-1.00%",
             "ratios": [
-              "Stock P/E 16.4"
+              "… P/E 16.4"
             ],
             "about": "text",
             "keyPoints": "text",
@@ -834,7 +834,7 @@
         },
         "sample": [
           {
-            "metric": "DMA50",
+            "metric": "…50",
             "label": "text",
             "values": [
               [
@@ -942,7 +942,7 @@
         ],
         "sample": [
           {
-            "screen": "343087/fii-buying",
+            "screen": "343087/…",
             "name": "text",
             "description": "text"
           }

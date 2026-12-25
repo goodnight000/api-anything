@@ -41,7 +41,7 @@
         },
         "sample": [
           {
-            "model": "GPT-6.3 Astra Max",
+            "model": "…-6.3 …",
             "intelligence": "65",
             "costPerTask": "$11.54",
             "minutesPerTask": "26.4",
@@ -118,7 +118,7 @@
         "sample": [
           {
             "name": "text",
-            "model": "jt-35b-flash",
+            "model": "…-35b-…",
             "creator": "text",
             "intelligence": 33.7883,
             "inputPrice": 0.07,
@@ -357,7 +357,7 @@
           {
             "label": "text",
             "provider": "text",
-            "model": "muse-ember-1-1",
+            "model": "…-1-1",
             "intelligence": 33.7883,
             "inputPrice": 0.07,
             "outputPrice": 0.35,
@@ -437,12 +437,12 @@
           {
             "rank": "1",
             "rankRange": "1",
-            "model": "Nano Banana 3",
+            "model": "… 3",
             "elo": "1265",
-            "eloInterval": "1252 to 1278",
+            "eloInterval": "1252 … 1278",
             "samples": "6,391",
             "released": "Nov 2026",
-            "price": "$210.72 /1k imgs"
+            "price": "$210.72 /1k …"
           }
         ]
       },
@@ -639,7 +639,7 @@
         },
         "sample": [
           {
-            "model": "Qwen3.5 Omni Flash",
+            "model": "…3.5 …",
             "provider": "text",
             "wordErrorRate": "13.44%",
             "speedFactor": "87.7",

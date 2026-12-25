@@ -58,9 +58,9 @@
         "sample": [
           {
             "title": "text",
-            "packSizeText": "1litre",
+            "packSizeText": "1…",
             "itemPriceText": "£1.40",
-            "unitPriceText": "£1.40/litre",
+            "unitPriceText": "£1.40/…",
             "sourceUrl": "text"
           }
         ]

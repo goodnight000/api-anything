@@ -591,10 +591,10 @@
           {
             "table": "text",
             "label": "text",
-            "c1": "Current Qtr. (Dec 2026)",
-            "c2": "Next Qtr. (Mar 2027)",
-            "c3": "Current Year (2026)",
-            "c4": "Next Year (2027)"
+            "c1": "…. (Dec 2026)",
+            "c2": "…. (Mar 2027)",
+            "c3": "… Year (2026)",
+            "c4": "… Year (2027)"
           }
         ]
       },
@@ -850,7 +850,7 @@
         "sample": [
           {
             "title": "text",
-            "publisher": "24/7 Wall St.",
+            "publisher": "24/7 … St.",
             "publishedSeconds": 1798150000,
             "link": "text",
             "tickers": [
@@ -968,7 +968,7 @@
             "epsTtm": -0.6,
             "yearLow": 5.14,
             "yearHigh": 19.69,
-            "analystRating": "1.5 - Strong Buy",
+            "analystRating": "1.5 - …",
             "exchange": "text"
           }
         ]

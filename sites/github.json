@@ -206,7 +206,7 @@
           "stars": 46949,
           "watchers": 339,
           "forks": 4379,
-          "license": "Apache License 2.0",
+          "license": "… 2.0",
           "archived": false,
           "fork": false,
           "releases": 186,
@@ -793,7 +793,7 @@
         },
         "sample": [
           {
-            "tag": "v27.0.0-alpha.0.5.0",
+            "tag": "v27.0.0-….0.5.0",
             "name": "text",
             "publishedAt": "2026-12-23T15:34:14Z",
             "status": "text",
@@ -894,7 +894,7 @@
             "location": "text",
             "website": null,
             "followers": "335k followers",
-            "following": "0 following",
+            "following": "0 …",
             "publicRepos": "13",
             "pinnedRepos": [
               "text"
@@ -1123,7 +1123,7 @@
             "language": "text",
             "stars": "14,220",
             "forks": "1,053",
-            "gained": "3,757 stars this week"
+            "gained": "3,757 stars … week"
           }
         ]
       },

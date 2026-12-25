@@ -71,8 +71,12 @@ export function runProgram(code: string, read: Read, limits: Partial<typeof LIMI
         if (log.length < LOG_LINES && logged < LOG_CHARS) log.push(m.log.slice(0, LOG_CHARS - logged));
         logged += m.log.length;
       } else if ("done" in m) {
-        if ("error" in m) finish({ ok: false, error: m.error });
-        else finish({ ok: true, value: m.value === undefined ? undefined : (JSON.parse(m.value) as unknown) });
+        if ("error" in m) return finish({ ok: false, error: m.error });
+        try {
+          finish({ ok: true, value: m.value === undefined ? undefined : (JSON.parse(m.value) as unknown) });
+        } catch {
+          finish({ ok: false, error: "what the program returned is not JSON" });
+        }
       } else if (++reads > PROGRAM_READS)
         answer({ read: m.read, error: `a program makes at most ${PROGRAM_READS} reads` });
       else
@@ -99,9 +103,21 @@ export function runProgram(code: string, read: Read, limits: Partial<typeof LIMI
 export class Turns {
   private readonly sites = new Map<
     string,
-    { running: number; together: boolean; queue: { op: string; start: () => void }[]; single: boolean }
+    {
+      running: number;
+      together: boolean;
+      queue: { op: string; start: () => void; stop: () => void }[];
+      single: boolean;
+    }
   >();
+  private over = false;
   constructor(private readonly width: number) {}
+
+  /** The program ended: reads still queued are not sent. */
+  close(): void {
+    this.over = true;
+    for (const s of this.sites.values()) for (const waiting of s.queue.splice(0)) waiting.stop();
+  }
 
   async take(site: string, op: string, work: () => Promise<CallResult>): Promise<CallResult> {
     const key = site.toLowerCase();
@@ -111,8 +127,10 @@ export class Turns {
       this.sites.set(key, s);
     }
     const mine = s;
-    await new Promise<void>((start) => {
-      mine.queue.push({ op, start });
+    await new Promise<void>((start, reject) => {
+      const stop = () => reject(new Error("the program had ended: this read was not sent"));
+      if (this.over) return stop();
+      mine.queue.push({ op, start, stop });
       this.next(site, mine);
     });
     let r: CallResult | undefined;
