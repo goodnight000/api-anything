@@ -171,12 +171,17 @@ describe("runTrigger on awkward pages", { skip: noChrome }, () => {
       }
     });
 
-    test("a run does not wait out its time for the op's request once that failed, or its page is gone", async () => {
+    test("a run does not wait out its time for the op's request once that failed, was cancelled, or its page is gone", async () => {
       const server = createServer((req, res) => {
         if (req.url === "/api/reset") return void res.destroy();
         if (req.url === "/api/hung") return;
         res.writeHead(200, { "content-type": "text/html" });
         if (req.url === "/reset") return void res.end('<script>fetch("/api/reset").catch(() => {})</script>');
+        // a typeahead takes its last request back
+        if (req.url === "/cancels")
+          return void res.end(
+            '<script>const c = new AbortController(); fetch("/api/hung", { signal: c.signal }).catch(() => {}); setTimeout(() => c.abort(), 200)</script>',
+          );
         // it leaves once its request is on its way
         if (req.url === "/leaves")
           return void res.end(
@@ -187,13 +192,18 @@ describe("runTrigger on awkward pages", { skip: noChrome }, () => {
       await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
       const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
       try {
-        for (const [page, api] of [
-          ["/reset", "/api/reset"],
-          ["/leaves", "/api/hung"],
+        for (const [page, api, failed] of [
+          ["/reset", "/api/reset", /./],
+          ["/cancels", "/api/hung", /ERR_ABORTED/],
+          ["/leaves", "/api/hung", /./],
         ] as const) {
           const own = (e: { request: { url: string } }) => e.request.url === base + api;
           const pinned = await runTrigger({ url: base + page, match: own, profileDir: prof });
-          assert.ok(pinned.exchanges.some(own), `${page} sent its request`);
+          assert.match(
+            pinned.exchanges.find(own)?.failed ?? "",
+            failed,
+            `${page} sent its request, and why it has no answer`,
+          );
           assert.equal(pinned.wait?.ended, "quiet", page);
           const learning = await runTrigger({ url: base + page, needs: (_, open) => open.some(own), profileDir: prof });
           assert.equal(learning.wait?.ended, "quiet", page);

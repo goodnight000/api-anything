@@ -517,8 +517,10 @@ function isUnread(e: Exchange): boolean {
   const r = e.response;
   if (e.aborted) return false;
   if (!r) return true;
-  const empty = r.status === 204 || r.status === 205;
-  return r.body === undefined && r.status >= 200 && r.status < 300 && !empty && !isFileBody(r.contentType, undefined);
+  if (r.status < 200 || r.status >= 300 || r.status === 204 || r.status === 205) return false;
+  // no JSON text is empty: the browser lost that body as well
+  if (r.body === "") return /[/+]json\b/i.test(r.contentType);
+  return r.body === undefined && !isFileBody(r.contentType, undefined);
 }
 
 /** The requests of a capture an op may be learned from. */

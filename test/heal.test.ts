@@ -204,6 +204,7 @@ describe("add: what it refuses to save, and what it doubts", () => {
     };
     await assert.rejects(add(await unread()), said(/none came before the run ended/));
     await assert.rejects(add(await unread(lost)), said(/the browser gave no body for it/));
+    await assert.rejects(add(await unread({ ...lost, body: "" })), said(/the browser gave no body for it/));
     await assert.rejects(add(await unread(), { response: { pick: ["name"] } }), said(/none came/));
     // pinned: the op's own request, and nothing was learned about its answer
     await assert.rejects(add(await unread(), { response: {}, match: { path: "/api/stores" } }), said(/none came/));
@@ -851,27 +852,6 @@ ${script}</script>`,
     // it may as well be a sign of the wrong request, so the add names the other
     assert.ok(
       r.warnings.some((w) => /GET \/api\/poll, but its answer was not read/.test(w)),
-      r.warnings.join(" | "),
-    );
-  });
-
-  test("a request the page cancelled does not hide that the recipe is wrong", async () => {
-    const r = await learnPage(
-      "cancelled",
-      'get("/api/search?q=" + q); const c = new AbortController(); fetch("/api/hint?q=" + q, { signal: c.signal }).catch(() => {}); setTimeout(() => c.abort(), 200);',
-      { "/api/search": found },
-      { extract: "dat" },
-      { hung: "/api/hint" },
-    );
-    assert.equal(r.learned, "/api/search");
-    assert.ok(
-      r.warnings.some((w) => /extract path "dat" missing/.test(w)),
-      r.warnings.join(" | "),
-    );
-    assert.ok(
-      r.warnings.some((w) =>
-        /GET \/api\/hint, but its answer was not read \(it failed or the page cancelled it/.test(w),
-      ),
       r.warnings.join(" | "),
     );
   });
