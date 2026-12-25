@@ -7,6 +7,7 @@ import { after, beforeEach, describe, test } from "node:test";
 import type { CallOptions, CallResult } from "../src/execute.js";
 import { createToolset } from "../src/mcp.js";
 import { projectFolder } from "../src/mcp-program.js";
+import { versionHashText } from "../src/registry-api.js";
 import { isSample, sampleOf } from "../src/sample.js";
 import { siteSignatures } from "../src/signature.js";
 import { parseSite } from "../src/spec.js";
@@ -252,6 +253,12 @@ describe("samples", () => {
       },
     ]);
     assert.ok(isSample(sample));
+  });
+
+  test("a sample is no part of an operation's version: recording one leaves its confirmations", () => {
+    const one = SHOP.operations[0]!;
+    const { sample: _sample, ...response } = one.response;
+    assert.equal(versionHashText("shop", one), versionHashText("shop", { ...one, response } as typeof one));
   });
 
   test("a sample that says something is none", () => {

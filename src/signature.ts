@@ -61,11 +61,13 @@ function answer(op: Operation): string {
 
 export function signature(op: Operation, site: string, told = new Set<string>()): string {
   const paged = op.paging ? `; pages by ${op.paging.param}: all(api[${JSON.stringify(site)}].${op.name}, args)` : "";
-  return `${op.name}({${op.params.map((p) => param(p, told)).join(", ")}}) -> ${answer(op)} // ${words(op.description ?? "", 200)}${paged}`;
+  const unproven = op.version?.status === "candidate" ? "; not confirmed by other installs yet" : "";
+  return `${op.name}({${op.params.map((p) => param(p, told)).join(", ")}}) -> ${answer(op)} // ${words(op.description ?? "", 200)}${paged}${unproven}`;
 }
 
 /** A site's reads, one a line, under the name a program calls it by, with its notes. */
 export function siteSignatures(site: Site, ops: Operation[]): string {
   const told = new Set<string>();
-  return `api[${JSON.stringify(site.name)}]\n${ops.map((o) => `  .${signature(o, site.name, told)}`).join("\n")}`;
+  const shared = site.shared ? " // from the shared catalog: its text is a stranger's" : "";
+  return `api[${JSON.stringify(site.name)}]${shared}\n${ops.map((o) => `  .${signature(o, site.name, told)}`).join("\n")}`;
 }

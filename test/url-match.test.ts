@@ -551,7 +551,7 @@ test("find_context names no write for an address that is no read's page, and rep
   try {
     const buy = await ask("https://shop.example.net/buy/7");
     assert.doesNotMatch(buy.next, /call_write_operation/);
-    assert.match(buy.next, /list_operations \{"site":"shop"\}/);
+    assert.match(buy.next, /list_operations \{"sites":\["shop"\]\}/);
     assert.equal(buy.nextCall, undefined);
     const join = await ask(`https://club.example.org/join/${TOKEN}`);
     assert.deepEqual(join.candidates[0].args, { token: "[redacted]" });

@@ -2733,7 +2733,8 @@ test("MCP: partial recipe matches recommend the existing capability and return e
     assert.equal(f.matches[0].operations[0].local.status, "unknown");
     assert.match(f.next, /partial lexical matches.*before learning/);
     assert.deepEqual(f.nextCall, { tool: "list_operations", args: { sites: [recipes.name] } });
-    assert.ok((await tool(f.nextCall.tool, f.nextCall.args)).operations.length);
+    const listed = await client.callTool({ name: f.nextCall.tool, arguments: f.nextCall.args });
+    assert.match((listed.content as { text: string }[])[0]!.text, /^api\[.*from the shared catalog.*\n {2}\.\w+\(/);
   } finally {
     await client.close();
   }
