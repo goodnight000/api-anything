@@ -105,10 +105,12 @@ jobs:
       - run: npm run smoke:pack
         if: ${{ !cancelled() && matrix.shard == 1 }}
       # A user's home can be on another drive than the package, and under a short 8.3 name, as the default temp
-      # folder is here: what copies files from one to the other runs once more there.
+      # folder is here: what copies files from one to the other runs once more there. Learning in Chrome copies none.
       - name: Files copied between two drives
         if: ${{ !cancelled() && matrix.shard == 5 }}
-        run: node --import tsx --test --test-reporter=spec test/skill.test.ts test/files.test.ts test/setup.test.ts
+        run: >-
+          node --import tsx --test --test-reporter=spec --test-skip-pattern="learned side by side"
+          test/skill.test.ts test/files.test.ts test/setup.test.ts
         env:
           TEMP: ${{ env.DEFAULT_TEMP }}
           TMP: ${{ env.DEFAULT_TEMP }}
