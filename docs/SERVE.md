@@ -73,11 +73,11 @@ endpoint for each tool.
 | `GET /v1/sites` | `list_sites` | |
 | `GET /v1/sites/{site}` | `list_operations` | an uninstalled shared site is pulled first, reads only |
 | `GET /v1/find?q=...` | `find_sites` | `q`: words, a domain or a URL |
-| `POST /v1/call/{site}/{op}` | `call_operation` | `{"args"?, "view"?: {"fields"?, "maxChars"?}, "maxTier"?: 1\|2\|3, "maxAgeMs"?, "changes"?, "changesOnly"?, "watch"?}` |
-| `POST /v1/write/{site}/{op}` | `call_write_operation` | the same, plus `"again"?`, `"idempotencyKey"?` and a top-level `"file"?` for an operation with one file param; only with `--allow-writes` |
+| `POST /v1/call/{site}/{op}` | `call_operation` | `{"args"?, "view"?: {"where"?, "sort"?, "limit"?, "fields"?, "maxChars"?}, "maxTier"?: 1\|2\|3, "maxAgeMs"?, "changes"?, "changesOnly"?, "watch"?}` |
+| `POST /v1/write/{site}/{op}` | `call_write_operation` | the same (a write's `view` takes only `fields` and `maxChars`), plus `"again"?`, `"idempotencyKey"?` and a top-level `"file"?` for an operation with one file param; only with `--allow-writes` |
 | `POST /v1/batch` | `call_batch` | `{"calls": [{"site", "op", "args"?, "id"?}], "concurrency"?: 1..4}` and the cache options, at most 20 calls |
 | `GET /v1/jobs/{jobId}` | `get_job` | |
-| `GET /v1/results/{resultId}` | `get_result` | `?offset=&fields=a,b&maxChars=&format=json` |
+| `GET /v1/results/{resultId}` | `get_result` | `?offset=&where=&sort=&limit=&fields=a,b&maxChars=&format=json`; `where` is `view.where` as JSON |
 | `POST /v1/learn` | `learn_site` | `learn_site`'s arguments; hidden with `--no-learn` |
 | `GET /openapi.json` | | the OpenAPI document |
 | `/mcp` | every tool | MCP Streamable HTTP |

@@ -113,12 +113,27 @@ const TRUNCATION = object({
   resultId: str,
 });
 
+/** What a view's where, sort and limit did: items matched of items read. */
+const FILTERED = object({
+  matched: count,
+  read: count,
+  shown: count,
+  list: str,
+  notCompared: count,
+  unsorted: count,
+  pageOnly: bool,
+  note: str,
+});
+
 /** A cut answer's rest, kept locally: get_result takes it as it is. */
 const MORE = object(
   {
     resultId: str,
     offset: { type: "integer", minimum: 0 },
     format: oneOf(["json"]),
+    where: objects,
+    sort: str,
+    limit: { type: "integer" },
     fields: strings,
     maxChars: { type: "integer" },
   },
@@ -163,6 +178,7 @@ export const CALL_RESULT_SCHEMA: JsonSchema = object(
     truncated: str,
     truncation: TRUNCATION,
     resultId: str,
+    filtered: FILTERED,
     more: MORE,
     healed: bool,
     heal: object({ strategy: oneOf(["rescan", "recapture", "registry"]), changes: strings }, ["strategy", "changes"]),
@@ -260,6 +276,7 @@ export function getResultSchema(): JsonSchema {
       reason: str,
       truncated: str,
       resultId: str,
+      filtered: FILTERED,
       more: MORE,
       total: num,
       encoding: oneOf(["json"]),

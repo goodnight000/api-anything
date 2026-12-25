@@ -3,6 +3,12 @@
 Every release is on [npm](https://www.npmjs.com/package/api-anything). Live verification results
 and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md).
 
+## Unreleased
+
+### Added
+
+- **A call can return only the items you need.** `view.where` keeps the items of a list that hold every condition, `sort` orders them and `limit` takes the first (or last) n, so an agent no longer reads 3,000 jobs to find 100. It works in `call_operation`, `call_batch` and `get_result`, in the library, over REST, and as `--where 'title~engineer' --where 'price<500' --sort -price --limit 20` in the CLI, exports included. Prices such as "$1,299.00" compare as numbers, ISO dates as dates. The answer says how many items matched out of how many were read, and whether that was one page of a longer list.
+
 ## 0.11.0, 2026-12-24
 
 Update to get the deeper versions of sites you already have. An install keeps its own copy of the sites it came with, so Google Maps' reviews and hours, and the repaired Greenhouse and ClinicalTrials.gov, arrive only with this release.

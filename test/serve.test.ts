@@ -401,6 +401,46 @@ test("serve: each endpoint answers what the MCP tool answers for the same input,
   }
 });
 
+test("serve: where, sort and limit over REST, and a cut filtered answer's nextRequest", async () => {
+  const s = await started({ allowWrites: true });
+  try {
+    const where = [{ field: "title", op: "contains", value: ["item 1", "item 2"] }];
+    const cut = await http(s, "POST", `/v1/call/${SITE}/items`, {
+      body: { view: { where, sort: "-id", limit: 20, maxChars: 256 } },
+    });
+    assert.equal(cut.status, 200, JSON.stringify(cut.body));
+    // 1, 2, 10 to 19 and 20 to 29
+    assert.deepEqual([cut.body.filtered.matched, cut.body.filtered.read, cut.body.filtered.shown], [22, 30, 20]);
+    const got = cut.body.data.map((x: Doc) => x.id);
+    let next = cut.body.nextRequest;
+    while (next) {
+      const r = await http(s, next.method, next.path);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      got.push(...r.body.data.map((x: Doc) => x.id));
+      next = r.body.nextRequest;
+    }
+    assert.deepEqual(
+      got,
+      Array.from({ length: 20 }, (_, i) => 29 - i),
+    );
+    const path = `/v1/results/${cut.body.resultId}`;
+    assert.equal((await http(s, "GET", `${path}?where=nope`)).status, 400);
+    assert.equal((await http(s, "GET", `${path}?where=[]`)).status, 400);
+    const bad = { body: { view: { where: [{ field: "title", op: "matches", value: "x" }] } } };
+    assert.equal((await http(s, "POST", `/v1/call/${SITE}/items`, bad)).status, 400);
+
+    const doc = (await http(s, "GET", "/openapi.json")).body;
+    const viewOf = (p: string) =>
+      Object.keys(doc.paths[p].post.requestBody.content["application/json"].schema.properties.view.properties);
+    for (const p of ["/v1/call/{site}/{op}", `/v1/call/${SITE}/items`])
+      assert.deepEqual(viewOf(p), ["where", "sort", "limit", "fields", "maxChars"]);
+    assert.deepEqual(viewOf("/v1/write/{site}/{op}"), ["fields", "maxChars"]);
+    const params = doc.paths["/v1/results/{resultId}"].get.parameters.map((p: Doc) => p.name);
+    for (const name of ["where", "sort", "limit"]) assert.ok(params.includes(name), name);
+  } finally {
+    await s.close();
+  }
+});
 test("serve: malformed bodies and args that fail the schema are 400; unknown routes 404 JSON", async () => {
   const s = await started();
   try {

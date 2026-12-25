@@ -3,12 +3,14 @@ import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, openSync, readdirSync, readSync, rmSync, statSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { capOutput, pick, pickEntry, splitRegex, type Truncation } from "./extract.js";
+import { type Filter, type Filtered, filterAnswer, filterProblem } from "./filter.js";
 import { isSealedText, MAGIC, RESULT_FILE, readSealed, sealing, writeSealed } from "./seal.js";
 import { home, withLock, writePrivate } from "./session.js";
 
 export type { Truncation };
 
-export interface ResultView {
+/** The items `where`, `sort` and `limit` leave of a list, then each item's `fields`, then the cap. */
+export interface ResultView extends Filter {
   fields?: string[];
   maxChars?: number;
 }
@@ -20,12 +22,21 @@ export interface ResultCursor extends ResultView {
   format?: "json";
 }
 
+export interface FilterNote extends Filtered {
+  /** the op pages, and the items read were one page of its list */
+  pageOnly?: true;
+  /** all of it in a sentence */
+  note: string;
+}
+
 export interface ResultSlice {
   data: unknown;
   truncated?: string;
   /** the same cut as counts: what the cap kept, and whether the full answer is kept locally */
   truncation?: Truncation;
   resultId?: string;
+  /** with where, sort or limit: how many items matched out of how many were read */
+  filtered?: FilterNote;
   more?: ResultCursor;
   /** data is a fragment of serialized JSON; concatenate fragments, then JSON.parse. */
   encoding?: "json";
@@ -44,6 +55,10 @@ export interface AnswerLimits {
   nextPage?: string | number;
   hasMore?: boolean;
   total?: number;
+  /** the op pages, whether or not this answer says there is more */
+  paged?: true;
+  /** a write's answer: no view chooses from it */
+  ofWrite?: true;
 }
 
 export const RESULT_TTL_MS = 15 * 60_000;
@@ -204,21 +219,23 @@ export function viewProblem(view: ResultView | undefined): string | undefined {
       return "view.fields contains an invalid pick expression";
     }
   }
-  return undefined;
+  return filterProblem(view);
 }
 
-// A view must not drop items whose selected fields are absent: offsets name the original items.
+// `fields` must not drop items whose selected fields are absent: offsets name the original items.
 const project = (value: unknown, fields?: string[]): unknown => (fields ? pick(value, fields, true) : value);
 /** What a view's fields leave of an answer, before any cap: for a list, one entry per item. */
 export const projectView = (value: unknown, view?: ResultView): unknown => project(value, view?.fields);
 
 // A call-only host offers no get_result or maxChars, so its note names only what a caller can change.
 const HOST_HINT = "pass fields to keep fewer fields per item, or narrow the arguments";
+const WHERE_HINT = "use where to keep only the items you need, ";
 
 function slice(
   value: unknown,
   opts: GetResultOptions,
-  hint = "use fields/maxChars to shape output",
+  hint = "fields/maxChars to shape output",
+  choose = true,
 ): ResultSlice & { next?: number; format?: "json" } {
   const max = opts.maxChars ?? 20_000;
   const offset = opts.offset ?? 0;
@@ -234,7 +251,7 @@ function slice(
     };
   }
   const rest = Array.isArray(value) ? value.slice(offset) : value;
-  const capped = capOutput(rest, max, hint);
+  const capped = capOutput(rest, max, `${!Array.isArray(value) ? "" : choose ? WHERE_HINT : "use "}${hint}`);
   if (!capped.truncated) return capped;
   if (Array.isArray(rest) && Array.isArray(capped.data)) {
     const n = capped.data.length;
@@ -244,7 +261,7 @@ function slice(
   return { ...capped, next: 0, format: "json" };
 }
 
-function cursor(id: string, r: ReturnType<typeof slice>, view: ResultView): ResultSlice {
+function cursor(id: string, r: ReturnType<typeof slice>, view: ResultView, choose = true): ResultSlice {
   const { next, format, ...out } = r;
   return {
     ...out,
@@ -256,10 +273,13 @@ function cursor(id: string, r: ReturnType<typeof slice>, view: ResultView): Resu
             resultId: id,
             offset: next,
             ...(format ? { format } : {}),
+            ...(view.where ? { where: view.where } : {}),
+            ...(view.sort !== undefined ? { sort: view.sort } : {}),
+            ...(view.limit !== undefined ? { limit: view.limit } : {}),
             ...(view.fields ? { fields: view.fields } : {}),
             ...(view.maxChars !== undefined ? { maxChars: view.maxChars } : {}),
           },
-          truncated: `${out.truncated}; use get_result with more (CLI: api-anything result ${id}), or fields/maxChars to reshape the kept answer; no site request`,
+          truncated: `${out.truncated}; use get_result with more (CLI: api-anything result ${id}), or ${choose ? "where/" : ""}fields/maxChars to reshape the kept answer; no site request`,
         }
       : {}),
   };
@@ -282,35 +302,65 @@ function tidy(now: number): void {
     // the next call tries again
   }
 }
-/** Call only after classification, extraction, and any write readback have finished. */
+/** Keeps an answer for `get_result`, under the id answered; undefined when it could not be kept. */
+export function keepResult(value: unknown, limits?: AnswerLimits, now = Date.now()): string | undefined {
+  try {
+    const sealed = seals();
+    const id = randomUUID();
+    const json = JSON.stringify({ expiresAt: now + RESULT_TTL_MS, data: value, limits } satisfies Kept);
+    if (Buffer.byteLength(json) > jsonBudget(sealed)) return undefined;
+    withLock(dir(), () => keep(id, json, sealed, now));
+    return id;
+  } catch {
+    return undefined;
+  }
+}
+
+/** What a filter did, as an answer says it: the counts, and a sentence for a reader. */
+export function filterNote(f: Filtered, view: ResultView = {}, limits: AnswerLimits = {}): FilterNote {
+  const { matched, read, shown } = f;
+  const more = limits.hasMore || limits.nextPage !== undefined;
+  const pageOnly = more || (limits.paged && limits.hasMore === undefined) || (limits.total ?? 0) > read;
+  const note = [
+    view.where ? `${matched} of the ${read} items read matched` : `${read} items were read`,
+    shown !== undefined ? `these are the ${view.limit! < 0 ? "last" : "first"} ${shown}` : "",
+    f.notCompared ? `${f.notCompared} left out had no value that could be compared` : "",
+    f.unsorted ? `${f.unsorted} with no value to sort by come last` : "",
+    limits.truncated ? `the answer itself is not whole: ${limits.truncated}` : "",
+    pageOnly ? `only this page was searched: the list ${more ? "has" : "may have"} more pages` : "",
+  ];
+  return { ...f, ...(pageOnly ? { pageOnly } : {}), note: note.filter(Boolean).join("; ") };
+}
+
+/**
+ * Call only after classification, extraction, and any write readback have finished. `chosen`: what the
+ * view's where, sort and limit left of `value` (`filterAnswer`), which is still kept whole.
+ */
 export function resultView(
   value: unknown,
   view: ResultView = {},
   now = Date.now(),
   callOnly = false,
   limits?: AnswerLimits,
+  chosen: { value: unknown; filtered?: Filtered } = { value },
 ): ResultSlice {
-  const r = slice(project(value, view.fields), view, callOnly ? HOST_HINT : undefined);
-  const { next: _next, format: _format, ...out } = r;
+  const r = slice(project(chosen.value, view.fields), view, callOnly ? HOST_HINT : undefined, !limits?.ofWrite);
+  const { next: _next, format: _format, ...cut } = r;
+  const f = chosen.filtered;
+  const out = { ...cut, ...(f ? { filtered: filterNote(f, view, limits) } : {}) };
   // Nothing continues a call-only answer, so none is kept for it.
   if (callOnly) return out;
-  if (!r.truncated) {
+  // a filter that left items out is often the first of several asked of the same answer
+  const partly = !!f && (f.shown ?? f.matched) < f.read;
+  if (!r.truncated && !partly) {
     tidy(now);
     return out;
   }
-  try {
-    const sealed = seals();
-    const id = randomUUID();
-    const json = JSON.stringify({ expiresAt: now + RESULT_TTL_MS, data: value, limits } satisfies Kept);
-    if (Buffer.byteLength(json) > jsonBudget(sealed)) throw new Error(`the answer is over ${RESULT_BYTES} bytes`);
-    withLock(dir(), () => keep(id, json, sealed, now));
-    return cursor(id, r, view);
-  } catch {
-    return {
-      ...out,
-      truncated: `${r.truncated}; local retention failed; the full answer is not available`,
-    };
-  }
+  const id = keepResult(value, limits, now);
+  if (id !== undefined) return { ...out, ...cursor(id, r, view, !limits?.ofWrite) };
+  return r.truncated
+    ? { ...out, truncated: `${r.truncated}; local retention failed; the full answer is not available` }
+    : out;
 }
 
 /** No network, no spec lookup, and no TTL extension on retrieval. */
@@ -332,8 +382,14 @@ export function getResult(
       alive(now);
       const found = read(id, now);
       if (!found) return { ok: false, class: "input", reason: "result not found, expired, or evicted" };
-      const value = project(found.data, opts.fields);
-      if (opts.whole) return { ok: true, class: "ok", data: value, ...found.limits };
+      const { paged: _paged, ofWrite: write, ...limits } = found.limits ?? {};
+      if (write && (opts.where || opts.sort !== undefined || opts.limit !== undefined))
+        return { ok: false, class: "input", reason: "where, sort and limit are for reads: this is a write's answer" };
+      const chosen = filterAnswer(found.data, opts);
+      if ("problem" in chosen) return { ok: false, class: "input", reason: chosen.problem };
+      const value = project(chosen.value, opts.fields);
+      const filtered = chosen.filtered ? { filtered: filterNote(chosen.filtered, opts, found.limits) } : {};
+      if (opts.whole) return { ok: true, class: "ok", data: value, ...limits, ...filtered };
       if (!Array.isArray(value) && opts.format !== "json" && (opts.offset ?? 0) !== 0)
         return {
           ok: false,
@@ -345,7 +401,8 @@ export function getResult(
       return {
         ok: true,
         class: "ok",
-        ...cursor(id, slice(value, opts), opts),
+        ...cursor(id, slice(value, opts, undefined, !write), opts, !write),
+        ...filtered,
         ...(total !== undefined ? { total } : {}),
       };
     });

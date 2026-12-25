@@ -14,13 +14,22 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import * as z from "zod";
 import { AttachError, attached, userSessions } from "./attach.js";
 import { idleWork } from "./background.js";
-import { BATCH_CONCURRENCY, BatchItemSchema, callReads } from "./batch.js";
+import { BATCH_CONCURRENCY, type BatchItem, BatchItemSchema, callReads } from "./batch.js";
 import { closeBrowser, keepBrowserWarm, ProfileInUse } from "./browser.js";
 import { type ContextAnswer, contextOf } from "./context.js";
 import { DeadlineExceeded, withinArgs } from "./deadline.js";
 import { describeOperation, inputSchema } from "./describe.js";
 import { type CallOptions, call, type NextCall } from "./execute.js";
 import { returnedFields } from "./extract.js";
+import {
+  FILTER_OPS,
+  MAX_CONDITIONS,
+  MAX_FIELD_CHARS,
+  MAX_FIELDS,
+  MAX_LIMIT,
+  MAX_VALUE_CHARS,
+  MAX_VALUES,
+} from "./filter.js";
 import { PROFILE_HINT } from "./heal.js";
 import { publicAddress } from "./http.js";
 import { localOnlyOff } from "./identity.js";
@@ -88,7 +97,9 @@ const DRAIN_MS = 3_000;
 const END_MS = 7_000;
 /** A sign-in window nobody closes is closed after this, so it does not hold the browser profile forever. */
 const WINDOW_MS = 10 * 60_000;
-const viewSchema = z.object({
+const cell = z.union([z.string().max(MAX_VALUE_CHARS), z.number(), z.boolean()]);
+/** How an answer is shaped, a write's too. */
+const shapeSchema = z.object({
   fields: z
     .array(z.string().min(1).max(512))
     .min(1)
@@ -102,6 +113,36 @@ const viewSchema = z.object({
     .max(MAX_RESULT_CHARS)
     .optional()
     .describe("JSON data budget; default 20000"),
+});
+/** A read's view also chooses its items. */
+const path = z.string().min(1).max(MAX_FIELD_CHARS);
+const viewSchema = z.object({
+  where: z
+    .array(
+      z.object({
+        field: z.union([path, z.array(path).min(1).max(MAX_FIELDS)]),
+        op: z.enum(FILTER_OPS),
+        value: z
+          .union([cell, z.array(cell).min(1).max(MAX_VALUES)])
+          .optional()
+          .describe("a list means any of them; none for exists"),
+      }),
+    )
+    .min(1)
+    .max(MAX_CONDITIONS)
+    .optional()
+    .describe(
+      "keep only items holding every condition; field is a pick path (a[*].b: any of them), or a list of them for either; text ignores case, numbers (also as $1,299) and ISO dates compare as such",
+    ),
+  sort: z.string().min(1).max(MAX_FIELD_CHARS).optional().describe("a field, or -field for descending"),
+  limit: z
+    .number()
+    .int()
+    .min(-MAX_LIMIT)
+    .max(MAX_LIMIT)
+    .optional()
+    .describe("the first n items after sorting; -n the last n"),
+  ...shapeSchema.shape,
 });
 
 /** A read's cache and comparison, the same for one call and a batch. */
@@ -425,7 +466,7 @@ const INPUT = {
       .unknown()
       .meta(z.toJSONSchema(fileInput, { target: "draft-7" }))
       .optional(),
-    view: viewSchema.optional(),
+    view: shapeSchema.optional(),
     again: z
       .boolean()
       .optional()
@@ -1094,10 +1135,13 @@ export function createToolset({
     "A rate answer with budget: true is the site's own request budget, spent: nothing was sent; wait retryAfterMs. " +
     UNTRUSTED_NOTE;
 
+  const FILTER =
+    "When only some items of a list answer the question, choose them with view {where: [{field, op, value}], sort?, limit?} instead of reading the whole list: filtered says how many matched of how many were read, and pageOnly that other pages were not searched.";
+
   server.registerTool(
     "call_operation",
     {
-      description: `Call a site's read operation. For a site from find_sites, first check its match's domain is the site the user means. To watch something (new posts, a price), pass changes or changesOnly: changes {since, added, removed, changed, unchanged} compare with the previous ok answer for the same args, {first: true} the first time; maxAgeMs answers from a recent one without a request. A read whose output has sha256 answers a file: data is its {name, type, bytes, sha256${filesDir === undefined ? "}; this server has no files directory, so it saves none" : ", path}, path being where this server saved it"}. ${RESULT}${allowWrites ? " A write goes through call_write_operation." : " Writes are disabled on this server."}`,
+      description: `Call a site's read operation. ${FILTER} For a site from find_sites, first check its match's domain is the site the user means. To watch something (new posts, a price), pass changes or changesOnly: changes {since, added, removed, changed, unchanged} compare with the previous ok answer for the same args, {first: true} the first time; maxAgeMs answers from a recent one without a request. A read whose output has sha256 answers a file: data is its {name, type, bytes, sha256${filesDir === undefined ? "}; this server has no files directory, so it saves none" : ", path}, path being where this server saved it"}. ${RESULT}${allowWrites ? " A write goes through call_write_operation." : " Writes are disabled on this server."}`,
       inputSchema: INPUT.callOperation,
       outputSchema: OUTPUT.callResult,
       annotations: READ_HINTS,
@@ -1110,7 +1154,7 @@ export function createToolset({
     "call_batch",
     {
       description:
-        "Call up to 20 reads of installed sites, with ordered results. Use list_operations first (it pulls missing sites); check each site's domain is the one the user means. Takes items {id?, site, op, args?, view?}; missing ids are 1-based positions; an item's view {fields?, maxChars?} shapes that item's answer. Returns {ok, results: [{id, site, op, ...callResult}]}. Partial failures do not stop the batch; writes answer input: writes are not batched, even on a writes-enabled server. concurrency defaults to 1, at most 4 across different sites; same-site calls remain sequential and respect pacing and cool-downs. maxAgeMs, changes and changesOnly apply to every item, as in call_operation. " +
+        `Call up to 20 reads of installed sites, with ordered results. Use list_operations first (it pulls missing sites); check each site's domain is the one the user means. Takes items {id?, site, op, args?, view?}; missing ids are 1-based positions; an item's view shapes that item's answer. ${FILTER} Returns {ok, results: [{id, site, op, ...callResult}]}. Partial failures do not stop the batch; writes answer input: writes are not batched, even on a writes-enabled server. concurrency defaults to 1, at most 4 across different sites; same-site calls remain sequential and respect pacing and cool-downs. maxAgeMs, changes and changesOnly apply to every item, as in call_operation. ` +
         RESULT,
       inputSchema: INPUT.callBatch,
       outputSchema: OUTPUT.callBatch,
@@ -1129,7 +1173,12 @@ export function createToolset({
           const results = [];
           const tabled = [];
           let index = 0;
-          for await (const r of callReads(items, { concurrency: width, maxItems: 20, filesDir, ...watch })) {
+          for await (const r of callReads(items as BatchItem[], {
+            concurrency: width,
+            maxItems: 20,
+            filesDir,
+            ...watch,
+          })) {
             const item = items[index++]!;
             const result = {
               ...r,
@@ -1158,7 +1207,7 @@ export function createToolset({
     "get_result",
     {
       description:
-        "Read or reshape a kept extracted answer locally, without requesting the site. Pass more unchanged to continue, or resultId and fields/maxChars to reproject from the start. offset counts items; with format json it counts characters and data is a JSON fragment (encoding json): concatenate fragments, then JSON.parse. Kept for 15 minutes, at most 20 answers. Changing fields in JSON-fragment mode requires restarting at offset 0.",
+        "Read or reshape a kept extracted answer locally, without requesting the site. Pass more unchanged to continue, or resultId with where/sort/limit (as call_operation's view: only the items you need) or fields/maxChars to reshape from the start. offset counts items; with format json it counts characters and data is a JSON fragment (encoding json): concatenate fragments, then JSON.parse. Kept for 15 minutes, at most 20 answers. Changing the view in JSON-fragment mode requires restarting at offset 0.",
       inputSchema: INPUT.getResult,
       outputSchema: OUTPUT.getResult,
       annotations: LOCAL_HINTS,

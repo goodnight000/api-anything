@@ -98,9 +98,9 @@ describe("flags and command names", () => {
   });
 
   test("a flag the command does not take is refused, naming the command and its --help", async () => {
-    const r = await cli("call", "plain", "getUser", "name=carol", "--pick", "name", "--limit", "1");
+    const r = await cli("call", "plain", "getUser", "name=carol", "--pick", "name", "--offset", "1");
     assert.equal(r.code, 1, r.stdout);
-    assert.match(JSON.parse(r.stdout).error, /^call .*--pick.*--limit/);
+    assert.match(JSON.parse(r.stdout).error, /^call .*--pick.*--offset/);
     assert.match(r.stderr, /^next: api-anything call --help/m);
 
     // --steps belongs to capture and add: elsewhere it is not even parsed
