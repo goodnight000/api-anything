@@ -1,14 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  getAt,
-  multipartFileFields,
-  setAt,
-  setFilePart,
-  setFileParts,
-  walk,
-  withoutMultipartFileData,
-} from "../src/codec.js";
+import { getAt, multipartFileFields, setAt, setFileSlots, walk, withoutMultipartFileData } from "../src/codec.js";
 import type { Request } from "../src/spec.js";
 
 test("multipart form: JSONString and organization_id are separate leaves, and rewrites keep the other bytes", () => {
@@ -235,13 +227,14 @@ test("a file part gets the caller's bytes and a fresh boundary, and the text fie
   };
   assert.deepEqual(multipartFileFields(req), [{ field: "photo", filename: "captured.png", type: "image/png" }]);
   const bytes = Buffer.from([0, 1, 2, 255]);
-  const out = setFilePart(req, "photo", {
+  const file = {
     name: 'bad"\r\nname.png',
     type: "image/png",
     size: bytes.length,
     digest: "d",
     data: bytes.toString("base64"),
-  });
+  };
+  const out = setFileSlots(req, new Map([["multipart:photo", file]]));
   assert.match(out.headers["content-type"]!, /^multipart\/form-data; boundary=[0-9a-f]{32}$/);
   assert.ok(out.bodyBytes);
   const sent = Buffer.from(out.bodyBytes).toString("latin1");
@@ -262,7 +255,7 @@ test("a file part needs exactly one matching field", () => {
     body: '--B\r\nContent-Disposition: form-data; name="photo"; filename="a.png"\r\n\r\nx\r\n--B--\r\n',
   };
   const file = { name: "a.png", type: "image/png", size: 1, digest: "d", data: "eA==" };
-  assert.throws(() => setFilePart(req, "missing", file), /appears 0 times/);
+  assert.throws(() => setFileSlots(req, new Map([["multipart:missing", file]])), /appears 0 times/);
 });
 
 test("file replacements preserve the captured preamble, epilogue and untouched part framing", () => {
@@ -283,11 +276,11 @@ test("file replacements preserve the captured preamble, epilogue and untouched p
     digest: "",
     data: Buffer.from(data).toString("base64"),
   });
-  const sent = setFileParts(
+  const sent = setFileSlots(
     req,
     new Map([
-      ["first", file("one")],
-      ["second", file("two")],
+      ["multipart:first", file("one")],
+      ["multipart:second", file("two")],
     ]),
   );
   const original = Buffer.from(sent.bodyBytes!)
