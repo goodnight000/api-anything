@@ -1748,6 +1748,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   const pending = new Map<Request | Exchange, number>();
   /** exchanges Playwright did not report, joined from the page's own session: its report can still come, late */
   const unreported = new Set<Exchange>();
+  const sentAt = new WeakMap<Exchange, number>();
   /** requests no answer will come to: they failed, or their page is gone */
   const dead = new Set<Exchange>();
   // Resolves when the first page starts its next document: the old one's requests never finish then.
@@ -1771,6 +1772,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
       else {
         ex = { ...sent, id: exchanges.length + 1 };
         exchanges.push(ex);
+        sentAt.set(ex, Date.now());
       }
       byReq.set(req, ex);
     }
@@ -1967,12 +1969,17 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     );
     for (const s of lost) {
       const ex: Exchange = {
-        id: exchanges.length + 1,
+        id: 0,
         resourceType: s.resourceType,
         request: s.request,
         ...(s.redirected ? { redirected: true } : {}),
       };
-      exchanges.push(ex);
+      // where it was sent: what a later request took from its answer is told by the order
+      const next = exchanges.findIndex((e) => (sentAt.get(e) ?? 0) > s.at);
+      exchanges.splice(next < 0 ? exchanges.length : next, 0, ex);
+      for (const [i, e] of exchanges.entries()) e.id = i + 1;
+      sentAt.set(ex, s.at);
+      if (s.resourceType === "document" && !docs.length) docs.push(ex);
       unreported.add(ex);
       pending.set(ex, Date.now());
       lastActivity = Date.now();
