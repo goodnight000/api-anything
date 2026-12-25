@@ -171,6 +171,39 @@ describe("runTrigger on awkward pages", { skip: noChrome }, () => {
       }
     });
 
+    test("a run does not wait out its time for the op's request once that failed, or its page is gone", async () => {
+      const server = createServer((req, res) => {
+        if (req.url === "/api/reset") return void res.destroy();
+        if (req.url === "/api/hung") return;
+        res.writeHead(200, { "content-type": "text/html" });
+        if (req.url === "/reset") return void res.end('<script>fetch("/api/reset").catch(() => {})</script>');
+        // it leaves once its request is on its way
+        if (req.url === "/leaves")
+          return void res.end(
+            '<script>fetch("/api/hung"); setTimeout(() => { location.href = "/left"; }, 300)</script>',
+          );
+        res.end("<p>no request here</p>");
+      });
+      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      try {
+        for (const [page, api] of [
+          ["/reset", "/api/reset"],
+          ["/leaves", "/api/hung"],
+        ] as const) {
+          const own = (e: { request: { url: string } }) => e.request.url === base + api;
+          const pinned = await runTrigger({ url: base + page, match: own, profileDir: prof });
+          assert.ok(pinned.exchanges.some(own), `${page} sent its request`);
+          assert.equal(pinned.wait?.ended, "quiet", page);
+          const learning = await runTrigger({ url: base + page, needs: (_, open) => open.some(own), profileDir: prof });
+          assert.equal(learning.wait?.ended, "quiet", page);
+        }
+      } finally {
+        server.closeAllConnections();
+        server.close();
+      }
+    });
+
     test("clicking a download link does not break the capture", async () => {
       const r = await runTrigger({
         url: `${fx.url}/dl-page?name=dolly`,

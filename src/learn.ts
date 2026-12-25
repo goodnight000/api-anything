@@ -21,6 +21,7 @@ import {
   withoutMultipartFileData,
 } from "./codec.js";
 import { getPath, inferShape, innerJson, isHtmlType, parseBody, xssiOf } from "./extract.js";
+import { isFileBody } from "./files.js";
 import { matches, operationNameOf, tryGet } from "./match.js";
 import {
   besideHoles,
@@ -181,7 +182,8 @@ const DATA_RESOURCE = new Set(["document", "xhr", "fetch", "eventsource"]);
 /** The requests a page's script makes for data. */
 const SCRIPTED = new Set(["xhr", "fetch", "eventsource"]);
 
-function isNoise(e: Exchange): boolean {
+/** Noise by the request alone, whatever answered it. */
+function isNoiseRequest(e: Exchange): boolean {
   if (e.request.method.toUpperCase() === "OPTIONS") return true;
   if (DENY_RESOURCE.has(e.resourceType.toLowerCase())) return true;
   let url: URL;
@@ -190,8 +192,11 @@ function isNoise(e: Exchange): boolean {
   } catch {
     return true;
   }
-  if ((!DATA_RESOURCE.has(e.resourceType) && ASSET_EXT.test(url.pathname)) || ANALYTICS.test(e.request.url))
-    return true;
+  return (!DATA_RESOURCE.has(e.resourceType) && ASSET_EXT.test(url.pathname)) || ANALYTICS.test(e.request.url);
+}
+
+function isNoise(e: Exchange): boolean {
+  if (isNoiseRequest(e)) return true;
   if (e.aborted) return false;
   if (!e.response) return true;
   if (e.response.status >= 300 && e.response.status < 400) return true;
@@ -503,6 +508,28 @@ export function rankCandidates(
       };
     })
     .sort((a, b) => b.score - a.score);
+}
+
+/** Sent, and no answer of it was read: none came before the run ended, or the browser gave no body for it. */
+function isUnread(e: Exchange): boolean {
+  const r = e.response;
+  if (e.aborted) return false;
+  if (!r) return true;
+  const empty = r.status === 204 || r.status === 205;
+  return r.body === undefined && r.status >= 200 && r.status < 300 && !empty && !isFileBody(r.contentType, undefined);
+}
+
+/**
+ * The requests that may be the op's and whose answer was not read: the ones `match` pins, else the ones a
+ * page's script sent with an example value in them. They are never ranked as what they are, and the page's
+ * own document carries the values too, so it would be learned in their place.
+ */
+export function unreadRequests(exchanges: Exchange[], args: Args, pages: string[], match?: Match): Exchange[] {
+  if (match) return exchanges.filter((e) => isUnread(e) && matches(match, e.request));
+  const unread = exchanges.filter((e) => SCRIPTED.has(e.resourceType) && isUnread(e) && !isNoiseRequest(e));
+  if (!unread.length) return [];
+  const carry = rankCandidates(unread, args, { all: true, pages }).filter((c) => c.hits.length);
+  return unread.filter((e) => carry.some((c) => c.id === e.id));
 }
 
 /* ------------------------------------------------------------------ match */

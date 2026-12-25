@@ -1411,6 +1411,11 @@ export interface TriggerOptions {
    */
   match?: (e: Exchange) => boolean;
   /**
+   * asked without a `match`, once the page is quiet: whether the run has to go on (up to the budget) for
+   * one of the requests still unanswered (`open`). A request open for a few seconds is given up otherwise.
+   */
+  needs?: (exchanges: Exchange[], open: Exchange[]) => boolean;
+  /**
    * whether to accept a confirm() a page of the run shows once its steps run (`step`: the step
    * running, -1 before the first). Without it, and before the steps or after the run, a confirm is
    * dismissed. Alerts and prompts are always dismissed, and leaving a page (beforeunload) accepted.
@@ -1763,6 +1768,8 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   const byReq = new Map<Request, Exchange>();
   const reads: Promise<unknown>[] = [];
   const pending = new Map<Request, number>();
+  /** requests no answer will come to: they failed, or their page is gone */
+  const dead = new Set<Exchange>();
   // Resolves when the first page starts its next document: the old one's requests never finish then.
   let navigated = () => {};
   let nextDoc = new Promise<void>((r) => (navigated = r));
@@ -1800,6 +1807,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
       docs.push(ex);
       // A challenge's verify POST, cut off by the reload it triggered, would hold "quiet" and the body reads.
       for (const r of pending.keys()) if (r !== req) pending.delete(r);
+      for (const e of exchanges) if (e !== ex) dead.add(e);
       navigated();
       nextDoc = new Promise<void>((r) => (navigated = r));
     }
@@ -1825,6 +1833,11 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   };
   const onDone = (req: Request) => {
     if (pending.delete(req)) lastActivity = Date.now();
+  };
+  const onFailed = (req: Request) => {
+    const ex = byReq.get(req);
+    if (ex) dead.add(ex);
+    onDone(req);
   };
   /** event streams being read, each to its own bound (stream.ts), and how to stop each one sooner */
   const streamReads: Promise<unknown>[] = [];
@@ -1926,7 +1939,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   const listen = (p: Page) => {
     p.on("request", onRequest);
     p.on("requestfinished", onDone);
-    p.on("requestfailed", onDone);
+    p.on("requestfailed", onFailed);
     p.on("response", onResponse);
     p.on("popup", onPopup);
   };
@@ -1951,7 +1964,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     ctx.on("page", onPage);
     ctx.on("request", onRequest);
     ctx.on("requestfinished", onDone);
-    ctx.on("requestfailed", onDone);
+    ctx.on("requestfailed", onFailed);
     ctx.on("response", onResponse);
   }
 
@@ -1962,13 +1975,16 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     while (Date.now() < end && !quiet()) await sleep(50);
   };
   const answered = () => exchanges.some((e) => o.match!(e) && (e.response || e.aborted));
+  /** sent, and still without an answer that was read; an event stream is read to its own bounds instead */
+  const open = () => exchanges.filter((e) => !e.response && !e.aborted && !dead.has(e) && !streamStops.has(e));
   let dropSocketSends: (() => void) | undefined;
   const waitForData = async () => {
     if (o.match) {
       // The op's own request answering is the signal; then a short settle.
       // A page quiet for a few seconds without it is not going to send it (a login wall, a 404 page).
-      while (Date.now() < deadline && !answered() && !(quiet() && Date.now() - lastActivity > MATCH_GRACE_MS))
-        await sleep(50);
+      // One that sent it and has no answer yet is only slow (a busy machine, an API that takes 4 s).
+      const givenUp = () => quiet() && Date.now() - lastActivity > MATCH_GRACE_MS && !open().some(o.match!);
+      while (Date.now() < deadline && !answered() && !givenUp()) await sleep(50);
       await sleep(o.settleMs ?? 300);
       await idle(3000);
       return;
@@ -1982,6 +1998,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
         await sleep(50);
       await idle();
     }
+    while (Date.now() < deadline && o.needs?.(exchanges, open())) await sleep(50);
   };
   /** Wait (bounded) for a challenge interstitial to solve itself; true when a real document replaced it. */
   const outwait = async () => {
@@ -2193,7 +2210,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     for (const from of perPage ? [...own] : [ctx]) {
       from.off("request", onRequest);
       from.off("requestfinished", onDone);
-      from.off("requestfailed", onDone);
+      from.off("requestfailed", onFailed);
       from.off("response", onResponse);
     }
     const lift = async () => {

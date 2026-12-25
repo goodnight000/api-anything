@@ -3,6 +3,14 @@
 Every release is on [npm](https://www.npmjs.com/package/api-anything). Live verification results
 and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md).
 
+## Unreleased
+
+### Fixed
+
+- **Learning on a slow machine or site no longer saves the page in place of its data request.** When that request took more than about 3 s to answer, `add` ended without it and saved the page, and every call then answered `ok` with no data. It now waits for the answer, up to the run's 30 s, and if none is read it saves nothing and says which request went unanswered.
+- `add` refuses `--extract` or `--pick` on a page or text, which they cannot read, instead of saving an operation that always answers `ok` with no data.
+- A browser call or a repair waits for the operation's own request when it takes more than about 3 s to answer.
+
 ## 0.11.0, 2026-12-24
 
 Update to get the deeper versions of sites you already have. An install keeps its own copy of the sites it came with, so Google Maps' reviews and hours, and the repaired Greenhouse and ClinicalTrials.gov, arrive only with this release.

@@ -179,6 +179,60 @@ describe("add: what it refuses to save, and what it doubts", () => {
     assert.equal(loadSite("walled-add"), undefined);
   });
 
+  test("the page is not learned in place of its request whose answer was not read", async () => {
+    // the page's address carries the example too, so it is the one candidate left
+    const unread = async (response?: Exchange["response"]) => {
+      const capture = await captureOf(fx, "/stores?city=Sydney", "/api/stores?city=Sydney");
+      capture.exchanges[1] = { ...capture.exchanges[1]!, response };
+      return capture;
+    };
+    const lost = { status: 200, headers: {}, contentType: "application/json" };
+    const add = (capture: CaptureFile, over: Partial<Parameters<typeof addOperation>[0]> = {}) =>
+      addOperation({
+        site: "unread",
+        op: "near",
+        examples: [{ city: "Sydney" }],
+        from: { capture },
+        response: { extract: "stores" },
+        ...over,
+      });
+    const said = (why: RegExp) => (e: Error) => {
+      assert.match(e.message, /The page sent GET \/api\/stores, but its answer was not read/);
+      assert.match(e.message, why);
+      assert.match(e.message, /Capture the page again/);
+      return true;
+    };
+    await assert.rejects(add(await unread()), said(/none came before the run ended/));
+    await assert.rejects(add(await unread(lost)), said(/the browser gave no body for it/));
+    await assert.rejects(add(await unread(), { response: { pick: ["name"] } }), said(/none came/));
+    // pinned: the op's own request, and nothing was learned about its answer
+    await assert.rejects(add(await unread(), { response: {}, match: { path: "/api/stores" } }), said(/none came/));
+    assert.equal(loadSite("unread"), undefined, "nothing was saved");
+
+    // no recipe says what the answer is, so the page may be it: saved, and the add says what it did not see
+    const r = await add(await unread(), { response: {} });
+    assert.ok(
+      r.warnings.some((w) => /The page sent GET \/api\/stores, but its answer was not read/.test(w)),
+      r.warnings.join(" | "),
+    );
+  });
+
+  test("a recipe for JSON is not saved on a page, where every call would answer ok with no data", async () => {
+    const capture = await captureOf(fx, "/stores?city=Sydney", "/api/stores?city=Sydney");
+    capture.exchanges.pop();
+    await assert.rejects(
+      addOperation({
+        site: "page-only",
+        op: "near",
+        examples: [{ city: "Sydney" }],
+        from: { capture },
+        response: { extract: "stores" },
+      }),
+      /was not saved: --extract and --pick read JSON, and request 1 \(GET \/stores\) answered with a page/,
+    );
+    assert.equal(loadSite("page-only"), undefined);
+  });
+
   test("a sign-in or challenge hint names the page as typed, never a captured request's signed address", async () => {
     const SIG = "X-Amz-Signature=5ec7e75ec7e7";
     // the op's request carries a signed query string; the page typed carries none
@@ -469,6 +523,79 @@ fetch("/api/search?${key}="+encodeURIComponent(p.get("q"))+"&page="+encodeURICom
     assert.match(again.reason ?? "", /stale/);
     assert.ok(between > loads);
     assert.equal(fx.pageLoads, between, "no browser run while stale (the trigger never answered either)");
+  });
+
+  // Longer than a run waits for a page whose requests it knows nothing about (a request open for 3 s is
+  // taken for a long poll), and well inside the run's budget.
+  const SLOW_MS = 8000;
+
+  test("the page's request is learned though its answer comes late, not the page", async () => {
+    let first = true;
+    const { server, base } = await serve((req, res) => {
+      const u = new URL(req.url!, "http://x");
+      if (!u.pathname.startsWith("/api/")) {
+        res.writeHead(200, { "content-type": "text/html" });
+        return void res.end(
+          '<script>fetch("/api/search?q="+new URLSearchParams(location.search).get("q")).then((r) => r.json())</script>',
+        );
+      }
+      const answer = () =>
+        res
+          .writeHead(200, { "content-type": "application/json" })
+          .end(JSON.stringify({ results: [{ q: u.searchParams.get("q") }] }));
+      setTimeout(answer, first ? SLOW_MS : 0);
+      first = false;
+    });
+    servers.push(server);
+    const { operation } = await addOperation({
+      site: "late",
+      op: "search",
+      trigger: { url: `${base}/s?q={q}` },
+      examples: [{ q: "hello" }, { q: "world" }],
+      response: { extract: "results" },
+    });
+    assert.equal(new URL(operation.request.url).pathname, "/api/search");
+    assert.deepEqual((await call("late", "search", { q: "cats" }, fast)).data, [{ q: "cats" }]);
+  });
+
+  test("a tier-3 call waits for its own request's late answer", async () => {
+    const { server, base } = await serve((req, res) => {
+      const u = new URL(req.url!, "http://x");
+      if (u.pathname.startsWith("/api/"))
+        return void setTimeout(
+          () =>
+            res
+              .writeHead(200, { "content-type": "application/json" })
+              .end(JSON.stringify({ data: [{ q: u.searchParams.get("q") }] })),
+          SLOW_MS,
+        );
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end(
+        '<script>fetch("/api/slow?q="+new URLSearchParams(location.search).get("q")).then((r) => r.json())</script>',
+      );
+    });
+    servers.push(server);
+    saveSite(
+      parseSite({
+        name: "slow",
+        baseUrl: base,
+        operations: [
+          {
+            name: "op",
+            readOnly: true,
+            minTier: 3,
+            request: { method: "GET", url: `${base}/api/slow?q=alice`, headers: {} },
+            slots: [{ param: "q", at: ["query:q"] }],
+            params: [{ name: "q", example: "alice" }],
+            match: { method: "GET", path: "/api/slow" },
+            trigger: { url: `${base}/page?q={q}` },
+            response: { extract: "data" },
+          },
+        ],
+      }),
+    );
+    const r = await call("slow", "op", { q: "bob" }, fast);
+    assert.deepEqual([r.ok, r.tier, r.data], [true, 3, [{ q: "bob" }]], JSON.stringify(r));
   });
 
   test("a tier-3 op's heal candidate is validated by replaying it, not by rerunning the site's trigger", async () => {
