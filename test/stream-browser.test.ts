@@ -3,12 +3,10 @@
  * /live/* pages. Their decoding, the classifier and tier 1 are in test/stream.test.ts.
  */
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { browserAvailable, closeBrowser, openBrowser } from "../src/browser.js";
 import { call } from "../src/execute.js";
 import { parseBody } from "../src/extract.js";
@@ -17,29 +15,16 @@ import { loadSession } from "../src/session.js";
 import type { Operation, Site } from "../src/spec.js";
 import { STREAM_MAX_MS } from "../src/stream.js";
 import { vetShared } from "../src/vet.js";
+import { cli } from "./fixture/cli-run.js";
 import { pass } from "./fixture/clock.js";
 import { type Fixture, startFixture } from "./fixture/server.js";
 import { items, putOp, readSite, recipe, specFile, whileItPasses } from "./fixture/streams.js";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-stream-browser-"));
 process.env.API_ANYTHING_HOME = HOME;
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const CLI = join(ROOT, "src", "cli.ts");
 const fast = { minIntervalMs: 0 };
 const noChrome = !browserAvailable() && "no Chromium browser installed";
 after(() => rmSync(HOME, { recursive: true, force: true, maxRetries: 10 }));
-
-/** What `api-anything` prints, run from source. */
-function cli(...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
-  return new Promise((resolve) =>
-    execFile(
-      process.execPath,
-      ["--import", "tsx", CLI, ...args],
-      { cwd: ROOT, env: { ...process.env, API_ANYTHING_HOME: HOME } },
-      (err, stdout, stderr) => resolve({ code: err ? Number(err.code ?? 1) : 0, stdout, stderr }),
-    ),
-  );
-}
 
 describe("a stream learned and called at every tier", { skip: noChrome }, () => {
   let fx: Fixture;
@@ -108,10 +93,10 @@ describe("a stream learned and called at every tier", { skip: noChrome }, () => 
     if (!e?.response) throw new Error(`no stream captured: ${c.exchanges.map((x) => x.request.url).join(", ")}`);
     assert.ok(e.response.body?.includes("alpha one"), JSON.stringify(e.response));
     assert.equal(e.response.truncated, undefined);
-    const read = await cli("inspect", c.id, String(e.id), "--extract", "[*].data.items", "--pick", "name");
+    const read = await cli(HOME, ["inspect", c.id, String(e.id), "--extract", "[*].data.items", "--pick", "name"]);
     assert.equal(read.code, 0, read.stderr);
     assert.deepEqual(JSON.parse(read.stdout).data, [{ name: "alpha one" }, { name: "alpha two" }]);
-    const o = await cli("inspect", c.id, String(e.id), "--outline", "--example", "q=alpha one");
+    const o = await cli(HOME, ["inspect", c.id, String(e.id), "--outline", "--example", "q=alpha one"]);
     assert.equal(o.code, 0, o.stderr);
     assert.match(o.stdout, /items/);
   });

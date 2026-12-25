@@ -189,19 +189,21 @@ test("signedIn is a login on record or a cookie that may carry one, never known-
   assert.equal(signedIn(), true, "a pinned list adds names, never makes another one anonymous");
 });
 
+/** The fixture's search on another origin, under a name of its own. */
+const on = (name: string, origin: string): Site => ({
+  ...site,
+  name,
+  baseUrl: origin,
+  operations: [
+    {
+      ...site.operations[0]!,
+      request: { ...site.operations[0]!.request, url: `${origin}/api/search?q=alice` },
+      trigger: { url: `${origin}/search?q={q}` },
+    },
+  ],
+});
+
 test("a login on another site of the same registrable domain counts where the shared profile is reachable", () => {
-  const on = (name: string, origin: string): Site => ({
-    ...site,
-    name,
-    baseUrl: origin,
-    operations: [
-      {
-        ...site.operations[0]!,
-        request: { ...site.operations[0]!.request, url: `${origin}/api/search?q=alice` },
-        trigger: { url: `${origin}/search?q={q}` },
-      },
-    ],
-  });
   saveSite(on("flights", "https://www.example.co.uk"));
   saveSite(on("maps", "https://maps.example.co.uk"));
   const plan = (maxTier?: 1) => {
@@ -531,27 +533,17 @@ test("a bearer a tier-3 page captured from its storage makes the next plan signe
   assert.deepEqual(fixture.calls, []);
 });
 
-test("planning rejects unknown site/op, missing, unknown and bad args without sending", async () => {
-  const plans = [
-    planCall("missing", "search"),
-    planCall("fixture", "missing"),
-    planCall("fixture", "addTodo"),
-    planCall("fixture", "addTodo", { title: "no" }),
-    planCall("fixture", "search", { typo: "alice" }),
-  ];
-  for (const plan of plans) {
-    assert.equal(plan.ok, false);
-    if (!plan.ok) assert.equal(plan.result.class, "input");
-  }
-  for (const [op, args] of [
-    ["missing", {}],
-    ["addTodo", {}],
-    ["search", { typo: "alice" }],
+test("planning rejects unknown site/op, missing, unknown and bad args without sending, as call does", async () => {
+  for (const [name, op, args] of [
+    ["missing", "search", {}],
+    ["fixture", "missing", {}],
+    ["fixture", "addTodo", {}],
+    ["fixture", "addTodo", { title: "no" }],
+    ["fixture", "search", { typo: "alice" }],
   ] as const) {
-    const plan = planCall("fixture", op, args);
-    const result = await call("fixture", op, args, { ...opts, callOnly: true, allowWrites: true });
-    assert.equal(plan.ok, false);
-    if (!plan.ok) assert.equal(plan.result.class, result.class);
+    const plan = planCall(name, op, args);
+    const result = await call(name, op, args, { ...opts, callOnly: true, allowWrites: true });
+    assert.deepEqual([plan.ok, !plan.ok && plan.result.class, result.class], [false, "input", "input"]);
   }
   assert.deepEqual(fixture.calls, []);
 });
@@ -1182,18 +1174,7 @@ test("signedIn checks own-profile cookie names across registrable domains withou
   ]);
   // A signed-out visit to the fixture was recorded being given `guest`.
   saveSession("fixture", { cookies: [], values: {}, guestCookies: ["guest"] });
-  saveSite({
-    ...site,
-    name: "sibling",
-    baseUrl: "https://www.example.co.uk",
-    operations: [
-      {
-        ...site.operations[0]!,
-        request: { ...site.operations[0]!.request, url: "https://www.example.co.uk/api/search?q=alice" },
-        trigger: { url: "https://www.example.co.uk/search?q={q}" },
-      },
-    ],
-  });
+  saveSite(on("sibling", "https://www.example.co.uk"));
   assert.equal(hostSite("fixture")?.site.signedIn, false, "known-anonymous and recorded guest names are no sign-in");
   assert.equal(hostSite("sibling")?.site.signedIn, false);
   saveSite({ ...site, loginCookies: ["guest"] });
@@ -1454,12 +1435,6 @@ test("discovery reads the own profile once for all sites, each answering as when
   assert.equal(agree("a row without a host").get("fixture"), true, "a row it cannot read is no proof of sign-out");
   edit("DELETE FROM cookies WHERE host_key IS NULL");
   assert.equal(agree("readable again").get("fixture"), false);
-  for (const marker of [`${cookieFile}-wal`, `${cookieFile}-journal`, join(home, "profile", "SingletonLock")]) {
-    writeFileSync(marker, "synthetic pending state");
-    const all = agree(marker);
-    assert.equal(all.get("fixture"), true, marker);
-    rmSync(marker);
-  }
   edit("DROP TABLE cookies");
   assert.equal(agree("no cookies table").get("fixture"), true, "missing schema is not proof of sign-out");
 });

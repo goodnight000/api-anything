@@ -161,12 +161,6 @@ describe("a consent wall at tier 1, cleared once", () => {
     );
   });
 
-  test("the clean call carries the wall", async () => {
-    const op = loadSite("eu-t1")!.site.operations.find((o) => o.name === "api")!;
-    const r = await cleanCall(op, { q: "AMS" }, { site: "eu-t1", ...fast });
-    assert.deepEqual([r.class, r.wall], ["error", "consent"], JSON.stringify(r));
-  });
-
   test("the cookies the consent step set reach tier 1, alone, and keep answering; nothing of them is in the spec", async () => {
     // what a window keeps: the choice, not a sign-in it held already nor a cookie the page's load gave
     const signedIn = cookie("sessionid", "0123456789abcdef");
@@ -200,7 +194,7 @@ describe("a consent wall at tier 1, cleared once", () => {
     const op = loadSite("eu-t1")!.site.operations.find((o) => o.name === "api")!;
     const before = fx.calls.length;
     const r = await cleanCall(op, { q: "AMS" }, { site: "eu-t1", ...fast });
-    assert.equal(r.class, "error");
+    assert.deepEqual([r.class, r.wall], ["error", "consent"], JSON.stringify(r));
     assert.match(r.reason, /cookie-consent page/);
     assert.deepEqual(
       fx.calls.slice(before).map((c) => c.headers.cookie),
@@ -332,26 +326,12 @@ describe("a consent wall at tiers 2 and 3, and learning on it", {
     ] as const)
       test(`a run that ends on a consent address with ${what} is that, not a consent step`, async () => {
         const site = `${kind}-3`;
-        saveSite(
-          parseSite({
-            name: site,
-            baseUrl: fx.url,
-            operations: [
-              {
-                name: "api",
-                readOnly: true,
-                minTier: 3,
-                request: { method: "GET", url: `${fx.url}/api/${kind}/flights?q=AMS`, headers: {} },
-                slots: [{ param: "q", at: ["query:q"] }],
-                params: [{ name: "q", example: "BER" }],
-                trigger: { url: `${fx.url}/${kind}/flights?q={q}` },
-                match: { method: "GET", path: `/api/${kind}/flights` },
-                response: { extract: "flights" },
-              },
-            ],
-          }),
-        );
         const trigger = `${fx.url}/${kind}/flights?q={q}`;
+        saveFlights(site, fx.url, 3, {
+          request: { method: "GET", url: `${fx.url}/api/${kind}/flights?q=AMS`, headers: {} },
+          trigger: { url: trigger },
+          match: { method: "GET", path: `/api/${kind}/flights` },
+        });
         const [r, learned] = await Promise.all([
           call(site, "api", { q: "AMS" }, fast),
           learnSite(

@@ -104,18 +104,12 @@ class FakeServer:
         return self.requests[-1]
 
     def answer(
-        self, method: str, path: str, query: Dict[str, str], headers: Dict[str, str], raw: bytes
+        self, method: str, path: str, query: Dict[str, str], headers: Dict[str, str], body: Any
     ) -> Tuple[int, Any]:
         if method == "GET" and path == "/v1/health":
             return 200, {"ok": True, "version": self.version}
         if headers.get("authorization") != f"Bearer {self.token}":
             return 401, {"ok": False, "error": "unauthorized"}
-        body: Any = None
-        if raw:
-            try:
-                body = json.loads(raw)
-            except ValueError:
-                return 400, {"ok": False, "error": "the body is not JSON"}
         parts = [urllib.parse.unquote(p) for p in path.strip("/").split("/")]
         if method == "GET" and parts == ["v1", "sites"]:
             return 200, [{"name": n, "operations": len(v["operations"])} for n, v in LISTINGS.items()]
@@ -194,18 +188,11 @@ class _Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("content-length") or 0)
         raw = self.rfile.read(length) if length else b""
         headers = {k.lower(): v for k, v in self.headers.items()}
+        body = json.loads(raw) if raw else None
         fake.requests.append(
-            {
-                "method": self.command,
-                "path": split.path,
-                "query": query,
-                "headers": headers,
-                "body": json.loads(raw) if raw else None,
-            }
-            if _is_json(raw)
-            else {"method": self.command, "path": split.path, "query": query, "headers": headers, "body": raw}
+            {"method": self.command, "path": split.path, "query": query, "headers": headers, "body": body}
         )
-        status, payload = fake.answer(self.command, split.path, query, headers, raw)
+        status, payload = fake.answer(self.command, split.path, query, headers, body)
         data = json.dumps(payload).encode()
         self.send_response(status)
         self.send_header("content-type", "application/json")
@@ -218,16 +205,6 @@ class _Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args: Any) -> None:
         pass
-
-
-def _is_json(raw: bytes) -> bool:
-    if not raw:
-        return True
-    try:
-        json.loads(raw)
-        return True
-    except ValueError:
-        return False
 
 
 if __name__ == "__main__":

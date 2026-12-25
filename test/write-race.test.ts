@@ -17,6 +17,8 @@ import { capturePage, profileDir } from "../src/heal.js";
 const skip = !browserAvailable() && !process.env.REQUIRE_BROWSER && "no Chromium browser";
 /** without the fix nearly every round sends one, but it is a race */
 const ROUNDS = 4;
+/** the requests a busy page sends, one a millisecond */
+const BUSY = 600;
 
 describe("two guarded runs at once", { skip }, () => {
   const home = mkdtempSync(join(tmpdir(), "aa-write-race-"));
@@ -37,6 +39,24 @@ describe("two guarded runs at once", { skip }, () => {
       const url = new URL(req.url!, "http://x");
       if (url.pathname === "/item") sent.push(`${req.method} ${url.searchParams.get("id")}`);
       if (url.pathname === "/late") return void setTimeout(() => res.end("{}"), 1500);
+      if (url.pathname.startsWith("/busy/")) return void res.end(JSON.stringify({ path: url.pathname }));
+      if (url.pathname === "/moved") return void res.writeHead(302, { location: "/one" }).end();
+      if (url.pathname === "/one") {
+        res.writeHead(200, { "content-type": "text/html" });
+        return void res.end(`<script>fetch("/busy/0")</script>`);
+      }
+      if (url.pathname === "/deletes") {
+        res.writeHead(200, { "content-type": "text/html" });
+        return void res.end(
+          `<script>fetch(new URLSearchParams(location.search).get("to"), { method: "DELETE" }).catch(() => {})</script>`,
+        );
+      }
+      if (url.pathname === "/busy") {
+        res.writeHead(200, { "content-type": "text/html" });
+        return void res.end(
+          `<script>let i = 0; const t = setInterval(() => { fetch("/busy/" + i); if (++i === ${BUSY}) clearInterval(t); }, 1)</script>`,
+        );
+      }
       if (url.pathname === "/slow") {
         res.setHeader("content-type", "text/html");
         return void res.end("<script>fetch('/late')</script>");
@@ -100,6 +120,82 @@ describe("two guarded runs at once", { skip }, () => {
       }
       // a page still closing fails this too; the handler is gone all the same
       await ctx.unroute("**/*", count).catch(() => {});
+    }
+  });
+
+  // Playwright never reports some of them: the server had the request, the capture did not
+  test("a run with no guard records everything its page sends while guarded runs come and go beside it", async () => {
+    const reading = capturePage({ url: `${base}/busy` });
+    const ctx = await openBrowser({ profileDir: profileDir() });
+    let over = false;
+    void reading.finally(() => (over = true)).catch(() => {});
+    const passOn = (route: Route) => route.fallback();
+    while (!over) {
+      await routeAll(ctx, passOn);
+      await new Promise((r) => setTimeout(r, 15));
+      await ctx.unroute("**/*", passOn).catch(() => {});
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    const [page, ...rest] = (await reading).exchanges;
+    assert.equal(page!.request.url, `${base}/busy`);
+    const recorded = rest.map((e) => {
+      const path = new URL(e.request.url).pathname;
+      return `${path} ${e.response?.status} ${e.response?.body === `{"path":"${path}"}`} ${e.request.headers.accept}`;
+    });
+    assert.deepEqual(
+      recorded.sort(),
+      Array.from({ length: BUSY }, (_, i) => `/busy/${i} 200 true */*`).sort(),
+      "each once, with its answer",
+    );
+  });
+
+  test("a run with no guard has the page itself, before what the page sent, though routing goes on as it loads", async () => {
+    const ctx = await openBrowser({ profileDir: profileDir() });
+    const passOn = (route: Route) => route.fallback();
+    let over = false;
+    const switching = (async () => {
+      while (!over) {
+        await routeAll(ctx, passOn);
+        await ctx.unroute("**/*", passOn).catch(() => {});
+      }
+    })();
+    try {
+      for (let i = 0; i < 8; i++) {
+        const moved = i % 2 === 1;
+        const { exchanges, wait } = await capturePage({ url: `${base}/${moved ? "moved" : "one"}` });
+        if (moved) assert.equal(exchanges[0]!.request.url, `${base}/moved`);
+        assert.deepEqual(
+          exchanges
+            .slice(moved ? 1 : 0)
+            .map((e) => [e.id, e.resourceType, e.response?.status, (e.response?.body ?? "").slice(0, 9)]),
+          [
+            [moved ? 2 : 1, "document", 200, "<script>f"],
+            [moved ? 3 : 2, "fetch", 200, '{"path":"'],
+          ],
+        );
+        assert.equal(wait?.status, 200);
+      }
+    } finally {
+      over = true;
+      await switching;
+    }
+  });
+
+  // With a route on, Playwright answers every preflight itself, and what the site refuses would be sent
+  test("a run with no guard leaves a preflight to the site, which refuses the write", async () => {
+    await closeBrowser();
+    const asked: string[] = [];
+    const api = createServer((req, res) => {
+      asked.push(req.method!);
+      res.writeHead(403).end();
+    });
+    await new Promise<void>((r) => api.listen(0, "127.0.0.1", r));
+    try {
+      const to = `http://127.0.0.1:${(api.address() as AddressInfo).port}/item`;
+      await capturePage({ url: `${base}/deletes?to=${encodeURIComponent(to)}` });
+      assert.deepEqual(asked, ["OPTIONS"]);
+    } finally {
+      api.close();
     }
   });
 

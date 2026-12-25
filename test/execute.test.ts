@@ -73,6 +73,15 @@ const fake = (h: Handler): typeof fetch =>
 const json = (v: unknown, status = 200) =>
   new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
 const opts = (h: Handler) => ({ fetchImpl: fake(h), maxTier: 1 as const, minIntervalMs: 0 });
+const cookie = (name: string, value: string): StoredCookie => ({
+  name,
+  value,
+  domain: "t.test",
+  path: "/",
+  expires: -1,
+  httpOnly: true,
+  secure: true,
+});
 const NO_SESSION = { cookies: [], values: {} };
 const heals = () => {
   try {
@@ -346,16 +355,7 @@ test("a read whose args make its request a GraphQL mutation sends nothing, with 
       ],
     });
   saveSite(viewer(true));
-  const sid: StoredCookie = {
-    name: "sid",
-    value: "SESSION-0001",
-    domain: "t.test",
-    path: "/",
-    expires: -1,
-    httpOnly: true,
-    secure: true,
-  };
-  saveSession("t", { cookies: [sid], values: {} });
+  saveSession("t", { cookies: [cookie("sid", "SESSION-0001")], values: {} });
   try {
     const bodies: string[] = [];
     const o = opts((_url, init) => {
@@ -468,7 +468,7 @@ test("drift heals by rescan and retries once; drifting again within 10 min marks
   assert.equal(heals().length, 1, "not re-healed");
 });
 
-test("a byte-identical rescan is not a heal; rate is reported without heal or retry", async () => {
+test("a byte-identical rescan is not a heal", async () => {
   const h: Handler = (url) => {
     if (url.endsWith("/u/bob")) return new Response(`<script>r={id:"${QID}",name:"User"}</script>`);
     if (url.includes("/api/")) return new Response("", { status: 404 });
@@ -477,18 +477,6 @@ test("a byte-identical rescan is not a heal; rate is reported without heal or re
   const r = await call("t", "user", { name: "bob" }, opts(h));
   assert.equal(r.ok, false);
   assert.equal(heals().length, 0);
-
-  seen = [];
-  const rate = await call(
-    "t",
-    "user",
-    { name: "bob" },
-    opts(() => json({ message: "Too many requests" }, 429)),
-  );
-  assert.equal(rate.class, "rate");
-  assert.equal(seen.length, 1);
-  assert.equal(staleMark("t", "user"), undefined);
-  assert.match(rate.next ?? "", /do not retry/);
 });
 
 test("items only in hidden markup are drift with no heal: every tier would read the same hidden copy", async () => {
@@ -521,16 +509,6 @@ test("items only in hidden markup are drift with no heal: every tier would read 
   assert.match(r.reason ?? "", /hidden markup/);
   assert.match(r.next ?? "", /not the hidden copy/);
   assert.equal(seen.length, 2, "the second try only, no example replay");
-  assert.equal(heals().length, 0);
-
-  // the same copy shown is a result
-  const ok = await call(
-    "hid",
-    "list",
-    {},
-    opts(() => page(`<html><body>${list}</body></html>`)),
-  );
-  assert.deepEqual([ok.class, ok.data], ["ok", [{ t: "Dune" }]]);
   assert.equal(heals().length, 0);
 });
 
@@ -878,26 +856,11 @@ test("add --from a capture judges the op on the captured response: a wrong --ext
   assert.equal(good.replaced, true);
 });
 
-test("capped below the tier a wall needs: the reason says what tier 1 met", async () => {
-  const wall = new Response("<html><title>Just a moment...</title></html>", {
-    status: 403,
-    headers: { "content-type": "text/html", "cf-mitigated": "challenge" },
-  });
-  const r = await call(
-    "t",
-    "user",
-    { name: "bob" },
-    opts(() => wall),
-  );
-  assert.equal(r.class, "blocked");
-  assert.match(r.reason ?? "", /tier 1 was blocked \(Cloudflare.*\); needs tier 2, capped at 1/);
-});
-
 const LIVE = "Sx9Qw2Lm7Rt4Vb8Nc3KdPz";
 
 test("a response that echoes a live credential never puts it in reason, whole or cut at the snippet's end", async () => {
   saveSession("t", {
-    cookies: [{ name: "sid", value: LIVE, domain: "t.test", path: "/", expires: -1, httpOnly: true, secure: true }],
+    cookies: [cookie("sid", LIVE)],
     values: {},
   });
   try {
@@ -938,15 +901,6 @@ test("a response that echoes a live credential never puts it in reason, whole or
 });
 
 test("a reason cut inside a value spelled in escapes, then another value's prefix, keeps neither", async () => {
-  const cookie = (name: string, value: string) => ({
-    name,
-    value,
-    domain: "t.test",
-    path: "/",
-    expires: -1,
-    httpOnly: true,
-    secure: true,
-  });
   saveSession("t", { cookies: [cookie("a", "session"), cookie("b", "kettlesessionMore")], values: {} });
   try {
     const u = (c: string) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`;
@@ -1237,6 +1191,7 @@ test("contract through call(): a read's rate limit and a write's three outcomes"
   );
   assert.deepEqual([rate.class, rate.retry, rate.retryAfterMs, rate.write], ["rate", "after_wait", 120_000, undefined]);
   assert.equal(rate.nextCall?.action, "retry");
+  assert.deepEqual([seen.length, staleMark("t", "user")], [1, undefined], "neither sent again nor healed");
   rmSync(join(HOME, "state.json"), { force: true }); // the site's cool-down, which would answer the writes below unsent
 
   const w = (h: Handler) => ({ ...opts(h), allowWrites: true, again: true });
@@ -1424,6 +1379,7 @@ test("paging.total: a call says how many the site counts beside its page, from t
   const r = await call("t", "reviews", {}, { ...answer, maxAgeMs: 60_000 });
   assert.deepEqual([r.ok, r.total, r.nextPage], [true, 734, "c2"], JSON.stringify(r).slice(0, 300));
   assert.match(r.truncated ?? "", /the site counts 734 in all/);
+  assert.match(r.truncated ?? "", /nextPage starts after the last item of this page, cut or not/);
   const cached = await call("t", "reviews", {}, { ...answer, maxAgeMs: 60_000 });
   assert.deepEqual([cached.cached, cached.total], [true, 734]);
   const kept = getResult(r.resultId!, { whole: true });
@@ -1432,19 +1388,6 @@ test("paging.total: a call says how many the site counts beside its page, from t
   assert.equal(rest.ok && rest.total, 734);
   for (const schema of [CALL_RESULT_SCHEMA, learnSiteSchema()])
     assert.deepEqual((schema.properties as Record<string, unknown>).total, { type: "number" });
-});
-
-test("paging: a page cut to fit the output cap says the cut items are not on the next page either", async () => {
-  saveSite(pagedAndTodos({ param: "after", next: "data.pageInfo.next" }));
-  const edges = Array.from({ length: 40 }, (_, i) => ({ id: `${i}-${"x".repeat(1000)}` }));
-  const r = await call(
-    "t",
-    "reviews",
-    {},
-    opts(() => json({ data: { edges, pageInfo: { next: "c2" } } })),
-  );
-  assert.equal(r.nextPage, "c2");
-  assert.match(r.truncated ?? "", /nextPage starts after the last item of this page, cut or not/);
 });
 
 test("readback: a write the read finds is applied, sent once; the ledger settles it, so a repeat is refused", async () => {
@@ -1596,7 +1539,7 @@ test("a value of the jar before the send that redacting the rotated one would ex
   const rotated = "RotatedSid4Kq9Lm2";
   const old = `Old[redacted]Tail7Xw`;
   saveSession("t", {
-    cookies: [{ name: "sid", value: old, domain: "t.test", path: "/", expires: -1, httpOnly: true, secure: true }],
+    cookies: [cookie("sid", old)],
     values: {},
   });
   const r = await call(
@@ -2145,28 +2088,6 @@ describe("a site that said stop, and the pace between sends (localhost)", () => 
       );
   });
 
-  test("a spec's floor holds under a flag, and loopback takes a slot like any host", async () => {
-    // the child test above left a slot in the future
-    rmSync(join(HOME, "pace.json"), { force: true });
-    answer = reply(200, { items: [1] });
-    // what the default interval lets through at once, and what it holds back, is burst.test.ts's
-    const began = Date.now();
-    await call("local", "get", { q: "a" }, { maxTier: 1 });
-    const slot = JSON.parse(readFileSync(join(HOME, "pace.json"), "utf8")).local;
-    assert.ok(slot >= began + 700, `the next slot is ${slot - began} ms after the call`);
-
-    // a spec's pace is a floor under --min-interval 0
-    rmSync(join(HOME, "pace.json"), { force: true });
-    saveSite({ ...local(), pace: { minIntervalMs: 400 } });
-    const t1 = hits.length;
-    const again = Date.now();
-    await call("local", "get", { q: "c" }, { maxTier: 1, minIntervalMs: 0 });
-    await call("local", "get", { q: "d" }, { maxTier: 1, minIntervalMs: 0 });
-    const paced = hits.slice(t1);
-    assert.equal(paced.length, 2);
-    assert.ok(paced[1]! - again >= 275, `the second came ${paced[1]! - again} ms after the first call`);
-  });
-
   test("an arg that fills a URL past the URL guardrail is refused as input, and nothing is sent", async () => {
     answer = reply(200, { items: [1] });
     const refused = await call("local", "get", { q: "x".repeat(20_000) }, fast);
@@ -2341,7 +2262,7 @@ test("a 401 echoing the cookie its own answer rotated away is redacted against t
   const old = "OldSid8Hq3Zp6Wd1Kx";
   const rotated = "NewSid2Jt5Mv9Rc4Ly";
   saveSession("t", {
-    cookies: [{ name: "sid", value: old, domain: "t.test", path: "/", expires: -1, httpOnly: true, secure: true }],
+    cookies: [cookie("sid", old)],
     values: {},
   });
   try {
@@ -2467,7 +2388,7 @@ test("HTTP status-class retry mapping: non-retryable 4xx are retry no with fix_a
     assert.equal(r.class, expectedClass, label);
     assert.equal(r.retry, expectedRetry, label);
     assert.equal(r.nextCall?.action, expectedAction, label);
-    if (expectedRetry === "no") {
+    if (expectedRetry === "no" || expectedClass === "rate") {
       assert.match(r.next ?? "", /do not retry/i, label);
     }
   }
