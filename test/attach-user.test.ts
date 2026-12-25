@@ -341,8 +341,8 @@ describe("the user's own context of a running Chromium", { skip: !BIN && "no Chr
 
   before(async () => {
     fx = await startFixture();
-    port = await freePort();
-    user = await startUserBrowser(BIN!, port, `${fx.url}/list`);
+    user = await startUserBrowser(BIN!, `${fx.url}/list`);
+    port = user.port;
     [tab] = await userTabs(port);
     me = await userTab(port, tab.id);
     await me.send("Page.enable");

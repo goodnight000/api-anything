@@ -26,9 +26,10 @@ export const items = (word: string) => [
 export const recipe = { extract: "[*].data.items", pick: ["name", "rank"] };
 
 /**
- * `p`, which reads the stream at `path`, with `step` more of the reader's time passed for every 300 ms from
+ * `p`, which reads the stream at `path`, with `step` more of the reader's time passed for every 700 ms from
  * the moment the stream is asked for. Its ticks and heartbeats keep real time and fall between the steps, so
- * a bound is reached as it is in real time: step by step, with the stream going on.
+ * a bound is reached as it is in real time: step by step, with the stream going on. A step of 1 s leaves a
+ * browser that stands still a second to go on before 3 s without an event have passed.
  */
 export async function whileItPasses<T>(
   fx: Fixture,
@@ -45,6 +46,6 @@ export async function whileItPasses<T>(
   const before = fx.calls.length;
   const asked = () => fx.calls.slice(before).some((c) => c.path.startsWith(path));
   while (!settled && !asked()) await sleep(20);
-  for (await sleep(300); !settled; await sleep(300)) await skip(step);
+  for (await sleep(700); !settled; await sleep(700)) await skip(step);
   return done;
 }

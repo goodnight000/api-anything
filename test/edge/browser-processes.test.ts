@@ -82,13 +82,23 @@ function cli(
 
 /** A step that keeps a capture running, so a signal lands mid-capture. */
 const BUSY = JSON.stringify([{ action: "wait", ms: 20_000 }]);
-/** How long a capture may take to ask for its page: a new Windows machine's first ones took 23 to 33 s in all. */
-const STARTED_MS = process.platform === "win32" ? 60_000 : 15_000;
+/**
+ * How long a capture may take to ask for its page. It only ends a wait for something that never comes: beside
+ * other files that start their first Chrome, a capture took 23 to 33 s on Windows, and over 15 s on Linux.
+ */
+const STARTED_MS = 60_000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until(fn: () => boolean, ms: number): Promise<boolean> {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (fn()) return true;
   return fn();
+}
+/** Waits for a capture to ask for `path`, which proves it is under way; one that ends before that says why. */
+async function started(fx: EdgeFixture, path: string, running: Promise<Run>): Promise<void> {
+  let ended: Run | undefined;
+  void running.then((r) => (ended = r));
+  await until(() => !!ended || fx.calls.includes(path), STARTED_MS);
+  assert.ok(fx.calls.includes(path), `capture never started: ${JSON.stringify(ended ?? "still running")}`);
 }
 /** Chrome processes launched on this home's profile. */
 const chromes = (home: string) => processesNaming(join(home, "profile")).length;
@@ -166,10 +176,10 @@ describe("two processes sharing the Chrome profile; signals and zombies", {
     // a wait step keeps the capture busy (the SSE page alone no longer holds a capture open)
     const running = cli(home, ["capture", `${fx.url}/sse-page?name=sigint`, "--steps", BUSY], {
       onSpawn: (p) => (pid = p),
-      killAfterMs: 30_000,
+      killAfterMs: STARTED_MS + 15_000,
     });
     // Chrome can appear before Playwright installs its signal handlers; the page request proves capture started.
-    assert.ok(await until(() => fx.calls.includes("/sse-page?name=sigint"), 15_000), "capture never started");
+    await started(fx, "/sse-page?name=sigint", running);
     process.kill(pid, "SIGINT");
     const r = await running;
     assert.equal(r.code, 130, `signal: ${r.signal}; stderr: ${r.stderr}`);
@@ -184,7 +194,7 @@ describe("two processes sharing the Chrome profile; signals and zombies", {
       onSpawn: (p) => (pid = p),
       killAfterMs: STARTED_MS + 15_000,
     });
-    assert.ok(await until(() => fx.calls.includes("/sse-page?name=sigkill"), STARTED_MS), "capture never started");
+    await started(fx, "/sse-page?name=sigkill", running);
     process.kill(pid, "SIGKILL");
     await running;
     assert.ok(await noChromes(home, 5000), "orphaned Chrome processes on the profile");
@@ -206,9 +216,9 @@ describe("two processes sharing the Chrome profile; signals and zombies", {
     // a wait step keeps the capture busy (the SSE page alone no longer holds a capture open)
     const running = cli(home, ["capture", `${fx.url}/sse-page?name=sigterm`, "--steps", BUSY], {
       onSpawn: (p) => (pid = p),
-      killAfterMs: 40_000,
+      killAfterMs: STARTED_MS + 15_000,
     });
-    assert.ok(await until(() => fx.calls.includes("/sse-page?name=sigterm"), 15_000), "capture never started");
+    await started(fx, "/sse-page?name=sigterm", running);
     const t0 = Date.now();
     process.kill(pid, "SIGTERM");
     const r = await running;

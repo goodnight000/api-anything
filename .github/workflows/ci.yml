@@ -5,8 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# A pull request's newer commit stops the run of the one before. A commit on main always gets its whole
+# run, in a group of its own: in a shared one, even without cancelling, a second waiting run replaces the first.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -54,12 +56,16 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
+      # A new machine's first Chrome can take over 30 s to start beside the test files that wait for it.
+      - run: >-
+          node -e "require('playwright-core').chromium.launch({ channel: 'chrome', timeout: 120000 }).then((b) => b.close())"
       # The browser tests drive the runner's installed Google Chrome; login opens a visible window.
       # REQUIRE_BROWSER=1 fails the run when no browser is found, where the browser tests would skip.
       # Most of a browser test is waiting, so more files run at once than the runner has cores. Node reads
       # its options only before the files, so `npm test -- --test-shard` would run every file in every shard.
+      # The spec reporter ends a log with the tests that failed; Node 22 would write TAP, which does not.
       - run: >-
-          xvfb-run -a node --import tsx --test --test-concurrency=6 --test-shard=${{ matrix.shard }}/4
+          xvfb-run -a node --import tsx --test --test-reporter=spec --test-concurrency=6 --test-shard=${{ matrix.shard }}/4
           "test/*.test.ts" "test/edge/*.test.ts" "registry/test/*.test.ts"
         env:
           REQUIRE_BROWSER: "1"
@@ -81,12 +87,14 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      # a new machine's first Chrome can take over 30 s to start beside four test files that wait for it
+      # as on Linux
       - run: >-
           node -e "require('playwright-core').chromium.launch({ channel: 'chrome', timeout: 120000 }).then((b) => b.close())"
       - run: >-
-          node --import tsx --test --test-shard=${{ matrix.shard }}/5
+          node --import tsx --test --test-reporter=spec --test-shard=${{ matrix.shard }}/5
           "test/*.test.ts" "test/edge/*.test.ts" "registry/test/*.test.ts"
+        env:
+          REQUIRE_BROWSER: "1"
       - run: npm run smoke:pack
         if: ${{ !cancelled() && matrix.shard == 1 }}
 

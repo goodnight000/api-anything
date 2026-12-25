@@ -4,12 +4,13 @@
  */
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer as createNet } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 
+/** A port nothing listened on a moment ago. Another test file may take it at any time: only for an address with no browser. */
 export async function freePort(): Promise<number> {
   const s = createNet();
   await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
@@ -26,12 +27,13 @@ export interface UserBrowser {
   port: number;
   dir: string;
 }
-export async function startUserBrowser(bin: string, port: number, url: string): Promise<UserBrowser> {
+/** Chrome picks the port itself, unless `at` names the one a browser that ended had: one picked here could be taken meanwhile. */
+export async function startUserBrowser(bin: string, url: string, at = 0): Promise<UserBrowser> {
   const dir = mkdtempSync(join(tmpdir(), "api-anything-attach-user-"));
   const proc = spawn(
     bin,
     [
-      `--remote-debugging-port=${port}`,
+      `--remote-debugging-port=${at}`,
       `--user-data-dir=${dir}`,
       "--no-first-run",
       "--no-default-browser-check",
@@ -42,11 +44,17 @@ export async function startUserBrowser(bin: string, port: number, url: string): 
       url,
     ],
     // a process group of its own, so stopping it stops its helper processes too
-    { stdio: "ignore", detached: true },
+    { stdio: ["ignore", "ignore", "pipe"], detached: true },
   );
+  let said = "";
+  proc.stderr!.setEncoding("utf8").on("data", (s: string) => {
+    said = (said + s).slice(-2000);
+  });
+  let port = at;
   for (const end = Date.now() + 20_000; Date.now() < end; ) {
-    if (proc.exitCode !== null) throw new Error(`the browser exited with ${proc.exitCode}`);
+    if (proc.exitCode !== null) throw new Error(`the browser exited with ${proc.exitCode}: ${said}`);
     try {
+      port ||= Number(readFileSync(join(dir, "DevToolsActivePort"), "utf8").split("\n")[0]);
       if ((await fetch(`http://127.0.0.1:${port}/json/version`)).ok && (await userTabs(port)).length)
         return { proc, port, dir };
     } catch {
@@ -55,7 +63,7 @@ export async function startUserBrowser(bin: string, port: number, url: string): 
     await sleep(100);
   }
   kill(proc);
-  throw new Error("the browser did not open its DevTools port");
+  throw new Error(`the browser did not open its DevTools port (${port || "none written"}): ${said}`);
 }
 /** The browser and every helper process it started (a killed browser's orphaned helpers keep writing to its profile). */
 function kill(proc: ChildProcess): void {
