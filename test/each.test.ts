@@ -242,6 +242,32 @@ describe("call_batch", () => {
     }
   });
 
+  test("each: where, sort and limit choose from all the rows, a record being one of them", async () => {
+    const fx = await startFixture();
+    try {
+      site("each", fx.url);
+      const tools = createToolset();
+      const run = async (view: object) => {
+        const items = [{ site: "each", op: "user", each: { name: ["ann", "bob", "cat", "anton"] }, view }];
+        const r = await tools.run("call_batch", { items });
+        return JSON.parse(r.content[0]!.text).results[0];
+      };
+      const an = await run({ where: [{ field: "name", op: "contains", value: "an" }] });
+      assert.deepEqual([an.ok, an.data.map((x: { name: string }) => x.name)], [true, ["ann", "anton"]]);
+      assert.deepEqual([an.filtered.matched, an.filtered.read], [2, 4]);
+      const last = await run({ sort: "-name", limit: 2 });
+      assert.deepEqual(
+        last.data.map((x: { name: string }) => x.name),
+        ["cat", "bob"],
+      );
+      const typo = await run({ where: [{ field: "nmae", op: "eq", value: "ann" }] });
+      assert.deepEqual([typo.data, typo.filtered.noSuchField], [[], ["nmae"]]);
+      assert.match(typo.filtered.note, /no answer has nmae/);
+    } finally {
+      await fx.close();
+    }
+  });
+
   test("list_operations says a field's type when it is known, and nothing when it is not", async () => {
     site("each", "https://each.example");
     const r = JSON.parse((await createToolset().run("list_operations", { site: "each" })).content[0]!.text);

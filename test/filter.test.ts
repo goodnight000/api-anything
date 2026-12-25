@@ -237,7 +237,11 @@ describe("what is not a filter of this answer", () => {
     assert.deepEqual(ids(roles, { where: [{ field, op: "contains", value: "london" }] }), [1, 2]);
     assert.deepEqual(ids(roles, { where: [{ field, op: "not_contains", value: "london" }] }), [3, 4]);
     assert.deepEqual(ids(roles, { where: [{ field, op: "exists", value: false }] }), [5]);
-    assert.match(problem(roles, { where: [{ field: ["at", "als"], op: "eq", value: "x" }] }), /no item has "als"/);
+    // one alternative nobody has is said beside what the others found; none of them there is a mistake
+    const some = filterAnswer(roles, { where: [{ field: ["at", "als"], op: "eq", value: "london" }] });
+    assert.ok("filtered" in some);
+    assert.deepEqual([some.filtered!.matched, some.filtered!.noSuchField], [1, ["als"]]);
+    assert.match(problem(roles, { where: [{ field: ["att", "als"], op: "eq", value: "x" }] }), /no item has "att"/);
     // a list that is empty on every item is a field with no value, not a wrong name
     const none = roles.map((r) => ({ ...r, also: [] }));
     assert.deepEqual(ids(none, { where: [{ field, op: "contains", value: "london" }] }), [1]);

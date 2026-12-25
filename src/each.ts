@@ -4,6 +4,7 @@
  * and one table instead of thirty of both. Pure: the calls are `callReads`'.
  */
 import type { BatchItem, BatchResult } from "./batch.js";
+import { filterAnswer } from "./filter.js";
 
 /** The most calls one batch makes, its `each` values counted. */
 export const EACH_MAX = 100;
@@ -33,11 +34,35 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const rowsOf = (data: unknown): Rows =>
   Array.isArray(data) ? data.map((x) => (isRecord(x) ? x : { value: x })) : [isRecord(data) ? data : { value: data }];
 
+/** What `view.where` chose, over every answer; a field that none of them has is said, since it may be misspelled. */
+function filteredOf(results: BatchResult[]): Pick<BatchResult, "filtered"> {
+  const notes = results.flatMap((r) => (r.ok && r.filtered ? [r.filtered] : []));
+  if (!notes.length) return {};
+  const sum = (k: "matched" | "read") => notes.reduce((n, f) => n + f[k], 0);
+  const nobodys = (notes[0]!.noSuchField ?? []).filter((path) => notes.every((f) => f.noSuchField?.includes(path)));
+  const pageOnly = notes.some((f) => f.pageOnly);
+  const note = [
+    `${sum("matched")} of the ${sum("read")} items read matched`,
+    nobodys.length ? `no answer has ${nobodys.join(", ")}: check the name against the op's returns` : "",
+    pageOnly ? "some lists have more pages, which were not searched (partial)" : "",
+  ];
+  return {
+    filtered: {
+      matched: sum("matched"),
+      read: sum("read"),
+      ...(nobodys.length ? { noSuchField: nobodys } : {}),
+      ...(pageOnly ? { pageOnly: true as const } : {}),
+      note: note.filter(Boolean).join("; "),
+    },
+  };
+}
+
 /**
  * The answers of an `each` item as one: `data` is every value's rows with the value under the param's name
  * (`<param>Arg` when the rows have a field of that name that says something else). What did not answer is
  * in `failed`, and a value whose own list was cut or has more pages is in `partial`, so nothing is left out
- * unsaid. Rows past the size cap are dropped by whole values, listed in `omitted`.
+ * unsaid. Rows past the size cap are dropped by whole values, listed in `omitted`. `view.where` has chosen each
+ * answer's rows already; `sort` and `limit` are over all of them, so they are applied again here.
  */
 export function combine(
   id: string | number,
@@ -89,6 +114,17 @@ export function combine(
       });
   }
   const healed = results.find((r) => r.healed);
+  const { sort, limit } = item.view ?? {};
+  // a value's own first n hold the first n of all; the rows of an answer with no list had nothing to be cut from
+  const all = data.length ? filterAnswer(data, { sort, limit }) : { value: data };
+  if ("problem" in all)
+    return {
+      ...{ id, site: item.site, op: item.op, ok: false, class: "input" as const, ms: 0 },
+      reason: `${all.problem}; sort orders every value's rows together, so fields must include its field`,
+      retry: "after_fix",
+      next: "add the sort field to view.fields, then send this item again",
+      nextCall: { action: "fix_args" },
+    };
   const ok = !failed.length;
   return {
     id,
@@ -96,9 +132,10 @@ export function combine(
     op: item.op,
     ok,
     class: results.find((r) => !r.ok)?.class ?? "ok",
-    data,
+    data: all.value,
     ms: Math.max(0, ...results.map((r) => r.ms)),
     ...(healed ? { healed: true, heal: healed.heal } : {}),
+    ...filteredOf(results),
     ...(failed.length ? { failed } : {}),
     ...(partial.length ? { partial } : {}),
     ...(omitted.length

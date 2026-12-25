@@ -52,6 +52,8 @@ export interface BatchOptions
   concurrency?: number;
   /** How many signed-out reads of one site run at once (`readsTogether`), `minIntervalMs` unset: default 1; at most 6. */
   siteWidth?: number;
+  /** whether item `index` is one value of an `each`: its record is a row to `view.where` (each.ts) */
+  oneRow?: (index: number) => boolean;
   /** Default 200; may only lower the cap. The whole batch is checked before any call. */
   maxItems?: number;
 }
@@ -113,7 +115,9 @@ export async function* callReads(items: readonly BatchItem[], opts: BatchOptions
         watch: opts.watch,
         minIntervalMs: opts.minIntervalMs,
         filesDir: opts.filesDir,
-        ...(parsed.data.view ? { view: parsed.data.view as ResultView } : {}),
+        ...(parsed.data.view
+          ? { view: { ...(parsed.data.view as ResultView), ...(opts.oneRow?.(item.index) ? { oneRow: true } : {}) } }
+          : {}),
         allowWrites: false,
       });
       return {

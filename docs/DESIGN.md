@@ -3570,7 +3570,8 @@ independent alternative.
     (`each.ts`, `{param: [value, ...]}`) is that read once per value, at most 100 calls in a batch. Its result
     is one list of every value's rows, the value under the param's name (`<param>Arg` when the rows' own field
     of that name says something else), with `failed`, `partial` (cut, or with more pages) and `omitted` (past
-    the size cap) naming the values they are about. An agent writes and reads every item it sends: thirty
+    the size cap) naming the values they are about. `view.where` treats an answer that is one record as one row,
+    and `sort` and `limit` are over every value's rows. An agent writes and reads every item it sends: thirty
     npm look-ups cost 7,400 characters of input as items and 450 as one `each`. It does not combine with
     `changes`, which compares one call's answers. A server with `permits` runs one call of a site at a time. It has read-only, idempotent, non-destructive, open-world hints even on a
     writes-enabled server. Each item's data uses `asTable`, and its `next`/`nextCall` use MCP

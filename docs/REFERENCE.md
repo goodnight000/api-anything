@@ -952,7 +952,8 @@ MCP and the library take the same as data, in `view`:
 - The answer has `filtered`: `matched` of the `read` items, `shown` when `limit` left some out,
   `notCompared`, `unsorted`, and `pageOnly` when other pages of the list were not searched. `note` says it in
   a sentence. An export's summary has it too.
-- A field no item has is `input` and names the fields there are. An object with exactly one list in it is
+- A field no item has is `input` and names the fields there are; when it is one of several in a condition's
+  `field` list, the others are searched and `filtered.noSuchField` names it. An object with exactly one list in it is
   filtered there (`filtered.list`); any other answer that is not a list is `input`. The answer is kept, so
   `result` with a corrected filter needs no request.
 - `batch` takes `--where` and `--sort` for every line; a line's own `view` wins, key by key. Its `--limit`

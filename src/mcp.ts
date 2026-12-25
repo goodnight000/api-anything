@@ -1174,7 +1174,7 @@ export function createToolset({
     "call_batch",
     {
       description:
-        `Call many reads of installed sites at once: use it, not repeated call_operation, for the same read of several things. Use list_operations first (it pulls missing sites); check each site's domain is the one the user means. Takes up to 20 items {id?, site, op, args?, each?, view?}. For one read of many values write one item with each {param: [value, ...]} (args holds the params they share), never an item per value: its data is one list of every value's rows, each row with its value under the param's name; failed says which values did not answer and why, partial which were cut or have further pages, omitted which were left out for size. At most ${EACH_MAX} calls in all. Missing ids are 1-based positions; an item's view shapes and filters its answer as call_operation's does. Returns {ok, results: [{id, site, op, ...}]} in order, each result as call_operation answers it. A failure does not stop the others. Writes are not batched. concurrency is how many sites run at once (default 4). maxAgeMs, changes and changesOnly apply to every item without each. ` +
+        `Call many reads of installed sites at once: use it, not repeated call_operation, for the same read of several things. Use list_operations first (it pulls missing sites); check each site's domain is the one the user means. Takes up to 20 items {id?, site, op, args?, each?, view?}. For one read of many values write one item with each {param: [value, ...]} (args holds the params they share), never an item per value: its data is one list of every value's rows, each row with its value under the param's name; failed says which values did not answer and why, partial which were cut or have further pages, omitted which were left out for size. At most ${EACH_MAX} calls in all. Missing ids are 1-based positions; an item's view {where, sort, limit, fields} picks and shapes its rows as call_operation's does. Returns {ok, results: [{id, site, op, ...}]} in order, each result as call_operation answers it. A failure does not stop the others. Writes are not batched. concurrency is how many sites run at once (default 4). maxAgeMs, changes and changesOnly apply to every item without each. ` +
         UNTRUSTED_NOTE,
       inputSchema: INPUT.callBatch,
       outputSchema: OUTPUT.callBatch,
@@ -1209,11 +1209,13 @@ export function createToolset({
               },
               true,
             );
+          const oneRow = groups.flatMap((g) => ("problem" in g ? [] : g.calls.map(() => g.param !== undefined)));
           const answers: BatchResult[] = [];
           for await (const r of callReads(calls, {
             concurrency: width,
             // a server that allows so many calls at once counts one for each site
             siteWidth: permits ? 1 : SITE_WIDTH,
+            oneRow: (i) => oneRow[i]!,
             maxItems: EACH_MAX,
             filesDir,
             ...watch,

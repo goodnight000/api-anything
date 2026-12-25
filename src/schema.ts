@@ -121,6 +121,7 @@ const FILTERED = object({
   list: str,
   notCompared: count,
   unsorted: count,
+  noSuchField: strings,
   pageOnly: bool,
   note: str,
 });
