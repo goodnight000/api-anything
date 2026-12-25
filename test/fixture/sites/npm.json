@@ -1,7 +1,11 @@
 [
   {
     "op": "searchPackages",
-    "args": { "q": "express", "size": 1, "from": 0 },
+    "args": {
+      "q": "express",
+      "size": 1,
+      "from": 0
+    },
     "status": 200,
     "contentType": "application/json",
     "note": "npm Registry search response for express, trimmed to one result's picked fields.",
@@ -12,39 +16,62 @@
             "name": "express",
             "version": "5.3.0",
             "description": "Fast, unopinionated, minimalist web framework",
-            "links": { "npm": "https://www.npmjs.com/package/express" }
+            "links": {
+              "npm": "https://www.npmjs.com/package/express"
+            }
           },
-          "downloads": { "weekly": 224957025 }
+          "downloads": {
+            "weekly": 224957025
+          }
         }
       ]
     }
   },
   {
     "op": "getPackage",
-    "args": { "name": "express" },
+    "args": {
+      "name": "request"
+    },
     "status": 200,
     "contentType": "application/json",
     "note": "Express packument from the npm Registry, trimmed to the metadata recipe.",
     "body": {
-      "name": "express",
-      "description": "Fast, unopinionated, minimalist web framework",
-      "dist-tags": { "latest-4": "4.22.3", "latest": "5.3.0" },
-      "license": "MIT",
-      "homepage": "https://expressjs.com/",
-      "repository": { "url": "git+https://github.com/expressjs/express.git" },
-      "keywords": ["express", "framework", "sinatra", "web", "http", "rest", "restful", "router", "app", "api"],
-      "time": { "modified": "2026-11-07T17:35:30.254Z" }
+      "name": "request",
+      "description": "Simplified HTTP request client.",
+      "dist-tags": {
+        "latest": "2.88.2"
+      },
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/request/request#readme",
+      "repository": {
+        "url": "git+https://github.com/request/request.git"
+      },
+      "keywords": ["http", "simple", "util", "utility"],
+      "time": {
+        "modified": "2026-11-16T13:52:33.894Z",
+        "2.88.2": "2020-02-11T16:35:36.122Z"
+      },
+      "versions": {
+        "2.88.2": {
+          "deprecated": "request has been deprecated, see https://github.com/request/request/issues/3142"
+        }
+      }
     }
   },
   {
     "op": "getVersions",
-    "args": { "name": "express" },
+    "args": {
+      "name": "express"
+    },
     "status": 200,
     "contentType": "application/json",
     "note": "Express packument from the npm Registry, trimmed to dist-tags and one release's publication time.",
     "body": {
       "name": "express",
-      "dist-tags": { "latest-4": "4.22.3", "latest": "5.3.0" },
+      "dist-tags": {
+        "latest-4": "4.22.3",
+        "latest": "5.3.0"
+      },
       "time": {
         "created": "2010-12-29T19:38:25.450Z",
         "modified": "2026-11-07T17:35:30.254Z",
@@ -54,7 +81,10 @@
   },
   {
     "op": "getDownloads",
-    "args": { "name": "@nestjs/core", "period": "last-month" },
+    "args": {
+      "name": "@nestjs/core",
+      "period": "last-month"
+    },
     "status": 200,
     "contentType": "application/json",
     "note": "npm Downloads API response for a scoped package over one reporting period.",

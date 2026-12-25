@@ -24,6 +24,11 @@ export interface Filter {
   sort?: string;
   /** the first n items after sorting; -n the last n, in order */
   limit?: number;
+  /**
+   * The answer is one value's of an `each` (each.ts): a record is then a row of the list the caller filters, kept
+   * or left out whole. Set by the batch, never by a caller.
+   */
+  oneRow?: true;
 }
 
 /** What a filter did, so that what it left is never taken for the whole list. */
@@ -40,6 +45,8 @@ export interface Filtered {
   notCompared?: number;
   /** items at the end because they have no value `sort` can order */
   unsorted?: number;
+  /** alternatives of a condition's `field` list that no item has: the others were searched */
+  noSuchField?: string[];
 }
 
 export const MAX_CONDITIONS = 20;
@@ -298,12 +305,18 @@ function emptyList(path: string, items: unknown[]): boolean {
   return held.length > 0 && held.every((v) => !isThere(v));
 }
 
+/** What the items have at a path; through `[*]`, an empty list says nothing about the names inside it. */
+const valuesThere = (path: string, found: unknown[]) =>
+  found.filter((v) => v !== undefined && !(path.includes("[*]") && Array.isArray(v) && !v.length));
+
+/** Whether there are items and none has the path. */
+const nobodyHas = (path: string, found: unknown[], items: unknown[]) =>
+  items.length > 0 && !valuesThere(path, found).length && !emptyList(path, items);
+
 /** Why no item can answer for this field, given what each has there. */
 function fieldProblem(path: string, found: unknown[], items: unknown[], use: "compare" | "sort" | "exists") {
   if (!items.length) return undefined;
-  // through `[*]`, an empty list says nothing about the names inside it
-  const inside = path.includes("[*]");
-  const there = found.filter((v) => v !== undefined && !(inside && Array.isArray(v) && !v.length));
+  const there = valuesThere(path, found);
   if (!there.length && emptyList(path, items)) return undefined;
   if (!there.length) return `no item has ${JSON.stringify(path)}; ${namesIn(items)}`;
   if (use === "exists") return undefined;
@@ -337,11 +350,22 @@ function sortKeys(found: unknown[]): (number | string | undefined)[] {
  */
 export function filterAnswer(
   data: unknown,
-  { where, sort, limit }: Filter = {},
+  { where, sort, limit, oneRow }: Filter = {},
   lenient = false,
 ): { value: unknown; filtered?: Filtered } | { problem: string } {
   if (!where && sort === undefined && limit === undefined) return { value: data };
   const inside = isRecord(data) ? listsIn(data) : [];
+  if (oneRow && isRecord(data)) {
+    const holds = (path: string) => readPath(data, compile(path)) !== undefined;
+    const named = (where ?? []).flatMap((c) => listed(c.field)).filter((path) => !holds(path));
+    // its own field answers a condition, or it has no list the condition could be about
+    if (inside.length !== 1 || named.length < (where ?? []).flatMap((c) => listed(c.field)).length || !where) {
+      const one = filterAnswer([data], { where, oneRow });
+      if ("problem" in one) return one;
+      const filtered = { matched: 1, read: 1, ...one.filtered };
+      return { value: filtered.matched ? data : [], filtered };
+    }
+  }
   const items = Array.isArray(data) ? data : inside.length === 1 ? inside[0]!.list : undefined;
   if (!items)
     return {
@@ -365,13 +389,20 @@ export function filterAnswer(
     return { c, each, found: each.length === 1 ? each[0]!.found : items.map((_, i) => together(i)) };
   });
   const by = sort === undefined ? undefined : { ...sortOf(sort), found: read(sortOf(sort).path) };
+  const noSuchField = new Set<string>();
   if (!lenient) {
-    for (const { c, each } of checks)
-      for (const { path, found } of each) {
+    for (const { c, each } of checks) {
+      const wrong = each.filter(({ path, found }) => nobodyHas(path, found, items));
+      // one value's answer cannot tell a misspelled field from one its rows lack: the batch sees every answer
+      const known = oneRow || wrong.length < each.length ? each.filter((x) => !wrong.includes(x)) : each;
+      if (known !== each) for (const { path } of wrong) noSuchField.add(path);
+      for (const { path, found } of known) {
         const why = fieldProblem(path, found, items, c.op === "exists" ? "exists" : "compare");
         if (why) return { problem: `view.where: ${why}` };
       }
-    const why = by && fieldProblem(by.path, by.found, items, "sort");
+    }
+    const why =
+      by && !(oneRow && nobodyHas(by.path, by.found, items)) && fieldProblem(by.path, by.found, items, "sort");
     if (why) return { problem: `view.sort: ${why}` };
   }
 
@@ -410,6 +441,7 @@ export function filterAnswer(
       ...(list ? { list: list.path } : {}),
       ...(notCompared ? { notCompared } : {}),
       ...(unsorted ? { unsorted } : {}),
+      ...(noSuchField.size ? { noSuchField: [...noSuchField] } : {}),
     },
   };
 }

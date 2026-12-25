@@ -98,7 +98,7 @@ To run from a checkout instead: `npm ci`, then `npm run cli -- <command>` (for e
 | `find_sites` | searches the shared catalog and this machine's sites by words, a domain or a URL |
 | `list_operations` | an operation's params and returned fields, and the site's notes; fetches a shared site on first use |
 | `call_operation` | calls a read; fetches a shared site on first use |
-| `call_batch` | up to 20 reads of installed sites, in order |
+| `call_batch` | many reads at once: up to 20 items, or one read for up to 100 values (`each`) |
 | `call_write_operation` | calls a write; only on a server started with `--allow-writes` |
 | `get_job` | the result of a call still running after about 25 s |
 | `get_result` | the rest of a cut answer, from this machine |

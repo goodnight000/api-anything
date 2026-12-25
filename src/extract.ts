@@ -87,12 +87,15 @@ export function getPath(obj: unknown, path?: string): unknown {
   return readPath(obj, compile(path));
 }
 
-const pathSteps = (path: string) => [...path.matchAll(/\[(\d+)\]|\[(\*)\]|\["((?:[^"\\]|\\.)*)"\]|[^.[\]]+/g)];
+// `[$a.b]` is the key that the item's own a.b holds: time[$dist-tags.latest]
+const pathSteps = (path: string) => [
+  ...path.matchAll(/\[(\d+)\]|\[(\*)\]|\["((?:[^"\\]|\\.)*)"\]|\[\$([^[\]"$]+)\]|[^.[\]]+/g),
+];
 
 /** Whether a path maps over a list: a `[*]` step as getPath reads it, not one inside a quoted key (`["a[*]"]`). */
 export const hasWildcard = (path: string) => pathSteps(path).some((m) => m[2] !== undefined);
 
-export type PathStep = { key: string } | { index: number } | { all: true };
+export type PathStep = { key: string } | { index: number } | { all: true } | { keyAt: string };
 
 /**
  * Validate a path's syntax and return its steps, or undefined when `getPath` would skip part of the text
@@ -102,7 +105,7 @@ export function parsePath(path: string): PathStep[] | undefined {
   const out: PathStep[] = [];
   let at = 0;
   for (const m of pathSteps(path)) {
-    const bare = m[1] === undefined && m[2] === undefined && m[3] === undefined;
+    const bare = m.slice(1).every((group) => group === undefined);
     // a name after the first step follows a dot; a bracket follows directly
     if (bare && out.length && path[at] === ".") at++;
     if (m.index !== at) return undefined;
@@ -115,12 +118,15 @@ export function parsePath(path: string): PathStep[] | undefined {
       } catch {
         return undefined;
       }
+    } else if (m[4] !== undefined) {
+      if (!parsePath(m[4])) return undefined;
+      out.push({ keyAt: m[4] });
     } else out.push({ key: m[0] });
   }
   return at === path.length && out.length ? out : undefined;
 }
 
-type CompiledStep = Exclude<PathStep, { index: number }> | { error: unknown };
+type CompiledStep = { key: string } | { all: true } | { keyAt: CompiledStep[] } | { error: unknown };
 
 /** Compile a path leniently, leaving a bad quoted key to fail only if the walker reaches it. */
 export function compile(path: string): CompiledStep[] {
@@ -134,6 +140,7 @@ export function compile(path: string): CompiledStep[] {
         return { error };
       }
     }
+    if (m[4] !== undefined) return { keyAt: compile(m[4]) };
     return { key: m[0] };
   });
 }
@@ -152,8 +159,9 @@ export function readPath(obj: unknown, steps: CompiledStep[]): unknown {
         return cur.length && !found.length ? undefined : found.flat();
       }
       if ("error" in step) throw step.error;
-      if (!Object.hasOwn(cur, step.key)) return undefined;
-      cur = (cur as Record<string, unknown>)[step.key];
+      const key = "keyAt" in step ? readPath(obj, step.keyAt) : step.key;
+      if ((typeof key !== "string" && typeof key !== "number") || !Object.hasOwn(cur, key)) return undefined;
+      cur = (cur as Record<string | number, unknown>)[key];
     }
     return cur;
   };
