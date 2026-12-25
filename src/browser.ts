@@ -239,10 +239,10 @@ async function launch(
 /**
  * The Chromium browsers api-anything can drive, in default order (Google Chrome first, then the
  * other Chromium builds people actually run). The list's paths are the standard install
- * locations; a portable install — or any browser outside the list — is named by path through
- * `API_ANYTHING_BROWSER`.
+ * locations, and `win` the one on Windows, under the per-user then per-machine roots; a portable
+ * install — or any browser outside the list — is named by path through `API_ANYTHING_BROWSER`.
  */
-const BROWSERS: { name: string; aliases: string[]; candidates: string[] }[] = [
+const BROWSERS: { name: string; aliases: string[]; candidates: string[]; win?: string }[] = [
   {
     name: "Google Chrome",
     aliases: ["google chrome", "chrome"],
@@ -251,6 +251,7 @@ const BROWSERS: { name: string; aliases: string[]; candidates: string[] }[] = [
       "/opt/google/chrome/chrome",
       "/usr/bin/google-chrome",
     ],
+    win: "Google/Chrome/Application/chrome.exe",
   },
   {
     name: "Brave",
@@ -260,6 +261,7 @@ const BROWSERS: { name: string; aliases: string[]; candidates: string[] }[] = [
       "/opt/brave.com/brave/brave",
       "/usr/bin/brave-browser",
     ],
+    win: "BraveSoftware/Brave-Browser/Application/brave.exe",
   },
   {
     name: "Microsoft Edge",
@@ -269,6 +271,7 @@ const BROWSERS: { name: string; aliases: string[]; candidates: string[] }[] = [
       "/opt/microsoft/msedge/msedge",
       "/usr/bin/microsoft-edge",
     ],
+    win: "Microsoft/Edge/Application/msedge.exe",
   },
   {
     name: "Chromium",
@@ -278,11 +281,13 @@ const BROWSERS: { name: string; aliases: string[]; candidates: string[] }[] = [
       "/usr/bin/chromium",
       "/usr/bin/chromium-browser",
     ],
+    win: "Chromium/Application/chrome.exe",
   },
   {
     name: "Vivaldi",
     aliases: ["vivaldi"],
     candidates: ["/Applications/Vivaldi.app/Contents/MacOS/Vivaldi", "/usr/bin/vivaldi"],
+    win: "Vivaldi/Application/vivaldi.exe",
   },
   {
     name: "Arc",
@@ -291,24 +296,12 @@ const BROWSERS: { name: string; aliases: string[]; candidates: string[] }[] = [
   },
 ];
 
-/** Windows install locations, by key: `<root>\<dir>\<bin>` under the per-user then per-machine roots. */
-const WIN_PATHS: Record<string, { dir: string; bin: string }[]> = {
-  "Google Chrome": [{ dir: "Google/Chrome/Application", bin: "chrome.exe" }],
-  Brave: [{ dir: "BraveSoftware/Brave-Browser/Application", bin: "brave.exe" }],
-  "Microsoft Edge": [{ dir: "Microsoft/Edge/Application", bin: "msedge.exe" }],
-  Chromium: [{ dir: "Chromium/Application", bin: "chrome.exe" }],
-  Vivaldi: [{ dir: "Vivaldi/Application", bin: "vivaldi.exe" }],
-  Arc: [],
-};
-
 /** One browser's installed executable (first that exists), or undefined. */
 function browserBin(e: (typeof BROWSERS)[number]): string | undefined {
   const candidates =
     process.platform === "win32"
-      ? (WIN_PATHS[e.name] ?? []).flatMap(({ dir, bin }) =>
-          [process.env.LOCALAPPDATA, process.env.PROGRAMFILES, process.env["PROGRAMFILES(X86)"]]
-            .filter((d): d is string => !!d)
-            .map((root) => join(root, dir, bin)),
+      ? [process.env.LOCALAPPDATA, process.env.PROGRAMFILES, process.env["PROGRAMFILES(X86)"]].flatMap((root) =>
+          root && e.win ? [join(root, e.win)] : [],
         )
       : e.candidates;
   return candidates.find((p) => existsSync(p));
@@ -948,12 +941,8 @@ export async function clearProfileSite(site: string, profileDir: string, origins
     for (const p of originsIn(ctx).values()) if (inSite.test(new URL(p.origin).hostname)) retire(p);
     const all = new Set([...hosts].flatMap((h) => [`https://${h}`, `http://${h}`]));
     for (const o of origins) {
-      try {
-        const u = new URL(o);
-        if (/^https?:$/.test(u.protocol) && inSite.test(u.hostname)) all.add(u.origin);
-      } catch {
-        /* no address */
-      }
+      const u = URL.parse(o);
+      if (u && /^https?:$/.test(u.protocol) && inSite.test(u.hostname)) all.add(u.origin);
     }
     let page: Page | undefined;
     try {
@@ -1384,7 +1373,6 @@ export interface TriggerOptions {
   steps?: TriggerStep[];
   /** open this page first, then reach `url` by an in-app navigation so SPAs fire their XHRs */
   softFrom?: string;
-  headless?: boolean;
   profileDir: string;
   /**
    * requests it matches are aborted before leaving the browser (in any tab the run opens) and
@@ -1674,12 +1662,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   const onDialog = (d: Dialog) => {
     const type = d.type() as SeenDialog["type"];
     const message = d.message();
-    let origin = "null";
-    try {
-      origin = new URL(d.page()?.url() ?? "").origin;
-    } catch {
-      /* no page left */
-    }
+    const origin = URL.parse(d.page()?.url() ?? "")?.origin ?? "null";
     const accepted =
       type === "beforeunload" || (type === "confirm" && acting && !over && !!o.confirm?.({ message, origin, step }));
     dialogs.push({ type, message, origin, step, accepted });
@@ -1792,13 +1775,8 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
         () => {},
       ),
     );
-    let endpoint = req.url();
-    try {
-      const u = new URL(endpoint);
-      endpoint = `${req.method()} ${u.origin}${u.pathname}`;
-    } catch {
-      /* keep the raw url */
-    }
+    const u = URL.parse(req.url());
+    const endpoint = u ? `${req.method()} ${u.origin}${u.pathname}` : req.url();
     const n = (hits.get(endpoint) ?? 0) + 1;
     hits.set(endpoint, n);
     if (LONG_LIVED.has(req.resourceType()) || n > REPEATS) return;
@@ -2223,13 +2201,8 @@ export const atStep = (step: number) => (step < 0 ? "before the steps" : `at ste
  * open, and the dialogs it showed with their answers. Never page text or a cookie or header value.
  */
 export function waitReport(c: CaptureResult): string {
-  let where = c.finalUrl;
-  try {
-    const u = new URL(c.finalUrl);
-    where = u.origin === "null" ? u.protocol + u.pathname : u.origin + u.pathname;
-  } catch {
-    /* kept as it is */
-  }
+  const u = URL.parse(c.finalUrl);
+  let where = u ? (u.origin === "null" ? u.protocol : u.origin) + u.pathname : c.finalUrl;
   if (where.length > 120) where = `${where.slice(0, 120)}...`;
   const w = c.wait;
   const parts = [
