@@ -59,6 +59,7 @@ import {
   asGenerated,
   capturePages,
   checkExamples,
+  choicesOf,
   hashLike,
   learnOperation,
   matches,
@@ -1260,13 +1261,21 @@ function learnOrExplain(
   }
 }
 
-/** The recipe finds data in this body: a value, or a list that is not empty (`orEmpty`: or is). */
+/**
+ * The recipe finds data in this body: a value, or a list that is not empty (`orEmpty`: or is). Nothing the
+ * pick names, in an object or in any item of a list, is no data.
+ */
 function resolves(spec: ResponseSpec, answer: Exchange["response"], orEmpty = false): boolean {
   const body = answer?.body;
   if (!body) return false;
+  const read = (s: ResponseSpec) => within(() => extract(s, body, undefined, answer.contentType), DEADLINE.read);
   try {
-    const d = within(() => extract(spec, body, undefined, answer.contentType), DEADLINE.read);
-    return d !== undefined && d !== null && (orEmpty || !(Array.isArray(d) && !d.length));
+    const d = read(spec);
+    if (d === undefined || d === null) return false;
+    if (typeof d !== "object" || Object.keys(d).length) return true;
+    const picks = !!spec.pick?.length;
+    const whole = picks ? read({ ...spec, pick: undefined }) : d;
+    return Array.isArray(whole) ? orEmpty && !whole.length : !picks;
   } catch {
     return false;
   }
@@ -1277,20 +1286,26 @@ type Asked = { spec?: ResponseSpec; match?: Match };
 
 /**
  * For a learning run (`TriggerOptions.needs`): it goes on while a request that may be the op's has no
- * answer yet and nothing read so far is what was asked for. On a slow machine or site the run would end
- * without it, and the page would be learned in its place.
+ * answer yet and none the op could be learned from has the answer asked for. On a slow machine or site the
+ * run would end without it, and the page would be learned in its place.
  */
 function awaiting({ spec, match }: Asked, args: Args, page: string) {
-  const read = new Set<Exchange>();
-  let found = false;
+  // An empty list is an answer too, but only of the request that is learned whatever the recipe reads.
+  const fits = (e: Exchange, top: boolean) =>
+    !!e.response && (!spec || resolves(spec, e.response, top && spec.format === "json"));
+  let seen = "";
+  let needed = false;
   return (all: Exchange[], open: Exchange[]): boolean => {
-    if (found || !unreadRequests(open, args, pageUrls(all, [page]), match).length) return false;
-    for (const e of all) {
-      if (found || !e.response || read.has(e)) continue;
-      read.add(e);
-      found = (!match || matches(match, e.request)) && (!spec || resolves(spec, e.response));
-    }
-    return !found;
+    const state = `${all.length} ${all.filter((e) => e.response).length} ${open.map((e) => e.id).join()}`;
+    if (state === seen) return needed;
+    seen = state;
+    // copies: what learning works out about an exchange it keeps, and these are still being filled
+    const now = all.map((e) => ({ ...e }));
+    const from = { pages: pageUrls(now, [page]), match };
+    const waiting = new Set(open.map((e) => e.id));
+    needed =
+      unreadRequests(now, args, from).some((e) => waiting.has(e.id)) && !choicesOf(now, args, from).fitting(fits);
+    return needed;
   };
 }
 
@@ -1541,7 +1556,7 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
   } else {
     const asked: Asked = { spec: asks(flags) ? recipeSpec(flags) : undefined, match: i.match };
     const needs = !i.write && flags.format !== "file" && (asked.spec || asked.match);
-    const run = async (a: Args) => {
+    const run = async (a: Args, wait = true) => {
       const t = fillTrigger(trigger!, a);
       const r = await runTrigger({
         ...t,
@@ -1551,7 +1566,7 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
           : t.steps?.length
             ? learnGuard(i.match)
             : undefined,
-        needs: needs ? awaiting(asked, a, t.url) : undefined,
+        needs: needs && wait ? awaiting(asked, a, t.url) : undefined,
         confirm: i.write ? () => true : undefined,
         jar: attachedJar(i.site),
         own: true,
@@ -1582,7 +1597,8 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
           ? `${consentReason(consent)}. Ask the user to make the choice on the site's page in a tab of their own in the browser api-anything is attached to (API_ANYTHING_CDP_SESSIONS=user); then add again`
           : `${consentReason(consent)}. Ask the user to run api-anything login ${loginHint(i.site, page).cli} --window${windowWhere()}, make the choice on the site's page there and close the window; then add again`,
       );
-    run2 = await run(ex2 ?? ex1);
+    // a run that used up its time without the answer decided the add: the other need not wait as long
+    run2 = await run(ex2 ?? ex1, run1.wait?.ended !== "deadline");
   }
   const kept = prior?.response;
   const plain = !Object.values(flags).some((x) => x !== undefined);
@@ -1600,14 +1616,24 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
   const unread =
     i.write || file || i.from?.id !== undefined
       ? []
-      : unreadRequests(run1.exchanges, ex1, pageUrls(run1.exchanges, [page, ...capturePages(run1)]), i.match);
+      : unreadRequests(run1.exchanges, ex1, {
+          pages: pageUrls(run1.exchanges, [page, ...capturePages(run1)]),
+          match: i.match,
+        });
   const again = captures[0] ?? i.from?.capture.id;
+  // one that failed or that the page cancelled (a typeahead's last request) was not slow
+  const late = unread.filter((e) => !e.failed);
   const missed = () => {
-    const sent = [...new Set(unread.map((e) => requestLabel(e, siteOfUrl(trigger.url))))].slice(0, 3).join(", ");
-    const why = unread[0]!.response ? "the browser gave no body for it" : "none came before the run ended";
+    const named = late.length ? late : unread;
+    const sent = [...new Set(named.map((e) => requestLabel(e, siteOfUrl(trigger.url))))].slice(0, 3).join(", ");
+    const why = named[0]!.failed
+      ? `it failed or the page cancelled it: ${named[0]!.failed}`
+      : named[0]!.response
+        ? "the browser gave no body for it"
+        : "none came before the run ended";
     return (
-      `The page sent ${sent}, but its answer was not read (${why}): the site or this machine may have been slow. ` +
-      `${i.from ? "Capture the page again, then add" : "Add it again"}, or name another request of capture ${again} with --from and --pick-request`
+      `The page sent ${sent}, but its answer was not read (${why})${late.length ? ": the site or this machine may have been slow" : ""}. ` +
+      `If that is the data request, ${i.from ? "capture the page again, then add" : "add it again"}, or name another request of capture ${again} with --from and --pick-request`
     );
   };
   const learn = () =>
@@ -1630,7 +1656,7 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
         guestCookies: loadSession(i.site).guestCookies,
         public: i.public,
         // With a response recipe, the request it resolves on is the answer (not a beacon echoing the page URL).
-        ...(r.html || r.embedded || r.extract ? { accepts: (e: Exchange) => resolves(spec, e.response) } : {}),
+        ...(asks(r) ? { accepts: (e: Exchange) => resolves(spec, e.response) } : {}),
       },
       page,
     );
@@ -1684,18 +1710,19 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
       `request ${learned.exchange.id} (${learned.operation.request.method} ${learned.operation.request.url.split("?")[0]}) is not a read: ${notRead}`,
     );
   const got = learned.exchange;
-  if (unread.length && (asks(r) ? !resolves(spec, got.response, spec.format === "json") : unread.includes(got)))
+  // The page in place of the request that went unread; a script's own answer the recipe misses is saved, with warnings.
+  const missesOn = (orEmpty: boolean) => asks(r) && !resolves(spec, got.response, orEmpty);
+  if (unread.includes(got) || (late.length && got.resourceType === "document" && missesOn(spec.format === "json")))
     throw new Error(
-      `${i.op} was not saved: ${asks(r) ? `the recipe reads nothing from request ${got.id} (${requestLabel(got, siteOfUrl(trigger.url))}), the best one that was answered` : "its own request has no answer to learn"}. ${missed()}`,
+      `${i.op} was not saved: ${unread.includes(got) ? "its own request has no answer to learn" : `the recipe reads nothing from request ${got.id} (${requestLabel(got, siteOfUrl(trigger.url))}), the best one that was answered`}. ${missed()}`,
     );
   // Such a recipe is never applied to a page or a text, so every call would answer ok with no data.
   if (!i.write && !file && asks(r) && spec.format === "json" && learned.operation.response.format === "html")
     throw new Error(
       `${i.op} was not saved: --extract and --pick read JSON, and request ${got.id} (${requestLabel(got, siteOfUrl(trigger.url))}) answered ${isHtmlType(got.response?.contentType) ? "with a page" : "with no JSON"}. ` +
-        `Look for the request that carries the data (inspect ${again}) and name it with --from and --pick-request, or read the page with --html or --embedded`,
+        `Look for the request that carries the data (inspect ${again}) and name it with --from and --pick-request, or read the page with --html or --embedded${unread.length ? `. ${missed()}` : ""}`,
     );
   const warnings = [...(file?.warnings ?? []), ...recipeWarnings(learned.warnings, r)];
-  if (unread.length && !asks(r) && got.resourceType === "document") warnings.push(missed());
   if (stops.length)
     warnings.push(
       `the steps also sent ${stops.join(", ")}, stopped in the browser (nothing was sent): learned without ${stops.length > 1 ? "them" : "it"}`,
@@ -1884,6 +1911,8 @@ export async function addOperation(input: AddInput): Promise<AddResult> {
     page,
     examples,
   );
+  // after what the save says of the recipe, which is the likelier fault
+  if (unread.length && (asks(r) ? missesOn(false) : got.resourceType === "document")) warnings.push(missed());
   rememberTier(i.site, operation.name, undefined);
   return { ...saved, captures };
 }

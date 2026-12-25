@@ -519,17 +519,59 @@ function isUnread(e: Exchange): boolean {
   return r.body === undefined && r.status >= 200 && r.status < 300 && !empty && !isFileBody(r.contentType, undefined);
 }
 
+/** The requests of a capture an op may be learned from. */
+interface Choices {
+  /** those `match` pins, else those that carry an example value; best first */
+  ranked: Candidate[];
+  /** the best of those that carry only a value one that carries an example looked up (a slug's id) */
+  lookedUpOne(fits: (e: Exchange) => boolean): Exchange | undefined;
+  /** the best that fits: one of `ranked`, else a looked-up one; `top`: the one learned where none fits */
+  fitting(fits: (e: Exchange, top: boolean) => boolean): Exchange | undefined;
+}
+
+interface ChoiceOptions {
+  /** the locations the page had: a value found only in an echo of them is no hit */
+  pages: string[];
+  match?: Match;
+  second?: Second;
+}
+
+export function choicesOf(exchanges: Exchange[], args: Args, { pages, match, second }: ChoiceOptions): Choices {
+  const pool = match ? exchanges.filter((e) => matches(match, e.request)) : exchanges;
+  const all = rankCandidates(pool, args, { all: !!match, pages, second });
+  const ranked = all.filter((c) => match || c.hits.length);
+  const ofCandidate = (c: Candidate) => exchanges.find((e) => e.id === c.id)!;
+  const lookedUpOne: Choices["lookedUpOne"] = (fits) =>
+    match
+      ? undefined
+      : all
+          .filter((c) => !c.hits.length)
+          .map(ofCandidate)
+          .find((e) => fits(e) && lookedUp(exchanges, e, args, pages).length);
+  return {
+    ranked,
+    lookedUpOne,
+    fitting: (fits) => ranked.map(ofCandidate).find((e, i) => fits(e, i === 0)) ?? lookedUpOne((e) => fits(e, false)),
+  };
+}
+
 /**
  * The requests that may be the op's and whose answer was not read: the ones `match` pins, else the ones a
- * page's script sent with an example value in them. They are never ranked as what they are, and the page's
- * own document carries the values too, so it would be learned in their place.
+ * page's script sent with an example value, or a value looked up with one, in them. They are never ranked as
+ * what they are, and the page's own document carries the values too, so it would be learned in their place.
  */
-export function unreadRequests(exchanges: Exchange[], args: Args, pages: string[], match?: Match): Exchange[] {
+export function unreadRequests(
+  exchanges: Exchange[],
+  args: Args,
+  { pages, match }: { pages: string[]; match?: Match },
+): Exchange[] {
   if (match) return exchanges.filter((e) => isUnread(e) && matches(match, e.request));
   const unread = exchanges.filter((e) => SCRIPTED.has(e.resourceType) && isUnread(e) && !isNoiseRequest(e));
   if (!unread.length) return [];
-  const carry = rankCandidates(unread, args, { all: true, pages }).filter((c) => c.hits.length);
-  return unread.filter((e) => carry.some((c) => c.id === e.id));
+  const carry = new Set(
+    rankCandidates(unread, args, { all: true, pages }).flatMap((c) => (c.hits.length ? [c.id] : [])),
+  );
+  return unread.filter((e) => carry.has(e.id) || lookedUp(exchanges, e, args, pages).length);
 }
 
 /* ------------------------------------------------------------------ match */
@@ -655,12 +697,9 @@ function pickExchange(
     if (!e) throw new Error(`no captured request with id ${input.id}`);
     return e;
   }
-  const pool = input.match ? exchanges.filter((e) => matches(input.match!, e.request)) : exchanges;
   const args2 = input.examples[1];
   const second = input.exchanges2 && args2 ? { exchanges: input.exchanges2, args: args2 } : undefined;
-  const ranked = rankCandidates(pool, args, { all: !!input.match, pages, second }).filter(
-    (c) => input.match || c.hits.length,
-  );
+  const { ranked, lookedUpOne, fitting } = choicesOf(exchanges, args, { pages, match: input.match, second });
   if (!ranked.length) {
     throw new Error(
       input.match
@@ -669,21 +708,14 @@ function pickExchange(
     );
   }
   const byId = (id: number) => exchanges.find((e) => e.id === id)!;
-  // A request that carries no example value but a value one that carries them looked up (a slug's id).
-  const lookedUpOne = (fits: (e: Exchange) => boolean) =>
-    input.match
-      ? undefined
-      : rankCandidates(pool, args, { pages, second }).find(
-          (c) => !c.hits.length && fits(byId(c.id)) && lookedUp(exchanges, byId(c.id), args, pages).length,
-        );
-  // A response recipe (--html/--embedded/--extract) names the answer: a beacon echoing the page URL doesn't
-  // resolve it. The answer may be one only a looked-up value reaches.
-  const accepted = input.accepts && (ranked.find((c) => input.accepts!(byId(c.id))) ?? lookedUpOne(input.accepts));
-  if (accepted) return byId(accepted.id);
+  // A response recipe (--html/--embedded/--extract/--pick) names the answer: a beacon echoing the page URL
+  // doesn't resolve it. The answer may be one only a looked-up value reaches.
+  const accepted = input.accepts && fitting(input.accepts);
+  if (accepted) return accepted;
   // A write's run intercepts the write: one that carries only a looked-up value is still the write.
   const write =
     !input.readOnly && !ranked.some((c) => byId(c.id).aborted) ? lookedUpOne((e) => !!e.aborted) : undefined;
-  if (write) return byId(write.id);
+  if (write) return write;
   const [top, next] = ranked;
   if (next && next.score === top!.score) {
     warnings.push(

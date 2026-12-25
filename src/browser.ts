@@ -1836,7 +1836,10 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   };
   const onFailed = (req: Request) => {
     const ex = byReq.get(req);
-    if (ex) dead.add(ex);
+    if (ex) {
+      dead.add(ex);
+      if (!ex.aborted) ex.failed = req.failure()?.errorText || "failed";
+    }
     onDone(req);
   };
   /** event streams being read, each to its own bound (stream.ts), and how to stop each one sooner */
@@ -1998,7 +2001,13 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
         await sleep(50);
       await idle();
     }
-    while (Date.now() < deadline && o.needs?.(exchanges, open())) await sleep(50);
+    // An answer that comes late can be what the page needed to send the next request (an id looked up for it).
+    const needed = () => Date.now() < deadline && !!o.needs?.(exchanges, open());
+    while (needed()) {
+      while (needed()) await sleep(50);
+      await sleep(o.settleMs ?? 300);
+      await idle();
+    }
   };
   /** Wait (bounded) for a challenge interstitial to solve itself; true when a real document replaced it. */
   const outwait = async () => {
@@ -2176,6 +2185,7 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
       for (const [ex, stop] of streamStops) if (o.match && !o.match(ex)) stop();
       await Promise.all(streamReads);
     }
+    for (const e of dead) if (!e.response && !e.aborted) e.failed ??= "its page was left";
     // Tokens an SPA keeps in web storage (not the jar); learning turns a request repeating one into a session: ref.
     const storage = await within(
       page.evaluate(() =>
