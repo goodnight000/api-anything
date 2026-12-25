@@ -1078,7 +1078,7 @@ export interface AddInput {
 export class NotARead extends Error {}
 
 /** What a param says about its values that no capture tells, kept when its op is learned again. */
-const KEPT = ["description", "pattern", "hint", "enum", "min", "max"] as const;
+const KEPT = ["description", "pattern", "hint", "enum", "min", "max", "required"] as const;
 type Allowed = Partial<Pick<Param, (typeof KEPT)[number]>>;
 
 export interface AddResult {
@@ -2007,13 +2007,28 @@ function template(op: Operation, args: Args): string {
   return JSON.stringify([req, op.slots, op.volatile]);
 }
 
-/** Learned slots with the op's `omit` marks: a capture shows a key that was sent, never that the site needs it left out. */
-const keepOmit = (slots: Slot[], old: Slot[] = []): Slot[] =>
-  slots.map((s) => {
+/** Learned slots with the op's `omit` marks, including inside derived slots' lookups: a capture shows a key that was sent, never that the site needs it left out. */
+function keepOmit<T extends Pick<Slot, "param" | "at" | "template" | "omit"> & { from?: Slot["from"] }>(
+  slots: T[],
+  old: T[] = [],
+): T[] {
+  return slots.map((s) => {
     const was = old.filter((o) => o.param !== undefined && o.param === s.param);
     const same = was.find((o) => JSON.stringify(o.at) === JSON.stringify(s.at));
-    return mayOmit(s) && (same ?? was.find((o) => o.omit))?.omit ? { ...s, omit: true } : s;
+    const omit = mayOmit(s) && (same ?? was.find((o) => o.omit))?.omit;
+    if (!s.from) return omit ? { ...s, omit: true as const } : s;
+    const matched = old.find((o) => o.from && JSON.stringify(o.at) === JSON.stringify(s.at));
+    const oldLookups = [
+      ...(matched?.from?.slots ?? []),
+      ...old.flatMap((o) => (o !== matched ? (o.from?.slots ?? []) : [])),
+    ];
+    return {
+      ...s,
+      ...(omit ? { omit: true as const } : {}),
+      from: { ...s.from, slots: keepOmit(s.from.slots, oldLookups) },
+    };
   });
+}
 
 /** The op's request with each slot's `{param}` or ref template in its place: a change shows those, not values. */
 function placeholders(op: Operation): Operation["request"] {

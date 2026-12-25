@@ -311,6 +311,7 @@ export function filterNote(f: Filtered, view: ResultView = {}, limits: AnswerLim
     shown !== undefined ? `these are the ${view.limit! < 0 ? "last" : "first"} ${shown}` : "",
     f.notCompared ? `${f.notCompared} left out had no value that could be compared` : "",
     f.unsorted ? `${f.unsorted} with no value to sort by come last` : "",
+    f.noSuchField ? `no item has ${f.noSuchField.join(", ")}, so only the other fields were searched` : "",
     limits.truncated ? `the answer itself is not whole: ${limits.truncated}` : "",
     pageOnly ? `only this page was searched: the list ${more ? "has" : "may have"} more pages` : "",
   ];

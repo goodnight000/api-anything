@@ -1006,7 +1006,7 @@ async function readInput(source = "-"): Promise<string> {
 async function cmdBatch({ v, pos }: Parsed): Promise<number> {
   if (pos.length > 1 || (pos.length && pos[0] !== "-") || (v.input !== undefined && pos.length))
     throw new Fail("pass --input <file> or -, not both", "api-anything batch --help");
-  const { BATCH_CONCURRENCY, BATCH_MAX, callReads } = await load(import("./batch.js"));
+  const { BATCH_CONCURRENCY, BATCH_MAX, callReads, SITE_WIDTH } = await load(import("./batch.js"));
   const maxItems = positive(v.limit, "limit") ?? BATCH_MAX;
   const concurrency = positive(v.concurrency, "concurrency") ?? 1;
   if (maxItems > BATCH_MAX || concurrency > BATCH_CONCURRENCY)
@@ -1040,6 +1040,7 @@ async function cmdBatch({ v, pos }: Parsed): Promise<number> {
   for await (const r of callReads(items, {
     maxItems,
     concurrency,
+    siteWidth: SITE_WIDTH,
     maxTier: v["max-tier"] ? (Number(v["max-tier"]) as Tier) : undefined,
     minIntervalMs: minInterval(v, "batch"),
     timeoutMs,

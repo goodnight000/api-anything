@@ -41,6 +41,7 @@ export const LIMITS = {
    */
   paceIntervalMs: [1000, 60_000],
   perHour: [1, 1000],
+  burst: [1, 100],
   aliases: 10,
 } as const;
 
@@ -875,6 +876,7 @@ export function vetShared(site: Site, notes?: string): Vetted {
   };
   bounded("minIntervalMs", site.pace?.minIntervalMs, LIMITS.paceIntervalMs);
   bounded("perHour", site.pace?.perHour, LIMITS.perHour);
+  bounded("burst", site.pace?.burst, LIMITS.burst);
   errors.push(...aliasProblems(site));
   const allowed = new Set<string>();
   // `at` says whose problem it is; `path` is where the op sits in the spec, for the secret scan

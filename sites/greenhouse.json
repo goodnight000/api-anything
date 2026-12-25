@@ -488,7 +488,7 @@
     },
     {
       "name": "listAllJobs",
-      "description": "Every open job of a company in one answer, with its posting date; keep only those posted between two dates.",
+      "description": "Every open job of a company in one answer, with its location, offices, departments and posting date; keep only those posted between two dates.",
       "links": [
         {
           "from": "jobId",
@@ -500,7 +500,7 @@
       ],
       "request": {
         "method": "GET",
-        "url": "https://boards-api.greenhouse.io/v1/boards/%7Bcompany%7D/jobs",
+        "url": "https://boards-api.greenhouse.io/v1/boards/%7Bcompany%7D/jobs?content=true",
         "headers": {
           "accept": "application/json, text/plain, */*",
           "accept-language": "en-US,en;q=0.9",
@@ -535,6 +535,8 @@
           "jobId=id",
           "title",
           "location=location.name",
+          "offices=offices[*].name",
+          "departments=departments[*].name",
           "publishedAt=first_published~^(\\d{4}-\\d{2}-\\d{2})",
           "updatedAt=updated_at",
           "applicationDeadline=application_deadline",

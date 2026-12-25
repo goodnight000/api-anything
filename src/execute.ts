@@ -14,7 +14,7 @@ import {
   pageFetch,
   profileCookies,
 } from "./browser.js";
-import { BudgetSpent, limited, PaceConfigError, type SendBudget, sitePace } from "./budget.js";
+import { BudgetSpent, burstOf, limited, PaceConfigError, type SendBudget, StoppedWaiting, sitePace } from "./budget.js";
 import { type Changes, capChanges, changesOf } from "./changes.js";
 import { type Class, judge, signedInRead } from "./classify.js";
 import { asText, fillTemplate, holdsRef, slotRefs } from "./codec.js";
@@ -121,6 +121,7 @@ export { bareCall };
 import {
   appendCall,
   BLOCKED_COOL_MS,
+  BURST,
   beginWrite,
   budgetCheck,
   type CoolDown,
@@ -396,6 +397,10 @@ interface Ctx {
   gen: string;
   /** the site's budget, held to at each send (`pace`) */
   budget?: SendBudget;
+  /** how many sends of a read with nobody's account behind it may go at once; 0: the caller or a budget set a pace */
+  burst: number;
+  /** `SendOptions.afterWait` of this call's sends */
+  afterWait?: () => void;
   /** the site's `loginCookies`: which cookies of its jar show a sign-in */
   loginCookies?: string[];
   /** signing in again failed minutes ago with this same session: no browser step of it, and no heal, is repeated */
@@ -529,6 +534,34 @@ export function unsendable(site: string, op: Operation, e: unknown): Result {
 export function callSession(site: Pick<Site, "shared">, op: Operation, session: Session, theirs = false): Session {
   if (bareCall(site, op)) return NO_SESSION;
   return theirs ? boundSession(session) : session;
+}
+
+/** Whether a read has nobody's account behind it: no login on record, no sign-in cookie, no stored value it sends. */
+const nobodys = (op: Operation, session: Session, loginCookies?: string[]): boolean =>
+  op.readOnly &&
+  !op.learnedLoggedIn &&
+  !op.slots.some(holdsRef) &&
+  !session.source &&
+  !loggedIn(session.cookies, loginCookies, session.guestCookies);
+
+/**
+ * Whether calls of a read may run beside each other: tier 1, nobody's account behind them, and no budget
+ * spacing them (`burstOf`). A session's calls stay one at a time, since each may rotate its cookies.
+ */
+export function readsTogether(siteName: string, opName: string): boolean {
+  try {
+    const site = loadSite(siteName)?.site;
+    const op = site?.operations.find((o) => o.name === opName);
+    return (
+      !!site &&
+      !!op &&
+      Math.max(op.minTier ?? 1, rememberedTier(site.name, op.name) ?? 1) <= 1 &&
+      burstOf(sitePace(site), BURST) > 1 &&
+      nobodys(op, callSession(site, op, loadSession(site.name)), site.loginCookies)
+    );
+  } catch {
+    return false; // the call itself says what is wrong
+  }
 }
 
 /** Headers a browser computes per request about itself: Node's fetch carrying them is not Chrome's TLS. */
@@ -1001,15 +1034,8 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
         fetchImpl: ctx.opts.fetchImpl,
         timeoutMs: ctx.opts.timeoutMs,
         minIntervalMs: ctx.opts.minIntervalMs,
-        // only a read with nobody's account behind it (`noLogin`), where neither the caller nor a budget set a pace
-        burst:
-          op.readOnly &&
-          !op.learnedLoggedIn &&
-          !op.slots.some(holdsRef) &&
-          ctx.opts.minIntervalMs === undefined &&
-          !ctx.budget &&
-          !session.source &&
-          !loggedIn(session.cookies, ctx.loginCookies, session.guestCookies),
+        burst: nobodys(op, session, ctx.loginCookies) ? ctx.burst : 0,
+        afterWait: ctx.afterWait,
         // tiers 2 and 3 are the browser's, out of this guard's reach
         publicOnly: guarded,
         gen: ctx.gen,
@@ -1054,7 +1080,9 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
             : {}),
           // the page's own cookies, unless they may not go (`bare`)
           ...(none ? { credentials: "omit" as const } : {}),
-          pace: () => pace(ctx.site, ctx.opts.minIntervalMs, ctx.budget),
+          pace: async () => {
+            await pace(ctx.site, ctx.opts.minIntervalMs, ctx.budget);
+          },
           // attached: what tier 1 may send of the user's own spec; someone else's spec gets none put in.
           // Neither it nor an op an agent learned over MCP runs in the user's own context of the browser.
           ...(ctx.shared ? {} : { jar: session.cookies, own: !o.publicOnly }),
@@ -1084,7 +1112,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
     });
   } catch (thrown) {
     // nothing was sent: the call ends with the budget's answer (`run`)
-    if (thrown instanceof BudgetSpent) throw thrown;
+    if (thrown instanceof BudgetSpent || thrown instanceof StoppedWaiting) throw thrown;
     const e = thrown instanceof LookupFailed && thrown.cause instanceof ProfileInUse ? thrown.cause : thrown;
     // A body we cannot read says nothing about the recipe. A lookup failure
     // also means the operation's own request never left.
@@ -2106,6 +2134,7 @@ async function run(
       retry: "after_fix",
     });
   }
+  const burst = opts.minIntervalMs === undefined ? burstOf(budget, BURST) : 0;
   if (budget.minIntervalMs !== undefined)
     opts = { ...opts, minIntervalMs: Math.max(opts.minIntervalMs ?? 1000, budget.minIntervalMs) };
   // A write's readback is part of the write the user asked for: its sends are counted, never refused.
@@ -2250,6 +2279,12 @@ async function run(
       : undefined
     : cooling(siteName, proof ? undefined : op.name);
   if (held) return done(cooled(held, site, op));
+  // calls that run beside each other reserve their slots ahead: one told to stop meanwhile holds the rest
+  let stop: CoolDown | undefined;
+  const stopped = () => {
+    stop = cooling(siteName, op.name);
+    if (stop) throw new StoppedWaiting();
+  };
   // An early answer, before a write's ledger; each send is held to the budget again as it goes (`reserveSend`).
   const over = sendBudget && !sendBudget.exempt ? budgetCheck(siteName, budget) : undefined;
   if (over) return overBudget(over);
@@ -2365,6 +2400,8 @@ async function run(
     gen,
     ...seen,
     ...(sendBudget ? { budget: sendBudget } : {}),
+    burst,
+    ...(!write && !proof && !opts.ignoreCoolDown ? { afterWait: stopped } : {}),
     ...(site.loginCookies ? { loginCookies: site.loginCookies } : {}),
     get hold() {
       return hold;
@@ -2643,6 +2680,7 @@ async function run(
     return await ladder();
   } catch (e) {
     if (e instanceof BudgetSpent) return overBudget(e);
+    if (e instanceof StoppedWaiting && stop) return done(cooled(stop, site, op));
     throw e;
   }
 }
@@ -2706,6 +2744,7 @@ export async function heal(
     shared: site.shared,
     unconfirmed: capped,
     gen: randomBytes(8).toString("hex"),
+    burst: 0,
     ...seen,
   };
   const tier = Math.min(Math.max(op.minTier, rememberedTier(siteName, op.name) ?? 1), 2) as Tier;

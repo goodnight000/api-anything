@@ -32,7 +32,8 @@ To turn a site into an API (several operations, a write, or a read `learn_site` 
 
 ## Results
 
-- For several independent reads, use one `call_batch` instead of separate tool calls. When only
+- For several independent reads, use one `call_batch` instead of separate tool calls. The same read for
+  many values is one item with `each: {param: [value, ...]}`, answered as one list. When only
   certain result fields answer the question, pass `view.fields` to get just those fields.
 - When only some items answer it (jobs in London, prices under 500), pass `view.where` (with `sort`, `limit`)
   instead of reading the list (CLI: `--where 'title~engineer'`). `filtered` says how many matched of
@@ -67,4 +68,4 @@ Every retry spends the user's quota and can look like abuse to the site:
   or sending one.
 - **Logins belong to the user.** Never ask for a password or put cookies in chat. Sign in only to
   the site the task names.
-- **Traffic stays light.** Ask before calling an op over many values.
+- **Traffic stays light.** Ask before calling an op over more than about 100 values.

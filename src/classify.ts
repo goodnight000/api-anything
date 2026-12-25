@@ -196,7 +196,9 @@ function challenge(body: string, status: number): { vendor: string; rides: boole
   );
   // one interstitial marker anywhere on the page settles it, whichever vendor is named first
   if (first) return { vendor: first[0], rides: !CHALLENGES.some(([, page]) => page?.test(head)) };
-  return CAPTCHA_WIDGET.test(head) ? { vendor: "reCAPTCHA", rides: true, widget: true } : undefined;
+  return status !== 404 && status !== 410 && CAPTCHA_WIDGET.test(head)
+    ? { vendor: "reCAPTCHA", rides: true, widget: true }
+    : undefined;
 }
 
 /**
@@ -285,14 +287,24 @@ function containerOf(selector: string): { container: string; item: string } | un
  * the items' tag (any element, when the selector names no tag). Items there under another class are
  * a renamed selector (drift), not zero results.
  */
+function emptyElement(empty: string | undefined, pages: Pages): string | undefined {
+  if (!empty) return undefined;
+  try {
+    // shown, as the items are: a no-results message a page keeps hidden under its list says nothing
+    return pages.shown().querySelector(empty) ? `"${empty}" is on the page` : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function emptyResults(
   body: string,
   recipe: { items: string; empty?: string },
   pages: Pages = parsed(body),
 ): string | undefined {
+  const shown = emptyElement(recipe.empty, pages);
+  if (shown) return shown;
   try {
-    // shown, as the items are: a no-results message a page keeps hidden under its list says nothing
-    if (recipe.empty && pages.shown().querySelector(recipe.empty)) return `"${recipe.empty}" is on the page`;
     const parts = containerOf(recipe.items);
     if (!parts) return undefined;
     const box = pages.page().querySelector(parts.container);
@@ -842,9 +854,8 @@ function reads(op: Operation, r: Observed, base?: string): Reads {
 /** A failed answer says it is a limit. A page (its scripts and cookie notice name rate limiting too) says it in what it shows. */
 function saysLimit(r: Observed, isHtml: boolean, pages: Pages): boolean {
   const body = r.body ?? "";
-  if (!RATE.test(body)) return false;
   // a bare message or JSON under a framework's default type is no page
-  if (!isHtml || !/<[a-z!/]/i.test(body)) return true;
+  if (!isHtml || !/<[a-z!/]/i.test(body)) return RATE.test(body);
   if (r.status === 404 || r.status === 410) return false;
   try {
     return RATE.test(pages.shown().text);
@@ -1093,6 +1104,7 @@ function classifyBody(op: Operation, r: Observed, read: Reads): Classified {
     if (!op.response.html) return ok();
     const items = readHtml(op.response.html);
     if (htmlFinds(op.response.html, items)) return ok();
+    if (emptyElement(op.response.html.empty, read.pages)) return ok("no results");
     if (loginPage(body)) return is("auth", "login page instead of content");
     if (emptyResults(body, op.response.html, read.pages)) return ok("no results");
     if (!items.length) {

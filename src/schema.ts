@@ -121,6 +121,7 @@ const FILTERED = object({
   list: str,
   notCompared: count,
   unsorted: count,
+  noSuchField: strings,
   pageOnly: bool,
   note: str,
 });
@@ -305,7 +306,7 @@ export function listOperationsSchema(): JsonSchema {
       output: anyObject,
       links: objects,
     },
-    ["name", "inputSchema", "output"],
+    ["name", "inputSchema"],
   );
   return object({
     site: str,

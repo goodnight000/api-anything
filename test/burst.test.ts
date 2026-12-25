@@ -19,7 +19,7 @@ beforeEach(() => {
 
 describe("reserveSend", () => {
   const T = 1_800_000_000_000;
-  const waits = (n: number, burst: boolean, site = "s") =>
+  const waits = (n: number, burst: number, site = "s") =>
     Array.from({ length: n }, () => reserveSend(site, 1000, T, undefined, burst) - T);
 
   for (const [jitter, random] of [
@@ -27,11 +27,11 @@ describe("reserveSend", () => {
     ["the longest gaps", 0.9999],
     ["any gaps", undefined],
   ] as const)
-    test(`five go at once, then one per interval, so the rate over time does not change: ${jitter}`, (t) => {
+    test(`${BURST} go at once, then one per interval, so the rate over time does not change: ${jitter}`, (t) => {
       if (random !== undefined) t.mock.method(Math, "random", () => random);
-      const w = waits(25, true);
+      const w = waits(BURST + 20, BURST);
       assert.deepEqual(w.slice(0, BURST), Array(BURST).fill(0));
-      for (let i = BURST; i < 25; i++)
+      for (let i = BURST; i < BURST + 20; i++)
         assert.ok(
           w[i]! - w[i - 1]! >= 699 && w[i]! - w[i - 1]! <= 1301,
           `send ${i} comes ${w[i]! - w[i - 1]!} ms after`,
@@ -39,34 +39,37 @@ describe("reserveSend", () => {
     });
 
   test("a burst never moves a slot another send reserved back, an older version's included", () => {
-    const strict = () => reserveSend("s", 1000, T, undefined, false) - T;
+    const strict = () => reserveSend("s", 1000, T, undefined, 0) - T;
     assert.equal(strict(), 0);
     const second = strict();
-    assert.equal(reserveSend("s", 1000, T, undefined, true), T);
+    assert.equal(reserveSend("s", 1000, T, undefined, BURST), T);
     assert.ok(strict() >= second + 700, "the third strict send waits for the second");
     writeFileSync(join(process.env.API_ANYTHING_HOME!, "pace.json"), JSON.stringify({ old: T + 9000 }));
-    assert.equal(reserveSend("old", 1000, T, undefined, true), T);
-    assert.equal(reserveSend("old", 1000, T, undefined, false), T + 9000);
+    assert.equal(reserveSend("old", 1000, T, undefined, BURST), T);
+    assert.equal(reserveSend("old", 1000, T, undefined, 0), T + 9000);
   });
 
   test("without burst, each send still waits for the one before", () => {
-    const w = waits(4, false);
+    const w = waits(4, 0);
     assert.equal(w[0], 0);
     for (let i = 1; i < 4; i++) assert.ok(w[i]! - w[i - 1]! >= 700 && w[i]! - w[i - 1]! <= 1300);
   });
 
   test("a strict send after a burst waits one gap, not the burst's debt; strict sends use the burst up", () => {
-    waits(BURST - 1, true);
-    const strict = reserveSend("s", 1000, T, undefined, false) - T;
+    waits(BURST - 1, BURST);
+    const strict = reserveSend("s", 1000, T, undefined, 0) - T;
     assert.ok(strict >= 700 && strict <= 1300, `${strict} ms`);
-    waits(8, false, "t");
-    assert.ok(reserveSend("t", 1000, T, undefined, true) - T > 700, "eight strict sends left no burst");
+    waits(BURST + 3, 0, "t");
+    assert.ok(
+      reserveSend("t", 1000, T, undefined, BURST) - T > 700,
+      "more strict sends than a burst holds left no burst",
+    );
   });
 
   test("each site has its own burst, and an idle one gets it back", () => {
-    waits(10, true);
-    assert.equal(reserveSend("other", 1000, T, undefined, true), T);
-    assert.equal(reserveSend("s", 1000, T + 60_000, undefined, true), T + 60_000);
+    waits(BURST * 2, BURST);
+    assert.equal(reserveSend("other", 1000, T, undefined, BURST), T);
+    assert.equal(reserveSend("s", 1000, T + 60_000, undefined, BURST), T + 60_000);
   });
 });
 
