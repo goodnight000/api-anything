@@ -108,6 +108,8 @@ function templateOf(url: string): Template | undefined {
 /** What the address gives each param; false when a param would get two different values. */
 class Held {
   readonly values = new Map<string, string>();
+  /** a value is an id whose title was cut off */
+  titled = false;
   set(param: string, value: string): boolean {
     const had = this.values.get(param);
     if (had === undefined) this.values.set(param, value);
@@ -166,10 +168,13 @@ const NUMBER = /^\d+$/;
 /** One lower-case word is a page of the site (`/reviews`), never taken for a title. */
 const PAGE_WORD = /^[a-z]+$/;
 
-/** Whether a param takes ids or codes only: its pattern refuses ordinary words, or it is a number, or shown as one. */
+/** Whether a param takes ids or codes only: its pattern refuses a word and words, or it is a number, or shown as one. */
 const takesNoWords = (op: Operation, param: string): boolean => {
   const p = op.params.find((x) => x.name === param);
-  if (p?.pattern !== undefined) return !new RegExp(`^(?:${p.pattern})$`).test("some words");
+  if (p?.pattern !== undefined) {
+    const takes = new RegExp(`^(?:${p.pattern})$`);
+    return !["words", "some words", "some-words"].some((text) => takes.test(text));
+  }
   return p?.type === "number" || NUMBER.test(String(p?.example ?? ""));
 };
 
@@ -179,7 +184,8 @@ const takesNoWords = (op: Operation, param: string): boolean => {
  */
 function idOf(op: Operation, param: string, text: string): string | undefined {
   const id = /^(\d+)[-.]./.exec(text)?.[1];
-  const pattern = op.params.find((p) => p.name === param)?.pattern;
+  const p = op.params.find((x) => x.name === param);
+  const pattern = p?.pattern ?? (p?.type === "number" ? "-?\\d+(?:\\.\\d+)?" : undefined);
   if (id === undefined || pattern === undefined) return undefined;
   const takes = new RegExp(`^(?:${pattern})$`);
   return !takes.test(text) && takes.test(id) ? id : undefined;
@@ -189,18 +195,19 @@ function idOf(op: Operation, param: string, text: string): string | undefined {
 type Rank = number[];
 
 /**
- * `matchPage`, or the same without the one segment that is the page's title: `/app/504230/Celeste`,
- * `/app/spotify/id324684580`. Only beside a segment that is an id, a number in a param that takes no words,
- * and only when it is no plain word: `/item/7/reviews` is another page of the site, not an item with a title.
+ * `matchPage`, or the same without the page's title: behind the id (`idOf`), or else one segment of its own,
+ * `/app/504230/Celeste`, `/app/spotify/id324684580`. That one only beside an id, a number in a param that
+ * takes no words, and only when it is no plain word: `/item/7/reviews` is another page of the site, not an
+ * item with a title. An address has one title, so never both. A match without a title is before one with.
  */
 function matchTitled(op: Operation, page: Page, at: Place, held: Held): Rank | undefined {
-  const exact = new Held();
-  const rank = matchPage(op, page, segmentsOf(at.path), at, exact);
-  if (rank) return exact.into(held) ? [0, ...rank] : undefined;
   const given = segmentsOf(at.path);
+  const whole = new Held();
+  const rank = matchPage(op, page, given, at, whole, idOf);
+  if (rank) return whole.into(held) ? [whole.titled ? -1 : 0, ...rank] : undefined;
   if (given.length !== page.segments.length + 1) return undefined;
-  for (let title = given.length - 1; title > 0; title--) {
-    if (PAGE_WORD.test(given[title]!)) continue;
+  for (let title = given.length - 1; title >= 0; title--) {
+    if (PAGE_WORD.test(decode(given[title]!))) continue;
     const own = new Held();
     const loose = matchPage(op, page, given.toSpliced(title, 1), at, own);
     if (!loose) continue;
@@ -211,8 +218,18 @@ function matchTitled(op: Operation, page: Page, at: Place, held: Held): Rank | u
   return undefined;
 }
 
-/** Whether the place is the template's page. A param it leaves out is judged later, with the rest of the args. */
-function matchPage(op: Operation, page: Page, given: string[], at: Place, held: Held): Rank | undefined {
+/**
+ * Whether the place is the template's page. A param it leaves out is judged later, with the rest of the args.
+ * `cut`: takes a title off a param's text (`idOf`), which `held.titled` then says.
+ */
+function matchPage(
+  op: Operation,
+  page: Page,
+  given: string[],
+  at: Place,
+  held: Held,
+  cut?: typeof idOf,
+): Rank | undefined {
   const { segments } = page;
   const extra = given.length - segments.length;
   const whole = (p: Pattern) => p.holes.length === 1 && p.literals.every((l) => !l);
@@ -236,7 +253,9 @@ function matchPage(op: Operation, page: Page, given: string[], at: Place, held: 
     if (n === segments.length - 1 && whole(p) && URLISH.test(raw))
       raw += `${at.path.endsWith("/") ? "/" : ""}${at.search}`;
     const text = decode(raw);
-    if (!fits(p, (whole(p) && idOf(op, p.holes[0]!, text)) || text, held)) return undefined;
+    const id = whole(p) ? cut?.(op, p.holes[0]!, text) : undefined;
+    held.titled ||= id !== undefined;
+    if (!fits(p, id ?? text, held)) return undefined;
   }
   let queryHeld = 0;
   for (const [key, p] of page.query) {

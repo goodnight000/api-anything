@@ -3373,7 +3373,7 @@ independent alternative.
   - A title the address bar adds is left out (`matchTitled`, `idOf`): one segment beside a number in a param
     whose pattern takes no words, unless it is one lower-case word, which names another page of the site; and
     what follows the number inside a segment (`35959740-circe`) when the param refuses the whole and takes the
-    number. A template that fits without this comes first.
+    number. An address has one title, so never both. A template that fits without this comes first.
   - Every read that fits is returned, the likeliest first. Counts, filter lists and summaries come last. Then
     the template decides: literal segments, literal query params, segments with literal text beside a param.
     110 bundled sites have reads that share a page and tie there, so `likelihood` goes on: how much of the

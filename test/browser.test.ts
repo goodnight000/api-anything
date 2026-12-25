@@ -68,7 +68,8 @@ describe("browser", { skip: !browserAvailable() && "no Chromium browser installe
   after(async () => {
     await closeBrowser();
     await fx.close();
-    await rm(profileDir, { recursive: true, force: true });
+    // on Windows Chrome holds its lockfile for a moment after it closed
+    await rm(profileDir, { recursive: true, force: true, maxRetries: 10 });
   });
 
   let gqlUrl = "";

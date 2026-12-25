@@ -186,6 +186,23 @@ test("a title beside an id, as a browser's address bar has it, is no part of the
     { slug: "7-ways" },
     "text it takes whole",
   );
+  // a read that takes the address as it stands is before one that cuts a title off it
+  assert.equal(matchUrl("https://www.myntra.com/7-days", bundled)[0]?.op, "searchProducts");
+  // a word is a page of the site however it is encoded, and beside a model or a slug that may be a number
+  assert.deepEqual(matchUrl("https://www.goodreads.com/book/show/35959740/%72eviews", bundled), []);
+  assert.deepEqual(matchUrl("https://www.autoscout24.com/lst/bmw/320/used-cars", bundled), []);
+  // one title at most, before the id or behind it, at the root too, and for an id that is typed a number
+  const ids = siteOf("ids", "https://a.example", [
+    { name: "getArticle", trigger: "https://a.example/article/{id}", params: [{ name: "id", pattern: "[0-9]+" }] },
+    { name: "getRoot", trigger: "https://a.example/{id}", params: [{ name: "id", pattern: "[0-9]+" }] },
+    { name: "getNumber", trigger: "https://a.example/number/{id}", params: [{ name: "id", type: "number" }] },
+  ]);
+  const got = (path: string) => matchUrl(`https://a.example${path}`, [ids]).map((m) => [m.op, m.args.id]);
+  assert.deepEqual(got("/article/7-days-of-summer/234"), [["getArticle", "234"]]);
+  assert.deepEqual(got("/article/7-days-of-summer/reader-comments"), []);
+  assert.deepEqual(got("/A-Title/7"), [["getRoot", "7"]]);
+  assert.deepEqual(got("/7/A-Title"), [["getRoot", "7"]]);
+  assert.deepEqual(got("/number/7-Circe"), [["getNumber", 7]]);
 });
 
 test("no site's page is answered by a count or a filter list while another read has it", () => {
