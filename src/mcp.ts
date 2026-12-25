@@ -82,8 +82,6 @@ import { addressOf, matchUrl, shownMatch, shownQuery } from "./url-match.js";
 import { VERSION } from "./version.js";
 import { badAddress, SHARED_NOTE } from "./vet.js";
 
-export { VERSION };
-
 /**
  * The MCP spec's defaults for an unset hint are the pessimistic ones (a tool may write, destroy,
  * and repeat with effect), so every tool sets all four.
@@ -223,8 +221,6 @@ export function toolName(site: string, op: Pick<Operation, "name">): string {
   const hash = createHash("sha256").update(`${site}\0${op.name}`).digest("hex").slice(0, 8);
   return `_${name.slice(0, TOOL_NAME_MAX - 10)}_${hash}`;
 }
-
-export { inputSchema } from "./describe.js";
 
 /** How an op pages, as `ops` says it: by its paging param, from the result's nextPage when the site gives one. */
 const pagesOf = (p: Paging) =>

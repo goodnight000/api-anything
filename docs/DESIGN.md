@@ -3715,20 +3715,19 @@ independent alternative.
     `wx` and mode 0600 so two first starts keep one token. Tokens are compared as SHA-256 digests
     with `timingSafeEqual`, so the time depends on neither token's length. Any `Origin` not listed
     with `--cors` is refused (403) before auth: a page the user visits can send requests to
-    loopback, and a page has no business with this server. `*` is refused. Bound to loopback, any
-    `Host` other than the loopback names with the port, or `--public-url`'s host, is refused,
-    which blocks DNS rebinding (a page whose domain resolves to 127.0.0.1 still sends its domain
-    as Host). A listed origin's CORS preflight (`OPTIONS`) is answered 204 without the token, as
+    loopback, and a page has no business with this server. `*` is refused. On every bind, any
+    `Host` other than the bind address and the loopback names with the port, or `--public-url`'s
+    host, is refused, which blocks DNS rebinding (a page whose domain resolves to 127.0.0.1 still
+    sends its domain as Host). A listed origin's CORS preflight (`OPTIONS`) is answered 204 without the token, as
     browsers send preflights without credentials; it runs nothing, and the request it clears still
     needs the token. The token file is written whole under a temporary name, mode 0600, then
     linked into place (`linkSync` fails when the file exists, and the start that lost reads the
     winner's), so two first starts keep one token and neither reads a half-written file. The token
     is never printed to stdout; stdout carries exactly one JSON line once the server listens, and
     everything after goes to stderr. Bodies are capped at 1 MB (413).
-  - **The OpenAPI document** is generated per request, from the tools' own zod schemas
-    (`z.toJSONSchema`; a tuple's `prefixItems` is flattened to `items`, the only form many loaders
-    read) and the installed specs. It has one concrete `POST /v1/call/<site>/<op>` path per read,
-    with `operationId` `<site>__<op>` (`[^A-Za-z0-9_]` as `_`, numbered on a collision), `args`
+  - **The OpenAPI document** is generated from the tools' own zod schemas (`z.toJSONSchema`) and the
+    installed specs, and kept until a spec or notes file changes. It has one concrete
+    `POST /v1/call/<site>/<op>` path per read, with `operationId` `<site>__<op>` (`[^A-Za-z0-9_]` as `_`, numbered on a collision), `args`
     typed with `inputSchema(op)` without parameter examples or default values, since they may be
     private. A defaulted argument stays optional and is filled by the server. Answers are
     described by schema.ts, the MCP output schemas'

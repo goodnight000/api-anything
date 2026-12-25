@@ -23,7 +23,7 @@ import type { StoredCookie } from "./types.js";
 
 /** One installed browser to scan. Tests inject these via API_ANYTHING_BROWSER_ROOTS. */
 export interface BrowserRoot {
-  /** display name, also the Keychain service prefix: "<name> Safe Storage" */
+  /** display name; the Keychain service is "<name> Safe Storage" but for those in SAFE_STORAGE */
   name: string;
   family: "chromium" | "firefox";
   /** user-data dir (chromium) or profiles dir (firefox) */
@@ -75,14 +75,8 @@ const CHROMIUM_MAC: [string, string][] = [
   ["Chromium", "Chromium"],
   ["Vivaldi", "Vivaldi"],
 ];
-// The Keychain service is "<x> Safe Storage" where x differs from the display name for a few.
-const SAFE_STORAGE: Record<string, string> = {
-  Brave: "Brave",
-  Edge: "Microsoft Edge",
-  Arc: "Arc",
-  Chromium: "Chromium",
-  Vivaldi: "Vivaldi",
-};
+/** The names in "<name> Safe Storage", the Keychain service, that are not the display name. */
+const SAFE_STORAGE: Record<string, string> = { Edge: "Microsoft Edge" };
 
 /** Installed browsers on this OS, or the injected set for tests. */
 export function browserRoots(): BrowserRoot[] {

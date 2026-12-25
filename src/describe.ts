@@ -107,7 +107,6 @@ export function outputOf(r: ResponseSpec): OutputHints {
   // a field named __proto__ must be an own key, not the prototype
   const set = (name: string, hint: FieldHint) =>
     Object.defineProperty(fields, name, { value: hint, enumerable: true, configurable: true, writable: true });
-  for (const name of returnedFields(r) ?? []) set(name, { source: "unknown" });
   if (r.pick?.length) {
     for (const p of r.pick) {
       const { name, path, re } = pickEntry(p);

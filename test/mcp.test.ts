@@ -9,6 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { ContextAnswer } from "../src/context.js";
 import { DEADLINE } from "../src/deadline.js";
+import { inputSchema } from "../src/describe.js";
 import { type CallResult, call } from "../src/execute.js";
 import { Jobs } from "../src/jobs.js";
 import { loginHint, resolveLoginTarget } from "../src/login.js";
@@ -16,7 +17,6 @@ import {
   asTable,
   createServer,
   findContextReply,
-  inputSchema,
   mcpNext,
   mcpNextCall,
   READ_HINTS,

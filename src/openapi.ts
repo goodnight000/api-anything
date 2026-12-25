@@ -20,6 +20,7 @@ import {
 } from "./schema.js";
 import type { Operation } from "./spec.js";
 import { listSites, siteNotes, specOf } from "./store.js";
+import { VERSION } from "./version.js";
 import { SHARED_NOTE } from "./vet.js";
 
 /** More concrete paths than this and the document is too big for a tool loader to read. */
@@ -114,8 +115,7 @@ const WATCH_KEYS = ["maxAgeMs", "changes", "changesOnly", "watch"];
 export interface OpenApiOptions {
   /** the server's base URL, as clients reach it */
   url: string;
-  version: string;
-  allowWrites: boolean;
+  /** offer /v1/learn; only with a toolset that has learn_site */
   learn: boolean;
   /** the sites whose reads get a concrete path; default every installed site */
   sites?: string[];
@@ -252,7 +252,7 @@ export function openApiDocument(tools: Toolset, o: OpenApiOptions): JsonSchema {
       },
     },
   };
-  if (o.allowWrites)
+  if (tools.callWrite)
     paths["/v1/write/{site}/{op}"] = {
       post: {
         operationId: id("callWriteOperation"),
@@ -272,20 +272,17 @@ export function openApiDocument(tools: Toolset, o: OpenApiOptions): JsonSchema {
         responses: { "200": json(result), ...calling },
       },
     };
-  if (o.learn) {
-    const learn = tools.schema("learn_site");
-    if (learn)
-      paths["/v1/learn"] = {
-        post: {
-          operationId: id("learnSite"),
-          summary: "Learn a read operation for a website nobody shared yet",
-          description:
-            "The page URL with {param} placeholders, the user's values and two other real values. Loads the page in a browser; can take minutes.",
-          requestBody: body(learn),
-          responses: { "200": json(rest(learnSiteSchema())), ...calling },
-        },
-      };
-  }
+  if (o.learn)
+    paths["/v1/learn"] = {
+      post: {
+        operationId: id("learnSite"),
+        summary: "Learn a read operation for a website nobody shared yet",
+        description:
+          "The page URL with {param} placeholders, the user's values and two other real values. Loads the page in a browser; can take minutes.",
+        requestBody: body(tools.schema("learn_site")!),
+        responses: { "200": json(rest(learnSiteSchema())), ...calling },
+      },
+    };
 
   let left = MAX_OP_PATHS;
   for (const name of o.sites?.length ? o.sites : listSites()) {
@@ -325,7 +322,7 @@ export function openApiDocument(tools: Toolset, o: OpenApiOptions): JsonSchema {
     openapi: "3.1.0",
     info: {
       title: "api-anything",
-      version: o.version,
+      version: VERSION,
       description: `Calls websites' own data requests on this machine, with its sessions. ${UNTRUSTED_NOTE}`,
     },
     servers: [{ url: o.url }],
