@@ -2384,11 +2384,12 @@ async function originPage(ctx: BrowserContext, origin: string, left: () => numbe
   // a round trip through the page on the same session: the fetch's answer comes on another, and can overtake
   const reported = () => cdp.send("Runtime.evaluate", { expression: "0" });
   const entry: OriginPage = { key, origin, pages, page, watches: new Set(), reported };
-  /** what each request under way that a call may be waiting for asked for, by network id */
+  /** what each request under way asked for, by network id; the latest only, since a worker's are never seen to end */
   const asked = new Map<string, Pick<Redirect, "method" | "body">>();
   cdp.on("Fetch.requestPaused", ({ requestId, networkId, request }) => {
     const mine = [...entry.watches].filter((w) => w.mine(request.method, request.url));
-    if (networkId && mine.length) {
+    if (networkId) {
+      if (asked.size >= 200) asked.delete(asked.keys().next().value!);
       const sent = request.postDataEntries?.map((e) => Buffer.from(e.bytes ?? "", "base64"));
       asked.set(networkId, { method: request.method, body: sent && Buffer.concat(sent).toString() });
     }
@@ -2642,7 +2643,7 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
             throw new Error(
               "the upload was answered with a redirect, which a file body does not follow; the write may have run",
             );
-          await within(entry.reported(), undefined, 1000);
+          await within(entry.reported(), undefined, Math.min(1000, Math.max(1, deadline - Date.now())));
           return await redirectOf(w.redirects, hop, r.url);
         }
         const { cut, ms, ...sent } = r;

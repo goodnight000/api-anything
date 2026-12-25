@@ -405,6 +405,41 @@ describe("browser tiers", { skip: !browserAvailable() && "no Chromium browser in
     }
   });
 
+  test("tier 2 tells its redirect from that of a request the page sent to the same address with another method", async () => {
+    const held: ServerResponse[] = [];
+    const landed: string[] = [];
+    const near = createHttpServer((req, res) => {
+      if (req.url === "/") return void res.writeHead(200, { "content-type": "text/html" }).end("<!doctype html>");
+      if (req.url === "/save" && req.method === "PUT") return void held.push(res);
+      if (req.url === "/save") {
+        held[0]?.writeHead(302, { location: "/own" }).end();
+        return void setTimeout(() => res.writeHead(303, { location: "/mine" }).end(), 200);
+      }
+      landed.push(req.url!);
+      res.writeHead(200, { "content-type": "application/json" }).end("{}");
+    });
+    await new Promise<void>((r) => near.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(near.address() as AddressInfo).port}`;
+    try {
+      const op = (name: string, method: string) =>
+        rd(name, "/", { minTier: 2, request: { method, url: `${base}/${name}`, headers: {}, body: "q" } });
+      const first = { ...op("first", "GET"), request: { method: "GET", url: `${base}/first`, headers: {} } };
+      saveSite(parseSite({ name: "near", baseUrl: base, operations: [first, op("save", "POST")] }));
+      const o = { maxTier: 2 as const, minIntervalMs: 0 };
+      assert.equal((await call("near", "first", {}, o)).ok, true, "its page is up");
+      const page = (await openBrowser({ profileDir: profileDir() })).pages().find((p) => p.url() === `${base}/`);
+      await page!.evaluate(() => void fetch("/save", { method: "PUT", body: "own" }).catch(() => {}));
+      for (const end = Date.now() + 20_000; !held.length; await new Promise((r) => setTimeout(r, 20)))
+        assert.ok(Date.now() < end, "the page's own request never came");
+      const r = await call("near", "save", {}, o);
+      assert.equal(r.ok, true, JSON.stringify(r));
+      assert.ok(landed.includes("/mine"), `landed on ${landed}`);
+    } finally {
+      near.closeAllConnections();
+      near.close();
+    }
+  });
+
   test("a param's default reaches the tier-3 trigger: the page opens with it, not with a literal {page}", async () => {
     site("deftrig", {
       ...rd("items", "/api/items?page=1", { minTier: 3 }),
