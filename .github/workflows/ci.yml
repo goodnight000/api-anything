@@ -38,7 +38,7 @@ jobs:
       - run: npm run smoke:pack
 
   test:
-    # The whole suite, split by file. 22 is the oldest supported Node; its fetch decodes fewer
+    # The whole suite, split by file (test/shard.ts). 22 is the oldest supported Node; its fetch decodes fewer
     # encodings than 24's.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -61,24 +61,20 @@ jobs:
           node -e "require('playwright-core').chromium.launch({ channel: 'chrome', timeout: 120000 }).then((b) => b.close())"
       # The browser tests drive the runner's installed Google Chrome; login opens a visible window.
       # REQUIRE_BROWSER=1 fails the run when no browser is found, where the browser tests would skip.
-      # Most of a browser test is waiting, so more files run at once than the runner has cores. Node reads
-      # its options only before the files, so `npm test -- --test-shard` would run every file in every shard.
-      # The spec reporter ends a log with the tests that failed; Node 22 would write TAP, which does not.
-      - run: >-
-          xvfb-run -a node --import tsx --test --test-reporter=spec --test-concurrency=6 --test-shard=${{ matrix.shard }}/4
-          "test/*.test.ts" "test/edge/*.test.ts" "registry/test/*.test.ts"
+      # Most of a browser test is waiting, so more files run at once than the runner has cores.
+      - run: xvfb-run -a node --import tsx test/shard.ts ${{ matrix.shard }}/4 --concurrency 6
         env:
           REQUIRE_BROWSER: "1"
 
   windows:
-    # In more parts than Linux: a Windows runner takes about twice as long for the same files.
+    # In more parts than Linux: a Windows runner starts later and runs fewer files at once.
     runs-on: windows-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
-    name: windows (${{ matrix.shard }}/5)
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    name: windows (${{ matrix.shard }}/8)
     steps:
       # The tests write their homes and Chrome profiles to the temp folder. By default that is on C:, where a new
       # profile's first page takes about 1 s, and 4 to 7 s beside three others; on the runner's own disk, under 1 s.
@@ -97,9 +93,8 @@ jobs:
       - run: >-
           node -e "require('playwright-core').chromium.launch({ channel: 'chrome', timeout: 120000 }).then((b) => b.close())"
       # Four files at once leave the four cores some room; with five or six, waits inside tests ran out.
-      - run: >-
-          node --import tsx --test --test-reporter=spec --test-concurrency=4 --test-shard=${{ matrix.shard }}/5
-          "test/*.test.ts" "test/edge/*.test.ts" "registry/test/*.test.ts"
+      # The first part gives up 100 s of tests, four files at a time, for the 25 s that its two other steps take.
+      - run: node --import tsx test/shard.ts ${{ matrix.shard }}/8 --concurrency 4 --reserve 100
         env:
           REQUIRE_BROWSER: "1"
       - run: npm run smoke:pack
@@ -107,7 +102,7 @@ jobs:
       # A user's home can be on another drive than the package, and under a short 8.3 name, as the default temp
       # folder is here: what copies files from one to the other runs once more there. Learning in Chrome copies none.
       - name: Files copied between two drives
-        if: ${{ !cancelled() && matrix.shard == 5 }}
+        if: ${{ !cancelled() && matrix.shard == 1 }}
         run: >-
           node --import tsx --test --test-reporter=spec --test-skip-pattern="learned side by side"
           test/skill.test.ts test/files.test.ts test/setup.test.ts
