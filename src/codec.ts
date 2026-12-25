@@ -457,23 +457,35 @@ export function setFileParts(req: Request, files: ReadonlyMap<string, FileArg>):
   );
 }
 
-export function setFileSlots(req: Request, files: ReadonlyMap<string, FileArg>): RequestWithFileBody {
+export function setFileSlots(
+  req: Request,
+  files: ReadonlyMap<string, FileArg>,
+  omit: Step[] = [],
+): RequestWithFileBody {
   return replaceFileParts(
     req,
     [...files].map(([slot, file]) => {
       const [, index, field] = /^multipart(?:\[(\d+)\])?:(.+)$/.exec(slot)!;
       return { field: field!, ...(index === undefined ? {} : { index: Number(index) }), file };
     }),
+    omit,
   );
 }
 
 function replaceFileParts(
   req: Request,
   files: { field: string; index?: number; file: FileArg }[],
+  omit: Step[] = [],
 ): RequestWithFileBody {
   const boundary = multipartBoundary(req);
   const parts = multipartParts(req);
   if (!boundary || !parts?.length || req.body === undefined) throw new Error("no multipart body for the files");
+  const gone = new Set(
+    omit
+      .map(parseStep)
+      .filter(([k]) => k === "form")
+      .map(([, name, n]) => parts.filter((p) => p.name === name)[n]),
+  );
   const replacements = new Map<MultipartPart, FileArg>();
   for (const { field, index, file } of files) {
     const hits = parts.filter((p) => p.name === field);
@@ -496,6 +508,11 @@ function replaceFileParts(
     cursor = at + 2 + boundary.length;
   };
   for (const p of parts) {
+    if (gone.has(p)) {
+      chunks.push(Buffer.from(body.slice(cursor, p.delimiter)));
+      cursor = p.nextDelimiter;
+      continue;
+    }
     rewriteDelimiter(p.delimiter);
     const file = replacements.get(p);
     if (file) {

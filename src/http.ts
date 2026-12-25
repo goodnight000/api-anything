@@ -534,9 +534,6 @@ export function buildRequest(
     }
     req = setAt(req, slot.at, v);
   }
-  // once every slot is filled: a repeated key's steps count the ones before it
-  if (omitted.length) req = withoutKeys(req, omitted);
-
   // A file param's slot names the multipart field; its bytes replace the template's part.
   const fileParts = new Map<string, FileArg>();
   for (const name of fileParams) {
@@ -550,7 +547,17 @@ export function buildRequest(
     if (fileParts.has(slot)) throw new Error(`more than one file param fills multipart slot ${JSON.stringify(slot)}`);
     fileParts.set(slot, file);
   }
-  if (fileParts.size) req = setFileSlots(req, fileParts);
+  if (fileParts.size) {
+    // Drop omitted query keys separately; omitted multipart form parts go in the same pass as file
+    // replacement so dropping an earlier text part of the same name does not shift a file slot's index.
+    const queryOmitted = omitted.filter((s) => /^query(?:\[\d+\])?:/.test(s));
+    const formOmitted = omitted.filter((s) => /^form(?:\[\d+\])?:/.test(s));
+    if (queryOmitted.length) req = withoutKeys(req, queryOmitted);
+    req = setFileSlots(req, fileParts, formOmitted);
+  } else if (omitted.length) {
+    // once every slot is filled: a repeated key's steps count the ones before it
+    req = withoutKeys(req, omitted);
+  }
 
   // Header values must be bytes: a value that is not ASCII goes percent-encoded, as a browser sends a URL.
   for (const [k, h] of Object.entries(req.headers))
