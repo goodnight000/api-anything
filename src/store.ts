@@ -734,21 +734,19 @@ export function reserveSend(
 
 /**
  * Whether a send now would go over the budget, read without the lock and reserving nothing: a call's
- * early answer, before a write's ledger. `reserveSend` is what holds every send to it, and `burst` is as there.
+ * early answer, before a write's ledger. `reserveSend` is what holds every send to it.
  */
-export function budgetCheck(site: string, pace: Pace, now = Date.now(), burst = 0): BudgetSpent | undefined {
+export function budgetCheck(site: string, pace: Pace, now = Date.now()): BudgetSpent | undefined {
   if (!limited(pace)) return undefined;
-  const key = burst ? `${site} burst` : site;
-  let slot = ownSlots.get(key) ?? 0;
+  let slot = ownSlots.get(site) ?? 0;
   let sent = lastHour(ownSends.get(site), now);
   try {
-    const t = record(readJson<unknown>(paceFile(), {}))[key];
+    const t = record(readJson<unknown>(paceFile(), {}))[site];
     if (typeof t === "number") slot = Math.max(slot, t);
     sent = [...sent, ...lastHour(record(readJson<unknown>(sendsFile(), {}))[site], now)].sort((a, b) => a - b);
   } catch {
     /* unreadable: this process's own */
   }
-  if (burst) slot -= (burst - 1) * (pace.minIntervalMs ?? 1000);
   return overBudget(site, pace, sent, Math.max(now, slot), now);
 }
 

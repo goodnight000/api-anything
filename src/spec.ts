@@ -436,8 +436,8 @@ export const SiteSchema = z.object({
   /**
    * The site's request budget, over the default pacing: a longer gap between sends, and a cap on
    * requests an hour. A call that would exceed it answers `rate` without sending. API_ANYTHING_PACE overrides it.
-   * `burst`: how many signed-out reads may go at once before the gap applies, where the site is known to take it
-   * (a public API); a site with a gap or a cap has none unless it says so.
+   * `burst`: how many signed-out reads may go at once before the default pacing spaces them, where the site is
+   * known to take more than the default (a public API); none go at once under a gap or a cap.
    */
   pace: z
     .object({

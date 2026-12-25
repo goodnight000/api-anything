@@ -14,7 +14,7 @@ import {
   pageFetch,
   profileCookies,
 } from "./browser.js";
-import { BudgetSpent, burstOf, limited, PaceConfigError, type SendBudget, sitePace } from "./budget.js";
+import { BudgetSpent, burstOf, limited, PaceConfigError, type SendBudget, StoppedWaiting, sitePace } from "./budget.js";
 import { type Changes, capChanges, changesOf } from "./changes.js";
 import { type Class, judge, signedInRead } from "./classify.js";
 import { asText, fillTemplate, templateRefs } from "./codec.js";
@@ -400,6 +400,8 @@ interface Ctx {
   budget?: SendBudget;
   /** how many sends of a read with nobody's account behind it may go at once; 0: the caller or a budget set a pace */
   burst: number;
+  /** `SendOptions.afterWait` of this call's sends */
+  afterWait?: () => void;
   /** the site's `loginCookies`: which cookies of its jar show a sign-in */
   loginCookies?: string[];
   /** signing in again failed minutes ago with this same session: no browser step of it, and no heal, is repeated */
@@ -554,7 +556,7 @@ export function readsTogether(siteName: string, opName: string): boolean {
     return (
       !!site &&
       !!op &&
-      (op.minTier ?? 1) <= 1 &&
+      Math.max(op.minTier ?? 1, rememberedTier(site.name, op.name) ?? 1) <= 1 &&
       burstOf(sitePace(site), BURST) > 1 &&
       nobodys(op, callSession(site, op, loadSession(site.name)), site.loginCookies)
     );
@@ -1062,6 +1064,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
         timeoutMs: ctx.opts.timeoutMs,
         minIntervalMs: ctx.opts.minIntervalMs,
         burst: nobodys(op, session, ctx.loginCookies) ? ctx.burst : 0,
+        afterWait: ctx.afterWait,
         // tiers 2 and 3 are the browser's, out of this guard's reach
         publicOnly: guarded,
         gen: ctx.gen,
@@ -1106,7 +1109,9 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
             : {}),
           // the page's own cookies, unless they may not go (`bare`)
           ...(none ? { credentials: "omit" as const } : {}),
-          pace: () => pace(ctx.site, ctx.opts.minIntervalMs, ctx.budget),
+          pace: async () => {
+            await pace(ctx.site, ctx.opts.minIntervalMs, ctx.budget);
+          },
           // attached: what tier 1 may send of the user's own spec; someone else's spec gets none put in.
           // Neither it nor an op an agent learned over MCP runs in the user's own context of the browser.
           ...(ctx.shared ? {} : { jar: session.cookies, own: !o.publicOnly }),
@@ -1136,7 +1141,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
     });
   } catch (thrown) {
     // nothing was sent: the call ends with the budget's answer (`run`)
-    if (thrown instanceof BudgetSpent) throw thrown;
+    if (thrown instanceof BudgetSpent || thrown instanceof StoppedWaiting) throw thrown;
     const e = thrown instanceof LookupFailed && thrown.cause instanceof ProfileInUse ? thrown.cause : thrown;
     // A body we cannot read says nothing about the recipe. A lookup failure
     // also means the operation's own request never left.
@@ -2303,11 +2308,14 @@ async function run(
       : undefined
     : cooling(siteName, proof ? undefined : op.name);
   if (held) return done(cooled(held, site, op));
+  // calls that run beside each other reserve their slots ahead: one told to stop meanwhile holds the rest
+  let stop: CoolDown | undefined;
+  const stopped = () => {
+    stop = cooling(siteName, op.name);
+    if (stop) throw new StoppedWaiting();
+  };
   // An early answer, before a write's ledger; each send is held to the budget again as it goes (`reserveSend`).
-  const over =
-    sendBudget && !sendBudget.exempt
-      ? budgetCheck(siteName, budget, Date.now(), nobodys(op, session, site.loginCookies) ? burst : 0)
-      : undefined;
+  const over = sendBudget && !sendBudget.exempt ? budgetCheck(siteName, budget) : undefined;
   if (over) return overBudget(over);
   // auth recovery steps taken this call: 1 re-import, 2 the profile's cookies, 3 a trigger run
   let authStep = 0;
@@ -2422,6 +2430,7 @@ async function run(
     ...seen,
     ...(sendBudget ? { budget: sendBudget } : {}),
     burst,
+    ...(!write && !proof && !opts.ignoreCoolDown ? { afterWait: stopped } : {}),
     ...(site.loginCookies ? { loginCookies: site.loginCookies } : {}),
     get hold() {
       return hold;
@@ -2700,6 +2709,7 @@ async function run(
     return await ladder();
   } catch (e) {
     if (e instanceof BudgetSpent) return overBudget(e);
+    if (e instanceof StoppedWaiting && stop) return done(cooled(stop, site, op));
     throw e;
   }
 }

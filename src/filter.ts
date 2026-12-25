@@ -360,10 +360,9 @@ export function filterAnswer(
     const named = (where ?? []).flatMap((c) => listed(c.field)).filter((path) => !holds(path));
     // its own field answers a condition, or it has no list the condition could be about
     if (inside.length !== 1 || named.length < (where ?? []).flatMap((c) => listed(c.field)).length || !where) {
-      const one = filterAnswer([data], { where }, true);
+      const one = filterAnswer([data], { where, oneRow });
       if ("problem" in one) return one;
-      // nothing here can tell a misspelled field from one this record lacks: the batch sees every answer
-      const filtered = { matched: 1, read: 1, ...one.filtered, ...(named.length ? { noSuchField: named } : {}) };
+      const filtered = { matched: 1, read: 1, ...one.filtered };
       return { value: filtered.matched ? data : [], filtered };
     }
   }
@@ -394,14 +393,16 @@ export function filterAnswer(
   if (!lenient) {
     for (const { c, each } of checks) {
       const wrong = each.filter(({ path, found }) => nobodyHas(path, found, items));
-      const known = wrong.length < each.length ? each.filter((x) => !wrong.includes(x)) : each;
+      // one value's answer cannot tell a misspelled field from one its rows lack: the batch sees every answer
+      const known = oneRow || wrong.length < each.length ? each.filter((x) => !wrong.includes(x)) : each;
       if (known !== each) for (const { path } of wrong) noSuchField.add(path);
       for (const { path, found } of known) {
         const why = fieldProblem(path, found, items, c.op === "exists" ? "exists" : "compare");
         if (why) return { problem: `view.where: ${why}` };
       }
     }
-    const why = by && fieldProblem(by.path, by.found, items, "sort");
+    const why =
+      by && !(oneRow && nobodyHas(by.path, by.found, items)) && fieldProblem(by.path, by.found, items, "sort");
     if (why) return { problem: `view.sort: ${why}` };
   }
 

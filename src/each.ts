@@ -61,8 +61,8 @@ function filteredOf(results: BatchResult[]): Pick<BatchResult, "filtered"> {
  * The answers of an `each` item as one: `data` is every value's rows with the value under the param's name
  * (`<param>Arg` when the rows have a field of that name that says something else). What did not answer is
  * in `failed`, and a value whose own list was cut or has more pages is in `partial`, so nothing is left out
- * unsaid. Rows past the size cap are dropped by whole values, listed in `omitted`. `view.where` has chosen each
- * answer's rows already; `sort` and `limit` are over all of them, so they are applied again here.
+ * unsaid. `view.where` has chosen each answer's rows already; `sort` and `limit` are over all of them, so they
+ * are applied again here, and only then is the list cut to size, with the values that lost rows in `omitted`.
  */
 export function combine(
   id: string | number,
@@ -76,12 +76,9 @@ export function combine(
     rows.some((row) => Object.hasOwn(row, param) && String(row[param]) !== String(value)),
   );
   const name = clashes ? `${param}Arg` : param;
-  const cap = item.view?.maxChars ?? EACH_CHARS;
   const data: Rows = [];
-  const omitted: unknown[] = [];
   const failed: Rows = [];
   const partial: Rows = [];
-  let size = 0;
   for (const { r, value, rows } of answers) {
     if (!r.ok) {
       const { class: cls, reason, retry, retryAfterMs, next, nextCall } = r;
@@ -96,14 +93,7 @@ export function combine(
       });
       continue;
     }
-    const own = rows.map((row) => ({ [name]: value, ...row }));
-    const chars = JSON.stringify(own).length;
-    if (omitted.length || (data.length && size + chars > cap)) {
-      omitted.push(value);
-      continue;
-    }
-    size += chars;
-    data.push(...own);
+    data.push(...rows.map((row) => ({ [name]: value, ...row })));
     if (r.hasMore || r.truncated)
       partial.push({
         [name]: value,
@@ -125,6 +115,16 @@ export function combine(
       next: "add the sort field to view.fields, then send this item again",
       nextCall: { action: "fix_args" },
     };
+  const cap = item.view?.maxChars ?? EACH_CHARS;
+  const chosen = all.value as Rows;
+  let size = 2;
+  let fit = 0;
+  while (fit < chosen.length) {
+    size += JSON.stringify(chosen[fit]).length + 1;
+    if (size > cap && fit) break;
+    fit++;
+  }
+  const omitted = [...new Set(chosen.slice(fit).map((row) => row[name]))];
   const ok = !failed.length;
   return {
     id,
@@ -132,14 +132,18 @@ export function combine(
     op: item.op,
     ok,
     class: results.find((r) => !r.ok)?.class ?? "ok",
-    data: all.value,
+    data: chosen.slice(0, fit),
     ms: Math.max(0, ...results.map((r) => r.ms)),
     ...(healed ? { healed: true, heal: healed.heal } : {}),
     ...filteredOf(results),
     ...(failed.length ? { failed } : {}),
     ...(partial.length ? { partial } : {}),
     ...(omitted.length
-      ? { omitted, next: "call again with each set to the omitted values, or ask for fewer fields" }
+      ? {
+          omitted,
+          truncated: `showing ${fit} of ${chosen.length} rows (cap ${cap} chars); omitted lists the values with rows left out`,
+          next: "ask for fewer fields, narrow it with view.where or limit, or call again with each set to the omitted values",
+        }
       : {}),
   };
 }

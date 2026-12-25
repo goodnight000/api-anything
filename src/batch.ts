@@ -145,16 +145,12 @@ export async function* callReads(items: readonly BatchItem[], opts: BatchOptions
 
   // Case variants resolve to the same store key.
   const siteOf = (item: { site: string }) => item.site.toLowerCase();
-  const together = new Map<string, boolean>();
-  const mayOverlap = (item: { site: string; op: string }): boolean => {
-    if (opts.minIntervalMs !== undefined || siteWidth < 2) return false;
-    const key = JSON.stringify([siteOf(item), item.op]);
-    if (!together.has(key)) together.set(key, readsTogether(item.site, item.op));
-    return together.get(key)!;
-  };
+  // asked before each start: an answer may have signed the session in
+  const mayOverlap = (item: { site: string; op: string }): boolean =>
+    opts.minIntervalMs === undefined && siteWidth > 1 && readsTogether(item.site, item.op);
   /** the calls a site has running, and whether they are all ones that may overlap */
   const active = new Map<string, { calls: number; overlap: boolean }>();
-  /** sites that refused a call: the rest of theirs go one at a time, so each sees the cool-down the last one set */
+  /** sites that refused a call or needed a browser for one: the rest of theirs go one at a time */
   const oneAtATime = new Set<string>();
   const startable = (item: { site: string; op: string }): boolean => {
     const now = active.get(siteOf(item));
@@ -188,7 +184,7 @@ export async function* callReads(items: readonly BatchItem[], opts: BatchOptions
       const { index, result } = await Promise.race(running.values());
       running.delete(index);
       const site = siteOf(result);
-      if (result.class === "rate" || result.class === "blocked") oneAtATime.add(site);
+      if (result.class === "rate" || result.class === "blocked" || (result.tier ?? 1) > 1) oneAtATime.add(site);
       if (!--active.get(site)!.calls) active.delete(site);
       finished.set(index, result);
       while (finished.has(next)) {

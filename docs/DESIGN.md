@@ -1095,8 +1095,8 @@ slower by default. `minIntervalMs` replaces the 1 s default pacing interval when
 own `minIntervalMs` cannot go below it). A spec's `perHour` is a whole number from 1 to 3600 and its
 `minIntervalMs` at most an hour (spec.ts), so the count kept is never shorter than the cap. `burst` (1
 to 100) takes `BURST`'s place where the site is known to take it: a public API made for programs, such as
-npm's registry (100). A site with an interval or a cap has no burst unless its spec states one, and a limit
-the user sets in `API_ANYTHING_PACE` takes a spec's burst away. The rate over time stays one per interval.
+npm's registry (100). Under an interval or a cap, the spec's or the user's, nothing goes at once whatever
+`burst` says. The rate over time stays one per interval.
 
 The budget is held at every request a call actually sends: tier 1 and each lookup, a tier-2 fetch
 (and its resend after the page navigated), a tier-3 run, and every retry inside the call (the
@@ -3250,13 +3250,15 @@ independent alternative.
     order, with every retry, paging and truncation field intact, never the input args. An omitted id
     becomes its 1-based input position. `concurrency` is how many different sites run at once, one by
     default and at most four. One site's items (case variants included) start in input order, and up to
-    `siteWidth` of them run side by side when nobody's account is behind them (`readsTogether`: tier 1, no
-    login, no stored value, no budget without a burst, no `minIntervalMs` asked for). The library's default is
+    `siteWidth` of them run side by side when nobody's account is behind them (`readsTogether`: tier 1 now, no
+    login, no stored value, no budget, no `minIntervalMs` asked for; asked again before each one starts, since an
+    answer may have signed the session in). The library's default is
     one; the CLI and MCP ask for six (`SITE_WIDTH`), the connections a browser opens to one host. Waiting for
     each answer before the next request made a batch of thirty as slow as thirty calls. Every other site's
-    items never overlap, so a session's cookies rotate in order. Once an item answers `rate` or `blocked`, the
-    rest of that site's go one at a time, so each sees the cool-down the last one recorded: at most the five
-    already out were sent too. Valid reads during a cool-down answer from it without sending. Other failures
+    items never overlap, so a session's cookies rotate in order. Once an item answers `rate` or `blocked`, or
+    needed a browser, the rest of that site's go one at a time, so each sees the cool-down the last one recorded.
+    One already waiting for its send slot looks again before it goes (`afterWait`), so only requests already at the
+    site were sent too: at most five. Valid reads during a cool-down answer from it without sending. Other failures
     do not stop later items. `--max-age`, `--changes`, `--changes-only` and `--watch` apply to every item, as for
     `call`, and so do `--where` and `--sort`, under each item's own `view`, whose keys win. `--limit` is the batch's
     own, so an item's limit is in its `view`. No automatic pagination or retry of an entire batch.

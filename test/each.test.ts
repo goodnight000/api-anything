@@ -6,10 +6,11 @@ import { join } from "node:path";
 import { after, beforeEach, describe, test } from "node:test";
 import { type BatchOptions, type BatchResult, callReads } from "../src/batch.js";
 import { combine, EACH_MAX, expand } from "../src/each.js";
+import { readsTogether } from "../src/execute.js";
 import { createToolset } from "../src/mcp.js";
 import { saveSession } from "../src/session.js";
 import { type Operation, parseSite } from "../src/spec.js";
-import { BURST, saveSite } from "../src/store.js";
+import { BURST, rememberTier, saveSite } from "../src/store.js";
 import { startFixture } from "./fixture/server.js";
 
 const root = mkdtempSync(join(tmpdir(), "api-anything-each-"));
@@ -82,11 +83,12 @@ describe("combine", () => {
     assert.deepEqual(r.partial, [{ id: "a", nextPage: "2", total: 80 }]);
   });
 
-  test("past the size cap whole values are left out and named", () => {
+  test("the list is cut to size after sorting, and the values that lost rows are named", () => {
     const text = "x".repeat(300);
+    const view = { maxChars: 700 };
     const r = combine(
       1,
-      { ...item, view: { maxChars: 700 } },
+      { ...item, view },
       "id",
       ["a", "b", "c"],
       ["a", "b", "c"].map(() => ok({ text })),
@@ -96,7 +98,20 @@ describe("combine", () => {
       ["a", "b"],
     );
     assert.deepEqual(r.omitted, ["c"]);
-    assert.match(r.next!, /omitted/);
+    assert.match(r.truncated!, /2 of 3 rows/);
+    const best = combine(
+      1,
+      { ...item, view: { ...view, sort: "-score", limit: 1 } },
+      "id",
+      [1, 2, 3],
+      [1, 5, 100].map((score) => ok({ score, text })),
+    );
+    assert.deepEqual([(best.data as { score: number }[])[0]!.score, best.omitted], [100, undefined]);
+    // the value is put on every row, so one value's rows can outgrow the cap that its own answer kept to
+    const long = "v".repeat(200);
+    const wide = combine(1, { ...item, view }, "id", [long], [ok(Array.from({ length: 25 }, (_, n) => ({ n })))]);
+    assert.ok(JSON.stringify(wide.data).length <= 700);
+    assert.deepEqual(wide.omitted, [long]);
   });
 });
 
@@ -187,14 +202,62 @@ describe("a site's reads side by side", () => {
     assert.ok(results.every((r) => r.class === "rate"));
   });
 
-  test("a spec's burst lets that many go at once under its own budget; the user's limit takes it away", async () => {
-    site("together", base, { minIntervalMs: 60_000, burst: 30 });
+  test("one waiting for its slot when the site says stop is not sent", async () => {
+    site("together", base);
+    const { sent, results } = await run("user", BURST + 6, {}, (i) =>
+      i === BURST - 1
+        ? new Response("slow down", { status: 429, headers: { "retry-after": "120" } })
+        : Response.json({ name: "x" }),
+    );
+    assert.ok(sent <= BURST + 1, `${sent} were sent`);
+    assert.equal(results.at(-1)!.cooling, true);
+  });
+
+  test("an answer that signs the session in ends the overlap", async () => {
+    site("together", base);
+    const at: number[] = [];
+    let out = 0;
+    let signedIn = 0;
+    const items = Array.from({ length: 4 }, (_, i) => ({ site: "together", op: "user", args: { name: `u${i}` } }));
+    for await (const _ of callReads(items, {
+      maxTier: 1,
+      siteWidth: 2,
+      fetchImpl: (async (_url: string, init: RequestInit) => {
+        const cookie = new Headers(init.headers).has("cookie");
+        out++;
+        if (cookie) signedIn = Math.max(signedIn, out);
+        at.push(out);
+        await new Promise((r) => setTimeout(r, cookie ? 1_600 : 20));
+        out--;
+        return Response.json({ name: "x" }, { headers: { "set-cookie": "sid=abcdefgh12345678; Path=/; Secure" } });
+      }) as unknown as typeof fetch,
+    }));
+    assert.equal(at.length, 4);
+    assert.equal(signedIn, 1);
+  });
+
+  test("a read whose calls now start in a browser keeps one at a time", () => {
+    site("together", base);
+    assert.equal(readsTogether("together", "user"), true);
+    assert.equal(readsTogether("together", "page"), false);
+    rememberTier("together", "user", 2);
+    assert.equal(readsTogether("together", "user"), false);
+  });
+
+  test("a spec's burst is how many go at once; under a gap or a cap none do", async () => {
+    site("together", base, { burst: BURST + 10 });
     const began = Date.now();
-    const { results } = await run("user", 30);
+    const { peak, results } = await run("user", BURST + 10);
     assert.ok(results.every((r) => r.ok));
-    assert.ok(Date.now() - began < 20_000, "none waited for the minute");
-    process.env.API_ANYTHING_PACE = "together:perHour=2";
-    assert.equal((await run("user", 1)).results[0]!.class, "rate", "the slot is a minute off");
+    assert.equal(peak, 6);
+    assert.ok(Date.now() - began < 5_000, "none waited for a slot");
+    for (const pace of [
+      { burst: 30, minIntervalMs: 1000 },
+      { burst: 30, perHour: 100 },
+    ]) {
+      site("together", base, pace);
+      assert.equal(readsTogether("together", "user"), false);
+    }
   });
 });
 

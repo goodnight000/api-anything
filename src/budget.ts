@@ -45,6 +45,9 @@ export class BudgetSpent extends Error {
   }
 }
 
+/** Another call of the site was told to stop while this read waited for its slot (`afterWait`): nothing went. */
+export class StoppedWaiting extends Error {}
+
 /** What API_ANYTHING_PACE sets. */
 type UserPace = Partial<Record<Exclude<keyof Pace, "burst">, number>>;
 
@@ -84,19 +87,16 @@ export function envPace(site: string, text = process.env.API_ANYTHING_PACE ?? ""
 export function sitePace(site: Site, env?: string): Pace {
   const out: Pace = { ...site.pace };
   for (const [k, v] of Object.entries(envPace(site.name, env)) as [keyof UserPace, number][]) {
-    if (v > 0) {
-      out[k] = v;
-      // a limit the user set is a limit on every send
-      delete out.burst;
-    } else delete out[k];
+    if (v > 0) out[k] = v;
+    else delete out[k];
   }
   return out;
 }
 
 export const limited = (p: Pace | undefined): boolean => !!(p?.minIntervalMs || p?.perHour);
 
-/** How many signed-out reads of the site may go at once: `standard` where nothing limits it, else what its spec states. */
-export const burstOf = (p: Pace, standard: number): number => p.burst ?? (limited(p) ? 0 : standard);
+/** How many signed-out reads of the site may go at once: its spec's `burst`, else `standard`; none under a gap or a cap. */
+export const burstOf = (p: Pace, standard: number): number => (limited(p) ? 0 : (p.burst ?? standard));
 
 /**
  * Why a send at `slot` would go over the budget, given the site's counted sends of the last hour

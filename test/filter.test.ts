@@ -285,6 +285,18 @@ describe("what is not a filter of this answer", () => {
     ]);
   });
 
+  test("one value's answer of an each: a field its rows lack is said, and conditions still hold", () => {
+    const one = (data: unknown, where: Condition[]) => {
+      const r = filterAnswer(data, { where, oneRow: true });
+      assert.ok("filtered" in r, JSON.stringify(r));
+      return [r.value, r.filtered!.noSuchField];
+    };
+    const none: Condition[] = [{ field: "promotion", op: "exists", value: false }];
+    assert.deepEqual(one([{ price: 3 }], none), [[{ price: 3 }], ["promotion"]]);
+    assert.deepEqual(one({ price: 3 }, none), [{ price: 3 }, ["promotion"]]);
+    assert.deepEqual(one({ price: 3 }, [{ field: "price", op: "gt", value: 5 }]), [[], undefined]);
+  });
+
   test("a field no item has names the fields there are; an empty list has no fields to know", () => {
     const items = [{ id: 1, place: { city: "x" }, teams: [{ name: "y" }], "a.b": 1 }];
     for (const f of [{ where: [{ field: "titel", op: "exists" as const, value: false }] }, { sort: "-titel" }]) {
