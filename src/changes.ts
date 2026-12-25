@@ -3,7 +3,7 @@
  * by a key; or the leaf paths of an object. Pure: the answers come from `snapshots.ts`.
  */
 import { createHash } from "node:crypto";
-import { compile, parsePath, readPath } from "./extract.js";
+import { compile, parsePath, readPath, step } from "./extract.js";
 
 /** One item of a list whose key is in both answers, with another value now. */
 export interface ChangedItem {
@@ -122,9 +122,6 @@ function keysOf(items: unknown[], field?: string): ItemKey[] {
     };
   });
 }
-
-const step = (path: string, k: string) =>
-  /^[A-Za-z_$][\w$-]*$/.test(k) ? (path ? `${path}.${k}` : k) : `${path}[${JSON.stringify(k)}]`;
 
 /** An object's leaves by path; a list, a scalar or an empty object is one leaf. */
 function leaves(v: unknown, path = "", out = new Map<string, unknown>()): Map<string, unknown> {

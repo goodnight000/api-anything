@@ -14,9 +14,9 @@ import { siteFetch } from "./proxy.js";
 import { registryRequest } from "./registry.js";
 import { type ServedSite, type VerifyJob, versionHashText } from "./registry-api.js";
 import { flushReports, outcomeOf, queueReport, withSignal } from "./report.js";
-import { home, readJson, safeName, withLock, writePrivate } from "./session.js";
+import { home, safeName, withLock, writePrivate } from "./session.js";
 import { type Operation, parseSite } from "./spec.js";
-import { cooling } from "./store.js";
+import { cooling, readHint } from "./store.js";
 import { vetShared } from "./vet.js";
 
 export const DAILY_JOBS = 20;
@@ -35,12 +35,7 @@ interface Cap {
 function updateCap(now: Date, fn: (c: { count: number; nextAsk: number }) => Partial<Cap> | undefined): boolean {
   const day = now.toISOString().slice(0, 10);
   return withLock(capFile(), () => {
-    let c: Cap;
-    try {
-      c = readJson<Cap>(capFile(), {});
-    } catch {
-      c = {};
-    }
+    const c = readHint<Cap>(capFile(), {});
     const today = { count: c.day === day ? (c.count ?? 0) : 0, nextAsk: c.nextAsk ?? 0 };
     const next = fn(today);
     if (next) writePrivate(capFile(), JSON.stringify({ day, ...today, ...next }));

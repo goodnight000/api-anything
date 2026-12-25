@@ -8,14 +8,7 @@
 import { describeOperation, type OperationDescription } from "./describe.js";
 import type { Site } from "./spec.js";
 
-const PARAM_TYPES: Record<string, string> = {
-  string: "string",
-  number: "number",
-  boolean: "boolean",
-  object: "Record<string, unknown>",
-  array: "unknown[]",
-};
-const FIELD_TYPES: Record<string, string> = {
+const TYPES: Record<string, string> = {
   string: "string",
   number: "number",
   integer: "number",
@@ -128,18 +121,13 @@ function words(name: string): string[] {
   const spaced = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
   return spaced.split(/[^A-Za-z0-9]+/).filter(Boolean);
 }
-const lower = (word: string) => word[0]!.toLowerCase() + word.slice(1).toLowerCase();
 const upper = (word: string) => word[0]!.toUpperCase() + word.slice(1).toLowerCase();
-/** `get-user` -> `getUser`; a name with no ASCII letter becomes `op`. */
-function camel(name: string): string {
-  const parts = words(name).map((w, i) => (i ? upper(w) : lower(w)));
-  const out = parts.join("") || "op";
-  return /^[A-Za-z_$]/.test(out) ? out : `_${out}`;
-}
+/** `get-user` -> `GetUser`; a name with no ASCII letter becomes `Op`. */
 function pascal(name: string): string {
   const out = words(name).map(upper).join("") || "Op";
   return /^[A-Za-z_$]/.test(out) ? out : `_${out}`;
 }
+const camel = (name: string) => pascal(name).replace(/^./, (c) => c.toLowerCase());
 function unique(name: string, taken: Set<string>, reserved = RESERVED): string {
   let candidate = reserved.has(name) ? `${name}_` : name;
   for (let n = 2; taken.has(candidate); n++) candidate = `${name}_${n}`;
@@ -157,20 +145,14 @@ function text(value: unknown): string {
 function key(name: string): string {
   return IDENTIFIER.test(name) && !RESERVED.has(name) ? name : JSON.stringify(name);
 }
-function literal(value: unknown): string {
-  if (typeof value === "string") return JSON.stringify(value);
-  if (typeof value === "number" && Number.isFinite(value)) return String(value);
-  if (typeof value === "boolean") return String(value);
-  return "unknown";
-}
 function paramType(prop: Record<string, unknown>): string {
   const values = prop.enum;
   if (Array.isArray(values) && values.length && values.every((v) => ["string", "number", "boolean"].includes(typeof v)))
-    return values.map(literal).join(" | ");
-  return PARAM_TYPES[String(prop.type)] ?? "unknown";
+    return values.map((v) => JSON.stringify(v)).join(" | ");
+  return typeOf(prop.type);
 }
-function fieldType(type: unknown): string {
-  return typeof type === "string" && Object.hasOwn(FIELD_TYPES, type) ? FIELD_TYPES[type]! : "unknown";
+function typeOf(type: unknown): string {
+  return typeof type === "string" && Object.hasOwn(TYPES, type) ? TYPES[type]! : "unknown";
 }
 
 /** The data annotation and, when its fields are known, the interface that declares them. */
@@ -180,7 +162,7 @@ function dataType(d: OperationDescription, name: string): { type: string; lines:
   if (cardinality === "unknown" || !entries.length)
     return { type: cardinality === "list" ? "unknown[]" : "unknown", lines: [] };
   const lines = [`export interface ${name} {`];
-  for (const [field, hint] of entries) lines.push(`  ${key(field)}?: ${fieldType(hint.type)};`);
+  for (const [field, hint] of entries) lines.push(`  ${key(field)}?: ${typeOf(hint.type)};`);
   lines.push("}");
   return { type: cardinality === "list" ? `${name}[]` : name, lines };
 }

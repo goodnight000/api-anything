@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import {
   asText,
+  decode,
   type Escape,
   escapeTemplate,
   escapeValue,
@@ -15,14 +16,15 @@ import {
   multipartFileFields,
   type Step,
   setAt,
+  slotRefs,
   templateRefs,
   type WalkNotes,
   walk,
   withoutMultipartFileData,
 } from "./codec.js";
-import { getPath, inferShape, innerJson, isHtmlType, parseBody, xssiOf } from "./extract.js";
+import { escapeRe, getPath, inferShape, innerJson, isHtmlType, parseBody, step, xssiOf } from "./extract.js";
 import { isFileBody } from "./files.js";
-import { matches, operationNameOf, tryGet } from "./match.js";
+import { matches, operationNameOf, pathOf, tryGet } from "./match.js";
 import {
   besideHoles,
   besideOrigins,
@@ -44,7 +46,7 @@ import {
   triggerPages,
   URLISH,
 } from "./secrets.js";
-import { loggedIn, parseCookieHeader, type Session } from "./session.js";
+import { loggedIn, type Session, sentCookies } from "./session.js";
 import {
   type Lookup,
   type Match,
@@ -602,15 +604,7 @@ function buildMatch(req: Request, slots: Slot[], value: (seg: string) => boolean
 /** A request that is not the op's, by the same identity: a path segment holding an example value is a wildcard too. */
 export function requestMatch(req: Request, args: Args): Match {
   const values = new Set(Object.values(args).map((v) => asText(v).toLowerCase()));
-  return buildMatch(req, [], (seg) => values.has(decodeLoose(seg).toLowerCase()));
-}
-
-function decodeLoose(s: string): string {
-  try {
-    return decodeURIComponent(s);
-  } catch {
-    return s;
-  }
+  return buildMatch(req, [], (seg) => values.has(decode(seg, false).toLowerCase()));
 }
 
 /* --------------------------------------------------------------- learning */
@@ -630,7 +624,6 @@ const URL_SHAPED = /^([a-z][a-z0-9+.-]*:\/\/|\/)\S*$/i;
 const VOLATILE_KEY = /^(doc_?id|query_?id|document_?id|sha256_?hash|query_?hash|persisted_?query_?hash|hash)$/i;
 
 const key = (at: Step[]) => JSON.stringify(at);
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * Example values are distinct and can be located. A short one can only with `other`, the other
@@ -1047,18 +1040,6 @@ interface Live {
 const ANOTHER_REQUEST =
   "learn another request for this data (capture, then add --from <id> --pick-request <n>), or the page itself with --html or --embedded";
 
-/** The cookies the request itself sent, in the jar's shape: live even where the capture's jar lacks them. */
-const sentCookies = (e: Exchange): StoredCookie[] =>
-  Object.entries(parseCookieHeader(e.request.headers.cookie ?? "")).map(([name, value]) => ({
-    name,
-    value,
-    domain: new URL(e.request.url).hostname,
-    path: "/",
-    expires: -1,
-    httpOnly: false,
-    secure: false,
-  }));
-
 /**
  * Live session values (8+ chars) a request may repeat: cookies (raw, unquoted, URL-decoded), the
  * tokens in `sent` (the request's leaves) that a cookie holds as one part of it, and the page's
@@ -1084,14 +1065,8 @@ function liveValues(
   // decoded form, which could not fill a hole.
   for (const { name, value } of cookies) put(value, { ref: `cookie:${name}` });
   for (const { name, value } of cookies) {
-    let decoded = value;
-    try {
-      decoded = decodeURIComponent(value);
-    } catch {
-      /* keep raw */
-    }
     put(value.replace(/^"|"$/g, ""), { ref: `cookie:${name}`, transform: "strip-quotes" });
-    put(decoded, { ref: `cookie:${name}`, transform: "url-decode" });
+    put(decode(value, false), { ref: `cookie:${name}`, transform: "url-decode" });
   }
   // A token the page reads out of a structured cookie and sends by itself. No transform refills a part
   // of a cookie, so it is a session: value, as a storage entry's leaf is: kept in the session, never the spec.
@@ -1417,7 +1392,7 @@ function sentWhole(refs: Refs, held: Set<string>): void {
     }
     refs.slots = refs.slots.filter((s) => !inside(whole, s));
   }
-  const used = new Set(refs.slots.flatMap((s) => [s.ref, ...templateRefs(s.template ?? "")]));
+  const used = new Set(refs.slots.flatMap(slotRefs));
   for (const name of Object.keys(refs.sessionValues)) if (!used.has(`session:${name}`)) delete refs.sessionValues[name];
 }
 
@@ -1975,7 +1950,7 @@ export function asGenerated(
     ...t.slots.filter((s) => !gens.has(key(s.at))),
     ...places.map((at) => ({ gen: "uuid" as const, at })),
   ];
-  const used = new Set(slots.flatMap((s) => [s.ref, ...templateRefs(s.template ?? "")]));
+  const used = new Set(slots.flatMap(slotRefs));
   for (const name of Object.keys(sessionValues)) if (!used.has(`session:${name}`)) delete sessionValues[name];
   return {
     request: places.reduce((r, at) => setAt(r, at, ""), t.request),
@@ -2054,16 +2029,14 @@ function twoRunDiff(
 export function scalarPaths(root: unknown, budget = 50_000): Map<string, string> {
   const out = new Map<string, string>();
   let left = budget;
-  const step = (k: string) => (/^[A-Za-z_$][\w$-]*$/.test(k) ? `.${k}` : `[${JSON.stringify(k)}]`);
   const visit = (v: unknown, path: string) => {
     if (--left < 0) return;
     if (v !== null && typeof v === "object") {
       if (Array.isArray(v)) for (const [i, x] of v.entries()) visit(x, `${path}[${i}]`);
-      else for (const [k, x] of Object.entries(v)) visit(x, path + step(k));
+      else for (const [k, x] of Object.entries(v)) visit(x, step(path, k));
     } else if (typeof v === "string" || typeof v === "number") {
-      const p = path.replace(/^\./, "");
       const was = out.get(String(v));
-      if (p && v !== "" && (was === undefined || p.length < was.length)) out.set(String(v), p);
+      if (path && v !== "" && (was === undefined || path.length < was.length)) out.set(String(v), path);
     }
   };
   visit(root, "");
@@ -2071,7 +2044,6 @@ export function scalarPaths(root: unknown, budget = 50_000): Map<string, string>
 }
 
 const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).hostname.toLowerCase() : "");
-export const pathOf = (url: string) => (URL.canParse(url) ? new URL(url).pathname : url);
 // where a derived value may sit: the URL path, the query, a form or JSON body; never a header, where credentials go
 const DERIVABLE = /^((path|query|form)(\[\d+\])?:|body$)/;
 
@@ -2206,10 +2178,7 @@ function learnLookup(
   }
   const op = l.operation;
   if (op.minTier > 1) return "changes between the runs without an arg change (a nonce)";
-  const held = op.slots.find(
-    (s) =>
-      s.gen || s.ref?.startsWith("session:") || templateRefs(s.template ?? "").some((r) => r.startsWith("session:")),
-  );
+  const held = op.slots.find((s) => s.gen || slotRefs(s).some((r) => r.startsWith("session:")));
   if (held) return `needs ${held.gen ? "a value the page makes" : "a stored session value"} at ${held.at.join(" > ")}`;
   return {
     from: { request: op.request, slots: op.slots.map(({ gen: _g, from: _f, path: _p, ...s }) => s) },
@@ -2253,7 +2222,7 @@ function derivedSlots(
   const match = buildMatch(
     captured,
     found.map((f) => ({ at: f.leaf.at })),
-    (seg) => values.has(decodeLoose(seg).toLowerCase()),
+    (seg) => values.has(decode(seg, false).toLowerCase()),
   );
   const run2 = (input.exchanges2 ?? []).filter((x) => matches(match, x.request));
   const lookups = new Map<number, LearnedLookup | string>();

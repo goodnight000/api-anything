@@ -4,6 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { asText } from "./codec.js";
+import { escapeRe } from "./extract.js";
 import type { Confirm } from "./spec.js";
 import type { CaptureResult } from "./types.js";
 
@@ -16,7 +17,6 @@ export interface Asked {
 
 const norm = (s: string) => s.normalize("NFC").replace(/\s+/g, " ").trim();
 const WORD = /[\p{L}\p{N}_]/u;
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * The message with each arg value it names, as a whole word or number in any letter case, replaced

@@ -52,7 +52,14 @@
             "url": "a.result__a@href",
             "snippet": ".result__snippet"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "snippet": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -127,7 +134,12 @@
         ],
         "shape": {
           "[].phrase": "string"
-        }
+        },
+        "sample": [
+          {
+            "phrase": "… 3"
+          }
+        ]
       },
       "params": [
         {

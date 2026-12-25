@@ -43,6 +43,15 @@
           "kind",
           "countryCode",
           "country=countryName"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "id": "text",
+            "kind": "text",
+            "countryCode": "text",
+            "country": "text"
+          }
         ]
       },
       "params": [
@@ -122,6 +131,22 @@
           "fareTypical=indicativePrices[*].price",
           "fareHigh=indicativePrices[*].priceHigh",
           "currency=indicativePrices[0].currencyCode"
+        ],
+        "sample": [
+          {
+            "option": "… #2",
+            "seconds": 8880,
+            "fareLow": [
+              200
+            ],
+            "fareTypical": [
+              240
+            ],
+            "fareHigh": [
+              320
+            ],
+            "currency": "text"
+          }
         ]
       },
       "params": [
@@ -218,6 +243,14 @@
           "code",
           "website=url",
           "phone"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "code": "_…_202211040404",
+            "website": "text",
+            "phone": "text"
+          }
         ]
       },
       "params": [

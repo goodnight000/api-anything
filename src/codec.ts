@@ -121,8 +121,36 @@ export class BodyTooDeep extends Error {
   }
 }
 
+/** A number the reviver may have to keep as text: 16 digits or more, or an exponent. */
+const LONG_NUMBER = /(?:^|[:,[\s])-?(?:\d{16}|\d[\d.]*[eE])/;
+/** Nesting the reviver's recursion takes with room to spare; it decides about anything deeper. */
+const SHALLOW = 500;
+
+/** Whether no value of `text` nests deeper than `SHALLOW`. */
+function shallow(text: string): boolean {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 34) {
+      // past the string: its closing quote is the first with an even run of backslashes before it
+      for (;;) {
+        i = text.indexOf('"', i + 1);
+        if (i < 0) return true; // unterminated: JSON.parse says so
+        let slashes = 0;
+        while (text.charCodeAt(i - 1 - slashes) === 92) slashes++;
+        if (slashes % 2 === 0) break;
+      }
+    } else if (c === 91 || c === 123) {
+      if (++depth > SHALLOW) return false;
+    } else if (c === 93 || c === 125) depth--;
+  }
+  return true;
+}
+
 /** JSON.parse that keeps integers beyond 2^53 as their exact digit strings. */
 export function parseJson(text: string): unknown {
+  // The reviver runs once per value and takes several times as long as the parse: skipped when it would change nothing.
+  if (!LONG_NUMBER.test(text) && shallow(text)) return JSON.parse(text);
   try {
     return JSON.parse(text, (_key: string, value: unknown, ctx?: { source?: string }) =>
       typeof value === "number" && Number.isInteger(value) && !Number.isSafeInteger(value) && ctx?.source
@@ -157,6 +185,7 @@ export function asText(v: unknown): string {
 
 /* ------------------------------------------------------ percent-encoding */
 
+/** Percent-decoded once; text that does not decode stays as it is, pluses included. */
 export function decode(raw: string, plusIsSpace: boolean): string {
   try {
     return decodeURIComponent(plusIsSpace ? raw.replace(/\+/g, " ") : raw);
@@ -457,23 +486,35 @@ export function setFileParts(req: Request, files: ReadonlyMap<string, FileArg>):
   );
 }
 
-export function setFileSlots(req: Request, files: ReadonlyMap<string, FileArg>): RequestWithFileBody {
+export function setFileSlots(
+  req: Request,
+  files: ReadonlyMap<string, FileArg>,
+  omit: Step[] = [],
+): RequestWithFileBody {
   return replaceFileParts(
     req,
     [...files].map(([slot, file]) => {
       const [, index, field] = /^multipart(?:\[(\d+)\])?:(.+)$/.exec(slot)!;
       return { field: field!, ...(index === undefined ? {} : { index: Number(index) }), file };
     }),
+    omit,
   );
 }
 
 function replaceFileParts(
   req: Request,
   files: { field: string; index?: number; file: FileArg }[],
+  omit: Step[] = [],
 ): RequestWithFileBody {
   const boundary = multipartBoundary(req);
   const parts = multipartParts(req);
   if (!boundary || !parts?.length || req.body === undefined) throw new Error("no multipart body for the files");
+  const gone = new Set(
+    omit
+      .map(parseStep)
+      .filter(([k]) => k === "form")
+      .map(([, name, n]) => parts.filter((p) => p.name === name)[n]),
+  );
   const replacements = new Map<MultipartPart, FileArg>();
   for (const { field, index, file } of files) {
     const hits = parts.filter((p) => p.name === field);
@@ -496,6 +537,11 @@ function replaceFileParts(
     cursor = at + 2 + boundary.length;
   };
   for (const p of parts) {
+    if (gone.has(p)) {
+      chunks.push(Buffer.from(body.slice(cursor, p.delimiter)));
+      cursor = p.nextDelimiter;
+      continue;
+    }
     rewriteDelimiter(p.delimiter);
     const file = replacements.get(p);
     if (file) {
@@ -714,9 +760,22 @@ export function fillTemplate(template: string, vars: Record<string, unknown>): s
   );
 }
 
+/** The names in a template's `{name}` holes; `{{` and `}}` are braces, and refs are names too. */
+export const holesOf = (template: string): string[] =>
+  [...template.matchAll(/\{\{|\}\}|\{([^{}]+)\}/g)].flatMap((m) => (m[1] ? [m[1]] : []));
+
 /** The `{cookie:x}`/`{session:x}` holes of a template: a param's leaf can carry a credential too. */
 export const templateRefs = (template: string): string[] =>
   [...template.matchAll(/\{\{|\}\}|\{((?:cookie|session):[^{}]+)\}/g)].flatMap((m) => (m[1] ? [m[1]] : []));
+
+/** What a slot (an op's or its lookup's) takes from the session: the ref that fills its whole leaf, then its template's. */
+export const slotRefs = (s: { ref?: string; template?: string }): string[] => [
+  ...(s.ref ? [s.ref] : []),
+  ...templateRefs(s.template ?? ""),
+];
+
+/** A slot a cookie or session value fills, whole or as a hole in its template. */
+export const holdsRef = (s: { ref?: string; template?: string }) => slotRefs(s).length > 0;
 
 /** Literal text as a template: every brace doubled. */
 export const escapeTemplate = (text: string) => text.replace(/[{}]/g, (c) => c + c);

@@ -48,7 +48,16 @@
           "data[].symbol": "string",
           "data[].companyName": "string"
         },
-        "key": "symbol"
+        "key": "symbol",
+        "sample": [
+          {
+            "symbol": "text",
+            "companyName": "text",
+            "series": "text",
+            "segment": "text",
+            "path": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -171,7 +180,73 @@
           "equityResponse[].metaData.symbol": "string",
           "equityResponse[].tradeInfo.lastPrice": "number",
           "equityResponse[].lastUpdateTime": "string"
-        }
+        },
+        "sample": [
+          {
+            "symbol": "text",
+            "companyName": "text",
+            "isin": "…009A01021",
+            "lastPrice": 1083.5,
+            "change": -22.5,
+            "changePercent": -2.03,
+            "asOf": "24-Dec-2026 16:00:00",
+            "open": 1105.8,
+            "dayHigh": 1109.5,
+            "dayLow": 1079,
+            "previousClose": 1106,
+            "closePrice": 1083.5,
+            "vwap": 1089.1,
+            "yearHigh": 1728,
+            "yearHighDate": "03-Feb-2026 00:00:00",
+            "yearLow": 980.4,
+            "yearLowDate": "29-Sep-2026 00:00:00",
+            "volume": 6044110,
+            "turnover": 6582640000,
+            "deliveryPercent": 43.51,
+            "marketCap": 4397470000000,
+            "freeFloatMarketCap": 3816600000000,
+            "sharesIssued": 4058580000,
+            "faceValue": 5,
+            "pe": "14.58",
+            "sectorPe": "14.17",
+            "sectorIndex": "text",
+            "industry": "text",
+            "sector": "text",
+            "listingDate": "08-Feb-1995 00:00:00",
+            "priceBand": "995.40-1216.60",
+            "annualVolatility": "36.87",
+            "indices": [
+              "… 50"
+            ],
+            "orderBook": {
+              "buyPrice1": 0,
+              "buyQuantity1": 0,
+              "buyPrice2": 0,
+              "buyQuantity2": 0,
+              "buyPrice3": 0,
+              "buyQuantity3": 0,
+              "buyPrice4": 0,
+              "buyQuantity4": 0,
+              "buyPrice5": 0,
+              "buyQuantity5": 0,
+              "sellPrice1": 0,
+              "sellQuantity1": 0,
+              "sellPrice2": 0,
+              "sellQuantity2": 0,
+              "sellPrice3": 0,
+              "sellQuantity3": 0,
+              "sellPrice4": 0,
+              "sellQuantity4": 0,
+              "sellPrice5": 0,
+              "sellQuantity5": 0,
+              "lastPrice": 1083.5,
+              "totalBuyQuantity": 0,
+              "totalSellQuantity": 0,
+              "perBuyQty": 0,
+              "perSellQty": 0
+            }
+          }
+        ]
       },
       "params": [
         {
@@ -270,6 +345,28 @@
           "indexTwoYears=index_two_year_chng_per",
           "indexThreeYears=index_three_year_chng_per",
           "indexFiveYears=index_five_year_chng_per"
+        ],
+        "sample": [
+          {
+            "index": "… 50",
+            "week": -1.4,
+            "month": -4.12,
+            "threeMonths": 8.33,
+            "sixMonths": 4.06,
+            "year": -34.86,
+            "twoYears": -43.24,
+            "threeYears": -30.67,
+            "fiveYears": -41.86,
+            "yearToDate": -33.52,
+            "indexWeek": -1.48,
+            "indexMonth": -0.27,
+            "indexThreeMonths": 9.61,
+            "indexSixMonths": 5.24,
+            "indexYear": -3.3,
+            "indexTwoYears": 6.54,
+            "indexThreeYears": 18.41,
+            "indexFiveYears": 48.68
+          }
         ]
       },
       "params": [
@@ -363,7 +460,24 @@
           "data[].mTIMESTAMP": "string",
           "data[].CH_CLOSING_PRICE": "number"
         },
-        "key": "date"
+        "key": "date",
+        "sample": [
+          {
+            "date": "18-Dec-2026",
+            "series": "text",
+            "open": 1098.2,
+            "high": 1109,
+            "low": 1087.8,
+            "close": 1098.9,
+            "previousClose": 1095.2,
+            "vwap": 1101.89,
+            "volume": 10260700,
+            "turnover": 11306200000,
+            "trades": 143767,
+            "deliveredQuantity": 5139070,
+            "deliveryPercent": 50.08
+          }
+        ]
       },
       "params": [
         {
@@ -476,7 +590,30 @@
           "data[].index": "string",
           "data[].last": "number"
         },
-        "key": "index"
+        "key": "index",
+        "sample": [
+          {
+            "index": "… 50",
+            "group": "text",
+            "last": 25280.4,
+            "change": -245.6,
+            "changePercent": -0.96,
+            "asOfDate": "24-Dec-2026",
+            "open": 25490.5,
+            "high": 25496.3,
+            "low": 25253,
+            "previousClose": 25526,
+            "yearHigh": 26373.2,
+            "yearLow": 22179.9,
+            "pe": "20.59",
+            "pb": "3.1",
+            "dividendYield": "1.35",
+            "advances": "8",
+            "declines": "42",
+            "monthPercent": -0.27,
+            "yearPercent": -3.3
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -546,7 +683,28 @@
           "data.data[].symbol": "string",
           "data.data[].lastPrice": "number"
         },
-        "key": "symbol"
+        "key": "symbol",
+        "sample": [
+          {
+            "symbol": "… 50",
+            "companyName": "text",
+            "lastPrice": 25280.4,
+            "change": -245.6,
+            "changePercent": -0.96,
+            "asOf": "2026-12-24 15:50:00",
+            "open": 25490.5,
+            "dayHigh": 25496.3,
+            "dayLow": 25253,
+            "previousClose": 25526,
+            "volume": 201793000,
+            "turnover": 193477000000,
+            "freeFloatMarketCap": 13159600000000,
+            "yearHigh": 26373.2,
+            "yearLow": 22179.9,
+            "monthPercent": -0.27,
+            "yearPercent": -3.3
+          }
+        ]
       },
       "params": [
         {
@@ -617,6 +775,14 @@
         ],
         "shape": {
           "expiryDates": "array"
+        },
+        "sample": {
+          "expiryDates": [
+            "29-Dec-2026"
+          ],
+          "strikePrices": [
+            "1500"
+          ]
         }
       },
       "params": [
@@ -705,7 +871,31 @@
         "shape": {
           "data[].strikePrice": "number"
         },
-        "key": "strike"
+        "key": "strike",
+        "sample": [
+          {
+            "strike": 15000,
+            "expiry": "24-06-2031",
+            "callLast": 0,
+            "callChange": 0,
+            "callBid": 0,
+            "callAsk": 0,
+            "callIV": 0,
+            "callVolume": 0,
+            "callOI": 0,
+            "callOIChange": 0,
+            "callUnderlying": 0,
+            "putLast": 0,
+            "putChange": 0,
+            "putBid": 9.7,
+            "putAsk": 0,
+            "putIV": 0,
+            "putVolume": 0,
+            "putOI": 0,
+            "putOIChange": 0,
+            "putUnderlying": 25280.4
+          }
+        ]
       },
       "params": [
         {
@@ -793,7 +983,19 @@
           "document=attchmntFile",
           "id=seq_id"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "symbol": "text",
+            "company": "text",
+            "industry": "text",
+            "subject": "text",
+            "summary": "text",
+            "at": "2026-12-16 20:56:44",
+            "document": "text",
+            "id": "106889090"
+          }
+        ]
       },
       "params": [
         {
@@ -890,6 +1092,18 @@
           "faceValue=faceVal",
           "series",
           "isin"
+        ],
+        "sample": [
+          {
+            "symbol": "text",
+            "company": "text",
+            "action": "text",
+            "exDate": "16-Jan-2026",
+            "recordDate": "17-Jan-2026",
+            "faceValue": "1",
+            "series": "text",
+            "isin": "…467B01029"
+          }
         ]
       },
       "params": [
@@ -1001,6 +1215,17 @@
           "details=bm_desc",
           "announcedAt=bm_timestamp",
           "document=attachment"
+        ],
+        "sample": [
+          {
+            "symbol": "text",
+            "company": "text",
+            "meetingDate": "13-Jan-2027",
+            "purpose": "text",
+            "details": "text",
+            "announcedAt": "15-Dec-2026 15:33:44",
+            "document": "text"
+          }
         ]
       },
       "params": [
@@ -1097,7 +1322,20 @@
           "data[].symbol": "string",
           "data[].qe_Date": "string"
         },
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "symbol": "text",
+            "company": "text",
+            "quarterEnd": "30-SEP-2026",
+            "basis": "text",
+            "audited": "text",
+            "filedAt": "23-Oct-2026 20:19:37",
+            "statement": "text",
+            "xbrl": "text",
+            "id": "203728"
+          }
+        ]
       },
       "params": [
         {
@@ -1177,6 +1415,18 @@
           "employeeTrustsPercent=employeeTrusts",
           "submittedOn=submissionDate",
           "xbrl"
+        ],
+        "sample": [
+          {
+            "symbol": "text",
+            "company": "text",
+            "quarterEnd": "30-SEP-2026",
+            "promoterPercent": "13.9",
+            "publicPercent": "85.88",
+            "employeeTrustsPercent": "0.21",
+            "submittedOn": "20-OCT-2026",
+            "xbrl": "text"
+          }
         ]
       },
       "params": [

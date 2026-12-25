@@ -7,10 +7,13 @@ import * as zlib from "node:zlib";
 import type { SendBudget } from "./budget.js";
 import {
   asText,
+  decode,
   fillSlotTemplate,
+  holdsRef,
   type RequestWithFileBody,
   setAt,
   setFileSlots,
+  slotRefs,
   templateRefs,
   walk,
   withoutKeys,
@@ -130,7 +133,9 @@ export interface SendOptions {
   /** gap between requests to one site, ±30% (default 1 s); 0 sends without pacing */
   minIntervalMs?: number;
   /** a signed-out read at the default interval: a few in a row go at once (`pace`) */
-  burst?: boolean;
+  burst?: number;
+  /** called when the send waited for its slot, before it goes: throws when the site said stop meanwhile */
+  afterWait?: () => void;
   /**
    * someone else's spec, or a candidate verified in the background: the request and every redirect hop
    * must be https to a public host (`badAddress`) that resolves to no loopback, private, link-local,
@@ -333,22 +338,8 @@ function resolveRef(ref: string, session: Session, url: string): string | undefi
 
 function transform(v: string, t: "strip-quotes" | "url-decode" | undefined): string {
   if (t === "strip-quotes") return v.replace(/^"|"$/g, "");
-  if (t === "url-decode") {
-    try {
-      return decodeURIComponent(v);
-    } catch {
-      return v;
-    }
-  }
-  return v;
+  return t === "url-decode" ? decode(v, false) : v;
 }
-
-/** A slot a cookie or session value fills, whole or as a hole in its template. */
-export const holdsRef = (s: Operation["slots"][number]) =>
-  !!s.ref || (s.template !== undefined && templateRefs(s.template).length > 0);
-
-const slotRefs = (op: Pick<Operation, "slots">) =>
-  op.slots.flatMap((s) => [...(s.ref ? [s.ref] : []), ...templateRefs(s.template ?? "")]);
 
 /**
  * The cookies `buildRequest` puts into `op`'s request through a `cookie:` ref, each with its value.
@@ -357,7 +348,8 @@ const slotRefs = (op: Pick<Operation, "slots">) =>
  */
 export function filledCookies(op: Pick<Operation, "request" | "slots">, session: Session): [string, string][] {
   const names = new Set(
-    slotRefs(op)
+    op.slots
+      .flatMap(slotRefs)
       .filter((r) => r.startsWith("cookie:"))
       .map((r) => r.slice("cookie:".length)),
   );
@@ -369,7 +361,7 @@ export function filledCookies(op: Pick<Operation, "request" | "slots">, session:
 
 /** The names of the stored, non-empty session values `buildRequest` puts into `op`'s request. */
 export function filledValues(op: Pick<Operation, "request" | "slots">, session: Session): string[] {
-  const refs = slotRefs(op);
+  const refs = op.slots.flatMap(slotRefs);
   const filled = (ref: string) => {
     try {
       return !!resolveRef(ref, session, op.request.url);
@@ -402,6 +394,17 @@ export function withDefaults(op: Operation, args: Record<string, unknown>): Reco
   for (const p of op.params) {
     const v = args[p.name] ?? p.default;
     if (v !== undefined) out[p.name] = v;
+  }
+  return out;
+}
+
+/** The op's stored example args, with defaults; undefined when a required param has none. */
+export function exampleArgs(op: Pick<Operation, "params">): Record<string, unknown> | undefined {
+  const out: Record<string, unknown> = {};
+  for (const p of op.params) {
+    const v = p.example ?? p.default;
+    if (v !== undefined) out[p.name] = v;
+    else if (p.required) return undefined;
   }
   return out;
 }
@@ -534,9 +537,6 @@ export function buildRequest(
     }
     req = setAt(req, slot.at, v);
   }
-  // once every slot is filled: a repeated key's steps count the ones before it
-  if (omitted.length) req = withoutKeys(req, omitted);
-
   // A file param's slot names the multipart field; its bytes replace the template's part.
   const fileParts = new Map<string, FileArg>();
   for (const name of fileParams) {
@@ -550,7 +550,17 @@ export function buildRequest(
     if (fileParts.has(slot)) throw new Error(`more than one file param fills multipart slot ${JSON.stringify(slot)}`);
     fileParts.set(slot, file);
   }
-  if (fileParts.size) req = setFileSlots(req, fileParts);
+  if (fileParts.size) {
+    // Drop omitted query keys separately; omitted multipart form parts go in the same pass as file
+    // replacement so dropping an earlier text part of the same name does not shift a file slot's index.
+    const queryOmitted = omitted.filter((s) => /^query(?:\[\d+\])?:/.test(s));
+    const formOmitted = omitted.filter((s) => /^form(?:\[\d+\])?:/.test(s));
+    if (queryOmitted.length) req = withoutKeys(req, queryOmitted);
+    req = setFileSlots(req, fileParts, formOmitted);
+  } else if (omitted.length) {
+    // once every slot is filled: a repeated key's steps count the ones before it
+    req = withoutKeys(req, omitted);
+  }
 
   // Header values must be bytes: a value that is not ASCII goes percent-encoded, as a browser sends a URL.
   for (const [k, h] of Object.entries(req.headers))
@@ -615,11 +625,12 @@ export class BadHeader extends Error {
  * `BudgetSpent` without reserving when the send would go over it. `burst`: the first few in a row wait
  * for nothing (`reserveSend`).
  */
-export async function pace(site: string, minIntervalMs = 1000, budget?: SendBudget, burst = false): Promise<void> {
-  if (minIntervalMs <= 0 && !budget) return;
+export async function pace(site: string, minIntervalMs = 1000, budget?: SendBudget, burst = 0): Promise<boolean> {
+  if (minIntervalMs <= 0 && !budget) return false;
   const at = reserveSend(site, Math.max(0, minIntervalMs), Date.now(), budget, burst);
   const wait = at - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  return wait > 0;
 }
 
 export const REDIRECT = new Set([301, 302, 303, 307, 308]);
@@ -703,7 +714,7 @@ export function nextHop(
   // The slots that hold a cookie:/session: value, by the layer their path starts in ("header:x-csrf", "form[1]:tok").
   const held = op.slots.filter(holdsRef).map((s) => ({
     s,
-    refs: [...(s.ref ? [s.ref] : []), ...templateRefs(s.template ?? "")],
+    refs: slotRefs(s),
     layer: /^[a-z]+/.exec(s.at[0]!)?.[0],
   }));
   const secret = new Set(["authorization", "cookie"]);
@@ -778,7 +789,7 @@ export function refuseCleartextHop(url: string, carries: boolean, status: number
 /** Whether a request of `op` built from `session` holds one of its values: a `cookie:` or `session:` ref that resolves. */
 export function carriesSessionRefs(op: Operation, session: Session): boolean {
   const held = session.cookies.length > 0 || Object.keys(session.values ?? {}).length > 0;
-  return held && op.slots.some((s) => s.ref || (s.template !== undefined && templateRefs(s.template).length > 0));
+  return held && op.slots.some(holdsRef);
 }
 
 /** A connection that ended before any answer: undici's own word for it, or the system's. */
@@ -806,7 +817,7 @@ export async function send(
 ): Promise<Sent> {
   const req = buildRequest(op, args, session, opts.gen, opts.files);
   if (opts.publicOnly) await refusePrivate(op, req.url);
-  await pace(opts.site, opts.minIntervalMs, opts.budget, opts.burst);
+  if (await pace(opts.site, opts.minIntervalMs, opts.budget, opts.burst)) opts.afterWait?.();
   const timeoutMs = opts.timeoutMs ?? 30_000;
   const signal = AbortSignal.timeout(timeoutMs);
   let hop: RequestWithFileBody = {
@@ -956,6 +967,35 @@ function transportFailure(op: Operation, hop: RequestWithFileBody, e: unknown, a
   );
 }
 
+/** A body read to its end; past `max` bytes the stream is cancelled and `over()` thrown, given the bytes read. */
+export async function readCapped(
+  body: ReadableStream<Uint8Array> | null | undefined,
+  max: number,
+  over: (bytes: number) => Error,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = body?.getReader();
+  for (;;) {
+    if (!reader) break;
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      throw over(size);
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
+}
+
 /**
  * The body, refused once it passes `cap`: a declared length is checked before any of it is
  * read, and a streamed body stops at the cap. This is a byte bound, not a time one: the request's
@@ -970,20 +1010,7 @@ async function readCappedBody(res: Response, cap = MAX_BODY_BYTES): Promise<Uint
     throw over(declared);
   }
   if (!res.body) return new Uint8Array(await res.arrayBuffer());
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > cap) {
-      await reader.cancel();
-      throw over(total);
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks);
+  return readCapped(res.body, cap, over);
 }
 
 /** What a stream's read leaves of the request's timeout: it stops before the abort would throw away what arrived. */

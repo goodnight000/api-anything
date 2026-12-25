@@ -3,11 +3,12 @@
  * at tiers 1 and 2, whose JSON answer holds the value (a slug's numeric id).
  */
 
-import { BudgetSpent } from "./budget.js";
+import { BudgetSpent, StoppedWaiting } from "./budget.js";
 import { type Class, judge, type Observed } from "./classify.js";
 import { asText, setAt, walk } from "./codec.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { AddressRefused, ReadWrites, RedirectRefused, type SendOptions, type Sent, send, withCookies } from "./http.js";
+import { pathOf } from "./match.js";
 import { CleartextRefused } from "./proxy.js";
 import type { Session } from "./session.js";
 import type { Lookup, Operation } from "./spec.js";
@@ -56,14 +57,6 @@ export const lookupsOf = (op: Pick<Operation, "slots">): Lookup[] => [
   ...new Map(op.slots.flatMap((s) => (s.from ? [[JSON.stringify(s.from), s.from] as const] : []))).values(),
 ];
 
-const pathOf = (url: string) => {
-  try {
-    return new URL(url).pathname;
-  } catch {
-    return url;
-  }
-};
-
 /**
  * The op with each derived leaf set from its lookup's answer and its derived slots gone, so the rest
  * of the send treats it as any op; the op itself when it has none. `fetchOne` sends a lookup at the
@@ -87,6 +80,7 @@ export async function derive(op: Operation, fetchOne: (lookup: Operation) => Pro
         if (
           e instanceof AddressRefused ||
           e instanceof BudgetSpent ||
+          e instanceof StoppedWaiting ||
           e instanceof ReadWrites ||
           e instanceof CleartextRefused
         )

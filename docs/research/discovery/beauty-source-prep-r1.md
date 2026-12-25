@@ -6,7 +6,7 @@ Research date: 2026-10-26 UTC. Scope was remote public US catalog/product prepar
 
 ## Starting evidence and evidence labels
 
-Read `AGENTS.md`, `bench/discovery/README.md`, the discovery index, `beauty-retail-r1.md`, and `bench/discovery/state.json`. The prior beauty report records four resource denials and zero website requests. Current state claims this batch for these two sites and leaves shared-state ownership with the parent. Local browser admission remains deferred; no resource-heavy local work was started or host-wide resource guarantee inferred.
+Read `AGENTS.md`, `bench/discovery/README.md`, the discovery index, the prior beauty retail report, and `bench/discovery/state.json`. The prior beauty report records four resource denials and zero website requests. Current state claims this batch for these two sites and leaves shared-state ownership with the parent. Local browser admission remains deferred; no resource-heavy local work was started or host-wide resource guarantee inferred.
 
 “Remote primary document” below means the remote tool returned a page through `open` or a source link through `click`, including content type and source attribution. The tool also supplies crawl dates, sometimes older than today. This does not establish a new origin fetch, local signed-out behavior, HTTP status, raw HTML structure, frontend traffic or successful execution. “Search-indexed lead” means search output only. “Inference” is a proposed interpretation requiring validation. No endpoint, query route, bundle URL or product ID was invented.
 

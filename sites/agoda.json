@@ -44,6 +44,16 @@
           "kind=DisplayNames.CategoryName",
           "stays=NoOfHotels",
           "objectId=ObjectId"
+        ],
+        "sample": [
+          {
+            "cityId": 0,
+            "name": "text",
+            "stays": 0,
+            "objectId": 16364,
+            "country": "text",
+            "kind": "text"
+          }
         ]
       },
       "params": [
@@ -264,6 +274,27 @@
           "page=content.informationSummary.propertyLinks.propertyPage",
           "latitude=content.informationSummary.geoInfo.latitude",
           "longitude=content.informationSummary.geoInfo.longitude"
+        ],
+        "sample": [
+          {
+            "hotelId": 5943380,
+            "name": "text",
+            "kind": "text",
+            "stars": 4,
+            "area": "text",
+            "score": 8.4,
+            "reviews": 2386,
+            "total": 208.8,
+            "totalBeforeTax": 175.77,
+            "night": 58.59,
+            "currency": "text",
+            "roomsLeft": 30,
+            "cancellation": "text",
+            "cancelFreeUntil": "2027-10-11",
+            "page": "text",
+            "latitude": 7.89901,
+            "longitude": 98.3018
+          }
         ]
       },
       "params": [
@@ -465,6 +496,13 @@
           "day=checkIn~^(\\d{4}-\\d{2}-\\d{2})",
           "night=price",
           "level=priceTrendType"
+        ],
+        "sample": [
+          {
+            "day": "2027-03-01",
+            "night": 99,
+            "level": "text"
+          }
         ]
       },
       "params": [
@@ -563,6 +601,14 @@
           "mentions=mentionedNumber",
           "liked=positivePercentage",
           "disliked=negativePercentage"
+        ],
+        "sample": [
+          {
+            "topic": "text",
+            "mentions": 539,
+            "liked": 96,
+            "disliked": 3
+          }
         ]
       },
       "params": [

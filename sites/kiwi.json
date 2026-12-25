@@ -53,7 +53,20 @@
         ],
         "embedded": {
           "regex": "data-test=\"FlightCollectionSchema\"[^>]*>\\s*(\\{)"
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "price": 96,
+            "currency": "text",
+            "url": "text",
+            "departure": "2027-01-26T06:04:00",
+            "from": "text",
+            "arrivalAirports": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -146,7 +159,18 @@
             "timeZone": "tr:has(th:contains(Time zone)) td",
             "website": "tr:has(th:contains(Website)) a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "location": "text",
+            "iata": "text",
+            "icao": "text",
+            "coordinates": "33.9425, -118.40806",
+            "timeZone": "text",
+            "website": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -223,6 +247,17 @@
           {
             "path": "data.places.error",
             "op": "nonNull"
+          }
+        ],
+        "sample": [
+          {
+            "id": "text",
+            "name": "text",
+            "code": "text",
+            "kind": "text",
+            "country": "text",
+            "slug": "text",
+            "city": "text"
           }
         ]
       },
@@ -377,6 +412,35 @@
           {
             "path": "data.onewayItineraries.error",
             "op": "nonNull"
+          }
+        ],
+        "sample": [
+          {
+            "price": "39",
+            "departs": "2027-03-11T16:20:00",
+            "from": "text",
+            "arrivals": [
+              "2027-03-11T19:50:00"
+            ],
+            "to": [
+              "text"
+            ],
+            "carriers": [
+              "text"
+            ],
+            "flights": [
+              "1083"
+            ],
+            "seconds": 9000,
+            "cabinBagPrices": [
+              "23.64"
+            ],
+            "checkedBagPrices": [
+              "37.55"
+            ],
+            "includedCabinBags": 0,
+            "includedCheckedBags": 0,
+            "selfTransfer": false
           }
         ]
       },
@@ -658,6 +722,50 @@
           {
             "path": "data.returnItineraries.error",
             "op": "nonNull"
+          }
+        ],
+        "sample": [
+          {
+            "price": "90",
+            "out_departs": "2027-03-11T16:20:00",
+            "out_from": "text",
+            "out_arrivals": [
+              "2027-03-11T19:50:00"
+            ],
+            "out_to": [
+              "text"
+            ],
+            "out_carriers": [
+              "text"
+            ],
+            "out_flights": [
+              "1083"
+            ],
+            "out_seconds": 9000,
+            "back_departs": "2027-03-16T13:15:00",
+            "back_from": "text",
+            "back_arrivals": [
+              "2027-03-16T14:50:00"
+            ],
+            "back_to": [
+              "text"
+            ],
+            "back_carriers": [
+              "text"
+            ],
+            "back_flights": [
+              "1084"
+            ],
+            "back_seconds": 9300,
+            "cabinBagPrices": [
+              "46.58"
+            ],
+            "checkedBagPrices": [
+              "86.25"
+            ],
+            "includedCabinBags": 0,
+            "includedCheckedBags": 0,
+            "selfTransfer": false
           }
         ]
       },

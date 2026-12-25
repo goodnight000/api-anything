@@ -394,7 +394,21 @@
             "subjects": "all:span.tag"
           },
           "empty": "p.has-text-warning"
-        }
+        },
+        "sample": [
+          {
+            "id": "2612.40292",
+            "title": "text",
+            "authors": [
+              "text"
+            ],
+            "abstract": "text",
+            "submitted": "text",
+            "subjects": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -544,7 +558,25 @@
             "journalRef": "td.journal-ref",
             "doi": "td.doi a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "id": "1706.03762",
+            "title": "text",
+            "authors": [
+              "text"
+            ],
+            "abstract": "text",
+            "submitted": "2017/06/12",
+            "pdfUrl": "text",
+            "versionUrl": "text",
+            "primarySubject": "text",
+            "subjects": "text",
+            "comments": "15 pages, 5 …",
+            "journalRef": null,
+            "doi": null
+          }
+        ]
       },
       "params": [
         {
@@ -623,7 +655,17 @@
             "authors": "all:+ dd div.list-authors a",
             "subjects": "+ dd div.list-subjects"
           }
-        }
+        },
+        "sample": [
+          {
+            "id": "2612.37772",
+            "title": "text",
+            "authors": [
+              "text"
+            ],
+            "subjects": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -708,7 +750,17 @@
             "authors": "all:+ dd div.list-authors a",
             "subjects": "+ dd div.list-subjects"
           }
-        }
+        },
+        "sample": [
+          {
+            "id": "2612.39741",
+            "title": "text",
+            "authors": [
+              "text"
+            ],
+            "subjects": "text"
+          }
+        ]
       },
       "params": [
         {

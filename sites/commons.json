@@ -3,6 +3,9 @@
   "displayName": "Wikimedia Commons",
   "baseUrl": "https://commons.wikimedia.org",
   "description": "Public Wikimedia Commons image search, file pages and category galleries.",
+  "pace": {
+    "burst": 5
+  },
   "operations": [
     {
       "name": "searchMedia",
@@ -52,7 +55,14 @@
             "url": "@href",
             "thumbnail": "img@src"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "thumbnail": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -68,7 +78,9 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "q": "red panda" },
+          "args": {
+            "q": "red panda"
+          },
           "expect": "result",
           "purpose": "A different public query returns images."
         }
@@ -128,7 +140,22 @@
             "fileInfo": ".fullMedia",
             "categories": "all:#mw-normal-catlinks li"
           }
-        }
+        },
+        "sample": [
+          {
+            "description": null,
+            "date": "… 1503 … 1506",
+            "source": "text",
+            "author": "text",
+            "licenses": [],
+            "licenseLinks": [],
+            "original": "text",
+            "fileInfo": "text",
+            "categories": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -144,12 +171,16 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "title": "File:Golden_Gate_Bridge_by_night.jpg" },
+          "args": {
+            "title": "File:Golden_Gate_Bridge_by_night.jpg"
+          },
           "expect": "result",
           "purpose": "Another public file has a file page."
         },
         {
-          "args": { "title": "File:Zzqqxx_no_such_file_123456789.jpg" },
+          "args": {
+            "title": "File:Zzqqxx_no_such_file_123456789.jpg"
+          },
           "expect": "input",
           "purpose": "A missing file is input, not drift."
         }
@@ -204,7 +235,14 @@
             "url": ".gallerytext a@href",
             "thumbnail": "img@src"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "thumbnail": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -220,7 +258,9 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "category": "Featured_pictures_of_birds" },
+          "args": {
+            "category": "Featured_pictures_of_birds"
+          },
           "expect": "result",
           "purpose": "Another public category has files."
         }

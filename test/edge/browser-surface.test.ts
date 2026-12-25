@@ -17,7 +17,7 @@ import {
   pageFetch,
   runTrigger,
 } from "../../src/browser.js";
-import { hurry } from "../fixture/clock.js";
+import { hurry, pass } from "../fixture/clock.js";
 import { type EdgeFixture, startEdgeFixture } from "./browser-surface.fixture.js";
 
 const TMP = mkdtempSync(join(tmpdir(), "api-anything-edge-browser-"));
@@ -231,17 +231,20 @@ describe("runTrigger on awkward pages", { skip: noChrome }, () => {
   });
 
   test("a step whose selector is gone fails within the budget and names the selector", async () => {
-    const t0 = Date.now();
-    await assert.rejects(
-      runTrigger({
-        url: `${fx.url}/data-page?name=x`,
-        steps: [{ action: "click", selector: "#gone-button" }],
-        profileDir: prof,
-        timeoutMs: 1500,
-      }),
-      /#gone-button/,
-    );
-    assert.ok(Date.now() - t0 < 8000);
+    const t0 = performance.now();
+    const run = runTrigger({
+      url: `${fx.url}/data-page?name=gone`,
+      steps: [{ action: "click", selector: "#gone-button" }],
+      profileDir: prof,
+      timeoutMs: 30_000,
+    });
+    const failed = assert.rejects(run, /#gone-button/);
+    // Once the page is up, all but 3 s of the budget go: a short one from the start can end before the step begins.
+    assert.ok(await until(() => fx.calls.includes("/api/data?name=gone"), 25_000), "the page never loaded");
+    const up = performance.now();
+    pass(27_000 - (up - t0));
+    await failed;
+    assert.ok(performance.now() - up < 15_000, "the step was given a budget of its own");
   });
 
   test("popup: the data request made in a tab the trigger opens is captured, and the tab is closed afterwards", async () => {
@@ -257,18 +260,22 @@ describe("runTrigger on awkward pages", { skip: noChrome }, () => {
     assert.equal(ctx.pages().length, before, "the tab was left open");
   });
 
+  // How such a run ended is asked, not how long it took: on a busy machine the page alone can take seconds.
   test("a page with an open EventSource finishes long before the timeout", async () => {
-    const t0 = Date.now();
-    const r = await runTrigger({ url: `${fx.url}/sse-page?name=sse`, profileDir: prof, timeoutMs: 15_000 });
+    const r = await runTrigger({ url: `${fx.url}/sse-page?name=sse`, profileDir: prof });
     assert.ok(data(r, "sse"));
-    assert.ok(Date.now() - t0 < 6000, `took ${Date.now() - t0} ms (the whole timeout)`);
+    assert.deepEqual([r.wait?.ended, r.wait?.open], ["quiet", 0], "the open stream held the run up");
+    const stream = r.exchanges.find((e) => e.request.url.endsWith("/api/sse"));
+    assert.match(stream?.response?.truncated ?? "", /sent no event for 3 s and was still open/);
   });
 
   test("a page with a 150 ms analytics beacon finishes long before the timeout", async () => {
-    const t0 = Date.now();
-    const r = await runTrigger({ url: `${fx.url}/beacon-page?name=bea`, profileDir: prof, timeoutMs: 15_000 });
+    const r = await runTrigger({ url: `${fx.url}/beacon-page?name=bea`, profileDir: prof });
     assert.ok(data(r, "bea"));
-    assert.ok(Date.now() - t0 < 6000, `took ${Date.now() - t0} ms (the whole timeout)`);
+    assert.equal(r.wait?.ended, "quiet", "the beacons held the run up");
+    // one every 150 ms: 40 are the 6 s it may take from the first on
+    const sat = r.exchanges.filter((e) => e.request.url.endsWith("/api/beacon")).length;
+    assert.ok(sat < 40, `the run sat through ${sat} beacons`);
   });
 
   test("a page that does not load is said to be unreachable, not a page that sent nothing", async () => {

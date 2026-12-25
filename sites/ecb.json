@@ -46,7 +46,21 @@
             "names": "all:table.forextable tbody td.alignLeft",
             "rates": "all:table.forextable tbody span.rate"
           }
-        }
+        },
+        "sample": [
+          {
+            "date": "24 December 2026",
+            "codes": [
+              "text"
+            ],
+            "names": [
+              "text"
+            ],
+            "rates": [
+              "1.0695"
+            ]
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -108,7 +122,15 @@
             "month": ".header .title",
             "days": "all:table.tablecalendar tbody td:has(strong)"
           }
-        }
+        },
+        "sample": [
+          {
+            "month": "Dec - 2026",
+            "days": [
+              "1 1.0907"
+            ]
+          }
+        ]
       },
       "params": [
         {

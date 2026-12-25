@@ -11,6 +11,8 @@ test("REQUIRE_BROWSER=1: a missing browser fails the run instead of skipping the
   skip: process.env.REQUIRE_BROWSER !== "1" && "REQUIRE_BROWSER is not 1",
 }, () => {
   assert.ok(browserAvailable(), "no Chromium browser found: install Google Chrome or set API_ANYTHING_BROWSER");
+  // GitHub's machines have Edge as well: with Chrome's own paths broken, every browser test would run in that instead
+  if (process.env.GITHUB_ACTIONS) assert.equal(browserChoice()?.name, "Google Chrome");
 });
 
 describe("browserChoice", () => {

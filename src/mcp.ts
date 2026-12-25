@@ -14,24 +14,36 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import * as z from "zod";
 import { AttachError, attached, userSessions } from "./attach.js";
 import { idleWork } from "./background.js";
-import { BATCH_CONCURRENCY, BatchItemSchema, callReads } from "./batch.js";
+import { BATCH_CONCURRENCY, BatchItemSchema, type BatchResult, callReads, SITE_WIDTH } from "./batch.js";
 import { closeBrowser, keepBrowserWarm, ProfileInUse } from "./browser.js";
-import { type ContextAnswer, contextOf } from "./context.js";
+import { type ContextAnswer, contextOf, contextSaid, contextTop } from "./context.js";
 import { DeadlineExceeded, withinArgs } from "./deadline.js";
-import { describeOperation, inputSchema } from "./describe.js";
+import { describeOperation, inputSchema, type OutputHints } from "./describe.js";
+import { combine, EACH_MAX, type EachItem, expand } from "./each.js";
 import { type CallOptions, call, type NextCall } from "./execute.js";
 import { returnedFields } from "./extract.js";
+import {
+  FILTER_OPS,
+  MAX_CONDITIONS,
+  MAX_FIELD_CHARS,
+  MAX_FIELDS,
+  MAX_LIMIT,
+  MAX_VALUE_CHARS,
+  MAX_VALUES,
+} from "./filter.js";
+import { ExportError } from "./format.js";
 import { PROFILE_HINT } from "./heal.js";
 import { publicAddress } from "./http.js";
 import { localOnlyOff } from "./identity.js";
 import { type Job, Jobs, type Permits } from "./jobs.js";
+import { keptPrograms } from "./kept-programs.js";
 import { prepareLink } from "./links.js";
 import { LockBusy } from "./lock.js";
 import {
   browserSource,
   cookieNames,
+  importAnswer,
   importSession,
-  importWarning,
   knownGuests,
   ownBrowserLogin,
   resolveLoginTarget,
@@ -42,6 +54,7 @@ import {
 } from "./login.js";
 import { containsFile, fileInput, inlineFile, negotiateFiles } from "./mcp-files.js";
 import { registerLearn } from "./mcp-learn.js";
+import { PROGRAM_DESCRIPTION, PROGRAM_INPUT, type ProgramInput, programRunner, projectFolder } from "./mcp-program.js";
 import { armSitePool } from "./proxy.js";
 import { LocalOnlyError, type Pulled, pull, relatedNext, search } from "./registry.js";
 import { settle } from "./report.js";
@@ -54,16 +67,17 @@ import {
   getResultSchema,
   type JsonSchema,
   jobResultSchema,
-  listOperationsSchema,
   loginSchema,
+  programSchema,
   siteStatusSchema,
 } from "./schema.js";
 import { SealError } from "./seal.js";
 import { safeName } from "./session.js";
+import { siteSignatures } from "./signature.js";
 import { KEEP_SNAPSHOT_MS } from "./snapshots.js";
 import { type Operation, type Paging, readbackName } from "./spec.js";
 import { status } from "./status.js";
-import { listResolved, listSites, loadSite, siteNotes } from "./store.js";
+import { listResolved, listSites, loadSite, siteNotes, specOf } from "./store.js";
 import { addressOf, matchUrl, shownMatch, shownQuery } from "./url-match.js";
 import { VERSION } from "./version.js";
 import { badAddress, SHARED_NOTE } from "./vet.js";
@@ -76,6 +90,8 @@ export { VERSION };
  */
 export const READ_HINTS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 export const WRITE_HINTS = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true };
+/** a program only reads sites; its save makes a new file here, and never replaces one */
+const PROGRAM_HINTS = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 /** reads of this machine's own files: specs, notes, jobs */
 const LOCAL_HINTS = { ...READ_HINTS, openWorldHint: false };
 /** a sign-in changes the local session, never the site, and a repeat joins the one running */
@@ -88,7 +104,25 @@ const DRAIN_MS = 3_000;
 const END_MS = 7_000;
 /** A sign-in window nobody closes is closed after this, so it does not hold the browser profile forever. */
 const WINDOW_MS = 10 * 60_000;
-const viewSchema = z.object({
+const cell = z.union([z.string().max(MAX_VALUE_CHARS), z.number(), z.boolean()]);
+/**
+ * `schema`, listed as `json`: every session pays for a tool's listing, and few calls use these. A value is
+ * checked by the whole schema whatever the listing leaves out.
+ */
+export const listedAs = <T extends z.ZodType>(schema: T, json: Record<string, unknown>) =>
+  z
+    .unknown()
+    .transform((value, ctx): z.output<T> => {
+      const r = schema.safeParse(value);
+      if (r.success) return r.data;
+      for (const i of r.error.issues)
+        ctx.addIssue({ code: "custom", message: i.message, path: [...i.path] as string[] });
+      return z.NEVER;
+    })
+    .meta(json);
+
+/** How an answer is shaped, a write's too. */
+const shapeSchema = z.object({
   fields: z
     .array(z.string().min(1).max(512))
     .min(1)
@@ -103,30 +137,64 @@ const viewSchema = z.object({
     .optional()
     .describe("JSON data budget; default 20000"),
 });
+/** A read's view also chooses its items. */
+const path = z.string().min(1).max(MAX_FIELD_CHARS);
+const viewSchema = z.object({
+  where: z
+    .array(
+      z.object({
+        field: z.union([path, z.array(path).min(1).max(MAX_FIELDS)]),
+        op: z.enum(FILTER_OPS),
+        value: z
+          .union([cell, z.array(cell).min(1).max(MAX_VALUES)])
+          .optional()
+          .describe("a list means any of them; none for exists"),
+      }),
+    )
+    .min(1)
+    .max(MAX_CONDITIONS)
+    .optional()
+    .describe(
+      "keep only items holding every condition; field is a pick path (a[*].b: any of them), or a list of them for either; text ignores case, numbers (also as $1,299) and ISO dates compare as such",
+    ),
+  sort: z.string().min(1).max(MAX_FIELD_CHARS).optional().describe("a field, or -field for descending"),
+  limit: z
+    .number()
+    .int()
+    .min(-MAX_LIMIT)
+    .max(MAX_LIMIT)
+    .optional()
+    .describe("the first n items after sorting; -n the last n"),
+  ...shapeSchema.shape,
+});
+
+const strings = { type: "array", items: { type: "string" } };
+/** `viewSchema` in brief; get_result takes its members at the top. */
+const VIEW_LISTED = {
+  where: {
+    type: "array",
+    items: { type: "object" },
+    description: `items to keep: [{field, op, value}], all must hold. op: ${FILTER_OPS.join(" ")}. A list of fields or values: any of them`,
+  },
+  sort: { type: "string", description: "a field; -field descending" },
+  limit: { type: "integer" },
+  fields: { ...strings, description: 'paths kept per item; "name=path" renames' },
+  maxChars: { type: "integer", description: "default 20000" },
+};
+const view = listedAs(viewSchema, { type: "object", properties: VIEW_LISTED }).optional();
+const listed = <K extends keyof typeof VIEW_LISTED>(k: K) =>
+  listedAs(viewSchema.shape[k], VIEW_LISTED[k]).optional() as unknown as (typeof viewSchema)["shape"][K];
 
 /** A read's cache and comparison, the same for one call and a batch. */
 const watchSchema = {
-  maxAgeMs: z
-    .number()
-    .int()
-    .min(0)
-    .max(KEEP_SNAPSHOT_MS)
-    .optional()
-    .describe(
-      "answer from the last ok answer kept for these args when at most this old, sending nothing (cached, ageMs)",
-    ),
-  changes: z
-    .boolean()
-    .optional()
-    .describe("add changes {since, added, removed, changed, unchanged} against the previous ok answer for these args"),
-  changesOnly: z.boolean().optional().describe("changes without data, for cheap polling"),
+  maxAgeMs: z.number().int().min(0).max(KEEP_SNAPSHOT_MS).optional().describe("a kept answer at most this old will do"),
+  changes: z.boolean().optional().describe("add what changed since the last ok answer for these args"),
+  changesOnly: z.boolean().optional().describe("changes without data"),
   watch: z
     .string()
     .regex(/^[\w.:-]{1,64}$/)
     .optional()
-    .describe(
-      'whose baseline changes compares with and moves on (default "default"), so two watchers of one query each see every change; implies changes',
-    ),
+    .describe("a name of your own for the baseline changes compares with"),
 };
 type Watch = Pick<CallOptions, "maxAgeMs" | "changes" | "changesOnly" | "watch">;
 const watchOf = (w: Watch): Watch => ({
@@ -172,13 +240,13 @@ const userImported = (site: string) => !!loadSite(site) && !!browserSource(site)
 export function mcpNext(next: string): string {
   const out = next
     .replace(/rerun with --allow-writes \(MCP: [^)]*\)/, "ask the user to restart this MCP server with --allow-writes")
-    .replace(/api-anything ops ([\w.-]+)/g, 'list_operations {"site":"$1"}')
+    .replace(/api-anything ops ([\w.-]+)/g, 'list_operations {"sites":["$1"]}')
     .replace(/api-anything sites/g, "list_sites")
     .replace(/api-anything search ([\w.-]+)/g, 'find_sites {"query":"$1"}')
     // a pull the user is asked to run is the human's consent, which an agent's pull is not
     .replace(
       /(?<!in a terminal: )api-anything pull ([\w.-]+)/g,
-      'list_operations {"site":"$1"} (it pulls a shared site)',
+      'list_operations {"sites":["$1"]} (it pulls a shared site)',
     )
     // a page no site has yet, by its address (shell-quoted or bare) and the name to keep it under (loginHint)
     .replace(
@@ -234,7 +302,7 @@ export function mcpNextCall(nc: NextCall, again?: ToolCall): NextCall & Partial<
       };
     case "fix_args":
       // list_operations needs a site; without one (learn_site's own args) `next` says what to fix
-      return site ? { ...nc, tool: "list_operations", args: { site } } : nc;
+      return site ? { ...nc, tool: "list_operations", args: { sites: [site] } } : nc;
     case "list_sites":
       return { ...nc, tool: "list_sites", args: {} };
     case "retry":
@@ -275,6 +343,23 @@ export function asTable(data: unknown): unknown {
   return JSON.stringify(table).length < sourceSize ? table : data;
 }
 
+/** The programs kept on this machine, so that an agent asked for one runs it instead of writing it again. */
+function keptNote(): string {
+  const names = keptPrograms().map((p) => p.name);
+  if (!names.length) return "";
+  return `Kept programs, for run_program {name}: ${names.slice(0, 20).join(", ")}${names.length > 20 ? ", ..." : ""}. `;
+}
+
+/** What `returns` does not already say of an op's result: the fields whose type is known, and whether it is a list. */
+function typedOutput({ cardinality, fields }: OutputHints): { output?: Partial<OutputHints> } {
+  const known = Object.fromEntries(Object.entries(fields).filter(([, f]) => f.type !== undefined));
+  const output = {
+    ...(cardinality === "unknown" ? {} : { cardinality }),
+    ...(Object.keys(known).length ? { fields: known } : {}),
+  };
+  return Object.keys(output).length ? { output } : {};
+}
+
 /**
  * A site an agent pulled over MCP: its writes stay hidden whatever the server allows (see registry.ts pull).
  * A site that does not load counts as one; call() then says why it does not, in its own fields.
@@ -286,13 +371,7 @@ const agentPulled = (site: string) => {
     return true;
   }
 };
-const isWrite = (site: string, op: string) => {
-  try {
-    return !!loadSite(site)?.site.operations.some((o) => o.name === op && !o.readOnly);
-  } catch {
-    return false;
-  }
-};
+const isWrite = (site: string, op: string) => !!specOf(site)?.operations.some((o) => o.name === op && !o.readOnly);
 const pulledWrite = (site: string, op: string) =>
   reply(
     {
@@ -374,47 +453,74 @@ export const outputSchema = (schema: JsonSchema) => z.looseObject({}).meta(schem
  * The fixed tools' input shapes and answer schemas, built once: `serve` makes a server per MCP
  * session, and each would otherwise build (and register a meta for) every schema again.
  */
+const LIST_UNLISTED = z.looseObject({
+  site: z.string().optional(),
+  full: z.boolean().optional(),
+  prepare: z
+    .object({
+      op: z.string(),
+      link: z.number().int().min(0),
+      item: z.record(z.string(), z.unknown()),
+      args: z.record(z.string(), z.unknown()).optional(),
+    })
+    .optional(),
+});
 const INPUT = {
-  findSites: { query: z.string().describe("words, a domain or a URL") },
+  findSites: { query: z.string().describe("words, a domain or a page URL") },
   findContext: {
-    query: z.string().describe("the user's question or task: words, a domain or a URL"),
-    site: z.string().optional().describe("rank only this site, when the user already named it"),
-    budget: z.number().int().min(200).max(4000).optional().describe("characters of text to return (default 1600)"),
+    query: z.string().describe("the user's question"),
+    site: z.string().optional(),
+    budget: z.number().int().min(200).max(4000).optional().describe("characters; default 1600"),
   },
-  listOperations: {
-    site: z.string().describe("site name from list_sites or find_sites"),
-    prepare: z
-      .object({
-        op: z.string(),
-        link: z.number().int().min(0),
-        item: z.record(z.string(), z.unknown()),
-        args: z.record(z.string(), z.unknown()).optional(),
-      })
-      .optional(),
-  },
+  // `full` and `site` (one site as JSON) and `prepare` are taken and not listed: agents chose the long answer when they saw it
+  listOperations: z.looseObject({
+    sites: z.array(z.string()).min(1).max(12).optional().describe("all the sites the job needs"),
+  }),
   callOperation: {
     site: z.string(),
-    op: z.string().describe("operation name from list_operations"),
-    args: z.record(z.string(), z.unknown()).optional().describe("param name -> value"),
-    view: viewSchema.optional(),
+    op: z.string(),
+    args: z.record(z.string(), z.unknown()).optional(),
+    view,
     ...watchSchema,
     maxTier: z
       .union([z.literal(1), z.literal(2), z.literal(3)])
       .optional()
-      .describe(
-        "highest transport tier: 1 plain HTTP, no browser; 2 a fetch from the site's page; 3 the page's own request (default)",
-      ),
-    trace: z.boolean().optional().describe("add trace: each attempt the call made, to see why it was slow or failed"),
+      .describe("1: no browser"),
+    trace: z.boolean().optional().describe("add each attempt made"),
   },
   callBatch: {
-    items: z.array(BatchItemSchema).max(20),
+    items: listedAs(
+      z
+        .array(BatchItemSchema.extend({ each: z.record(z.string(), z.array(cell).min(1).max(EACH_MAX)).optional() }))
+        .max(20),
+      {
+        type: "array",
+        maxItems: 20,
+        items: {
+          type: "object",
+          properties: {
+            id: {},
+            site: { type: "string" },
+            op: { type: "string" },
+            args: { type: "object" },
+            each: { type: "object", description: "{param: [value, ...]}" },
+            view: { type: "object" },
+          },
+          required: ["site", "op"],
+        },
+      },
+    ),
     concurrency: z.number().int().min(1).max(BATCH_CONCURRENCY).optional(),
     ...watchSchema,
   },
   getResult: {
     resultId: z.string(),
     offset: z.number().int().min(0).optional(),
-    ...viewSchema.shape,
+    where: listed("where"),
+    sort: listed("sort"),
+    limit: listed("limit"),
+    fields: listed("fields"),
+    maxChars: listed("maxChars"),
     format: z.literal("json").optional(),
   },
   callWrite: {
@@ -425,7 +531,7 @@ const INPUT = {
       .unknown()
       .meta(z.toJSONSchema(fileInput, { target: "draft-7" }))
       .optional(),
-    view: viewSchema.optional(),
+    view: shapeSchema.optional(),
     again: z
       .boolean()
       .optional()
@@ -442,20 +548,17 @@ const INPUT = {
   getJob: { job: z.string().describe("the job id from a pending answer") },
   siteStatus: { site: z.string().optional().describe("site name from list_sites") },
   login: {
-    site: z
-      .string()
-      .optional()
-      .describe("site name from list_sites; with url, the name to keep a site not learned yet under"),
-    url: z.string().optional().describe("a full URL, if the site is not yet known (window mode only)"),
+    site: z.string().optional(),
+    url: z.string().optional().describe("the page, for a site not learned yet (window only)"),
     mode: z.enum(["import", "window"]).optional(),
   },
 };
 const OUTPUT = {
   findSites: outputSchema(findSitesSchema()),
   findContext: outputSchema(findContextSchema()),
-  listOperations: outputSchema(listOperationsSchema()),
   callResult: outputSchema(CALL_RESULT_SCHEMA),
   callBatch: outputSchema(callBatchSchema()),
+  program: outputSchema(programSchema()),
   getResult: outputSchema(getResultSchema()),
   getJob: outputSchema(jobResultSchema()),
   siteStatus: outputSchema(siteStatusSchema()),
@@ -503,6 +606,9 @@ export const reply = (v: unknown, isError = false): Reply => ({
  */
 const records = new WeakMap<Reply, unknown>();
 
+/** Text a line each over MCP, not JSON of it: quotes escaped inside quotes are paid for too. */
+const lines = (parts: string[]): Reply => ({ content: [{ type: "text", text: parts.join("\n\n") }], isError: false });
+
 /** `tabled` over MCP; `asRecords` for recordsAnswer. */
 const replyBoth = (asRecords: unknown, tabled: unknown, isError: boolean): Reply => {
   const r = reply(tabled, isError);
@@ -547,39 +653,23 @@ function readsAt(query: string, site?: string) {
 
 /** The `find_context` answer, shared with the offline benchmark so it measures the real MCP payload. */
 export function findContextReply(c: ContextAnswer, query: string, at?: ReturnType<typeof readsAt>): Reply {
-  const top = c.sites[0];
-  const op = top?.ops.find((x) => x.named) ?? top?.ops[0];
+  const { top, op, siteOnly: named } = contextTop(c);
   const needs = op ? op.args.filter((a) => a.required).map((a) => a.name) : [];
   const args = Object.fromEntries(needs.map((n) => [n, "<value>"]));
   const tool = op?.write ? "call_write_operation" : "call_operation";
-  // The graph counts directly named ops before the text budget trims the list: a site-only question
-  // stays site-only even when only one operation survives rendering.
-  const namedCount = top ? (top.namedOpCount ?? (top.ops.some((x) => x.named) ? 1 : 0)) : 0;
   // an address names a page, never a write to send: with no read of that page the ops are the agent's to list
-  const pageOnly = !at && !!op?.write && !!addressOf(query);
-  const siteOnly = !!top && ((!!top.named && namedCount === 0 && (top.opCount ?? top.ops.length) > 1) || pageOnly);
+  const siteOnly = named || (!at && !!op?.write && !!addressOf(query));
   const also = c.also.length ? "; the also list is other sites that may fit better" : "";
   const next = !top
     ? "nothing in this machine's catalog matched: call find_sites with the same query to ask the shared catalog, or learn_site the page."
     : siteOnly || !op
-      ? `the query names ${top.site}, not one of its ops: call list_operations {"site":"${top.site}"} to choose.`
+      ? `the query names ${top.site}, not one of its ops: call list_operations {"sites":["${top.site}"]} to choose.`
       : `check ${top.site} is the site the user means (${top.confidence}), then ${tool} {"site":"${top.site}","op":"${op.op}","args":${JSON.stringify(args)}}${op.write ? " (a write: send only when the user asked for that exact action)" : ""}${also}`;
   return reply({
     ok: true,
     query: shownQuery(query, at?.redacted),
     ...(at ? { candidates: at.candidates } : {}),
-    text: c.text,
-    sites: c.sites,
-    also: c.also,
-    ...(c.truncated ? { truncated: "budget" } : {}),
-    stats: {
-      nodes: c.stats.nodes,
-      edges: c.stats.edges,
-      loadMs: c.stats.loadMs,
-      queryMs: c.stats.queryMs,
-      cached: c.stats.cached,
-      chars: c.chars,
-    },
+    ...contextSaid(c),
     next: at?.next ?? next,
     // A write is named in `next`, with its warning, and never as a step to run: a ranked guess must
     // not be one tool call away from changing something on the site.
@@ -669,6 +759,8 @@ export interface ServerOptions {
    * no tool takes it as an argument, so an agent cannot choose where files go
    */
   filesDir?: string;
+  /** where a program's `save` goes when there is no `filesDir`: the project folder a stdio server runs in */
+  saveDir?: string;
   /** how long a tool call runs before it answers with a job, and how long get_job waits */
   waitMs?: number;
   /** stand-ins for the slow steps, in tests: a call, and the sign-in window */
@@ -721,6 +813,7 @@ export function createToolset({
   allowWrites = false,
   sites = [],
   filesDir,
+  saveDir,
   waitMs = WAIT_MS,
   run = {},
   jobs = new Jobs<Reply>(waitMs),
@@ -767,12 +860,9 @@ export function createToolset({
     {
       instructions:
         `Calls these websites' own data requests directly, usually over plain HTTP: ${listSites().join(", ")}. ` +
-        "When the user wants data from one of them, prefer list_operations then call_operation over web search or a browser. " +
-        "When the user names a task rather than a site, find_context ranks these sites' operations for it in one call. " +
-        "For any other website, find_sites first: someone may have shared it, and list_operations then fetches it. " +
-        "When nothing fits, learn_site learns it in one call: the page URL with {param} placeholders, the user's values, and two other public values you choose. " +
-        "Check a match's domain is the site the user means, and that data answers what they asked. " +
-        "On a failure, follow next at most once, then stop and report class, reason and next. " +
+        "For data from any of them, use this before web search or a browser: list_operations with every site the job needs, then one run_program that does the whole job (call_operation for a single read). " +
+        "For any other website, find_sites; when nothing fits, learn_site. " +
+        keptNote() +
         "Send a write only when the user asked for that exact action, and never ask for a password. " +
         UNTRUSTED_NOTE,
     },
@@ -872,7 +962,7 @@ export function createToolset({
     "find_sites",
     {
       description:
-        'Find websites someone already turned into operations: the shared registry and this machine\'s sites, best match first. Each op has params, matched/unmatched query words and separate registry health and local verification (unknown without evidence). Partial lexical matches do not guarantee the unmatched constraints: try the core capability or broaden before learning. query is words ("book ratings", "flight prices"), a domain or a URL (a page URL also gets candidates: its installed reads, with args). Check each match\'s domain is the site the user means: a name or description can imitate another site. list_operations shows notes before call_operation; a match with installed false is fetched on first use.',
+        'Find sites with operations, on this machine and in the shared catalog: by words ("book ratings"), a domain, or a page URL (also gives the reads of that page, with args). Matches are by word: unmatched names what was not found. Check a match\'s domain is the site the user means, since a name can imitate another.',
       inputSchema: INPUT.findSites,
       outputSchema: OUTPUT.findSites,
       annotations: READ_HINTS,
@@ -911,7 +1001,7 @@ export function createToolset({
                       : top && !top.operations.length
                         ? `${top.domain} matched, but none of its operations is a read: check the other matches, or broaden the query`
                         : top
-                          ? `check that ${top.domain} is the site the user means (a lookalike name can point elsewhere), then call_operation {"site":"${top.site}","op":<an op above>,"args":<its params>}; list_operations {"site":"${top.site}"} first shows the site's notes (caveats, arg formats)${r.matches.every((m) => m.unmatched.length) ? "; these are partial lexical matches, not guarantees for the unmatched constraints: try their core capabilities or broaden the query before learning a new site" : ""}${limited ? `. These are this machine's sites only: the shared catalog refused this search for now; to search it too, wait retryAfterMs (about ${Math.ceil(r.retryAfterMs! / 1000)} s) and find_sites again` : ""}`
+                          ? `check that ${top.domain} is the site the user means (a lookalike name can point elsewhere), then call_operation {"site":"${top.site}","op":<an op above>,"args":<its params>}; list_operations {"sites":["${top.site}"]} shows its args and answers${r.matches.every((m) => m.unmatched.length) ? "; these are partial lexical matches, not guarantees for the unmatched constraints: try their core capabilities or broaden the query before learning a new site" : ""}${limited ? `. These are this machine's sites only: the shared catalog refused this search for now; to search it too, wait retryAfterMs (about ${Math.ceil(r.retryAfterMs! / 1000)} s) and find_sites again` : ""}`
                           : "nothing matched. Broaden the query or check list_sites before learning. Words find only sites whose operations other installs confirmed: if you know the site's domain or a page URL, find_sites with that, which also finds unconfirmed ones; else learn it with learn_site (the page that shows the data, example args and what you want from it), which calls an op someone shared for the same page before it opens a browser",
           nextCall: at
             ? at.nextCall
@@ -920,7 +1010,7 @@ export function createToolset({
               : top && !top.operations.length
                 ? undefined
                 : top
-                  ? { tool: "list_operations", args: { site: top.site } }
+                  ? { tool: "list_operations", args: { sites: [top.site] } }
                   : { tool: "list_sites", args: {} },
         });
       }),
@@ -930,7 +1020,7 @@ export function createToolset({
     "find_context",
     {
       description:
-        'One call from a question to the operations that answer it: this machine\'s catalog as a ranked, budgeted map (site, op, args, returned fields). Use it first when the user names a task rather than a site ("book ratings", "cheapest flight to rome"), instead of list_sites, then find_sites, then list_operations. Each site says why it matched: exact (its domain or its name), lexical (words in its own text), or inferred (reached only through the graph: a guess to check). A site-only question points to list_operations, not a guessed op; the first op otherwise names the call to make (call_write_operation for a write, only when the server allows it). It reads this machine only: find_sites asks the shared catalog when nothing fits. A page URL also gets candidates: the reads of that page, with their args.',
+        "Rank the operations already on this machine for a task, in one short answer: which site and operation fit, their args, and what links to what. Sends nothing.",
       inputSchema: INPUT.findContext,
       outputSchema: OUTPUT.findContext,
       annotations: LOCAL_HINTS,
@@ -946,17 +1036,42 @@ export function createToolset({
       }),
   );
 
+  /** One site's reads a line each, or why it has none here. */
+  const inLines = async (site: string): Promise<string> => {
+    const got = await install(site);
+    if ("error" in got) return `api[${JSON.stringify(site)}]: ${got.error}. Next: ${got.next}`;
+    const spec = loadSite(site)!.site;
+    const reads = spec.operations.filter((o) => o.readOnly);
+    return siteSignatures(spec, reads);
+  };
+
   server.registerTool(
     "list_operations",
     {
       description:
-        "List a site's operations, each with a JSON Schema of its args (inputSchema), output cardinality and field type hints (unknown when not recorded), links to other operations, and the site's notes. Call this before call_operation. An uninstalled shared site is pulled first (reads only). To prepare a linked call without executing it, set prepare to {op, link: <zero-based link index>, item: <one selected result object>, args?: <other required target args>}; returns nextCall with complete call_operation args. It never chooses an item or runs a link.",
+        "What sites can do, before you call them: one line per operation, op({args}) -> its answer. A shared site not on this machine is fetched first.",
       inputSchema: INPUT.listOperations,
-      outputSchema: OUTPUT.listOperations,
+      // no outputSchema: it would need the lines a second time as an object, and a client shows its model that one
       annotations: LOCAL_HINTS,
     },
-    ({ site, prepare }) =>
+    (input) =>
       guard(async () => {
+        const given = LIST_UNLISTED.safeParse(input);
+        if (!given.success) return reply({ ok: false, class: "input", reason: z.prettifyError(given.error) }, true);
+        const { full, prepare, site = full && input.sites?.length === 1 ? input.sites[0] : undefined } = given.data;
+        if (site === undefined) {
+          if (input.sites && !full) return lines(await Promise.all([...new Set(input.sites)].map(inLines)));
+          return reply(
+            {
+              ok: false,
+              class: "input",
+              reason: input.sites ? "full shows one site at a time" : "name the sites",
+              next: 'list_operations {"sites": ["<site>"]}',
+              retry: "after_fix",
+            },
+            true,
+          );
+        }
         // Preparing is local: it cannot pull a spec or run any request.
         const got = prepare
           ? loadSite(site)
@@ -1008,7 +1123,7 @@ export function createToolset({
                 ...(o.readback ? { readback: readbackName(o.readback) } : {}),
                 ...(o.response.key ? { key: o.response.key } : {}),
                 inputSchema: d.params,
-                output: d.output,
+                ...typedOutput(d.output),
                 ...(d.links ? { links: d.links } : {}),
               };
             }),
@@ -1089,15 +1204,13 @@ export function createToolset({
     });
 
   const RESULT =
-    "Returns {ok, class, data, tier, healed?, heal?, ms, reason?, next?, nextCall?, retry?, retryAfterMs?, write?, nextPage?, hasMore?, total?}; a list of two or more records comes back as data {columns, rows} when that shortens the JSON (one row per item, null for a missing field); otherwise it stays a list. `reason` also explains a slow success. On failure follow `next` (nextCall is the same step as data, with the tool to use) at most once, then stop and report. `retry` says whether to send the same call again: safe, after_wait (retryAfterMs), after_fix (once the step is done) or no. An op that pages (list_operations: pages) answers nextPage, the value its paging param takes for the next page, and hasMore (false: the last page); total is the site's own count of the whole list. A call that repaired the op (healed: true) says how in heal {strategy, changes}: tell the user it healed and what changed in its request (a human can undo it with api-anything revert <site> <op>). A call still running after about 25 s answers class pending with a job: call get_job with it. " +
-    " view {fields?, maxChars?} shapes output after classification/extraction, separately from site args. A cut answer has resultId and more: call get_result with more to recover it locally, not nextPage (which skips to the site's next page). " +
-    "A rate answer with budget: true is the site's own request budget, spent: nothing was sent; wait retryAfterMs. " +
+    "Answers {ok, class, data, ...}; a list may come as {columns, rows}. nextPage is the next page's value for the op's paging param, hasMore false the last page. A cut answer has more: pass it to get_result. healed: the operation was repaired; tell the user what heal says changed. On failure follow next once, then stop and report; retry says if the same call may go again. class pending: call get_job. " +
     UNTRUSTED_NOTE;
 
   server.registerTool(
     "call_operation",
     {
-      description: `Call a site's read operation. For a site from find_sites, first check its match's domain is the site the user means. To watch something (new posts, a price), pass changes or changesOnly: changes {since, added, removed, changed, unchanged} compare with the previous ok answer for the same args, {first: true} the first time; maxAgeMs answers from a recent one without a request. A read whose output has sha256 answers a file: data is its {name, type, bytes, sha256${filesDir === undefined ? "}; this server has no files directory, so it saves none" : ", path}, path being where this server saved it"}. ${RESULT}${allowWrites ? " A write goes through call_write_operation." : " Writes are disabled on this server."}`,
+      description: `One read of a site; for more than one, run_program. view picks and shapes its items: where, sort, limit, fields. maxAgeMs and changes are for watching something over time. A read that answers a file gives {name, type, bytes, sha256${filesDir === undefined ? "}; this server has no files directory, so it saves none" : ", path}"}. ${RESULT}${allowWrites ? " A write goes through call_write_operation." : ""}`,
       inputSchema: INPUT.callOperation,
       outputSchema: OUTPUT.callResult,
       annotations: READ_HINTS,
@@ -1110,13 +1223,13 @@ export function createToolset({
     "call_batch",
     {
       description:
-        "Call up to 20 reads of installed sites, with ordered results. Use list_operations first (it pulls missing sites); check each site's domain is the one the user means. Takes items {id?, site, op, args?, view?}; missing ids are 1-based positions; an item's view {fields?, maxChars?} shapes that item's answer. Returns {ok, results: [{id, site, op, ...callResult}]}. Partial failures do not stop the batch; writes answer input: writes are not batched, even on a writes-enabled server. concurrency defaults to 1, at most 4 across different sites; same-site calls remain sequential and respect pacing and cool-downs. maxAgeMs, changes and changesOnly apply to every item, as in call_operation. " +
-        RESULT,
+        `Many reads at once without a program. An item's each {param: [value, ...]} is one read per value, answered as one list with the value on every row (failed, partial and omitted name the values they are about); view.where, sort and limit choose from all its rows. At most ${EACH_MAX} calls. Answers {ok, results} in order, each as call_operation's. Writes are not batched. ` +
+        UNTRUSTED_NOTE,
       inputSchema: INPUT.callBatch,
       outputSchema: OUTPUT.callBatch,
       annotations: READ_HINTS,
     },
-    ({ items, concurrency = 1, ...rest }) => {
+    ({ items, concurrency = BATCH_CONCURRENCY, ...rest }) => {
       const watch = watchOf(rest);
       // one permit per call running at once; a server allowing fewer runs fewer at once, and a site's
       // calls run one at a time, so a batch never holds a permit it cannot use
@@ -1126,11 +1239,53 @@ export function createToolset({
         `batch ${JSON.stringify([items, concurrency, watch])}`,
         READ_NOTE,
         async () => {
+          const groups = (items as EachItem[]).map((item, i) => ({
+            item,
+            id: item.id ?? i + 1,
+            ...(item.each && Object.keys(watch).some((k) => k !== "maxAgeMs")
+              ? { problem: "changes compares one call's answers: give each value an item of its own, without each" }
+              : expand(item)),
+          }));
+          const calls = groups.flatMap((g) => ("problem" in g ? [] : g.calls.map((c) => ({ ...c, id: g.id }))));
+          if (calls.length > EACH_MAX)
+            return reply(
+              {
+                ok: false,
+                class: "input",
+                reason: `${calls.length} calls, counting every each value; a batch makes at most ${EACH_MAX}`,
+                next: "split it into several batches",
+                retry: "after_fix",
+              },
+              true,
+            );
+          const oneRow = groups.flatMap((g) => ("problem" in g ? [] : g.calls.map(() => g.param !== undefined)));
+          const answers: BatchResult[] = [];
+          for await (const r of callReads(calls, {
+            concurrency: width,
+            // a server that allows so many calls at once counts one for each site
+            siteWidth: permits ? 1 : SITE_WIDTH,
+            oneRow: (i) => oneRow[i]!,
+            maxItems: EACH_MAX,
+            filesDir,
+            ...watch,
+          }))
+            answers.push(r);
           const results = [];
           const tabled = [];
-          let index = 0;
-          for await (const r of callReads(items, { concurrency: width, maxItems: 20, filesDir, ...watch })) {
-            const item = items[index++]!;
+          for (const g of groups) {
+            const { item } = g;
+            let r: BatchResult;
+            if ("problem" in g)
+              r = {
+                ...{ id: g.id, site: item.site, op: item.op, ok: false, class: "input", reason: g.problem, ms: 0 },
+                retry: "after_fix",
+                next: "fix this item before sending it again",
+                nextCall: { action: "fix_args" },
+              };
+            else {
+              const own = answers.splice(0, g.calls.length);
+              r = g.param === undefined ? own[0]! : combine(g.id, item, g.param, g.values, own);
+            }
             const result = {
               ...r,
               ...(r.next ? { next: mcpNext(r.next) } : {}),
@@ -1154,11 +1309,42 @@ export function createToolset({
     },
   );
 
+  const program = programRunner({
+    install: async (site) => {
+      const got = await install(site);
+      return "error" in got ? `${got.error}. ${got.next}` : undefined;
+    },
+    callOp,
+    ...(filesDir !== undefined ? { filesDir } : {}),
+    ...(saveDir !== undefined ? { saveDir } : {}),
+    // a server that allows so many calls at once counts a program as one
+    width: permits ? 1 : SITE_WIDTH,
+  });
+  server.registerTool(
+    "run_program",
+    {
+      description: `${PROGRAM_DESCRIPTION} ${UNTRUSTED_NOTE}`,
+      inputSchema: PROGRAM_INPUT,
+      outputSchema: OUTPUT.program,
+      annotations: PROGRAM_HINTS,
+    },
+    (input: ProgramInput) =>
+      asJob(`program ${JSON.stringify(input)}`, READ_NOTE, async () => {
+        try {
+          const r = await program.answer(input);
+          return replyBoth(r, "data" in r ? { ...r, data: asTable(r.data) } : r, !r.ok);
+        } catch (e) {
+          if (!(e instanceof ExportError)) throw e;
+          return reply({ ok: false, class: "input", reason: e.message, next: mcpNext(e.next) }, true);
+        }
+      }),
+  );
+
   server.registerTool(
     "get_result",
     {
       description:
-        "Read or reshape a kept extracted answer locally, without requesting the site. Pass more unchanged to continue, or resultId and fields/maxChars to reproject from the start. offset counts items; with format json it counts characters and data is a JSON fragment (encoding json): concatenate fragments, then JSON.parse. Kept for 15 minutes, at most 20 answers. Changing fields in JSON-fragment mode requires restarting at offset 0.",
+        "More of an answer that was cut, or the same answer chosen or shaped another way (where, sort, limit, fields), without asking the site. Pass its more as it is to go on. Kept 15 minutes. format json reads one long record as fragments of text to join.",
       inputSchema: INPUT.getResult,
       outputSchema: OUTPUT.getResult,
       annotations: LOCAL_HINTS,
@@ -1203,7 +1389,7 @@ export function createToolset({
           ? `Its readback, ${readbackName(o.readback)}, looks for it after it is sent: write applied when found.`
           : "",
         o.readOnly ? "" : `${WRITE_DESCRIPTION} again and idempotencyKey: use call_write_operation.`,
-        `The site's notes: list_operations {"site":"${s.name}"}. Answers as call_operation does.`,
+        `The site's notes: list_operations {"sites":["${s.name}"],"full":true}. Answers as call_operation does.`,
       ]
         .filter(Boolean)
         .join(" ");
@@ -1231,8 +1417,7 @@ export function createToolset({
   server.registerTool(
     "get_job",
     {
-      description:
-        "Wait up to about 25 s for a job a tool answered class pending with, and return its result, or pending again while it runs. It never runs the call again. A finished job's result is kept for 15 minutes.",
+      description: "Wait up to 25 s for a job that a tool answered class pending with. Never runs the call again.",
       inputSchema: INPUT.getJob,
       outputSchema: OUTPUT.getJob,
       annotations: LOCAL_HINTS,
@@ -1258,7 +1443,7 @@ export function createToolset({
     "site_status",
     {
       description:
-        "This machine's record of how a site's operations have been doing, from local files only (nothing is sent): a cool-down, stale marks, the tier calls start at beside the op's own, the last heal and verify, writes of the last 24 h, and calls of the last 24 h and 7 days (count, ok rate, tiers, median ms). storage says whether session and capture files are sealed here. problems lists what needs a step, each with its next, a sign-in the operations need that expired (session_expired) or ends within 3 days (session_expiring) included. Without site: every site with something on record. Use it when calls got slow or keep failing.",
+        "How a site's operations have been doing on this machine, or every site's: cool-downs, failures, heals, sign-ins about to end, each problem with its next. Sends nothing. For when calls got slow or keep failing.",
       inputSchema: INPUT.siteStatus,
       outputSchema: OUTPUT.siteStatus,
       annotations: LOCAL_HINTS,
@@ -1276,7 +1461,7 @@ export function createToolset({
     "login",
     {
       description:
-        "Sign in to a site so its operations work; use after a call returns class 'auth'. mode 'import' (default) refreshes the session from the browser profile the user already chose with `api-anything login` (no password); 'window' opens a visible browser for the user to sign in and clear 2FA/captcha by hand, or answer a cookie-consent page (a call's wall 'consent'): tell the user to close that window when done. With API_ANYTHING_CDP set it is a new window of the browser the user runs; with API_ANYTHING_CDP_SESSIONS=user no window is opened, since the user's own specs use that browser's own sign-ins, and the answer says where the user signs in instead. A window still open after about 25 s answers class pending with a job (get_job); a second login for the site meanwhile returns the same job, and the window closes by itself after 10 minutes.",
+        "Sign in to a site after a call answered class auth. import (default) reads the session from the browser profile the user already chose; window opens a browser where the user signs in, clears a challenge or answers a consent page: tell them to close it when done, and call get_job if it answers pending.",
       inputSchema: INPUT.login,
       outputSchema: OUTPUT.login,
       annotations: LOGIN_HINTS,
@@ -1295,12 +1480,7 @@ export function createToolset({
         // Page text may steer the agent. Node's probe and the window go only to a known site's own
         // baseUrl, which the user chose, or to an https page on a public host, as learn_site's trigger
         // does. Another port or path on a known site's host is the caller's address, not the user's.
-        let own: string | undefined;
-        try {
-          own = loadSite(t.site)?.site.baseUrl;
-        } catch {
-          // a corrupt spec vouches for no address
-        }
+        const own = specOf(t.site)?.baseUrl; // a corrupt spec vouches for no address
         const users = own !== undefined && t.url === own;
         const why = users ? undefined : badAddress(t.url);
         if (why)
@@ -1507,18 +1687,7 @@ async function importLogin(t: ReturnType<typeof resolveLoginTarget>, publicOnly:
       },
       true,
     );
-  const warning = importWarning(t.url, imported);
-  return reply({
-    ok: true,
-    site: t.site,
-    source: imported.source,
-    profile: `${imported.browser}/${imported.profile}`,
-    ...(imported.name ? { profileName: imported.name } : {}),
-    cookies: cookieNames(imported.cookies),
-    loggedIn: imported.signedIn,
-    renewed: imported.renewed,
-    ...(warning ? { warning } : {}),
-  });
+  return reply(importAnswer(t.site, t.url, imported));
 }
 
 /**
@@ -1542,7 +1711,8 @@ export async function serveStdio(opts: ServerOptions = {}): Promise<void> {
   keepBrowserWarm();
   const transport = new StdioServerTransport();
   const jobs = opts.jobs ?? new Jobs<Reply>(opts.waitMs ?? WAIT_MS);
-  await createServer({ ...opts, jobs }).connect(transport);
+  const saveDir = opts.saveDir ?? projectFolder();
+  await createServer({ ...opts, jobs, ...(saveDir !== undefined ? { saveDir } : {}) }).connect(transport);
   // every message in or out is activity: background verification waits for a quiet minute
   const idle = idleWork();
   const handle = transport.onmessage;

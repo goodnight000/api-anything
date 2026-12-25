@@ -1054,11 +1054,12 @@ Requests to one site are paced at every tier: tier 1's sends, tier 2's page fetc
 once Chrome is up, so its start overlaps it) and tier 3's trigger runs take the site's next send
 slot. The slots are kept in `pace.json` in the home, read and moved on under its lock, so separate
 processes (a CLI loop, agents in parallel, an MCP server beside them) queue up as one. Each send moves
-the site's slot on by `minIntervalMs` times a random 0.7 to 1.3: about a second apart, never one fixed
+the site's slot on by `minIntervalMs` times a random 1 to 1.3: a second or a little more apart, so never closer than a
+site asks for and never one fixed
 period. A caller's `minIntervalMs` (`--min-interval 0|50ms|2s|1m` on `call` and `batch`) takes the
 1 s default's place, and a spec's `pace.minIntervalMs` sets a floor under either. A call-only call keeps its own floor,
-`CALL_ONLY_MIN_INTERVAL_MS` (about 1.43 s), so its shortest jittered gap is still a second and a
-lower ask is raised to it. Up to five tier-1 reads in a row (`BURST`) go at once when nobody's account is
+`CALL_ONLY_MIN_INTERVAL_MS` (a second), and a
+lower ask is raised to it. Up to 20 tier-1 reads in a row (`BURST`) go at once when nobody's account is
 behind them: no login on record, no sign-in cookie, no stored value the op sends, not learned signed in,
 no budget, no `minIntervalMs` asked for (learning and `verify` ask for theirs). A browser
 opening one page sends more. They run ahead of the interval and it catches up, so the rate over time is
@@ -1097,14 +1098,20 @@ verification for a candidate with an operation or site hold.
 **A site's budget** (`budget.ts`). Pacing and cool-downs keep one burst polite and leave a site alone
 once it says stop. A scheduled caller (cron every 10 minutes, five fare searches each) never bursts
 and never hears stop until the wall comes: Google serves its anti-bot page after about 50 automated
-requests (issue #84). So a site may carry a budget, `pace: {minIntervalMs?, perHour?}` in its spec,
+requests (issue #84). So a site may carry a budget, `pace: {minIntervalMs?, perHour?, burst?}` in its spec,
 which `API_ANYTHING_PACE` overrides: entries `interval=<duration>` (at most 1h) and `perHour=<n>` (1
 to 3600) for every site, or prefixed `<site>:` for one (its own entry wins), with 0 turning either
 off. An entry that does not parse makes every call `error`, saying so, rather than run unbudgeted;
 that is the user's own setting, so it is reported to nobody. No bundled site has one, so nothing is
 slower by default. `minIntervalMs` replaces the 1 s default pacing interval when larger (a caller's
 own `minIntervalMs` cannot go below it). A spec's `perHour` is a whole number from 1 to 3600 and its
-`minIntervalMs` at most an hour (spec.ts), so the count kept is never shorter than the cap.
+`minIntervalMs` at most an hour (spec.ts), so the count kept is never shorter than the cap. `burst` (1
+to 100) takes `BURST`'s place where the site is known to take it: a public API made for programs, such as
+npm's registry (100). It also makes the burst smaller where a site publishes a limit (PubMed takes 3 a
+second), and a site that asks for one request at a time or one a second has `minIntervalMs: 1000`, which allows
+no overlap: Crossref, crates.io, OpenStreetMap's Nominatim, MusicBrainz, Open Library and Chess.com. Look for a
+site's published limit before adding it. Under an interval or a cap, the spec's or the user's, nothing goes at once whatever
+`burst` says. The rate over time stays one per interval.
 
 The budget is held at every request a call actually sends: tier 1 and each lookup, a tier-2 fetch
 (and its resend after the page navigated), a tier-3 run, and every retry inside the call (the
@@ -1161,8 +1168,9 @@ a JSON string's contents and in base64; an encrypted, hashed or split copy is no
 `next` says not to retry (for a write: to check the site first, since the request the redirect
 answered was sent). At tier 2 a page's own `fetch()` would follow a redirect with every header and
 the body, so the page fetches with `redirect: "manual"`. It is then told nothing about the redirect,
-not even its status, so each hop's status and Location are read from what Playwright saw of the
-request. The origin page or another call may have sent the same request at the same moment (same
+not even its status, so each hop's status and Location are read from the page's own DevTools session
+(Playwright reports no answer for a redirect that is not followed while the page's requests are routed,
+as they are beside a guarded run or behind a proxy). The origin page or another call may have sent the same request at the same moment (same
 method, address and body): if their redirects differ, this call's cannot be told apart and it fails
 saying so. Cookies a hop sets are in the profile for the next, as with a browser's own redirect.
 At tier 1 the jar follows a browser's rule for an answer that came over plain http (a hop of the
@@ -1840,9 +1848,6 @@ being skipped).
 
 ## Outbound proxy (`proxy.ts`)
 
-New in 0.5.0. 0.4.0 and earlier ignore `API_ANYTHING_PROXY` and
-`API_ANYTHING_NO_PROXY` and connect directly. Check `api-anything --version`.
-
 For networks that require a proxy, corporate egress, and `serve` behind an egress gateway. It is
 not a way past a bot wall: a wall seen through a proxy still answers `blocked`, as without one.
 
@@ -1941,8 +1946,8 @@ carries `truncation` as counts, so a program never parses English: `shownItems` 
 a list, `shownChars`, `totalChars` where it is measured (absent for a list, whose length is not read
 past the cap), `capChars`, and `resultId` when the full answer is kept locally.
 
-A call-level `view: {fields?: string[], maxChars?: number}` comes after classification and the
-stored extraction/pick recipe, before the cap. It never changes the spec or the site's args.
+A call-level `view: {where?, sort?, limit?, fields?: string[], maxChars?: number}` comes after classification and the
+stored extraction/pick recipe, before the cap (`where`, `sort` and `limit`: below). It never changes the spec or the site's args.
 `fields` uses pick's paths and `name=path`, per item of a list or on an object. Its regex form
 (`path~regex`) is refused (`input`): the agent that names a view may be acting on page text, a
 pattern can backtrack for minutes on a kept answer, and nothing interrupts a running match. Unlike a stored pick, a view keeps an empty projected item as `{}`, so item indexes
@@ -1950,7 +1955,53 @@ stay stable. It cannot recover fields the stored recipe already discarded. `maxC
 integer from 256 to 200,000 JSON characters, default 20,000; the cap is on `data`, not the result
 envelope.
 
-When a view is cut, `results.ts` keeps the full extracted answer, before the call's view, in a file of
+**Choosing items: `where`, `sort`, `limit`** (`filter.ts`, pure). A complete list is often thousands of
+items of which a question needs ten, and every item an answer returns passes through the caller's model.
+A read's view therefore also takes `where?: {field, op, value?}[]`, `sort?: string` and `limit?: number`,
+applied to the extracted answer in that order, before `fields` (a condition may read what `fields`
+leaves out) and before the cap.
+- *Conditions* are data, not a query language, and all must hold; a list as `value` means any of them.
+  No pattern is ever made from one, for the reason `fields` refuses a regex. `field` is a pick path into
+  the item, checked by `parsePath`. When it finds a list (`tags`, `teams[*].name`), any of its values may
+  hold the condition, as may any of several fields' when `field` is a list of paths (at most 10; a posting's main place and
+  its other places are two fields, and "in London" means either); a field the item lacks adds no value. `ne` and `not_contains` are the opposite of `eq` and `contains`, so there none may.
+  `op` is `contains`, `not_contains`, `eq`, `ne`, `gt`, `gte`, `lt`, `lte` or `exists`. `exists` takes no
+  value, or `false`; null, `""` and `[]` are not there.
+- *Text* compares without letter case, in Unicode NFC; `eq` ignores spaces at the ends.
+- *Numbers.* A cell is a number when it is one, or is text of at most 64 characters that is one number and
+  nothing else: an optional sign, digits plain or with commas between groups (`1,299`, `1,29,999`),
+  a point before decimals, and beside it `%`, a currency symbol (with up to three letters, `US$`) or an ISO
+  4217 code. A range, `1.2M`, `500+`, `12,50`, `1 299` and `4.8 out of 5` are not numbers, and neither is
+  money with one point and three decimals (`€1.299`), which is 1299 in half of Europe. `gt`, `gte`, `lt`
+  and `lte` need a number or an ISO date as `value` (`input` otherwise). `eq` and `ne` compare as numbers
+  when either side is a number by type; two texts are compared as text, so an id `007` is not `7`, and
+  `$1,299.00` is found with `1299`, not `"1299"`.
+- *Dates* are ISO 8601: `YYYY-MM-DD`, or that with a time (`T` or a space, seconds and an offset optional).
+  When either side has no time, the calendar days as written are compared. With two times the instants are;
+  when only one names its offset they cannot be compared.
+- *A cell that is missing, null, or cannot be compared never matches*, `ne` and `not_contains` included, and
+  the answer counts the items left out for that reason alone (`notCompared`).
+- *`sort`* is one field, `-field` for descending, and stable. The order is by number when more than half of
+  the values present are numbers, else by date on the same test, else by text without letter case. Items
+  with no value of that kind come last in both directions, counted in `unsorted`.
+- *`limit`* n keeps the first n after sorting; -n the last n, in order, for a history that comes oldest first.
+- *What it says.* `filtered: {matched, read, shown?, list?, notCompared?, unsorted?, pageOnly?, note}`:
+  `matched` of the `read` items held every condition, and `limit` left `shown`. `pageOnly` says the items
+  were one page of the list: the answer has a `nextPage` or `hasMore`, the site's `total` is more than was
+  read, or the op pages and the answer does not say whether there is more. A caller who asked for the last
+  page of a list with no total gets no `pageOnly`. Nothing follows pages. `note` is all of it in a sentence.
+- *What it refuses.* A field that no item has is `input`, naming the fields there are (at most 40), never an
+  empty list; so is a field that holds only objects, or for `sort` a list. An answer that is not a list is
+  `input`, except an object that holds exactly one list, reached through objects as an export's rows are:
+  that list is filtered in place, the rest of the object stays, and `filtered.list` is its path. The site did
+  answer such a call, so the answer is kept and `next` names `get_result` with its `resultId`: the corrected
+  view costs no request, and the call log and the registry's report have the `ok` it was. A malformed
+  condition, or a filter on an op that answers a file, is `input` before anything is sent.
+- *Bounds.* 20 conditions, 100 values each, 500 characters a value, 512 a field, 4,000 bytes of JSON for
+  `where` (a cut answer's `more` repeats it, over REST in an address), `limit` up to 100,000.
+- *Writes.* A write's answer is the record of what it did: `where`, `sort` and `limit` on one change
+  nothing, and `warning` says so. MCP and REST do not offer them there.
+When a view is cut, or its filter left items out, `results.ts` keeps the full extracted answer, before the call's view, in a file of
 its own, `API_ANYTHING_HOME/results/<resultId>.json` (otherwise `~/.api-anything/results/`), atomically written
 under the store's lock with 0700 directories and 0600 files, and sealed like a snapshot when the home
 seals (see Sealed files). Disk rather than MCP memory lets
@@ -1967,7 +2018,9 @@ never kept in plaintext in a home that seals. A file that cannot be opened (seal
 since changed, or damaged) is not such a failure: its answer is gone, as an expired one is, and stops
 no other from being kept.
 
-A cut call returns `resultId` and `more: {resultId, offset, fields?, maxChars?, format?}`.
+A cut call returns `resultId` and `more: {resultId, offset, where?, sort?, limit?, fields?, maxChars?, format?}`; offsets
+count what the filter left. A filtered answer that fits returns the `resultId` alone: nothing of it is left to
+read, and another filter of the same answer needs no request.
 `get_result` (CLI `result <id>`, library `getResult`) reads it without a site request, spec
 lookup, classification, or healing. Normally `offset` is an item index and `data` is the next
 list slice, capped on whole items. Pass `more` unchanged for the same view, or pass just the
@@ -1980,10 +2033,10 @@ without a new site request. Changing the projection in JSON-fragment mode requir
 at offset 0. Missing, expired, or evicted ids fail locally and never rerun the call.
 
 **Exports** (`format.ts`; CLI `call` and `result` with `--format csv|tsv|jsonl` or `--out <file>`). A
-cap that saves an agent tokens would lose rows from a file, so an export takes the projected answer with
+cap that saves an agent tokens would lose rows from a file, so an export takes the filtered and projected answer with
 no cap (`CallOptions.whole`, `GetResultOptions.whole`, both internal: neither MCP nor a host offers
 them), and `--max-chars` does not cut it. What the answer itself lacks is said: `nextPage` and
-`hasMore` for one page of a list, `truncated` for a stream read to a bound. A kept answer carries these
+`hasMore` for one page of a list, `truncated` for a stream read to a bound, `filtered` for the rows a filter chose. A kept answer carries these
 three (`limits`, beside the kept answer), so `result` says them too. Rows are a list of objects, the one list
 of objects inside the answer, or an object with no list in it. Two lists, a list of plain values or a
 scalar are refused rather than guessed at, since a wrong guess is a file that looks right. The `next`
@@ -2159,9 +2212,8 @@ would leave it under a session that did not make it. The next call keeps its own
 its account cookie with every answer therefore keeps nothing. No arg, cookie or value is written in
 a name.
 The answer can hold the user's own data: each file is 0600 in a 0700 directory, every read and write
-of one goes through a single pair of helpers (where sealing private files at rest belongs: pending,
-see the at-rest sealing of sessions and captures), and a file nobody read or wrote for 30 days is
-removed (checked at most hourly on a write). An answer over 16 MiB is not kept. Nothing is kept by
+of one goes through a single pair of helpers, which seal it as sessions and captures are sealed, and a
+file nobody read or wrote for 30 days is removed (checked at most hourly on a write). An answer over 16 MiB is not kept. Nothing is kept by
 default: a plain call writes none.
 - `maxAgeMs` (CLI `--max-age 30s|10m|2h|1d`; MCP `call_operation` and `call_batch`; the host's
   `callPlanned`): when the cache entry is at most that old, was answered by the same effective op
@@ -2190,7 +2242,11 @@ default: a plain call writes none.
   (key or hash), its value as it is (`1` and `"1"` are two) and its occurrence among items with the
   same value, so no value can stand for another's repeat or hash. Anything else is compared by leaf
   path (`a.b`, `["x.y"]`; a list inside is one leaf): `added: [{path, to}]`, `removed: [{path, from}]`,
-  `changed: [{path, from, to}]`. With `view.fields` both answers are projected the same way first, so
+  `changed: [{path, from, to}]`. With `view.where`, `sort` or `limit` both answers are filtered the same way first, the
+  baseline (kept whole) as the view reads it now: what is compared is the list the view returns, so an item that
+  starts to match is `added`, and one that stops, or that `limit` pushes out, is `removed`, though the site still
+  has it. A field missing from the baseline matches nothing there; a baseline that held no list to filter is
+  no baseline (`{first: true}`); a view refused for this answer (`input`) moves no baseline, so its changes are still to come. With `view.fields` both answers are projected the same way first, so
   what is compared is what is returned, while an item's key is still read from the whole item (a view
   without the id still matches items). The changes, their truncation note included, are capped at the
   view's `maxChars`: the longest of the three lists loses its last entries, and `truncated` counts
@@ -2318,41 +2374,9 @@ localhost server that counts connections and runs each path with local-only on: 
 
 **The catalog's requests to a site.** The service never calls a site for an install: every call runs
 on the user's machine, from its address and with its sessions, which is what lets the ladder reach sites
-that block datacenters. There are two exceptions, and neither calls for an install: the registry's
-replay of a missing clean replay (below), and a visitor's try (`GET /v1/try/:site/:op`,
-`registry/src/try.ts`; docs/REGISTRY.md "Trying an op from the catalog"), so that someone without Node 22
-can see what an op answers before installing. It is narrow on purpose, because each try is a request the
-catalog sends in its own name from Cloudflare's addresses: only ops in a list in the code (a few bundled
-public reads of harmless data), and only as reviewed in the repo's `sites/`, built into the Worker, never
-the version the registry serves (anyone can upload a version under an allowlisted name and get it
-promoted); only a GET at `minTier` 1 with no `cookie:`/`session:` ref, no lookup and no `public` names,
-passing `vetShared`; every request, each redirect hop included, to the op's exact origin (https, port
-443) or an origin listed beside it, at most 2 redirects; only the op's literal headers and an empty jar,
-never anything of the visitor's request; limits per network and per day, a daily total that each hop
-takes from, an 8 s timeout, a 1 MB cap, and a 10-minute cache.
-It reuses `buildRequest`, `judge` and `capOutput`, so its answer is a `CallResult` (with `via:
-"catalog-try"`). The Worker var `TRY_ENABLED` turns it off without a code change. A try reports nothing:
-it says how the site answers Cloudflare, not an install, so it counts toward no promotion.
-
-**The registry's replay of a missing clean replay.** The other request the Worker sends
-(`registry/src/replay.ts`; docs/REGISTRY.md "Replaying a skipped clean replay") supplies evidence an
-upload lacked: a version held for review for one reason, `its clean replay was skipped, not ok`, from a
-client older than the one that runs the replay itself (Publish, below) or one that could not run it then.
-The every-minute cron replays a few such versions once each through try's sender (`fetchCapped`) and its
-guards (`sendRefusal`: a plain GET at `minTier` 1 with no ref, lookup or `public` name, learned signed
-out, https on port 443 to a public host on its site's domain; every redirect hop to the op's own origin;
-the timeout, the size cap and the day's total of sends), with the op's published examples. It asks the
-review rules again as they stand, with an ok replay: a version they would hold for anything else, one
-with no example for a required param, or one that is no plain GET is marked `unreplayable` and never
-tried, which counts as no attempt. An ok answer the op's recipe extracts something from makes the
-version a candidate, removes the reason and adds `registryReplay: {at, outcome}` to its evidence, the
-uploader's `cleanReplay` left as sent; anything else leaves it in review, and a version is tried at most
-3 times, a day apart at least. The attempt is counted before the send, as a claim: only while the version
-is still in review with the attempts and time the queue read saw (D1's `meta.changes` is 1), else
-nothing is sent. Only an attempt that sent no request is taken back, so a refused redirect hop still
-counts. It is no report: it counts toward no promotion and never makes a version live, and `last_ok_at`
-stays unset; the daily archive counts a version it promoted from the promotion (`replayed_at`), as it
-counts a fresh upload from the upload. Off whenever `TRY_ENABLED` is.
+that block datacenters. The Worker sends two requests of its own, a visitor's try and a replay of an
+upload that lacked one. Neither counts as a report. docs/REGISTRY.md has their rules, under "Trying an op
+from the catalog" and "Replaying a skipped clean replay".
 
 **The one question, asked once.** A plugin install, `claude mcp add` or `npm -g` never runs setup, so
 `learn_site` asks the same question the first time it reaches the share step (the holdout answered and
@@ -2609,7 +2633,7 @@ A local site under a third of the best score matched a stray word and is left ou
 op returns normalized `matched` and `unmatched` words; an op's coverage uses only its own signature
 and description, never another op's text. Domain queries keep their exact registrable-domain rules.
 When all matches are partial, `next` suggests trying their core capabilities or broadening before
-learning. `find_sites.nextCall` is executable: `list_operations {site}` for a match (notes before
+learning. `find_sites.nextCall` is executable: `list_operations {sites}` for a match (notes before
 calling), `list_sites {}` for no match; an interface-only match has none. Learning needs a page and
 examples, so a bare `learn_site` is not a next call.
 
@@ -2978,11 +3002,10 @@ or whose literal (outside `{param}`s) is random-looking; add's save and `export`
   go into the jar only, and reach the attached browser's tabs from there (see "Attached browser").
   With `API_ANYTHING_CDP_SESSIONS=user` nothing is put into the browser either: tier 1 sends the
   jar, and tiers 2 and 3 of the user's own specs send what the browser itself holds.
-- With `API_ANYTHING_PROXY` set (new in 0.5.0), `--window` opens Chrome through the proxy, so the session comes from
+- With `API_ANYTHING_PROXY` set, `--window` opens Chrome through the proxy, so the session comes from
   the address calls will use (some sites bind a session to it). Cookies imported from the everyday
   browser came from the user's own address, so a proxied call may answer `auth` there; `--window`
-  is then the way. 0.4.0 and earlier ignore the proxy variables and connect directly; check
-  `api-anything --version`.
+  is then the way.
 - `--window` opens a visible browser window on api-anything's profile for a by-hand sign-in (an
   independent session); with `API_ANYTHING_CDP` set, a tab of api-anything's own context in the
   attached browser instead (see "Attached browser"); with `API_ANYTHING_CDP_SESSIONS=user` it opens
@@ -3200,20 +3223,31 @@ independent alternative.
     and `alternatives` URLs are shown the same way, and so are the request URLs and bodies `inspect`
     shows (keeping its `--example` values). None is `data`, which stays the site's answer
   - `add <site> <op> --trigger <url-template> --example k=v [--example2 k=v] [--match ...] [--pick ...] [--paging ...] [--write]`
-  - `call <site> <op> [k=v ...] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--allow-writes] [--again] [--idempotency-key <k>] [--force] [--format csv|tsv|jsonl] [--out <file>] [--overwrite] [--trace]` (`--force`: send through a cool-down; success clears the applicable holds; `--max-age` and `--changes`: see Watching, and `--format` and `--out`: see Exports, both under Response extraction)
+  - `call <site> <op> [k=v ...] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--allow-writes] [--again] [--idempotency-key <k>] [--force] [--where <cond> ...] [--sort <field>] [--limit <n>] [--format csv|tsv|jsonl] [--out <file>] [--overwrite] [--trace]` (`--force`: send through a cool-down; success clears the applicable holds; `--max-age` and `--changes`: see Watching, and `--format` and `--out`: see Exports, both under Response extraction)
     accepts `--json -` for an args object on stdin (at most 4 MiB); positional `k=v` overrides its keys.
+    `--where` is a condition as `field~text` (`whereOf`): `~` contains, `!~` not_contains, `=` (or `==`) eq, `!=` ne, `<`,
+    `<=`, `>`, `>=`; a field alone is `exists`, `!field` its opposite; `|` between values means any of them, and
+    a plain number after `=` or `!=` is a number. The first operator outside a quoted key ends the field.
   - `batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3]`
     reads JSONL `{id?, site, op, args?}` from the file or stdin (the default). `batch.ts`'s
     `callReads` delegates every valid item to `call()` with writes off and no cool-down or pacing
     override. A write's refusal becomes `input`, `"writes are not batched"`, `write: "not_sent"`;
     no batch entry point takes `allowWrites`. Results are `{id, site, op, ...callResult}`, in input
     order, with every retry, paging and truncation field intact, never the input args. An omitted id
-    becomes its 1-based input position. The default is sequential; concurrency is at most four
-    different sites, and one site's items (case variants included) never overlap or change order.
-    This keeps `store.ts`'s send slots and lets a call record its cool-down before that site's next
-    item checks it. Valid reads during a cool-down answer from it without sending. Other failures
+    becomes its 1-based input position. `concurrency` is how many different sites run at once, one by
+    default and at most four. One site's items (case variants included) start in input order, and up to
+    `siteWidth` of them run side by side when nobody's account is behind them (`readsTogether`: tier 1 now, no
+    login, no stored value, no budget, no `minIntervalMs` asked for; asked again before each one starts, since an
+    answer may have signed the session in). The library's default is
+    one; the CLI and MCP ask for six (`SITE_WIDTH`), the connections a browser opens to one host. Waiting for
+    each answer before the next request made a batch of thirty as slow as thirty calls. Every other site's
+    items never overlap, so a session's cookies rotate in order. Once an item answers `rate` or `blocked`, or
+    needed a browser, the rest of that site's go one at a time, so each sees the cool-down the last one recorded.
+    One already waiting for its send slot looks again before it goes (`afterWait`), so only requests already at the
+    site were sent too: at most five. Valid reads during a cool-down answer from it without sending. Other failures
     do not stop later items. `--max-age`, `--changes`, `--changes-only` and `--watch` apply to every item, as for
-    `call`. No automatic pagination or retry of an entire batch.
+    `call`, and so do `--where` and `--sort`, under each item's own `view`, whose keys win. `--limit` is the batch's
+    own, so an item's limit is in its `view`. No automatic pagination or retry of an entire batch.
     Sites must be installed first; a batch does not pull them implicitly. The whole input is bounded
     before any call: at most 200 lines (a lower `--limit` only), 4 MiB. An oversized input fails as a
     whole; a malformed or blank line gets its own `input` result, without quoting its contents. A
@@ -3271,14 +3305,15 @@ independent alternative.
     map of this machine's sites and ops, from the same graph `find_context` uses. It is the one-call
     CLI entry before `ops` and `call`; on a miss, `search` still asks the shared catalog.
   - `resolve <url>` prints the installed reads whose page an address is, each with its ready `command`;
-    `call <url>` calls it when there is exactly one (see A pasted address)
+    `call <url>` calls the likeliest of one site's (see A pasted address)
   - `sites`, `ops <site>` (params with their description and format, `returns` where the recipe names them: the keys a result item
     can carry, read from the op's `pick`, else from an HTML recipe's fields when no `extract` reshapes its
     items, so it cannot disagree with the recipe; a key the site leaves out is absent, and the site's notes: `<site>.md` beside its
     spec, the user's copy first, up to its `## Maintainer notes` heading; the rest of the file is
     for people working on the spec), `heal <site> <op>`, `export <site>`, `mcp`
   - `ops <site> <op> --schema` describes the stored operation without a call:
-    `{site, op, description?, readOnly, params, output: {cardinality, fields}, links?}`. `params` is the same JSON
+    `{site, op, description?, readOnly, params, output: {cardinality, fields}, links?}` (MCP's `list_operations`
+    leaves out of `output` what is unknown, since `returns` already names the fields). `params` is the same JSON
     Schema MCP advertises. Cardinality is `list`, `one` or `unknown`, derived from the response
     recipe and stored learned shape, never the op's name or prose. A field has an optional `type`
     and `source` (`declared` by an HTML/pick recipe, `observed` in the stored learned shape, or
@@ -3354,9 +3389,18 @@ independent alternative.
     one), and only when the template has a single such param, so there is one way to read it. Text two
     holes could share out in two ways (`a-b-c` as `{x}-{y}`) is no match. Trailing path params may be
     missing when the call has a default for them.
-  - Every read that fits is returned, ranked by its template: literal segments, then literal query
-    params, then segments with literal text beside a param. Nothing is picked from several: `call` prints
-    them and exits 1, and MCP gives no `nextCall`. Writes are skipped before anything is compared.
+  - A title the address bar adds is left out (`matchTitled`, `idOf`): one segment beside a number in a param
+    whose pattern takes no words, unless it is one lower-case word, which names another page of the site; and
+    what follows the number inside a segment (`35959740-circe`) when the param refuses the whole and takes the
+    number. An address has one title, so never both. A template that fits without this comes first.
+  - Every read that fits is returned, the likeliest first. Counts, filter lists and summaries come last. Then
+    the template decides: literal segments, literal query params, segments with literal text beside a param.
+    110 bundled sites have reads that share a page and tie there, so `likelihood` goes on: how much of the
+    read's name the page's path says, then whether the address had to be an id, then the spec's order. `call`
+    runs the first when all are one site's (its `resolved.also` has the others' commands), since listing them
+    made the README's own first command fail; with two sites it prints them and exits 1. MCP gives the
+    candidates in this order and no `nextCall`: the agent reads their descriptions. Writes are skipped before
+    anything is compared.
   - The address stays on the machine. The registry is asked what it was before, the registrable domain
     (`registryQuery`), and the MCP answers repeat the address without its user name, query and fragment
     (`shownQuery`). A credential-shaped arg (`credentialArgs`) is shown as `[redacted]` and named in
@@ -3364,11 +3408,11 @@ independent alternative.
   - 14 of the bundled reads cannot be found by their page, since it does not hold a required arg
     (`test/url-match.test.ts` lists them, and resolves every other one from its example).
 - **MCP server** (`api-anything mcp`) with fixed meta-tools: `find_context`, `list_sites`, `find_sites`, `list_operations`,
-  `call_operation`, `call_batch`, `get_result` (local result views, above), `get_job`, `site_status`
+  `run_program`, `call_operation`, `call_batch`, `get_result` (local result views, above), `get_job`, `site_status`
   (`status`, see the call log), `login` (so an agent can fix an `auth` failure itself) and `learn_site`
   (`mcp-learn.ts`), plus `call_write_operation` on a server started with `--allow-writes`, so the tool list costs the same at 2 sites or 200. `find_sites` is `search` (see
   Sharing specs): each match's ops with their params, lexical coverage, registry health and local
-  verification, `nextCall` `{tool: "list_operations", args: {site}}` for the best match, or
+  verification, `nextCall` `{tool: "list_operations", args: {sites: [site]}}` for the best match, or
   `{tool: "list_sites", args: {}}` with none;
   `list_operations`, `call_operation` and `call_write_operation` on a site that is not installed pull it from the registry first
   (see "Agents pull"), and `list_operations` shows each op's registry status. `learn_site` (CLI
@@ -3426,7 +3470,7 @@ independent alternative.
   `nextCall.tool`) only for a site the user imported; for any other it says to ask the user to run
   `api-anything login <site>` in a terminal (their browser's cookies, no password) or `--window`, and
   `nextCall` names no tool, rather than a step that would only fail. A `blocked` result's window mode
-  needs no import and keeps the tool. MCP cannot create operations: capture and add are CLI only.
+  needs no import and keeps the tool. Learning a write, `capture` and `add` are CLI only.
   - **Context graph** (`context.ts`, `graph.ts`, `docs/CONTEXT.md`): `find_context` answers a task in
     one local call. A deterministic graph over every installed spec holds sites, domains, ops, params,
     returned fields and a few shared topic words, with typed edges labelled `declared`, `observed`,
@@ -3456,7 +3500,7 @@ independent alternative.
     `get_job` and `site_status` are read-only, idempotent and closed-world (`find_sites` is read-only and open-world); `login` changes the local session,
     never the site (not read-only, not destructive, idempotent: a repeat joins the first). Every
     tool sets all four hints, since the spec's defaults for an unset one are the pessimistic ones.
-    The split costs a second tool name; the package was not published with the single tool.
+    The split costs a second tool name.
   - `list_operations` gives each op its `returns`, an `inputSchema` (a JSON Schema object of its
     args: `type`, `enum`, `minimum`/`maximum`, `pattern` anchored as `^(?:p)$` since a spec's
     pattern matches the whole value, `default`, `examples`, the format `hint` in `description`,
@@ -3474,9 +3518,8 @@ independent alternative.
     `<site>__<op>` (any character outside `[A-Za-z0-9_-]` becomes `_`), taking the op's args
     directly with its `inputSchema` and a read's or a write's hints; writes only with
     `--allow-writes`. The model calls it without `list_operations` first, at about 200 tokens of
-    tool list per op, sent with every request (the five meta-tools are about 950; goodreads' five
-    ops add about 1,000, all 25 bundled ops about 5,700; those counts predate output schemas, which
-    add more for a client that shows them to its model: see Output schemas), which is why it is opt-in. A name is at most 40 characters (Gemini
+    tool list per op, sent with every request (output schemas add more for a client that shows them to
+    its model: see Output schemas), which is why it is opt-in. A name is at most 40 characters (Gemini
     CLI cuts `mcp_<server>_<tool>` past 63, and Cursor is reported to drop a tool whose server and
     tool names pass 60); a longer one is cut and ends in 8 hex characters of a hash of the whole,
     so two stay distinct. The description is the op's, the keys its items carry, and where its
@@ -3518,9 +3561,59 @@ independent alternative.
     re-imports by itself, so the `login` tool would only import the same cookies once more. The
     prose `next` keeps its rewrite: it carries what the fields do not (check the site first, then
     re-learn), and the other tools' `next` strings have no `nextCall`.
-  - `call_batch` takes at most 20 `items` and an optional `concurrency` (1..4). It runs
-    `callReads` with that lower cap and returns `{ok, results}`; `ok` is true only when all items
-    succeeded. It has read-only, idempotent, non-destructive, open-world hints even on a
+  - **`run_program`** (`mcp-program.ts`, `program.ts`) is how an agent does a job of more than one read. An
+    agent with a browser writes one script that fetches, joins and filters, and reads only what it prints; with
+    one tool per read it reads every answer itself, writes every call out and copies ids between them. Measured
+    on five jobs, that difference was most of the time and cost. A program is the body of an async function with
+    `api[site].op(args)` (the op's whole answer; a failed read throws its class, reason and next), `each(values,
+    fn)` (side by side, an error kept beside its value), `all(op, args, maxPages)` (every page, by the spec's
+    `paging`), and `console.log`. Its value is the answer, at most 60,000 characters.
+    - *What it can reach.* It runs in QuickJS compiled to WebAssembly, in a worker thread of its own that is ended
+      with it: no Node, file, network, timer or import exists in there, and the thread gets no environment. The
+      only way out is a message that asks for a read, which this side checks as `call_operation` does: writes are
+      refused before anything is sent, on a server that allows them too; an uninstalled site is pulled; pacing,
+      cool-downs and heals are `call()`'s own. Site text can steer an agent into writing a bad program, and the
+      worst it can do is read what the agent could already read.
+    - *Limits.* 200 reads, 20 s of computing, 512 MB, 5 minutes in all, 64 MB an answer. Each is said in the
+      error, as is a wait for something that never happens, and an error names the program's own line.
+    - *Reads.* `Turns` runs up to six signed-out reads of a site side by side, as a batch does (`readsTogether`),
+      and every other site's one at a time, in the order asked. A signed-out answer read in the last 5 minutes is
+      used again by the next program, which is often a second look at the first one's data; `fresh` reads it
+      again. A signed-in answer never is, nor one whose call signed the session in or needed a browser. Reads still
+      waiting for their turn when a program ends are not sent.
+    - *`save`* writes the rows with `format.ts` (csv, tsv, json or jsonl; the formula guard included) and answers
+      with the path, the count and the first three, so an agent never copies a hundred rows out by hand. The file
+      goes to `--files-dir`, else to the folder a stdio server was started in, unless that is the home folder or
+      the root; `serve` has only `--files-dir`. A plain name only, not one that starts with a dot, and never over
+      a file this server did not write itself, or that changed since.
+    - *Kept programs* (`kept-programs.ts`). An agent works a job out once; `keep: "<name>"` keeps the program that
+      ran, with its `input`, as one JSON file in `<home>/programs`, and it then runs with no agent: `run_program
+      {name, input?}` for the next one, `api-anything run <name> [k=v ...]` for the user and for a schedule. It is
+      held to all a program is, whoever runs it, so an old file is no more than its reads. Only a program that ran
+      to its end is kept, and one that takes another's name says `replaced`. A server names those it has in its
+      instructions. `run --new` answers only the rows no earlier `--new` run with the same input had (`newRows`:
+      hashes in `<name>.seen`, by the whole row or by `--key`), which is what a job run every week is for; the
+      record moves on only after the rows were taken or written, under a lock, and a changed program starts it again.
+  - **`list_operations {sites}`** answers text, one line per read (`signature.ts`): `op({args}) -> what an answer
+    looks like // what it is`, a param shared by several ops explained once. It is a third to a fifth of the JSON.
+    What an answer looks like is the spec's `response.sample` (`sample.ts`): its first records with every word
+    cut out, so `"326,664 ratings"` and a list where one record was expected are seen before a program is
+    written. A shared spec's sample is held to that form (`isSample`, in vet.ts): it reaches an agent, so it may
+    hold no sentence: a value keeps its digits, and every word but a unit or a month becomes `…`. `test/record-samples.ts` records them from the live sites. `{sites: [one],
+    full: true}` is the JSON; it, `{site}` and `prepare` are taken and not listed, since an agent shown both forms
+    chose the long one.
+  - **What the tools' own text costs.** Every session pays for it before it does anything, so it is kept to what
+    changes what an agent does: 23,200 characters became 9,700, `learn_site`'s options for a second call among what moved into its answer. `listedAs` lists a rarely used argument in
+    brief and still checks it whole.
+  - `call_batch` takes at most 20 `items` and an optional `concurrency` (1..4, default 4). It runs
+    `callReads` and returns `{ok, results}`; `ok` is true only when all items succeeded. An item's `each`
+    (`each.ts`, `{param: [value, ...]}`) is that read once per value, at most 100 calls in a batch. Its result
+    is one list of every value's rows, the value under the param's name (`<param>Arg` when the rows' own field
+    of that name says something else), with `failed`, `partial` (cut, or with more pages) and `omitted` (past
+    the size cap) naming the values they are about. `view.where` treats an answer that is one record as one row,
+    and `sort` and `limit` are over every value's rows. An agent writes and reads every item it sends: thirty
+    npm look-ups cost 7,400 characters of input as items and 450 as one `each`. It does not combine with
+    `changes`, which compares one call's answers. A server with `permits` runs one call of a site at a time. It has read-only, idempotent, non-destructive, open-world hints even on a
     writes-enabled server. Each item's data uses `asTable`, and its `next`/`nextCall` use MCP
     terms; a retry names `call_operation` with that item's args, never a repeat of the batch.
     As with `call_operation`, a batch still running at the deadline answers with a job, and

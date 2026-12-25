@@ -170,6 +170,49 @@ test("a slot marked omit takes its key out of the query or form when its param i
   );
   assert.equal(buildRequest(multipart, {}, none).body, `${part("a", "1")}${part("b", "2")}--B--\r\n`);
 
+  // omitting a text part before a file part of the same name must not shift the file slot's index
+  const filePart =
+    '--B\r\nContent-Disposition: form-data; name="upload"; filename="old.txt"\r\nContent-Type: text/plain\r\n\r\nold\r\n';
+  const mixed = op({
+    request: {
+      method: "POST",
+      url: "https://x.com/api/upload?tag=old",
+      headers: { "content-type": "multipart/form-data; boundary=B" },
+      body: `${part("a", "1")}${part("upload", "meta")}${filePart}--B--\r\n`,
+    },
+    slots: [
+      { param: "tag", at: ["query:tag"], omit: true },
+      { param: "note", at: ["form[0]:upload"], omit: true },
+      { param: "file", at: ["multipart[1]:upload"] },
+    ],
+    params: [
+      { name: "tag", required: false },
+      { name: "note", required: false },
+      { name: "file", type: "file", required: true },
+    ],
+    readOnly: false,
+  });
+  const raw = Buffer.from("hello-bytes");
+  const fileArg = {
+    name: "doc.txt",
+    type: "text/plain",
+    data: raw.toString("base64"),
+    size: raw.length,
+    digest: "0".repeat(64),
+  };
+  const built = buildRequest(mixed, {}, none, undefined, { file: fileArg });
+  assert.equal(built.url, "https://x.com/api/upload");
+  assert.ok(built.bodyBytes, "expected multipart bodyBytes");
+  const wire = Buffer.from(built.bodyBytes).toString("utf8");
+  assert.match(wire, /name="a"\r\n\r\n1\r\n/);
+  assert.doesNotMatch(wire, /name="upload"\r\n\r\nmeta/);
+  assert.match(wire, /name="upload"; filename="doc\.txt"\r\nContent-Type: text\/plain\r\n\r\nhello-bytes\r\n/);
+  const keptBoth = buildRequest(mixed, { note: "caption", tag: "v2" }, none, undefined, { file: fileArg });
+  assert.equal(keptBoth.url, "https://x.com/api/upload?tag=v2");
+  const wireBoth = Buffer.from(keptBoth.bodyBytes!).toString("utf8");
+  assert.match(wireBoth, /name="upload"\r\n\r\ncaption\r\n/);
+  assert.match(wireBoth, /name="upload"; filename="doc\.txt"\r\nContent-Type: text\/plain\r\n\r\nhello-bytes\r\n/);
+
   // one whole query or form key, and one param's: anything else has nothing to leave out
   for (const slot of [
     { param: "tag1", at: ["path:1"], omit: true },

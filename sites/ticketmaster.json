@@ -87,7 +87,30 @@
         ],
         "embedded": {
           "regex": "\"endpointName\":\"searchEvents\"[\\s\\S]*?\"data\":(\\{[\\s\\S]*?\\}),\"fulfilledTimeStamp\""
-        }
+        },
+        "sample": [
+          {
+            "id": "17006461A5E3E208",
+            "title": "text",
+            "url": "text",
+            "startDate": "2027-03-14T04:30:00Z",
+            "timeZone": "text",
+            "venueName": "text",
+            "city": "text",
+            "state": "text",
+            "country": "text",
+            "cancelled": false,
+            "postponed": false,
+            "rescheduled": false,
+            "tba": false,
+            "artistId": "text",
+            "artist": "text",
+            "venueId": "189524",
+            "soldOut": false,
+            "latitude": 36.1207,
+            "longitude": -115.164
+          }
+        ]
       },
       "params": [
         {
@@ -246,6 +269,29 @@
           "soldOut",
           "latitude=venue.latitude",
           "longitude=venue.longitude"
+        ],
+        "sample": [
+          {
+            "id": "19006365A0216B70",
+            "title": "text",
+            "url": "text",
+            "startDate": "2026-12-27T03:00:00Z",
+            "timeZone": "text",
+            "venueName": "text",
+            "city": "text",
+            "state": "text",
+            "country": "text",
+            "cancelled": false,
+            "postponed": false,
+            "rescheduled": false,
+            "tba": false,
+            "artistId": "text",
+            "artist": "text",
+            "venueId": "205079",
+            "soldOut": false,
+            "latitude": 33.4459,
+            "longitude": -112.071
+          }
         ]
       },
       "params": [
@@ -343,6 +389,29 @@
           "soldOut",
           "latitude=venue.latitude",
           "longitude=venue.longitude"
+        ],
+        "sample": [
+          {
+            "id": "19006507A7…8069",
+            "title": "text",
+            "url": "text",
+            "startDate": "2026-12-27T01:00:00Z",
+            "timeZone": "text",
+            "venueName": "text",
+            "city": "text",
+            "state": "text",
+            "country": "text",
+            "cancelled": false,
+            "postponed": false,
+            "rescheduled": false,
+            "tba": false,
+            "artistId": "text",
+            "artist": "text",
+            "venueId": "98723",
+            "soldOut": false,
+            "latitude": 32.7907,
+            "longitude": -96.8108
+          }
         ]
       },
       "params": [

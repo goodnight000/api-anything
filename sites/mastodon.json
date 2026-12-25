@@ -41,7 +41,17 @@
           "following_count",
           "statuses_count",
           "created_at"
-        ]
+        ],
+        "sample": {
+          "id": "13179",
+          "username": "text",
+          "display_name": "text",
+          "note": "text",
+          "followers_count": 882319,
+          "following_count": 51,
+          "statuses_count": 575,
+          "created_at": "2016-11-23T00:00:00.000Z"
+        }
       },
       "params": [
         {
@@ -129,6 +139,24 @@
           "boosted_url=reblog.url",
           "boosted_account=reblog.account.acct",
           "boosted_content=reblog.content"
+        ],
+        "sample": [
+          {
+            "id": "117824890129817707",
+            "url": "text",
+            "created_at": "2026-12-21T14:59:04.804Z",
+            "content": "text",
+            "replies_count": 19,
+            "reblogs_count": 602,
+            "favourites_count": 758,
+            "media_types": [
+              "text"
+            ],
+            "boosted_id": "117615280152329276",
+            "boosted_url": "text",
+            "boosted_account": "text",
+            "boosted_content": "text"
+          }
         ]
       },
       "params": [
@@ -220,6 +248,18 @@
           "favourites_count": "number",
           "content": "string",
           "account.acct": "string"
+        },
+        "sample": {
+          "id": "117466985005297414",
+          "url": "text",
+          "account": "text",
+          "created_at": "2026-10-19T09:59:05.999Z",
+          "content": "text",
+          "replies_count": 20,
+          "reblogs_count": 209,
+          "favourites_count": 449,
+          "media_types": [],
+          "in_reply_to_id": "117466983307949301"
         }
       },
       "params": [
@@ -308,7 +348,16 @@
           "descendants[].in_reply_to_id": "string",
           "descendants[].content": "string",
           "descendants[].account.acct": "string"
-        }
+        },
+        "sample": [
+          {
+            "id": "117466999371761861",
+            "account": "text",
+            "created_at": "2026-10-19T10:01:25.000Z",
+            "content": "text",
+            "in_reply_to_id": "117466985005297414"
+          }
+        ]
       },
       "params": [
         {
@@ -391,7 +440,22 @@
           "[].content": "string",
           "[].account.acct": "string",
           "[].media_attachments[].type": "null"
-        }
+        },
+        "sample": [
+          {
+            "id": "117843348258291941",
+            "url": "text",
+            "account": "text",
+            "created_at": "2026-12-24T21:13:13.490Z",
+            "content": "text",
+            "replies_count": 22,
+            "reblogs_count": 216,
+            "favourites_count": 559,
+            "media_types": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -440,7 +504,16 @@
           "[].name": "string",
           "[].url": "string",
           "[].history": "array"
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "url": "text",
+            "history": [
+              {}
+            ]
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -512,7 +585,22 @@
           "[].favourites_count": "number",
           "[].content": "string",
           "[].account.acct": "string"
-        }
+        },
+        "sample": [
+          {
+            "id": "117844549825933722",
+            "url": "text",
+            "account": "text",
+            "created_at": "2026-12-25T02:18:47.962Z",
+            "content": "text",
+            "replies_count": 0,
+            "reblogs_count": 0,
+            "favourites_count": 1,
+            "media_types": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {

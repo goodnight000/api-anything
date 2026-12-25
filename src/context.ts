@@ -205,6 +205,29 @@ export interface ContextAnswer extends Context {
   };
 }
 
+/** What `context` and find_context both say of an answer; each adds the query as it shows it, and its own `next`. */
+export function contextSaid(c: ContextAnswer) {
+  const { nodes, edges, loadMs, queryMs, cached } = c.stats;
+  return {
+    text: c.text,
+    sites: c.sites,
+    also: c.also,
+    ...(c.truncated ? { truncated: "budget" } : {}),
+    stats: { nodes, edges, loadMs, queryMs, cached, chars: c.chars },
+  };
+}
+
+/** The best site and op of an answer, and whether the query named the site and none of its several ops. */
+export function contextTop(c: ContextAnswer) {
+  const top = c.sites[0];
+  const op = top?.ops.find((x) => x.named) ?? top?.ops[0];
+  // The graph counts directly named ops before the budget trims the list, so a site-only question
+  // does not start recommending a single op just because that op survived rendering.
+  const namedCount = top ? (top.namedOpCount ?? (top.ops.some((x) => x.named) ? 1 : 0)) : 0;
+  const siteOnly = !!top && !!top.named && namedCount === 0 && (top.opCount ?? top.ops.length) > 1;
+  return { top, op, siteOnly };
+}
+
 /** A question to a ranked, budgeted slice of the catalog, with the text a model reads. */
 export function contextOf(
   query: string,

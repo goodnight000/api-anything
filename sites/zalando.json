@@ -97,7 +97,12 @@
         ],
         "embedded": {
           "regex": "\"edges\":(\\[)\\{\"node\":\\{\"__typename\":\"Product\""
-        }
+        },
+        "sample": [
+          {
+            "articleId": "…112N022-A11"
+          }
+        ]
       },
       "params": [
         {
@@ -298,7 +303,23 @@
         ],
         "embedded": {
           "regex": "\"orderedBy\":\"\\w+\",\"facets\":(\\[)"
-        }
+        },
+        "sample": [
+          {
+            "filter": "text",
+            "param": "text",
+            "options": [
+              "1K"
+            ],
+            "codes": [
+              "1K"
+            ],
+            "range": {
+              "minimum": 5,
+              "maximum": 1185
+            }
+          }
+        ]
       },
       "params": [
         {
@@ -434,7 +455,8 @@
         "contentType": "text/html; charset=utf-8",
         "embedded": {
           "regex": "\"totalCount\":(\\d+),\"orderedBy\""
-        }
+        },
+        "sample": 19971
       },
       "params": [
         {
@@ -558,6 +580,21 @@
         ],
         "embedded": {
           "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>(\\[)"
+        },
+        "sample": {
+          "name": "text",
+          "articleId": "text",
+          "brand": "text",
+          "schemaColour": "text",
+          "url": "text",
+          "price": "89.99",
+          "currency": "text",
+          "firstSizeAvailability": "text",
+          "rating": 4.8,
+          "ratingCount": 4561,
+          "reviewCount": 4850,
+          "returnDays": 30,
+          "productPath": "text"
         }
       },
       "params": [
@@ -653,6 +690,20 @@
         ],
         "embedded": {
           "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>(\\[)"
+        },
+        "sample": {
+          "name": "text",
+          "articleId": "text",
+          "brand": "text",
+          "schemaColour": "text",
+          "url": "text",
+          "price": "89.99",
+          "currency": "text",
+          "firstSizeAvailability": "text",
+          "rating": 4.8,
+          "ratingCount": 4561,
+          "reviewCount": 4850,
+          "returnDays": 30
         }
       },
       "params": [
@@ -737,7 +788,16 @@
         ],
         "embedded": {
           "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>(\\[)"
-        }
+        },
+        "sample": [
+          {
+            "size": "5.5",
+            "sku": "…112N022-A110060000",
+            "price": "99",
+            "currency": "text",
+            "availability": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -811,7 +871,15 @@
         ],
         "embedded": {
           "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>(\\[)"
-        }
+        },
+        "sample": [
+          {
+            "rating": 4,
+            "text": "text",
+            "date": "2026-12-21T19:56:34Z",
+            "language": "text"
+          }
+        ]
       },
       "params": [
         {

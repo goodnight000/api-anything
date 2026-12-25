@@ -113,12 +113,28 @@ const TRUNCATION = object({
   resultId: str,
 });
 
+/** What a view's where, sort and limit did: items matched of items read. */
+const FILTERED = object({
+  matched: count,
+  read: count,
+  shown: count,
+  list: str,
+  notCompared: count,
+  unsorted: count,
+  noSuchField: strings,
+  pageOnly: bool,
+  note: str,
+});
+
 /** A cut answer's rest, kept locally: get_result takes it as it is. */
 const MORE = object(
   {
     resultId: str,
     offset: { type: "integer", minimum: 0 },
     format: oneOf(["json"]),
+    where: objects,
+    sort: str,
+    limit: { type: "integer" },
     fields: strings,
     maxChars: { type: "integer" },
   },
@@ -163,6 +179,7 @@ export const CALL_RESULT_SCHEMA: JsonSchema = object(
     truncated: str,
     truncation: TRUNCATION,
     resultId: str,
+    filtered: FILTERED,
     more: MORE,
     healed: bool,
     heal: object({ strategy: oneOf(["rescan", "recapture", "registry"]), changes: strings }, ["strategy", "changes"]),
@@ -250,6 +267,32 @@ export function callBatchSchema(): JsonSchema {
   );
 }
 
+/** run_program: what the program returned, or the file it was saved to; or why it did not run to its end. */
+export function programSchema(): JsonSchema {
+  return object(
+    {
+      ok: bool,
+      class: CLASS,
+      data: {},
+      truncated: str,
+      saved: str,
+      rows: count,
+      kept: object({ name: str, replaced: bool, run: str }),
+      first: {},
+      log: strings,
+      healed: objects,
+      reason: str,
+      next: str,
+      job: str,
+      retry: RETRY,
+      retryAfterMs: count,
+      nextCall: NEXT_CALL_SCHEMA,
+      error: str,
+    },
+    ["ok"],
+  );
+}
+
 /** get_result: a slice of a kept answer, or why there is none; with encoding json, data is a fragment of its JSON text. */
 export function getResultSchema(): JsonSchema {
   return object(
@@ -260,6 +303,7 @@ export function getResultSchema(): JsonSchema {
       reason: str,
       truncated: str,
       resultId: str,
+      filtered: FILTERED,
       more: MORE,
       total: num,
       encoding: oneOf(["json"]),
@@ -288,7 +332,7 @@ export function listOperationsSchema(): JsonSchema {
       output: anyObject,
       links: objects,
     },
-    ["name", "inputSchema", "output"],
+    ["name", "inputSchema"],
   );
   return object({
     site: str,
@@ -420,6 +464,7 @@ export function learnSiteSchema(): JsonSchema {
       reused: object({ site: str, op: str, status: str }),
       warnings: strings,
       captures: strings,
+      options: str,
       saved: str,
       wall: oneOf(["consent"]),
       job: str,

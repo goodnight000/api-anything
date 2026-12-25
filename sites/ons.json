@@ -71,7 +71,18 @@
         "key": "path",
         "shape": {
           "items[].uri": "string"
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "type": "text",
+            "seriesId": "A9F5",
+            "datasetId": "…23",
+            "path": "text",
+            "released": "2026-12-16T00:00:00.000Z",
+            "summary": null
+          }
+        ]
       },
       "params": [
         {
@@ -225,6 +236,34 @@
         ],
         "shape": {
           "description": "object"
+        },
+        "sample": {
+          "title": "text",
+          "seriesId": "D7G7",
+          "unit": "text",
+          "note": "… 12 months",
+          "latest": "3.6",
+          "latestPeriod": "2026 NOV",
+          "released": "2026-12-16T00:00:00.000Z",
+          "nextRelease": "20 January 2027",
+          "periodsMonthly": [
+            "1989 JAN"
+          ],
+          "valuesMonthly": [
+            "4.9"
+          ],
+          "periodsQuarterly": [
+            "1989 Q1"
+          ],
+          "valuesQuarterly": [
+            "5.0"
+          ],
+          "periodsYearly": [
+            "1989"
+          ],
+          "valuesYearly": [
+            "5.2"
+          ]
         }
       },
       "params": [
@@ -296,7 +335,13 @@
         "shape": {
           "sections[].title": "string",
           "sections[].markdown": "string"
-        }
+        },
+        "sample": [
+          {
+            "section": "text",
+            "text": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -402,7 +447,19 @@
         "key": "path",
         "shape": {
           "releases[].uri": "string"
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "date": "2027-01-13T09:30:00.000Z",
+            "published": false,
+            "confirmed": true,
+            "postponed": false,
+            "cancelled": false,
+            "summary": "text",
+            "path": "text"
+          }
+        ]
       },
       "params": [
         {

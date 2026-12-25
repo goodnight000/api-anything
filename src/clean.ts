@@ -4,7 +4,7 @@
  * asks it of someone else's candidate, so neither ever sends the user's sessions.
  */
 import { BudgetSpent, type SendBudget } from "./budget.js";
-import { type Class, judge } from "./classify.js";
+import { type Class, judge, type Observed } from "./classify.js";
 import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
 import { withDefaults } from "./http.js";
 import { LookupFailed, sendDerived } from "./lookup.js";
@@ -24,6 +24,16 @@ export interface CleanResult {
   /** with `error`: the answer was the site's cookie-consent step (classify.ts), which says nothing of the op */
   wall?: "consent";
   ms: number;
+}
+
+/** `judge`, held to `DEADLINE.read`: past it the same answer takes as long again, so it is an error, never a drift. */
+export function judgeInTime(op: Operation, r: Observed): ReturnType<typeof judge> {
+  try {
+    return within(() => judge(op, r), DEADLINE.read);
+  } catch (e) {
+    if (!(e instanceof DeadlineExceeded)) throw e;
+    return { class: "error", reason: `the answer was not read: ${e.message}` };
+  }
 }
 
 export async function cleanCall(
@@ -52,14 +62,7 @@ export async function cleanCall(
       publicOnly: o.publicOnly,
       budget: o.budget,
     });
-    let j: ReturnType<typeof judge>;
-    try {
-      j = within(() => judge(op, r), DEADLINE.read);
-    } catch (e) {
-      // the same answer takes as long again: error, never a drift
-      if (!(e instanceof DeadlineExceeded)) throw e;
-      return { class: "error", reason: `the answer was not read: ${e.message}`, status: r.status, ms: r.ms };
-    }
+    const j = judgeInTime(op, r);
     return {
       class: j.class,
       reason: j.reason,

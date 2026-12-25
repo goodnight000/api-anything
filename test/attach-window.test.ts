@@ -83,8 +83,8 @@ describe("the sign-in window in an attached browser", { skip: !BIN && "no Chromi
 
   before(async () => {
     fx = await startFixture();
-    port = await freePort();
-    user = await startUserBrowser(BIN!, port, `${fx.url}/list`);
+    user = await startUserBrowser(BIN!, `${fx.url}/list`);
+    port = user.port;
     [tab] = await userTabs(port);
     await userSignIn(port, fx.url, USER_COOKIE);
     process.env.API_ANYTHING_CDP = `http://127.0.0.1:${port}`;

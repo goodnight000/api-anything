@@ -67,7 +67,16 @@
             "experience": "[data-qa^=\"vacancy-serp__vacancy-work-experience\"]"
           },
           "empty": "[data-qa=\"empty-vacancy-search-block\"]"
-        }
+        },
+        "sample": [
+          {
+            "vacancyId": "141071229",
+            "title": "text",
+            "employer": "text",
+            "address": "text",
+            "experience": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -172,7 +181,20 @@
             "skills": "all:[data-qa=\"skills-element\"]",
             "description": "[data-qa=\"vacancy-description\"]"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "salary": null,
+            "employer": "text",
+            "experience": "text",
+            "employment": "text",
+            "workFormats": "text",
+            "address": null,
+            "skills": [],
+            "description": "text"
+          }
+        ]
       },
       "params": [
         {

@@ -3,7 +3,7 @@
  * credentials into references and to check none is left; the store uses them before a save or an export.
  * `redact` takes live values out of the messages a call returns and keeps.
  */
-import { asText, fillTemplate, getAt, type Leaf, type Step, type WalkNotes, walk } from "./codec.js";
+import { asText, fillTemplate, getAt, holesOf, type Leaf, type Step, type WalkNotes, walk } from "./codec.js";
 import type { Session } from "./session.js";
 import type { Operation, Request, Site, Trigger } from "./spec.js";
 import type { CaptureResult, StoredCookie, TriggerStep } from "./types.js";
@@ -377,11 +377,6 @@ export function ipIn(v: string): string | undefined {
     if (ipAddress(t)) return t;
   }
   return undefined;
-}
-
-/** The `{name}` placeholder names in `template`, ignoring escaped `{{`/`}}`. */
-function holesOf(template: string): string[] {
-  return [...template.matchAll(/\{\{|\}\}|\{([^{}]+)\}/g)].flatMap((m) => (m[1] ? [m[1]] : []));
 }
 
 /** Normalize a URL pathname for trigger-page matching: lowercase, no trailing slashes (except "/"). */

@@ -73,6 +73,24 @@
           "phone=[1][178][0][0]",
           "openNow=[1][203][1][4][0]",
           "summary=[1][88][0]~^(?!SearchResult)(.+)$"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "address": "text",
+            "placeId": "…4…3…",
+            "category": "text",
+            "rating": 4.8,
+            "reviews": 39050,
+            "latitude": 41.8796,
+            "longitude": -87.6224,
+            "website": "text",
+            "featureId": "text",
+            "neighborhood": "text",
+            "phone": "text",
+            "openNow": "text",
+            "summary": "text"
+          }
         ]
       },
       "params": [
@@ -173,6 +191,24 @@
           "phone=[1][178][0][0]",
           "openNow=[1][203][1][4][0]",
           "summary=[1][88][0]~^(?!SearchResult)(.+)$"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "address": "text",
+            "placeId": "text",
+            "category": "text",
+            "rating": 4.7,
+            "reviews": 965,
+            "latitude": 40.7466,
+            "longitude": -73.9882,
+            "website": "text",
+            "featureId": "text",
+            "neighborhood": "text",
+            "phone": "text",
+            "openNow": "text",
+            "summary": "text"
+          }
         ]
       },
       "params": [
@@ -281,7 +317,7 @@
       ],
       "volatile": [],
       "trigger": {
-        "url": "https://www.google.com/maps/search/{query}/"
+        "url": "https://www.google.com/maps/search/{query}/?hl=en"
       },
       "match": {
         "method": "GET",
@@ -310,6 +346,33 @@
           "neighborhood=[14][14]",
           "attributes=[14][100][1][*][2][*][2][1][0][1]",
           "reviewTopics=[14][153][0][*][1]"
+        ],
+        "sample": [
+          {
+            "name": "text",
+            "address": "text",
+            "featureId": "text",
+            "placeId": "text",
+            "categories": [
+              "text"
+            ],
+            "rating": 4.6,
+            "reviews": 60408,
+            "phone": "text",
+            "website": "text",
+            "openNow": "text",
+            "timeZone": "text",
+            "latitude": 47.6205,
+            "longitude": -122.349,
+            "summary": "text",
+            "neighborhood": "text",
+            "attributes": [
+              "text"
+            ],
+            "reviewTopics": [
+              "text"
+            ]
+          }
         ]
       },
       "params": [
@@ -376,6 +439,18 @@
           "date=[2]",
           "hours=[3][*][0]",
           "note=[6][0]"
+        ],
+        "sample": [
+          {
+            "day": "text",
+            "date": [
+              2026
+            ],
+            "hours": [
+              "text"
+            ],
+            "note": "text"
+          }
         ]
       },
       "params": [
@@ -441,6 +516,13 @@
           "rating=[0][2][0][0]",
           "date=[0][1][6]",
           "text=[0][2][15][0][0]"
+        ],
+        "sample": [
+          {
+            "rating": 5,
+            "date": "4 weeks ago",
+            "text": "text"
+          }
         ]
       },
       "params": [
@@ -501,7 +583,10 @@
       "response": {
         "format": "json",
         "xssiPrefix": ")]}'",
-        "extract": "[6][175][3]"
+        "extract": "[6][175][3]",
+        "sample": [
+          909
+        ]
       },
       "params": [
         {
@@ -565,6 +650,12 @@
         "pick": [
           "topic=[1]",
           "mentions=[3][4]"
+        ],
+        "sample": [
+          {
+            "topic": "text",
+            "mentions": 1661
+          }
         ]
       },
       "params": [
@@ -629,6 +720,12 @@
         "pick": [
           "label=[2][1][0][1]",
           "available=[2][1][0][0]"
+        ],
+        "sample": [
+          {
+            "label": "text",
+            "available": 1
+          }
         ]
       },
       "params": [
@@ -704,6 +801,21 @@
           "fare=[0][11][1]",
           "lines=[0][14][*][1][0]",
           "notes=[0][9][*][1]"
+        ],
+        "sample": [
+          {
+            "mode": 0,
+            "via": "I-5 S",
+            "distance": "13.7 miles",
+            "meters": 22023,
+            "duration": "22 min",
+            "seconds": 1295,
+            "durationInTraffic": "20 min",
+            "trafficRange": "text",
+            "notes": [
+              "text"
+            ]
+          }
         ]
       },
       "params": [

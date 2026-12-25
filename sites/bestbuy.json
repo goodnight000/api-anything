@@ -77,7 +77,21 @@
         ],
         "embedded": {
           "regex": "\"data\":\\{\"search\":(\\{)"
-        }
+        },
+        "sample": [
+          {
+            "skuId": "6619436",
+            "title": "text",
+            "brand": "text",
+            "kind": "text",
+            "price": 939.99,
+            "rating": 4.8,
+            "reviewCount": 422,
+            "buy": "text",
+            "sponsored": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -217,7 +231,19 @@
         ],
         "embedded": {
           "regex": "\"data\":\\{\"search\":(\\{)"
-        }
+        },
+        "sample": [
+          {
+            "filter": "text",
+            "code": "text",
+            "options": [
+              "$100 - $149.99"
+            ],
+            "counts": [
+              3
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -300,6 +326,10 @@
         ],
         "embedded": {
           "regex": "\"data\":\\{\"search\":(\\{)"
+        },
+        "sample": {
+          "total": 644,
+          "correctedQuery": null
         }
       },
       "params": [
@@ -378,6 +408,15 @@
           "rating=customerrating_facet",
           "reviewCount=numberofreviews_facet",
           "path=pdpUrl"
+        ],
+        "sample": [
+          {
+            "skuId": "6619436",
+            "title": "text",
+            "rating": "4.8",
+            "reviewCount": "422",
+            "path": "text"
+          }
         ]
       },
       "params": [
@@ -473,7 +512,35 @@
           "prosCounts=prosDistribution[*].count",
           "cons=consDistribution[*].value",
           "consCounts=consDistribution[*].count"
-        ]
+        ],
+        "sample": {
+          "skuId": "6619436",
+          "average": 4.8,
+          "reviewCount": 422,
+          "recommendedPercent": 97,
+          "verifiedPurchaseCount": 418,
+          "stars": [
+            5
+          ],
+          "counts": [
+            366
+          ],
+          "percents": [
+            87
+          ],
+          "pros": [
+            "text"
+          ],
+          "prosCounts": [
+            262
+          ],
+          "cons": [
+            "text"
+          ],
+          "consCounts": [
+            20
+          ]
+        }
       },
       "params": [
         {
@@ -560,6 +627,18 @@
           "daysOwned=daysOfOwnership",
           "helpfulVotes=positiveFeedbackCount",
           "unhelpfulVotes=negativeFeedbackCount"
+        ],
+        "sample": [
+          {
+            "rating": 5,
+            "title": "text",
+            "text": "text",
+            "date": "2026-12-15T17:46:46.000-06:00",
+            "recommended": true,
+            "daysOwned": 86,
+            "helpfulVotes": 0,
+            "unhelpfulVotes": 0
+          }
         ]
       },
       "params": [

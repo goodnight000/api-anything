@@ -7,7 +7,7 @@ import { siteOf } from "./domain.js";
 import { hold, LockBusy } from "./lock.js";
 import { readSealed, writeSealed } from "./seal.js";
 import { besideOrigins, credentialsOf, originsOf } from "./secrets.js";
-import type { StoredCookie } from "./types.js";
+import type { Exchange, StoredCookie } from "./types.js";
 
 export interface Session {
   cookies: StoredCookie[];
@@ -73,6 +73,24 @@ export const home = () => process.env.API_ANYTHING_HOME || join(homedir(), ".api
 export function safeName(name: string): string {
   if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name) || name.includes("..")) throw new Error(`invalid site name "${name}"`);
   return name.toLowerCase();
+}
+
+/** Whether a file of ours can have this name: `safeName` takes it, and as it is. */
+export const isSafe = (name: string) => {
+  try {
+    return safeName(name) === name;
+  } catch {
+    return false;
+  }
+};
+
+/** The names of the .json files in `dir`, without the ending; none when it is missing or cannot be read. */
+export function jsonNames(dir: string): string[] {
+  try {
+    return readdirSync(dir).flatMap((f) => (f.endsWith(".json") ? [f.slice(0, -5)] : []));
+  } catch {
+    return [];
+  }
 }
 
 export function ensureDir(dir: string): void {
@@ -488,6 +506,15 @@ export function insecureSet(jar: StoredCookie[], c: StoredCookie, setBy: string,
   });
 }
 
+/** The stored session, or undefined when it cannot be opened. */
+export function sessionOrNone(site: string): Session | undefined {
+  try {
+    return loadSession(site);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Parse a raw Cookie header ("a=1; b=\"x\"") into a name -> value map. */
 export function parseCookieHeader(raw: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -499,6 +526,18 @@ export function parseCookieHeader(raw: string): Record<string, string> {
   }
   return out;
 }
+
+/** The cookies a captured request itself sent, in the jar's shape: live even where the capture's jar lacks them. */
+export const sentCookies = (e: Exchange): StoredCookie[] =>
+  Object.entries(parseCookieHeader(e.request.headers.cookie ?? "")).map(([name, value]) => ({
+    name,
+    value,
+    domain: new URL(e.request.url).hostname,
+    path: "/",
+    expires: -1,
+    httpOnly: false,
+    secure: false,
+  }));
 
 // ponytail: name heuristic for "logged in"; a site's spec can pin exact names via loginCookies.
 export const AUTH_COOKIE =

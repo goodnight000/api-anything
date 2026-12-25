@@ -8,7 +8,7 @@ import { rmSync } from "node:fs";
 import { isIP } from "node:net";
 import { join } from "node:path";
 import * as z from "zod";
-import { loadRecord, opHash } from "./checks.js";
+import { loadRecord, opHash, verdict } from "./checks.js";
 import { retryAfter } from "./classify.js";
 import { loadSettings, localOnly, localOnlyOff, signedHeaders } from "./identity.js";
 import {
@@ -28,9 +28,9 @@ import {
   relatedDomain,
   summarize,
 } from "./search.js";
-import { dropUnbound, home, loadSession, readJson, safeName, siteOf, writePrivate } from "./session.js";
+import { dropUnbound, home, loadSession, safeName, siteOf, writePrivate } from "./session.js";
 import { type Operation, parseSite, type Site } from "./spec.js";
-import { listResolved, loadSite, registryDir, updateSite } from "./store.js";
+import { listResolved, loadSite, readHint, registryDir, updateSite } from "./store.js";
 import { badAddress, cleanDomain, interfaceAddress, LIMITS, MAX_INTERFACE_URL, vetShared } from "./vet.js";
 
 export { summarize };
@@ -354,19 +354,11 @@ const RETRY_UPGRADE_MS = 7 * 24 * 60 * 60_000;
 export async function upgradeBundled(name: string, o: { signal?: AbortSignal } = {}): Promise<boolean> {
   name = safeName(name);
   if (!loadSettings().share || localOnly() || loadSite(name)?.source !== "bundled") return false;
-  const tried = readJsonOr<Record<string, number>>(upgradesFile(), {});
+  const tried = readHint<Record<string, number> | null>(upgradesFile(), {}) ?? {};
   if (Date.now() - (tried[name] ?? 0) < RETRY_UPGRADE_MS) return false;
   writePrivate(upgradesFile(), JSON.stringify({ ...tried, [name]: Date.now() }));
   await pull(name, { by: "upgrade", signal: o.signal });
   return true;
-}
-
-function readJsonOr<T>(file: string, fallback: T): T {
-  try {
-    return readJson<T>(file, fallback) ?? fallback;
-  } catch {
-    return fallback;
-  }
 }
 
 /* ------------------------------------------------------------------ search */
@@ -434,11 +426,7 @@ function siteRecord(site: string): ReturnType<typeof loadRecord> {
 function localEvidence(record: ReturnType<typeof loadRecord>, op: Operation): LocalEvidence {
   const r = Object.hasOwn(record, op.name) ? record[op.name] : undefined;
   if (!r || r.hash !== opHash(op) || !r.results?.length) return { status: "unknown" };
-  const outcomes = r.results.map((c) => c.outcome);
-  return {
-    status: outcomes.includes("fail") ? "fail" : outcomes.includes("inconclusive") ? "inconclusive" : "pass",
-    at: r.at,
-  };
+  return { status: verdict(r.results), at: r.at };
 }
 
 const FoundOpSchema = z.object({

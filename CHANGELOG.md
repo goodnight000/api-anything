@@ -1,7 +1,50 @@
 # Changelog
 
-Every release is on [npm](https://www.npmjs.com/package/api-anything). Live verification results
-and the checks for earlier releases are in [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md).
+Every release is on [npm](https://www.npmjs.com/package/api-anything). The checks made before releases 0.2.0 to
+0.5.0 are in [RELEASE-READINESS.md at 0.10.1](https://github.com/goodnight000/api-anything/blob/v0.10.1/docs/RELEASE-READINESS.md).
+
+## Unreleased
+
+### Changed
+
+- **Paste a page's address and get its answer.** `call <url>` stopped and listed the choices when several operations read the page, which is so on 110 of the 200 sites. It now calls the likeliest one (a GitHub repository, not its languages; the jobs, not their count) and gives the commands of the others in `resolved.also`. `resolve <url>`, `find_sites` and `find_context` list the likeliest first.
+- An address copied from the browser works with the page's title in it: `goodreads.com/book/show/35959740-circe`, `store.steampowered.com/app/504230/Celeste/`, `stackoverflow.com/questions/11227809/why-is-...`.
+
+## 0.12.0, 2026-12-25
+
+Agents do much more with each step. Restart your agent after updating, so that it sees the new tools. As before, the sites that came with an older version change only with the update.
+
+### Added
+
+- **A call can return only the items you need.** `view.where` keeps the items of a list that hold every condition, `sort` orders them and `limit` takes the first (or last) n, so an agent no longer reads 3,000 jobs to find 100. It works in `call_operation`, `call_batch` and `get_result`, in the library, over REST, and as `--where 'title~engineer' --where 'price<500' --sort -price --limit 20` in the CLI, exports included. Prices such as "$1,299.00" compare as numbers, ISO dates as dates. The answer says how many items matched out of how many were read, and whether that was one page of a longer list.
+- **A whole job in one short program.** An agent with a browser writes one script and reads only its result; an agent with API Anything called tool after tool and read everything. The new MCP tool `run_program` lets it write a program that reads any operation, loops, joins and filters, and returns only what matters, or saves it as a spreadsheet file. Programs run in a separate JavaScript engine that cannot reach your files, network or environment, and they only read.
+- **Keep a job and run it again without an agent.** `run_program` with `keep` names a program; `api-anything run <name>` runs it again in seconds, for nothing, with other input if you like, to JSON or a spreadsheet file. `--new` gives only what earlier runs did not have, so a weekly job search shows this week's jobs. `api-anything programs` lists them.
+- `list_operations` takes several `sites` and answers one line per operation, with what an answer looks like: a third to a fifth of the text. 832 operations have a recorded sample, with every word and name cut out.
+- **One read for many values.** An item of `call_batch` takes `each: {param: [value, ...]}`: the agent writes the read once and gets one list back, with the values that failed named beside it, up to 100 calls.
+- A pick path can use a key the item itself holds: `time[$dist-tags.latest]`.
+- When a filter names several fields for one condition and no item has one of them, the others are searched and `filtered.noSuchField` names it; the whole answer was refused.
+- npm's `getPackage` says when the current version was published and whether it is deprecated, and Greenhouse's `listAllJobs` gives each job's offices and departments, so neither question needs a second round of calls.
+
+### Changed
+
+- **Batches are many times faster.** Up to six reads of a site run side by side, and the first 20 go without a wait (it was one at a time, and five), when you are not signed in to it and it sets no limit of its own. The rate over a longer time is what it was, about one a second, and sites that publish a stricter limit keep it (Crossref and crates.io: one request at a time). On one busy machine, thirty npm packages took 55 s and now take 2 to 17 s, and nineteen trials took 18 s and now take 0.5 to 3 s.
+- Large JSON answers are read several times faster: numbers are only checked one by one when one is too long for JavaScript.
+- The MCP server's own tool descriptions are less than half as long, which every session pays for.
+- `list_operations` no longer lists fields a second time to say their type is unknown.
+- `find_sites` now points to `list_operations {sites}`, whose answer is text. `list_operations {site}` still answers JSON.
+- The wait between two requests to a site is never shorter than its interval. It could be 30% shorter.
+
+### Fixed
+
+- `call` with a Google Maps search address works again, the README's first example among them. 0.11.0 answered that two reads have the page.
+
+And six edge cases, all by @ildirimzadeh (#430, thanks):
+
+- Learning an operation again keeps which of its params are optional, and which keys its lookups leave out.
+- An upload that leaves out an optional text field sends its file in the right place.
+- "Too many requests" on an error page is seen when the page's markup splits the words.
+- An empty search page that also shows a sign-in form reads as no results, not as signed out.
+- A missing page that embeds a captcha no longer pauses the whole site.
 
 ## Unreleased
 
@@ -47,6 +90,7 @@ Update to get the deeper versions of sites you already have. An install keeps it
 - Cookies imported from Firefox 142 and later keep their real expiry (#417, thanks @abhiishek-sharma).
 - `clinicaltrials` answers again: the site refused the requests it used. It now has status, phase and place filters.
 - `greenhouse.listJobs` finds the jobs of companies whose board leads to their own careers page (Stripe, Databricks, Airbnb).
+- A call made from inside a browser page no longer fails when the site answers with a redirect while requests in that page are being watched: for a call that sends no cookies, a site whose front page leads to another address, a browser behind `API_ANYTHING_PROXY`, or a call beside a learning run. It ended with "its answer was not seen, so where it leads is unknown", and a redirected write was reported as one that may have run (#406).
 
 ## 0.10.1, 2026-12-23
 
@@ -344,15 +388,56 @@ The changes below are everything merged to `main` since 0.5.0.
 
 ### Known issues
 
-See [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md) and the open live verification issue for
-operations that currently fail from a cloud address (for example `youtube.getVideo`,
-`booking.searchHotels`, `allrecipes.searchRecipes`).
+See the open live verification issue for operations that currently fail from a cloud address (for
+example `youtube.getVideo`, `booking.searchHotels`, `allrecipes.searchRecipes`).
 
 ## 0.5.0, 2026-11-22
 
-See [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md). Highlights: site traffic can go through
-`API_ANYTHING_PROXY` at every tier, fewer repeated parsing steps on reads, and a set of security and
-locking fixes.
+### Added, changed and fixed
+
+- Site traffic through `API_ANYTHING_PROXY` at every tier, never registry traffic (#147).
+  0.4.0 and earlier ignore the proxy variables and connect directly (#153).
+- Less repeated parsing and response work on reads (#152); throttled calls stop rather than open
+  Chrome, challenged `learn_site` runs finish sooner, and headless Linux keeps cut answers (#148).
+- YouTube search reads the lockup layout; X accounts without a typed badge no longer drift (#149).
+  Filled Rest.li values keep their captured encoding, including LinkedIn URNs (#145).
+- Security fixes: shared specs cannot write as the caller, registry review cannot be skipped, and
+  local credentials and addresses stay local (#143). Response bodies are capped before buffering
+  (#133), deep bodies answer `error` rather than `drift` (#103), and the regex gate is tighter (#124).
+- Cross-process locks never run unlocked or admit two holders (#127, #140); sealing fails closed
+  when Secret Service is down (#130). Unreadable settings fail closed, and corrupt-file errors do
+  not quote contents (#128, #131, #139).
+- Strict-scan reports name knowingly allowed credential classes, never values (#134); registry
+  searches are rate-limited before D1 reads and return a retry delay (#132).
+
+## 0.4.0, 2026-11-06
+
+### Added and changed
+
+- `api-anything serve` (#120): REST, `/openapi.json` (OpenAPI 3.1, one typed path per read) and MCP
+  over HTTP at `/mcp`, on loopback with a bearer token, a shared limit on running calls, and Host and
+  Origin checks. docs/SERVE.md.
+- A Python client in `python/` (#114), installed from this repository (not on PyPI yet): `Client`,
+  tools for agent frameworks, typed code generation. docs/PYTHON.md.
+- Output schemas on the MCP tools (#115); `data` is left open so a repaired operation never fails a
+  strict client.
+- `--changes` / `--changes-only` with `--watch <name>`, `--max-age`, a per-site request budget, and
+  `shutdown()` for scripts (#117).
+- Sessions, captures and snapshots encrypted at rest with a key in the OS keychain (#108, #118).
+- Setup asks which agents to connect (#112); background verification is its own opt-in, default no,
+  and local-only mode stops all registry traffic (#110); `setup --pin` (#109); a site's first browser
+  cookie import needs a person, approved per domain and profile (#111) (#121).
+- The catalog: an install funnel in `/v1/stats`, and `/v1/try` for a few public reads with no
+  install (#116, #122). Deployed 2026-11-06 with migrations 0008 to 0010; all 114 bundled sites seeded.
+
+### Breaking
+
+- `setup` with no terminal and no `--agents` connects no agent; it prints the command for each.
+  Scripts pass `--agents <name>` or `--agents all`.
+- A first `login` from a browser profile with no terminal is refused. Use `--window`, `--cookies`,
+  or `API_ANYTHING_ALLOW_IMPORT=<domain>`.
+- Sealed files start with a non-JSON line, so 0.3.2 refuses them. Don't delete them to downgrade;
+  `logout <site>` and log in again instead.
 
 ## Earlier releases
 

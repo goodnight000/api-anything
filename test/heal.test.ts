@@ -303,6 +303,109 @@ describe("add: what it refuses to save, and what it doubts", () => {
       },
     );
   });
+
+  test("re-learning an op keeps optional params optional and preserves omit marks inside derived slot lookups", async () => {
+    const seen: string[] = [];
+    const srv = await serve((req, res) => {
+      seen.push(req.url ?? "");
+      const u = new URL(req.url!, "http://127.0.0.1");
+      res.setHeader("content-type", "application/json");
+      if (u.pathname === "/api/resolve") {
+        const id = u.searchParams.get("slug") === "bravo" ? "rid-222222" : "rid-111111";
+        res.end(JSON.stringify({ resolvedId: id, region: u.searchParams.get("region") }));
+        return;
+      }
+      if (u.pathname === "/api/items") {
+        res.end(
+          JSON.stringify({
+            items: [{ id: u.searchParams.get("id"), filter: u.searchParams.get("filter") }],
+          }),
+        );
+        return;
+      }
+      res.setHeader("content-type", "text/html");
+      res.end("<html><body>ok</body></html>");
+    });
+    const makeCapture = async (slug: string, region: string, filter: string): Promise<CaptureFile> => {
+      const get = async (id: number, resourceType: string, path: string): Promise<Exchange> => {
+        const res = await fetch(`${srv.base}${path}`);
+        const body = await res.text();
+        const contentType = res.headers.get("content-type") ?? "";
+        return {
+          id,
+          resourceType,
+          request: { method: "GET", url: `${srv.base}${path}`, headers: {} },
+          response: { status: res.status, headers: { "content-type": contentType }, body, contentType },
+        };
+      };
+      const lookup = await get(2, "fetch", `/api/resolve?slug=${slug}&region=${region}`);
+      const resolvedId = (JSON.parse(lookup.response!.body!) as { resolvedId: string }).resolvedId;
+      const page = `/p/${slug}?region=${region}&filter=${filter}`;
+      return {
+        id: `c-relearn-${captureCount++}`,
+        at: new Date().toISOString(),
+        url: `${srv.base}${page}`,
+        finalUrl: `${srv.base}${page}`,
+        cookies: [],
+        exchanges: [
+          await get(1, "document", page),
+          lookup,
+          await get(3, "fetch", `/api/items?id=${resolvedId}&filter=${filter}`),
+        ],
+      };
+    };
+    try {
+      const cap1 = await makeCapture("alpha", "emea", "active");
+      const cap2 = await makeCapture("bravo", "apac", "draft");
+      const baseInput = {
+        site: "relearn-omits",
+        op: "items",
+        examples: [
+          { slug: "alpha", region: "emea", filter: "active" },
+          { slug: "bravo", region: "apac", filter: "draft" },
+        ] as [Record<string, string>, Record<string, string>],
+        from: { capture: cap1, id: 3 },
+        from2: cap2,
+        response: { extract: "items" },
+      };
+      await addOperation(baseInput);
+      const site = loadSite("relearn-omits")!.site;
+      const op = site.operations[0]!;
+      op.params = op.params.map((p) => (p.name === "region" || p.name === "filter" ? { ...p, required: false } : p));
+      op.slots = op.slots.map((s) => {
+        if (s.param === "filter" && s.at[0] === "query:filter") return { ...s, omit: true };
+        if (s.from) {
+          return {
+            ...s,
+            from: {
+              ...s.from,
+              slots: s.from.slots.map((l) => (l.param === "region" ? { ...l, omit: true } : l)),
+            },
+          };
+        }
+        return s;
+      });
+      saveSite(site);
+
+      // Re-learning must keep required: false on both optional params and omit: true on both top-level and lookup slots.
+      const again = await addOperation(baseInput);
+      assert.equal(again.operation.params.find((p) => p.name === "slug")?.required, true);
+      assert.equal(again.operation.params.find((p) => p.name === "region")?.required, false);
+      assert.equal(again.operation.params.find((p) => p.name === "filter")?.required, false);
+      assert.equal(again.operation.slots.find((s) => s.param === "filter")?.omit, true);
+      const derived = again.operation.slots.find((s) => s.from);
+      assert.ok(derived?.from, "expected a derived slot");
+      assert.equal(derived.from.slots.find((l) => l.param === "region")?.omit, true);
+
+      seen.length = 0;
+      const out = await call("relearn-omits", "items", { slug: "alpha" }, fast);
+      assert.equal(out.ok, true, JSON.stringify(out));
+      assert.deepEqual(seen, ["/api/resolve?slug=alpha", "/api/items?id=rid-111111"]);
+      assert.deepEqual(out.data, [{ id: "rid-111111", filter: null }]);
+    } finally {
+      srv.server.close();
+    }
+  });
 });
 
 describe("refPart: the text a templated ref holds in a leaf the page sent", () => {

@@ -1,6 +1,7 @@
 /** Site spec schema: one JSON file per site, zod-validated. Unknown fields are stripped. */
 import * as z from "zod";
-import { parsePath } from "./extract.js";
+import { holesOf } from "./codec.js";
+import { parsePath, splitRegex } from "./extract.js";
 
 /** A step through decoded request layers; see codec.ts. */
 const Step = z
@@ -42,7 +43,7 @@ export const mayOmit = (s: { param?: string; at: string[]; template?: string }):
   s.param !== undefined &&
   s.at.length === 1 &&
   /^(query|form)(\[\d+\])?:/.test(s.at[0]!) &&
-  [...(s.template ?? "").matchAll(/\{\{|\}\}|\{([^{}]+)\}/g)].every((m) => !m[1] || m[1] === s.param);
+  holesOf(s.template ?? "").every((k) => k === s.param);
 const omitRule = [
   (s: Parameters<typeof mayOmit>[0] & { omit?: true }) => !s.omit || mayOmit(s),
   "omit is for one param's whole query or form key",
@@ -143,6 +144,9 @@ function validRegex(p: string): boolean {
   }
 }
 
+/** The regex of a `path~regex` compiles; a path with none is fine. */
+const validTail = (p: string) => validRegex(splitRegex(p).regex ?? "");
+
 export const HtmlRecipeSchema = z.object({
   items: z.string(),
   fields: z.record(z.string(), z.string()),
@@ -170,6 +174,11 @@ const FailureCondition = z.discriminatedUnion("op", [
 ]);
 
 const ResponseFields = z.object({
+  /**
+   * what an answer looks like, for a program's author: its first record, plain words cut out (`sample.ts`). It
+   * describes and decides nothing
+   */
+  sample: z.unknown().optional(),
   /** "file": the answer is a file's bytes, never read as text (files.ts); reads only */
   format: z.enum(["json", "html", "embedded", "file"]).default("json"),
   /** file: the media types that are the file (`image/*` for any image); without it, anything but HTML and JSON */
@@ -187,16 +196,7 @@ const ResponseFields = z.object({
   failureWhen: z.array(FailureCondition).min(1).optional(),
   extract: z.string().optional(),
   /** paths kept per item; `name=path~regex` keeps what the regex's group 1 finds in a string */
-  pick: z
-    .array(
-      z
-        .string()
-        .refine(
-          (p) => !p.includes("~") || validRegex(p.slice(p.indexOf("~") + 1)),
-          "the regex after ~ in pick must be valid",
-        ),
-    )
-    .optional(),
+  pick: z.array(z.string().refine(validTail, "the regex after ~ in pick must be valid")).optional(),
   /** key path -> type, for drift detection */
   shape: z.record(z.string(), z.string()).optional(),
   html: HtmlRecipeSchema.optional(),
@@ -292,23 +292,9 @@ export const PagingSchema = z.object({
    * `path~regex` keeps what the regex's group 1 finds in the string there, as in `pick` (a next-page URL's
    * `page`: `meta.next_page~[?&]page=([^&]*)`).
    */
-  next: z
-    .string()
-    .min(1)
-    .refine(
-      (p) => !p.includes("~") || validRegex(p.slice(p.indexOf("~") + 1)),
-      "the regex after ~ in next must be valid",
-    )
-    .optional(),
+  next: z.string().min(1).refine(validTail, "the regex after ~ in next must be valid").optional(),
   /** path in the whole answer, read as `next` is, to the site's count of the whole list: a call returns it as `total` */
-  total: z
-    .string()
-    .min(1)
-    .refine(
-      (p) => !p.includes("~") || validRegex(p.slice(p.indexOf("~") + 1)),
-      "the regex after ~ in total must be valid",
-    )
-    .optional(),
+  total: z.string().min(1).refine(validTail, "the regex after ~ in total must be valid").optional(),
 });
 
 /** the read's args */
@@ -417,6 +403,8 @@ export const OperationSchema = z
 /** The most a budget can say: an hour between requests, and one a second over the hour (store.ts keeps that many sends). */
 export const MAX_PACE_INTERVAL_MS = 60 * 60_000;
 export const MAX_PER_HOUR = 3600;
+/** The most signed-out reads a spec's `pace.burst` lets go at once. */
+export const MAX_PACE_BURST = 100;
 
 export const SiteSchema = z.object({
   name: z.string().regex(/^[a-z0-9][a-z0-9._-]*$/i),
@@ -434,11 +422,14 @@ export const SiteSchema = z.object({
   /**
    * The site's request budget, over the default pacing: a longer gap between sends, and a cap on
    * requests an hour. A call that would exceed it answers `rate` without sending. API_ANYTHING_PACE overrides it.
+   * `burst`: how many signed-out reads may go at once before the default pacing spaces them, where the site is
+   * known to take more than the default (a public API); none go at once under a gap or a cap.
    */
   pace: z
     .object({
       minIntervalMs: z.number().int().positive().max(MAX_PACE_INTERVAL_MS).optional(),
       perHour: z.number().int().positive().max(MAX_PER_HOUR).optional(),
+      burst: z.number().int().positive().max(MAX_PACE_BURST).optional(),
     })
     .optional(),
   operations: z.array(OperationSchema).default([]),

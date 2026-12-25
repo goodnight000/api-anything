@@ -87,6 +87,26 @@
           "latitude",
           "longitude",
           "agency=org_name"
+        ],
+        "sample": [
+          {
+            "campgroundId": "232451",
+            "name": "text",
+            "park": "text",
+            "city": "text",
+            "state": "text",
+            "distanceKm": "27.67",
+            "freeSites": 62,
+            "sites": "104",
+            "priceMin": 36,
+            "priceMax": 75,
+            "score": 3.85986,
+            "scores": 999,
+            "kind": "text",
+            "latitude": "37.79888890000000",
+            "longitude": "-119.86583330000001",
+            "agency": "text"
+          }
         ]
       },
       "params": [
@@ -224,6 +244,23 @@
           "agency=org_name",
           "site=official_site_url",
           "description"
+        ],
+        "sample": [
+          {
+            "id": "445859",
+            "kind": "text",
+            "name": "text",
+            "park": "text",
+            "state": "text",
+            "lottery": true,
+            "reservable": true,
+            "score": 4.58571,
+            "scores": 1610,
+            "latitude": "37.86510100000000",
+            "longitude": "-119.53833000000000",
+            "agency": "text",
+            "description": "text"
+          }
         ]
       },
       "params": [
@@ -323,7 +360,30 @@
           "notices=notices[*].notice_text",
           "latitude=facility_latitude",
           "longitude=facility_longitude"
-        ]
+        ],
+        "sample": {
+          "name": "text",
+          "overview": "text",
+          "facilities": "text",
+          "nature": "text",
+          "nearby": "text",
+          "directions": "text",
+          "phone": "text",
+          "stayLimit": null,
+          "timeZone": "text",
+          "cancellation": "text",
+          "activities": [
+            "text"
+          ],
+          "amenities": {
+            "Host": "text"
+          },
+          "notices": [
+            "text"
+          ],
+          "latitude": 37.7361,
+          "longitude": -119.563
+        }
       },
       "params": [
         {
@@ -404,6 +464,28 @@
           "values=attributes[*].attribute_value",
           "latitude",
           "longitude"
+        ],
+        "sample": [
+          {
+            "campsiteId": "105",
+            "site": "001",
+            "loop": "text",
+            "type": "text",
+            "use": "text",
+            "priceMin": 36,
+            "priceMax": 36,
+            "score": 4.45833,
+            "scores": 24,
+            "accessible": "text",
+            "details": [
+              "text"
+            ],
+            "values": [
+              "12:00 PM"
+            ],
+            "latitude": "37.73799345000000",
+            "longitude": "-119.56430680000000"
+          }
         ]
       },
       "params": [
@@ -494,7 +576,15 @@
           "type=campsite_type",
           "maxPeople=max_num_people",
           "nights=availabilities"
-        ]
+        ],
+        "sample": {
+          "campsiteId": "105",
+          "site": "001",
+          "loop": "text",
+          "type": "text",
+          "maxPeople": 6,
+          "nights": {}
+        }
       },
       "params": [
         {
@@ -577,7 +667,13 @@
           "nextReleaseAt=next_release.release_time",
           "nextReleaseUntil=next_release.end",
           "groupOnSaleUntil=current_release.group_end"
-        ]
+        ],
+        "sample": {
+          "onSaleUntil": "2027-05-14T00:00:00Z",
+          "nextReleaseAt": "2027-01-15T10:00:00-05:00",
+          "nextReleaseUntil": "2027-06-14T00:00:00Z",
+          "groupOnSaleUntil": "2027-12-14T00:00:00Z"
+        }
       },
       "params": [
         {
@@ -642,7 +738,25 @@
           "carriers=aggregate_cell_coverage_ratings[*].carrier",
           "coverage=aggregate_cell_coverage_ratings[*].average_rating",
           "lastReview=last_review_created_at"
-        ]
+        ],
+        "sample": {
+          "average": 4.38514,
+          "count": 4253,
+          "stars": {
+            "1": 122,
+            "2": 167,
+            "3": 370,
+            "4": 886,
+            "5": 2708
+          },
+          "carriers": [
+            "text"
+          ],
+          "coverage": [
+            1.32799
+          ],
+          "lastReview": "2026-12-23T07:46:54.946756763Z"
+        }
       },
       "params": [
         {
@@ -708,6 +822,16 @@
           "from=begin_at",
           "until=end_at",
           "place=location_name"
+        ],
+        "sample": [
+          {
+            "level": "text",
+            "title": null,
+            "body": "text",
+            "from": "2026-12-15T08:00:00Z",
+            "until": "2027-05-09T06:59:59.999Z",
+            "place": "text"
+          }
         ]
       },
       "params": [

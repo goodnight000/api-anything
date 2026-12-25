@@ -3,11 +3,13 @@
  * `sites/`. A shared spec is someone else's: it names where the user's cookies and session values
  * go, the pages a browser holding the user's sessions opens, and whether an op writes.
  */
+
 import { parse } from "tldts";
-import { templateRefs, type WalkNotes, walk } from "./codec.js";
+import { holesOf, slotRefs, type WalkNotes, walk } from "./codec.js";
 import { siteOf } from "./domain.js";
-import { fieldSelector, parsePath, pickName, returnedFields } from "./extract.js";
+import { fieldSelector, parsePath, pickName, returnedFields, splitRegex } from "./extract.js";
 import { linkProblems } from "./links.js";
+import { isSample } from "./sample.js";
 import {
   credentialName,
   isCredential,
@@ -41,6 +43,7 @@ export const LIMITS = {
    */
   paceIntervalMs: [1000, 60_000],
   perHour: [1, 1000],
+  burst: [1, 100],
   aliases: 10,
 } as const;
 
@@ -541,19 +544,16 @@ function addresses(op: Operation): [string, string][] {
 }
 
 function regexes(op: Operation): [string, string][] {
+  const tail = (where: string, at = ""): [string, string][] => {
+    const { regex } = splitRegex(at);
+    return regex === undefined ? [] : [[where, regex]];
+  };
   return [
-    ...(op.response.pick ?? []).flatMap((p): [string, string][] =>
-      p.includes("~") ? [["pick", p.slice(p.indexOf("~") + 1)]] : [],
-    ),
+    ...(op.response.pick ?? []).flatMap((p) => tail("pick", p)),
     ...(op.response.embedded ? ([["embedded", op.response.embedded.regex]] as [string, string][]) : []),
-    ...(["next", "total"] as const).flatMap((k): [string, string][] => {
-      const at = op.paging?.[k];
-      return at?.includes("~") ? [[`paging ${k}`, at.slice(at.indexOf("~") + 1)]] : [];
-    }),
+    ...(["next", "total"] as const).flatMap((k) => tail(`paging ${k}`, op.paging?.[k])),
     ...op.params.flatMap((p): [string, string][] => (p.pattern ? [[`param ${p.name} pattern`, p.pattern]] : [])),
-    ...(op.links ?? []).flatMap((l): [string, string][] =>
-      l.transform?.includes("~") ? [["link transform", l.transform.slice(l.transform.indexOf("~") + 1)]] : [],
-    ),
+    ...(op.links ?? []).flatMap((l) => tail("link transform", l.transform)),
   ];
 }
 
@@ -673,10 +673,7 @@ export function writesGraphql(doc: string): boolean {
 }
 
 /** The `{name}` holes of a template an arg fills: every hole but `{{`, `}}` and the `{cookie:x}`/`{session:x}` refs. */
-const argHoles = (template: string) =>
-  [...template.matchAll(/\{\{|\}\}|\{([^{}]+)\}/g)].flatMap((m) =>
-    m[1] && !/^(cookie|session):/.test(m[1]) ? [m[1]] : [],
-  );
+const argHoles = (template: string) => holesOf(template).filter((k) => !/^(cookie|session):/.test(k));
 
 const hostOf = (url: string) => {
   try {
@@ -781,13 +778,13 @@ export function pagingProblems(op: Operation): string[] {
     if (op.response.format === "html")
       out.push(`paging ${field} reads JSON (the answer, or JSON the page embeds), not HTML`);
     // `path~regex`: the path is checked here, the regex with every other regex of the op (`regexes`)
-    const path = at.split("~")[0]!;
+    const { path, regex } = splitRegex(at);
     if (path.length > LIMITS.regex) out.push(`paging ${field} is ${path.length} characters; at most ${LIMITS.regex}`);
     else if (path.includes("[*]")) out.push(`paging ${field} ${JSON.stringify(path)} names many values, not one value`);
     else if (!ONE_VALUE_PATH.test(path)) out.push(`paging ${field} ${JSON.stringify(path)} is not a path`);
-    if (path !== at)
+    if (regex !== undefined)
       try {
-        new RegExp(at.slice(path.length + 1));
+        new RegExp(regex);
       } catch {
         out.push(`paging ${field}'s regex after ~ is not a valid regex`);
       }
@@ -881,6 +878,7 @@ export function vetShared(site: Site, notes?: string): Vetted {
   };
   bounded("minIntervalMs", site.pace?.minIntervalMs, LIMITS.paceIntervalMs);
   bounded("perHour", site.pace?.perHour, LIMITS.perHour);
+  bounded("burst", site.pace?.burst, LIMITS.burst);
   errors.push(...aliasProblems(site));
   const allowed = new Set<string>();
   // `at` says whose problem it is; `path` is where the op sits in the spec, for the secret scan
@@ -900,6 +898,8 @@ export function vetShared(site: Site, notes?: string): Vetted {
     }
     // Nor does it write bytes a stranger's operation chose to the caller's disk.
     if (op.response.format === "file") errors.push(at("answers with a file: a shared spec cannot carry one"));
+    if (op.response.sample !== undefined && !isSample(op.response.sample))
+      errors.push(at("its sample holds words or is too long: a shared spec's shows only shape, numbers and dates"));
     // The match is what a trigger run lets through as the op's own request: one naming no request lets every one through.
     if (!op.match.host && !op.match.path && !op.match.operationName)
       errors.push(at("its match names no host, path or operationName"));
@@ -1007,7 +1007,7 @@ export function vetShared(site: Site, notes?: string): Vetted {
     const cookieRefs = [
       ...new Set(
         [...op.slots, ...op.slots.flatMap((s) => s.from?.slots ?? [])].flatMap((s) =>
-          [s.ref, ...templateRefs(s.template ?? "")].filter((r): r is string => !!r?.startsWith("cookie:")),
+          slotRefs(s).filter((r) => r.startsWith("cookie:")),
         ),
       ),
     ];

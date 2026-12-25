@@ -3,6 +3,9 @@
   "displayName": "Fandom",
   "baseUrl": "https://www.fandom.com",
   "description": "Fandom's fan wikis (games, films, series, anime, books): find a wiki, search pages on one wiki or all, and read pages, infoboxes and categories of the Star Wars, One Piece, Marvel and Minecraft wikis.",
+  "pace": {
+    "burst": 5
+  },
   "operations": [
     {
       "name": "searchWikis",
@@ -64,7 +67,19 @@
           "pageCount",
           "imageCount"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "2294461",
+            "name": "text",
+            "language": "text",
+            "description": "text",
+            "url": "text",
+            "hub": "text",
+            "pageCount": 7000,
+            "imageCount": 70000
+          }
+        ]
       },
       "params": [
         {
@@ -194,7 +209,18 @@
           "hub",
           "url"
         ],
-        "key": "url"
+        "key": "url",
+        "sample": [
+          {
+            "title": "text",
+            "snippet": "text",
+            "wiki": "text",
+            "wikiId": 2294460,
+            "pageId": 628,
+            "hub": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -318,7 +344,18 @@
           "hub",
           "url"
         ],
-        "key": "url"
+        "key": "url",
+        "sample": [
+          {
+            "title": "text",
+            "snippet": "text",
+            "wiki": "text",
+            "wikiId": 20449,
+            "pageId": 2020,
+            "hub": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -424,7 +461,12 @@
           "title",
           "pageId=pageid",
           "text=wikitext"
-        ]
+        ],
+        "sample": {
+          "title": "text",
+          "pageId": 453246,
+          "text": "text"
+        }
       },
       "params": [
         {
@@ -504,7 +546,18 @@
           "lastEdited=touched",
           "categories=categories[*].title",
           "infobox=pageprops.infoboxes[*].data[*].data"
-        ]
+        ],
+        "sample": {
+          "title": "text",
+          "url": "text",
+          "lastEdited": "2026-12-24T21:48:10Z",
+          "categories": [
+            "text"
+          ],
+          "infobox": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -572,7 +625,14 @@
           "pageId=pageid",
           "namespace=ns"
         ],
-        "key": "pageId"
+        "key": "pageId",
+        "sample": [
+          {
+            "title": "text",
+            "pageId": 568689,
+            "namespace": 0
+          }
+        ]
       },
       "params": [
         {
@@ -672,7 +732,12 @@
           "title",
           "pageId=pageid",
           "text=wikitext"
-        ]
+        ],
+        "sample": {
+          "title": "text",
+          "pageId": 1520,
+          "text": "text"
+        }
       },
       "params": [
         {
@@ -752,7 +817,18 @@
           "lastEdited=touched",
           "categories=categories[*].title",
           "infobox=pageprops.infoboxes[*].data[*].data"
-        ]
+        ],
+        "sample": {
+          "title": "text",
+          "url": "text",
+          "lastEdited": "2026-12-23T22:17:18Z",
+          "categories": [
+            "text"
+          ],
+          "infobox": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -820,7 +896,14 @@
           "pageId=pageid",
           "namespace=ns"
         ],
-        "key": "pageId"
+        "key": "pageId",
+        "sample": [
+          {
+            "title": "text",
+            "pageId": 45158,
+            "namespace": 0
+          }
+        ]
       },
       "params": [
         {
@@ -920,7 +1003,12 @@
           "title",
           "pageId=pageid",
           "text=wikitext"
-        ]
+        ],
+        "sample": {
+          "title": "text",
+          "pageId": 1678,
+          "text": "text"
+        }
       },
       "params": [
         {
@@ -1000,7 +1088,15 @@
           "lastEdited=touched",
           "categories=categories[*].title",
           "infobox=pageprops.infoboxes[*].data[*].data"
-        ]
+        ],
+        "sample": {
+          "title": "text",
+          "url": "text",
+          "lastEdited": "2026-12-24T23:32:22Z",
+          "categories": [
+            "…:1962 …"
+          ]
+        }
       },
       "params": [
         {
@@ -1068,7 +1164,14 @@
           "pageId=pageid",
           "namespace=ns"
         ],
-        "key": "pageId"
+        "key": "pageId",
+        "sample": [
+          {
+            "title": "text",
+            "pageId": 2118690,
+            "namespace": 14
+          }
+        ]
       },
       "params": [
         {
@@ -1168,7 +1271,12 @@
           "title",
           "pageId=pageid",
           "text=wikitext"
-        ]
+        ],
+        "sample": {
+          "title": "text",
+          "pageId": 628,
+          "text": "text"
+        }
       },
       "params": [
         {
@@ -1248,7 +1356,18 @@
           "lastEdited=touched",
           "categories=categories[*].title",
           "infobox=pageprops.infoboxes[*].data[*].data"
-        ]
+        ],
+        "sample": {
+          "title": "text",
+          "url": "text",
+          "lastEdited": "2026-12-09T19:26:10Z",
+          "categories": [
+            "text"
+          ],
+          "infobox": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -1316,7 +1435,14 @@
           "pageId=pageid",
           "namespace=ns"
         ],
-        "key": "pageId"
+        "key": "pageId",
+        "sample": [
+          {
+            "title": "text",
+            "pageId": 80,
+            "namespace": 0
+          }
+        ]
       },
       "params": [
         {

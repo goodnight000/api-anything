@@ -93,9 +93,17 @@ npm run verify:live -- [site ...]  # verify every bundled site against the real 
 
 CI runs `lint`, `check` and `smoke:pack`, the whole suite on Node 22 and 24 with `REQUIRE_BROWSER=1`
 (a missing Chrome fails the run instead of skipping the browser tests), and a gitleaks secret scan of
-the working tree and the full history, on every pull request, a fork's included. The suite is split by
-test file over several runners, so a file that takes long holds up everyone: keep each under 40 seconds
-on its own, share one browser per file, and wait for an event, never a fixed time. The scan uses
+the working tree and the full history, on every pull request, a fork's included. A new commit on a pull
+request stops the run of the one before; every commit on main gets its whole run.
+
+The suite is split by test file over several runners, in both versions of Node and on Windows:
+`test/shard.ts` deals the files out by the seconds in `test/durations.json` (add a file there when it
+takes 8 or more on either system; one that is missing or out of date still runs, on a runner that then
+takes longer). `node --import tsx test/shard.ts 2/4 --list` prints a part, and the same line without `--list`
+runs it. A file that takes long still holds up everyone: keep each under 40 seconds on its own, and share one
+browser per file. Wait for an event, never a fixed time, and don't measure one either: a runner can stop a
+process for a second. Ask how a wait ended instead, or move the product's clock (`test/fixture/clock.ts`).
+The scan uses
 `.gitleaks.toml`: gitleaks' default rules, with a few fake test values allowed by exact value. A
 test that needs a provider-key shape should build it at run time rather than add an exception.
 The `CI` job passes only when every other job did, so it is the one to require.
@@ -107,8 +115,8 @@ consecutive runs. An op listed there has a stale example (replace it with a curr
 the site's own search or list op) or is broken (repair it with `heal`, or re-add it).
 
 To release, a maintainer bumps `version` in `package.json`, and to match it in `server.json` (both
-places) and `.claude-plugin/plugin.json` (`test/distribution.test.ts` fails until they agree), in a
-pull request, merges it once CI is green, then tags that commit and pushes the tag (`git tag -a v0.4.0 -m "api-anything 0.4.0" &&
+places), `.claude-plugin/plugin.json` and `gemini-extension.json` (`test/distribution.test.ts` fails
+until they agree), in a pull request, merges it once CI is green, then tags that commit and pushes the tag (`git tag -a v0.4.0 -m "api-anything 0.4.0" &&
 git push origin v0.4.0`). `.github/workflows/release.yml` publishes it to npm through trusted
 publishing: no npm token exists, and the package carries provenance. The same run then lists
 `server.json` on the official MCP Registry ([docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)). Running

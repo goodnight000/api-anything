@@ -76,6 +76,7 @@ import {
   loadHeals,
   loadSite,
   siteNotes,
+  specOf,
   updateSite,
   userSitesDir,
 } from "./store.js";
@@ -110,6 +111,11 @@ const oneLine = (m: string) =>
     .trim();
 
 const out = (v: unknown) => process.stdout.write(`${JSON.stringify(v)}\n`);
+/** Writes to stdout and waits until it is taken; a reader that went away rejects. */
+const written = (text: string) =>
+  new Promise<void>((resolve, reject) => {
+    process.stdout.write(text, (e) => (e ? reject(e) : resolve()));
+  });
 
 class Fail extends Error {
   constructor(
@@ -208,6 +214,8 @@ const OPTIONS = {
   pick: { type: "string" },
   fields: { type: "string" },
   "max-chars": { type: "string" },
+  where: { type: "string", multiple: true },
+  sort: { type: "string" },
   "max-age": { type: "string" },
   "min-interval": { type: "string" },
   timeout: { type: "string" },
@@ -222,6 +230,9 @@ const OPTIONS = {
   description: { type: "string" },
   json: { type: "string" },
   input: { type: "string" },
+  new: { type: "boolean" },
+  key: { type: "string" },
+  remove: { type: "boolean" },
   concurrency: { type: "string" },
   "allow-writes": { type: "boolean" },
   again: { type: "boolean" },
@@ -295,8 +306,8 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
   const {
     cookieNames,
     ImportRefused,
+    importAnswer,
     importSession,
-    importWarning,
     knownGuests,
     ownBrowserLogin,
     resolveLoginTarget,
@@ -383,22 +394,9 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
       );
     return runWindow("No signed-in session found in your browsers.");
   }
-  out({
-    ok: true,
-    site,
-    source: imported.source,
-    ...(imported.source !== "file" ? { profile: `${imported.browser}/${imported.profile}` } : {}),
-    ...(imported.name ? { profileName: imported.name } : {}),
-    ...(imported.email ? { account: imported.email } : {}),
-    cookies: cookieNames(imported.cookies),
-    loggedIn: imported.signedIn,
-    renewed: imported.renewed,
-    ...withWarning(importWarning(url, imported)),
-  });
+  out({ ...importAnswer(site, url, imported), ...(imported.email ? { account: imported.email } : {}) });
   return 0;
 }
-
-const withWarning = (warning: string | undefined) => (warning ? { warning } : {});
 
 async function cmdLogout({ pos }: Parsed): Promise<number> {
   const target = pos[0];
@@ -768,14 +766,18 @@ async function captureAgain(
   ].join(" ");
 }
 
+/** A flag's comma-separated values, with no blank one; none when it was not given. */
+const list = (text = "") =>
+  text
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
 /** --enum, --min and --max, by param name. */
 function allowedOf(v: Parsed["v"]): Record<string, Pick<Param, "enum" | "min" | "max">> {
   const out: Record<string, Pick<Param, "enum" | "min" | "max">> = {};
   for (const [k, x] of Object.entries(kv(v.enum))) {
-    const values = x
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const values = list(x);
     if (!values.length) throw new Fail(`--enum ${k}= lists no value`, "api-anything add --help");
     out[k] = { ...out[k], enum: values };
   }
@@ -1012,7 +1014,7 @@ async function readInput(source = "-"): Promise<string> {
 async function cmdBatch({ v, pos }: Parsed): Promise<number> {
   if (pos.length > 1 || (pos.length && pos[0] !== "-") || (v.input !== undefined && pos.length))
     throw new Fail("pass --input <file> or -, not both", "api-anything batch --help");
-  const { BATCH_CONCURRENCY, BATCH_MAX, callReads } = await load(import("./batch.js"));
+  const { BATCH_CONCURRENCY, BATCH_MAX, callReads, SITE_WIDTH } = await load(import("./batch.js"));
   const maxItems = positive(v.limit, "limit") ?? BATCH_MAX;
   const concurrency = positive(v.concurrency, "concurrency") ?? 1;
   if (maxItems > BATCH_MAX || concurrency > BATCH_CONCURRENCY)
@@ -1025,9 +1027,19 @@ async function cmdBatch({ v, pos }: Parsed): Promise<number> {
   if (lines.at(-1) === "") lines.pop();
   if (lines.length > maxItems)
     throw new Fail(`batch exceeds ${maxItems} lines; nothing was sent`, "split the input into smaller batches");
+  // --limit is the batch's own: how many lines it takes
+  const view = await callView({ ...v, limit: undefined });
+  const viewed = (item: unknown) => {
+    const own = item && typeof item === "object" ? (item as { view?: unknown }).view : null;
+    // an item's own keys win; what is no item, or holds no object there, is callReads' to refuse
+    return own === undefined || (own && typeof own === "object" && !Array.isArray(own))
+      ? { ...(item as object), view: { ...view, ...own } }
+      : item;
+  };
   const items = lines.map((line) => {
     try {
-      return JSON.parse(line);
+      const item: unknown = JSON.parse(line);
+      return Object.keys(view).length ? viewed(item) : item;
     } catch {
       return null; // callReads gives this line an input result, without quoting its contents
     }
@@ -1036,6 +1048,7 @@ async function cmdBatch({ v, pos }: Parsed): Promise<number> {
   for await (const r of callReads(items, {
     maxItems,
     concurrency,
+    siteWidth: SITE_WIDTH,
     maxTier: v["max-tier"] ? (Number(v["max-tier"]) as Tier) : undefined,
     minIntervalMs: minInterval(v, "batch"),
     timeoutMs,
@@ -1046,6 +1059,91 @@ async function cmdBatch({ v, pos }: Parsed): Promise<number> {
     if (!r.ok) code = 1;
   }
   return code;
+}
+
+/** A program's input from the command line: a value that is JSON is that value, any other is text. */
+function programInput(list: string[]): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(kv(list)).map(([k, value]) => {
+      try {
+        return [k, JSON.parse(value) as unknown];
+      } catch {
+        return [k, value];
+      }
+    }),
+  );
+}
+
+async function cmdRun({ v, pos }: Parsed): Promise<number> {
+  const [name, ...given] = pos;
+  const { keptProgram, keptPrograms, newRows } = await load(import("./kept-programs.js"));
+  const kept = name === undefined ? undefined : keptProgram(name);
+  if (!kept) {
+    const names = keptPrograms().map((p) => p.name);
+    throw new Fail(
+      name === undefined ? "name the program to run" : `no program is kept as "${name}"`,
+      names.length
+        ? `api-anything run ${names.join(" | ")}`
+        : "ask your agent to keep a program: run_program with keep",
+    );
+  }
+  if (v.key !== undefined && !v.new) throw new Fail("--key goes with --new", "api-anything run --help");
+  const plan = planExport({ format: v.format, out: v.out, overwrite: v.overwrite }, "run");
+  const stdin = v.json === "-" ? await readInput(undefined) : v.json;
+  const input = {
+    ...kept.input,
+    ...json(stdin, z.record(z.string(), z.unknown()), "json"),
+    ...programInput(given),
+  };
+  const { programRunner } = await load(import("./mcp-program.js"));
+  const { SITE_WIDTH } = await load(import("./batch.js"));
+  const { execute } = programRunner({
+    install: async (site) =>
+      loadSite(site) ? undefined : `site "${site}" is not on this machine: api-anything pull ${site}`,
+    width: SITE_WIDTH,
+  });
+  const { r, about } = await execute(kept.code, input);
+  if (!r.ok) {
+    out({ ok: false, class: "error", reason: r.error, ...about, next: `ask your agent to fix the program ${name}` });
+    return 1;
+  }
+  let value = r.value;
+  let isNew: ReturnType<typeof newRows> | undefined;
+  if (v.new) {
+    if (!Array.isArray(value)) throw new Fail("--new needs a program that returns a list", "run it without --new");
+    isNew = newRows(kept.name, input, value, v.key);
+    value = isNew.fresh;
+  }
+  const news = isNew ? { new: isNew.fresh.length, of: (r.value as unknown[]).length, first: isNew.first } : {};
+  if (!plan) await written(`${JSON.stringify({ ok: true, data: value ?? null, ...news, ...about })}\n`);
+  // no file for nothing new; rows on stdout are then no rows, and nothing else
+  else if (isNew && !isNew.fresh.length) {
+    if (plan.out !== undefined) out({ ok: true, rows: 0, ...news, ...about });
+  } else {
+    const { text, rows } = render(value, plan.format);
+    if (plan.out === undefined) await written(text);
+    else {
+      writeExport(plan.out, text, plan.overwrite);
+      out({ ok: true, out: plan.out, rows, ...news, ...about });
+    }
+  }
+  isNew?.seen();
+  return 0;
+}
+
+async function cmdPrograms({ v, pos }: Parsed): Promise<number> {
+  const { keptProgram, keptPrograms, removeProgram } = await load(import("./kept-programs.js"));
+  const [name] = pos;
+  if (pos.length > 1 || (v.remove && name === undefined))
+    throw new Fail("name one program", "api-anything programs --help");
+  if (name === undefined) {
+    out(keptPrograms().map(({ code: _code, ...p }) => p));
+    return 0;
+  }
+  if (v.remove ? !removeProgram(name) : !keptProgram(name))
+    throw new Fail(`no program is kept as "${name}"`, "api-anything programs");
+  out(v.remove ? { ok: true, removed: name } : keptProgram(name));
+  return 0;
 }
 
 /** --max-age, --changes and --changes-only, as call options. */
@@ -1102,14 +1200,23 @@ function callTimeout(v: Parsed["v"], command: string): number | undefined {
   return ms;
 }
 
+/** --where, --sort, --limit, --fields and --max-chars, as a view. */
 async function callView(v: Parsed["v"]): Promise<ResultView> {
   const { viewProblem } = await import("./results.js");
-  const view = {
+  const { whereOf } = await import("./filter.js");
+  const view: ResultView = {
+    ...(v.where !== undefined ? { where: v.where.map(whereOf) } : {}),
+    ...(v.sort !== undefined ? { sort: v.sort } : {}),
+    ...(v.limit !== undefined ? { limit: Number(v.limit) } : {}),
     ...(v.fields !== undefined ? { fields: splitPick(v.fields) } : {}),
     ...(v["max-chars"] !== undefined ? { maxChars: Number(v["max-chars"]) } : {}),
   };
   const problem = viewProblem(view);
-  if (problem) throw new Fail(problem, "use --fields a,b and --max-chars 256..200000");
+  if (problem)
+    throw new Fail(
+      problem,
+      "use --where 'field~text' (or != = < <= > >=), --sort -field, --limit n, --fields a,b and --max-chars 256..200000",
+    );
   return view;
 }
 
@@ -1123,6 +1230,7 @@ function exported(plan: ExportPlan, r: Partial<CallResult>, fields?: string[]): 
     if (r.truncated) process.stderr.write(`warning: these are not all the rows: ${r.truncated}\n`);
     if (r.hasMore)
       process.stderr.write(`note: this is one page; the site has more, from nextPage ${JSON.stringify(r.nextPage)}\n`);
+    if (r.filtered) process.stderr.write(`note: ${r.filtered.note}\n`);
     if (r.total !== undefined) process.stderr.write(`note: the site counts ${r.total} in all\n`);
     if (r.trace) process.stderr.write(`trace: ${JSON.stringify(r.trace)}\n`);
     return 0;
@@ -1137,6 +1245,7 @@ function exported(plan: ExportPlan, r: Partial<CallResult>, fields?: string[]): 
     bytes: Buffer.byteLength(text),
     ...(r.tier ? { tier: r.tier } : {}),
     ...(list !== undefined ? { list } : {}),
+    ...(r.filtered ? { filtered: r.filtered } : {}),
     ...(r.cached ? { cached: true, ageMs: r.ageMs } : {}),
     ...(r.truncated ? { truncated: r.truncated } : {}),
     ...(r.nextPage !== undefined ? { nextPage: r.nextPage } : {}),
@@ -1295,17 +1404,25 @@ async function readsAt(address: string) {
   const hidden = candidates.some((c) => c.redacted)
     ? "; put a redacted arg's value back in from the address first"
     : "";
-  return { candidates, hidden, only: matches.length === 1 ? matches[0] : undefined };
+  // the likeliest is first (matchUrl); two sites that both claim the page are the user's to tell apart
+  const pick = matches.every((m) => m.site === matches[0]!.site) ? matches[0] : undefined;
+  return { candidates, hidden, pick };
 }
 
 /** The installed reads a page's address is, each with its ready call. Nothing is sent. */
 async function cmdResolve({ pos }: Parsed): Promise<number> {
   if (!pos[0]) throw new Fail("missing <url>", "api-anything resolve https://arxiv.org/abs/1706.03762");
-  const { candidates, hidden, only } = await readsAt(pos[0]);
+  const { candidates, hidden, pick } = await readsAt(pos[0]);
   out({
     ok: true,
     candidates,
-    next: `${only ? "run its command" : "choose the one whose description fits, and run its command"}${hidden}`,
+    next: `${
+      candidates.length === 1
+        ? "run its command"
+        : pick
+          ? "run the command of the one whose description fits; the likeliest is first, and call <url> runs it"
+          : "choose the one whose description fits, and run its command"
+    }${hidden}`,
   });
   return 0;
 }
@@ -1313,13 +1430,13 @@ async function cmdResolve({ pos }: Parsed): Promise<number> {
 async function cmdCall({ v, pos }: Parsed): Promise<number> {
   // a page's address in place of <site> <op>: a site name holds no slash
   const at = pos[0]?.includes("/") ? await readsAt(pos[0]) : undefined;
-  if (at && !at.only)
+  if (at && !at.pick)
     throw new Fail(
-      `${at.candidates.length} reads have this address as their page`,
+      `${at.candidates.length} reads of different sites have this address as their page`,
       `choose the one whose description fits, and run its command${at.hidden}`,
       { candidates: at.candidates },
     );
-  const [site, name, ...rest] = at?.only ? [at.only.site, at.only.op, ...pos.slice(1)] : pos;
+  const [site, name, ...rest] = at?.pick ? [at.pick.site, at.pick.op, ...pos.slice(1)] : pos;
   if (!site || !name) throw new Fail("missing <site> <op>", "api-anything call --help");
   if (v["max-tier"] !== undefined && !/^[123]$/.test(v["max-tier"]))
     throw new Fail(`--max-tier must be 1, 2 or 3, got "${v["max-tier"]}"`, "pass --max-tier 1, 2 or 3");
@@ -1345,9 +1462,11 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
       }
     } else base = json(v.json, z.record(z.string(), z.unknown()), "json") ?? {};
   }
-  const args = { ...at?.only?.args, ...base, ...kv(rest) };
+  const args = { ...at?.pick?.args, ...base, ...kv(rest) };
   const files = cliFiles(v);
-  const resolved = at ? { resolved: { site, op: name } } : {};
+  // the page's other reads are said, so a pick that was not meant is one command away from the right one
+  const also = at?.candidates.slice(1).map((c) => c.command);
+  const resolved = at ? { resolved: { site, op: name, ...(also?.length ? { also } : {}) } } : {};
   // A shared site this machine lacks is fetched first, as MCP does: an agent with a shell finds it by name.
   // It is marked as an agent's pull, so MCP keeps its writes hidden until a human runs pull.
   let pulled = false;
@@ -1423,13 +1542,8 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
 }
 
 /** Whether the op is an installed write; a site or op that is not there is the call's to answer. */
-function writes(site: string, name: string): boolean {
-  try {
-    return loadSite(site)?.site.operations.find((o) => o.name === name)?.readOnly === false;
-  } catch {
-    return false;
-  }
-}
+const writes = (site: string, name: string): boolean =>
+  specOf(site)?.operations.find((o) => o.name === name)?.readOnly === false;
 
 /** A heal, for the human at the terminal: how, what changed, and how to take it back. */
 function healNote(site: string, op: string, h: NonNullable<CallResult["heal"]>): string {
@@ -1868,33 +1982,17 @@ async function cmdContext({ pos, v }: Parsed): Promise<number> {
       `--budget must be an integer from 200 to 4000, got "${v.budget}"`,
       "api-anything context book ratings --budget 1600",
     );
-  const { contextOf } = await import("./context.js");
+  const { contextOf, contextSaid, contextTop } = await import("./context.js");
   const c = contextOf(query, {
     ...(budget !== undefined ? { budget } : {}),
     ...(v.site ? { site: v.site } : {}),
   });
-  const top = c.sites[0];
-  const op = top?.ops.find((x) => x.named) ?? top?.ops[0];
-  // The graph counts directly named ops before the budget trims the list, so a site-only question
-  // does not start recommending a single op just because that op survived rendering.
-  const namedCount = top ? (top.namedOpCount ?? (top.ops.some((x) => x.named) ? 1 : 0)) : 0;
-  const siteOnly = !!top && !!top.named && namedCount === 0 && (top.opCount ?? top.ops.length) > 1;
+  const { top, op, siteOnly } = contextTop(c);
   const also = c.also.length ? " The also list holds other sites that may fit better." : "";
   out({
     ok: true,
     query,
-    text: c.text,
-    sites: c.sites,
-    also: c.also,
-    ...(c.truncated ? { truncated: "budget" } : {}),
-    stats: {
-      nodes: c.stats.nodes,
-      edges: c.stats.edges,
-      loadMs: c.stats.loadMs,
-      queryMs: c.stats.queryMs,
-      cached: c.stats.cached,
-      chars: c.chars,
-    },
+    ...contextSaid(c),
     next: !top
       ? "nothing on this machine matched: api-anything search asks the shared catalog, or api-anything learn learns the page"
       : siteOnly
@@ -2085,10 +2183,7 @@ async function cmdSetup({ v }: Parsed): Promise<number> {
     process.stderr.write(`${answersSummary({ ...r, ...(dryRun ? { dryRun: true as const } : {}) }).join("\n")}\n`);
     return 0;
   }
-  const agents = v.agents
-    ?.split(",")
-    .map((a) => a.trim())
-    .filter(Boolean);
+  const agents = v.agents === undefined ? undefined : list(v.agents);
   const unknown = agents?.filter((a) => a !== "all" && !(AGENTS as readonly string[]).includes(a));
   if (unknown?.length || agents?.length === 0)
     throw new Fail(
@@ -2158,13 +2253,16 @@ function waitOf(v: Parsed["v"], command: string): number | undefined {
   return ms;
 }
 
+/** --sites for mcp and serve: the only sites it answers for, each one installed. */
+function sitesOf(v: Parsed["v"]): string[] {
+  const sites = list(v.sites);
+  for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "api-anything sites lists them");
+  return sites;
+}
+
 async function cmdMcp({ v }: Parsed): Promise<number> {
   if (v["no-learn"]) (await load(import("./mcp-learn.js"))).learnTool.enabled = false;
-  const sites = (v.sites ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "api-anything sites lists them");
+  const sites = sitesOf(v);
   const waitMs = waitOf(v, "mcp");
   const filesDir = await serverFilesDir(v);
   if (v["print-config"]) {
@@ -2196,11 +2294,7 @@ async function cmdServe({ v }: Parsed): Promise<number> {
     import("./serve.js"),
   );
   if (v["no-learn"]) (await load(import("./mcp-learn.js"))).learnTool.enabled = false;
-  const sites = (v.sites ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  for (const s of sites) if (!loadSite(s)) throw new Fail(`no site "${s}"`, "api-anything sites lists them");
+  const sites = sitesOf(v);
   const host = v.host ?? "127.0.0.1";
   const port = v.port === undefined ? DEFAULT_PORT : Number(v.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535)
@@ -2210,10 +2304,7 @@ async function cmdServe({ v }: Parsed): Promise<number> {
     throw new Fail(`--max-concurrent ${v["max-concurrent"]}: not a count`, "a whole number, at least 1");
   const waitMs = waitOf(v, "serve");
   const filesDir = await serverFilesDir(v);
-  const cors = (v.cors ?? [])
-    .flatMap((c) => c.split(","))
-    .map((c) => c.trim())
-    .filter(Boolean);
+  const cors = (v.cors ?? []).flatMap((c) => list(c));
   try {
     cors.forEach(originOf);
     if (v["public-url"]) new URL(v["public-url"]);
@@ -2352,6 +2443,8 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "changes",
       "changes-only",
       "watch",
+      "where",
+      "sort",
     ],
   },
   call: {
@@ -2366,6 +2459,9 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "files-dir",
       "force",
       "dry",
+      "where",
+      "sort",
+      "limit",
       "fields",
       "max-chars",
       "max-age",
@@ -2381,7 +2477,12 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
     ],
   },
   resolve: { run: cmdResolve, flags: [] },
-  result: { run: cmdResult, flags: ["offset", "fields", "max-chars", "format", "out", "overwrite"] },
+  run: { run: cmdRun, flags: ["json", "new", "key", "out", "format", "overwrite"] },
+  programs: { run: cmdPrograms, flags: ["remove"] },
+  result: {
+    run: cmdResult,
+    flags: ["offset", "where", "sort", "limit", "fields", "max-chars", "format", "out", "overwrite"],
+  },
   verify: { run: cmdVerify, flags: ["user", "strict"] },
   check: { run: cmdCheck, flags: ["expect", "purpose"] },
   readback: { run: cmdReadback, flags: ["find"] },
@@ -2456,8 +2557,21 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
   },
 };
 
+/** `--sort -price` and `--limit -5`: parseArgs takes a value that starts with a dash only after an equals sign. */
+function dashed(argv: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--") return [...out, ...argv.slice(i)];
+    const next = argv[i + 1];
+    if ((argv[i] === "--sort" || argv[i] === "--limit") && next && /^-[^-]/.test(next))
+      out.push(`${argv[i++]}=${next}`);
+    else out.push(argv[i]!);
+  }
+  return out;
+}
+
 async function run(argv: string[]): Promise<number> {
-  const { values: v, positionals } = parseArgs({ args: argv, allowPositionals: true, options: OPTIONS });
+  const { values: v, positionals } = parseArgs({ args: dashed(argv), allowPositionals: true, options: OPTIONS });
   const [cmd, ...pos] = positionals;
   if (v.version) {
     process.stdout.write(`${VERSION}\n`);

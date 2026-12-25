@@ -18,8 +18,8 @@ import {
   listOperationsSchema,
   opDataSchema,
 } from "./schema.js";
-import type { Operation, Site } from "./spec.js";
-import { listSites, loadSite, siteNotes } from "./store.js";
+import type { Operation } from "./spec.js";
+import { listSites, siteNotes, specOf } from "./store.js";
 import { SHARED_NOTE } from "./vet.js";
 
 /** More concrete paths than this and the document is too big for a tool loader to read. */
@@ -125,19 +125,20 @@ export interface OpenApiOptions {
 export function openApiDocument(tools: Toolset, o: OpenApiOptions): JsonSchema {
   const callProps = (tools.schema("call_operation")?.properties ?? {}) as Record<string, JsonSchema>;
   const view = callProps.view ?? { type: "object" };
+  const writeProps = (tools.schema("call_write_operation")?.properties ?? {}) as Record<string, JsonSchema>;
   const watch = Object.fromEntries(WATCH_KEYS.flatMap((k) => (callProps[k] ? [[k, callProps[k]]] : [])));
   const writeBody: JsonSchema = {
     type: "object",
     properties: {
       args: { type: "object", additionalProperties: true, description: "param name -> value" },
-      view,
+      view: writeProps.view ?? { type: "object" },
       maxTier: MAX_TIER,
     },
     additionalProperties: false,
   };
   const callBody: JsonSchema = {
     ...writeBody,
-    properties: { ...(writeBody.properties as JsonSchema), ...watch },
+    properties: { ...(writeBody.properties as JsonSchema), view, ...watch },
   };
   const result = { $ref: "#/components/schemas/CallResult" };
   const site = pathParam("site", "a site name from GET /v1/sites");
@@ -241,6 +242,9 @@ export function openApiDocument(tools: Toolset, o: OpenApiOptions): JsonSchema {
         parameters: [
           pathParam("resultId", "a cut answer's resultId"),
           queryParam("offset", { type: "integer", minimum: 0 }, "items to skip"),
+          queryParam("where", { type: "string" }, "view.where as JSON: keep the items that hold every condition"),
+          queryParam("sort", { type: "string" }, "a field to sort by, -field for descending"),
+          queryParam("limit", { type: "integer" }, "the first n items; -n the last n"),
           queryParam("fields", { type: "string" }, "comma-separated paths to pick per item"),
           queryParam("maxChars", { type: "integer" }, "JSON data budget"),
         ],
@@ -262,7 +266,7 @@ export function openApiDocument(tools: Toolset, o: OpenApiOptions): JsonSchema {
             ...(writeBody.properties as JsonSchema),
             again: { type: "boolean" },
             idempotencyKey: { type: "string" },
-            file: (tools.schema("call_write_operation")?.properties as JsonSchema | undefined)?.file,
+            file: writeProps.file,
           },
         }),
         responses: { "200": json(result), ...calling },
@@ -285,12 +289,7 @@ export function openApiDocument(tools: Toolset, o: OpenApiOptions): JsonSchema {
 
   let left = MAX_OP_PATHS;
   for (const name of o.sites?.length ? o.sites : listSites()) {
-    let s: Site | undefined;
-    try {
-      s = loadSite(name)?.site;
-    } catch {
-      continue;
-    }
+    const s = specOf(name);
     if (!s) continue;
     const notes = siteNotes(s.name);
     for (const operation of s.operations) {

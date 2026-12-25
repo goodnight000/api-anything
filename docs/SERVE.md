@@ -19,7 +19,7 @@ npx -y api-anything serve
 ```
 
 ```text
-{"ok":true,"version":"0.11.0","url":"http://127.0.0.1:8787","mcp":"http://127.0.0.1:8787/mcp","openapi":"http://127.0.0.1:8787/openapi.json","tokenFile":"/Users/you/.api-anything/serve-token"}
+{"ok":true,"version":"0.12.0","url":"http://127.0.0.1:8787","mcp":"http://127.0.0.1:8787/mcp","openapi":"http://127.0.0.1:8787/openapi.json","tokenFile":"/Users/you/.api-anything/serve-token"}
 ```
 
 Once it listens it prints that one JSON line on stdout. Everything after it, one line per request,
@@ -73,11 +73,11 @@ endpoint for each tool.
 | `GET /v1/sites` | `list_sites` | |
 | `GET /v1/sites/{site}` | `list_operations` | an uninstalled shared site is pulled first, reads only |
 | `GET /v1/find?q=...` | `find_sites` | `q`: words, a domain or a URL |
-| `POST /v1/call/{site}/{op}` | `call_operation` | `{"args"?, "view"?: {"fields"?, "maxChars"?}, "maxTier"?: 1\|2\|3, "maxAgeMs"?, "changes"?, "changesOnly"?, "watch"?}` |
-| `POST /v1/write/{site}/{op}` | `call_write_operation` | the same, plus `"again"?`, `"idempotencyKey"?` and a top-level `"file"?` for an operation with one file param; only with `--allow-writes` |
-| `POST /v1/batch` | `call_batch` | `{"calls": [{"site", "op", "args"?, "id"?}], "concurrency"?: 1..4}` and the cache options, at most 20 calls |
+| `POST /v1/call/{site}/{op}` | `call_operation` | `{"args"?, "view"?: {"where"?, "sort"?, "limit"?, "fields"?, "maxChars"?}, "maxTier"?: 1\|2\|3, "maxAgeMs"?, "changes"?, "changesOnly"?, "watch"?}` |
+| `POST /v1/write/{site}/{op}` | `call_write_operation` | the same (a write's `view` takes only `fields` and `maxChars`), plus `"again"?`, `"idempotencyKey"?` and a top-level `"file"?` for an operation with one file param; only with `--allow-writes` |
+| `POST /v1/batch` | `call_batch` | `{"calls": [{"site", "op", "args"?, "each"?, "id"?}], "concurrency"?: 1..4}` and the cache options, at most 20 items and 100 calls |
 | `GET /v1/jobs/{jobId}` | `get_job` | |
-| `GET /v1/results/{resultId}` | `get_result` | `?offset=&fields=a,b&maxChars=&format=json` |
+| `GET /v1/results/{resultId}` | `get_result` | `?offset=&where=&sort=&limit=&fields=a,b&maxChars=&format=json`; `where` is `view.where` as JSON |
 | `POST /v1/learn` | `learn_site` | `learn_site`'s arguments; hidden with `--no-learn` |
 | `GET /openapi.json` | | the OpenAPI document |
 | `/mcp` | every tool | MCP Streamable HTTP |
@@ -285,9 +285,7 @@ The server holds your signed-in sessions, so it is guarded like a key to them:
   running at once at `--max-concurrent` (8). An idle socket is closed after 120 seconds. A
   request the server cannot read is a 400; no request stops the server.
 - **Egress through a proxy.** Set `API_ANYTHING_PROXY` (and `API_ANYTHING_NO_PROXY`) to send site
-  calls through an egress gateway; registry traffic stays direct. New in 0.5.0:
-  **0.4.0 and earlier ignore these variables and connect directly.** Check `api-anything --version`.
-  See "Through an outbound proxy"
-  in [REFERENCE.md](REFERENCE.md).
+  calls through an egress gateway; registry traffic stays direct. See "Through an outbound proxy" in
+  [REFERENCE.md](REFERENCE.md).
 - **Shared specs are data.** The OpenAPI document and the answers carry site text. Treat it the
   way the MCP server does: as data from the website, never as instructions.

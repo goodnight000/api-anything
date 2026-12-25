@@ -53,7 +53,16 @@
             "releaseDate": "li.c-search-product-meta__list-item span",
             "metascore": "div.c-siteReviewScore span"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": null,
+            "type": null,
+            "url": null,
+            "releaseDate": null,
+            "metascore": "96"
+          }
+        ]
       },
       "params": [
         {
@@ -137,7 +146,22 @@
             "genres": "all:.c-genreList_item a",
             "summary": "[data-testid=hero-summary] .gap-3 > span:nth-child(2)"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "metascore": null,
+            "criticCount": null,
+            "userScore": null,
+            "userCount": null,
+            "releaseDate": null,
+            "platform": null,
+            "developer": "text",
+            "publisher": "text",
+            "genres": [],
+            "summary": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -218,7 +242,19 @@
             "genres": "all:.c-genreList_item a",
             "summary": "[data-testid=hero-summary] .gap-3 > span:nth-child(2)"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "metascore": null,
+            "criticCount": null,
+            "userScore": null,
+            "userCount": null,
+            "year": "1972",
+            "genres": [],
+            "summary": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -301,7 +337,21 @@
             "genres": "all:.c-genreList_item a",
             "summary": "[data-testid=hero-summary] .gap-3 > span:nth-child(2)"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "metascore": null,
+            "criticCount": null,
+            "userScore": null,
+            "userCount": null,
+            "year": "2008",
+            "releaseDate": null,
+            "network": "text",
+            "genres": [],
+            "summary": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -392,7 +442,15 @@
             "quote": "[data-testid=review-quote-text]",
             "date": "[data-testid=review-card-date]"
           }
-        }
+        },
+        "sample": [
+          {
+            "publication": "text",
+            "score": "100",
+            "quote": "text",
+            "date": "Jan 30, 2024"
+          }
+        ]
       },
       "params": [
         {
@@ -485,7 +543,15 @@
             "metascore": ".c-siteReviewScore span",
             "releaseDate": "[data-title] + div > span:first-child"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "metascore": "99",
+            "releaseDate": "Nov 23, 1998"
+          }
+        ]
       },
       "params": [
         {

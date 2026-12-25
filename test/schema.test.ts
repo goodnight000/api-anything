@@ -12,7 +12,13 @@ import { classify, MAX_RETRY_AFTER_MS } from "../src/classify.js";
 import { call } from "../src/execute.js";
 import { hostSite } from "../src/host.js";
 import { createServer, type ServerOptions } from "../src/mcp.js";
-import { CALL_RESULT_SCHEMA, callResultSchema, findSitesSchema, opDataSchema } from "../src/schema.js";
+import {
+  CALL_RESULT_SCHEMA,
+  callResultSchema,
+  findSitesSchema,
+  listOperationsSchema,
+  opDataSchema,
+} from "../src/schema.js";
 import { type Operation, parseSite } from "../src/spec.js";
 import { saveSite } from "../src/store.js";
 
@@ -128,6 +134,8 @@ async function connect(opts: ServerOptions) {
   const validators = new Map(
     tools.flatMap((t) => (t.outputSchema ? [[t.name, ajv.getValidator(t.outputSchema)] as const] : [])),
   );
+  // its lines are text; the JSON it gives of one site is what the OpenAPI document describes
+  validators.set("list_operations", ajv.getValidator(listOperationsSchema() as never));
   const seen = new Set<string>();
   const classes = new Set<string>();
   const answer = async (name: string, args: Record<string, unknown> = {}) => {
@@ -230,6 +238,9 @@ test("every MCP tool's answers match its declared outputSchema: success, each fa
       "input",
     );
     assert.equal((await s.answer("list_operations", { site: "nowhere" })).isError, true);
+    assert.deepEqual((await s.answer("run_program", { code: "console.log(1); return [1]" })).data, [1]);
+    assert.equal((await s.answer("run_program", { code: "return await api.fx.nope({})" })).class, "error");
+    assert.equal((await s.answer("run_program", { code: "return 1", save: "../x.csv" })).class, "input");
     const found = await s.answer("find_sites", { query: "fx" });
     assert.ok(found.registryError && Array.isArray(found.matches), JSON.stringify(found));
     // a match that names a call, a match whose op needs args (no nextCall), and a miss
@@ -467,7 +478,7 @@ test("find_sites' schema names what the catalog was not sent, beside what stayed
   assert.deepEqual(props.notSent, { type: "string" });
 });
 
-test("MCP and OpenAPI schemas emit no tuple prefixItems and validate learn_site captures", async () => {
+test("MCP and OpenAPI schemas emit no tuple prefixItems", async () => {
   const { createToolset } = await import("../src/mcp.js");
   const { openApiDocument } = await import("../src/openapi.js");
 
@@ -479,14 +490,7 @@ test("MCP and OpenAPI schemas emit no tuple prefixItems and validate learn_site 
 
   const learn = tools.find((t) => t.name === "learn_site");
   assert.ok(learn, "learn_site is registered");
-  const captures = learn.inputSchema.properties?.captures as Record<string, unknown> | undefined;
-  assert.deepEqual(captures, {
-    type: "array",
-    items: { type: "string" },
-    minItems: 2,
-    maxItems: 2,
-    description: captures?.description,
-  });
+  assert.ok(learn.inputSchema.additionalProperties !== false, "its unlisted options may be sent");
 
   const checkSchema = (node: unknown, path: string): void => {
     if (Array.isArray(node)) {

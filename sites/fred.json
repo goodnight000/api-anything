@@ -62,6 +62,15 @@
           "unitsAndFrequency",
           "coverage",
           "description"
+        ],
+        "sample": [
+          {
+            "series": "…14024887",
+            "title": "text",
+            "unitsAndFrequency": "text",
+            "coverage": "Q1 1949 … Q4 2036 (2026-02-27)",
+            "description": "text"
+          }
         ]
       },
       "params": [
@@ -166,7 +175,16 @@
             "updated": ".updated-text",
             "about": "#notes"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "date": "2026-12-22:",
+            "value": "5.02",
+            "updated": "text",
+            "about": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -254,6 +272,20 @@
         "shape": {
           "chart_series": "array",
           "observations": "array"
+        },
+        "sample": {
+          "title": "text",
+          "units": "text",
+          "seasonalAdjustment": "text",
+          "nativeFrequency": "text",
+          "frequency": "text",
+          "from": "1948-01-01",
+          "to": "2026-11-01",
+          "values": [
+            [
+              -694289000000
+            ]
+          ]
         }
       },
       "params": [

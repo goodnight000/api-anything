@@ -3,6 +3,9 @@
   "displayName": "Lever job boards",
   "baseUrl": "https://api.lever.co",
   "description": "Public job boards hosted on Lever (jobs.lever.co/<company>), read through Lever's public postings API: a company's open postings, all or by team, department, location and type, and one posting's full description and salary range.",
+  "pace": {
+    "burst": 60
+  },
   "operations": [
     {
       "name": "listJobs",
@@ -115,7 +118,23 @@
           "[].country": "string",
           "[].workplaceType": "string",
           "[].hostedUrl": "string"
-        }
+        },
+        "sample": [
+          {
+            "postingId": "text",
+            "title": "text",
+            "team": "text",
+            "location": "text",
+            "allLocations": [
+              "text"
+            ],
+            "commitment": "text",
+            "workplaceType": "text",
+            "country": "text",
+            "createdAt": 1786470000000,
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -287,6 +306,26 @@
           "workplaceType": "string",
           "hostedUrl": "string",
           "applyUrl": "string"
+        },
+        "sample": {
+          "postingId": "text",
+          "title": "text",
+          "team": "text",
+          "location": "text",
+          "allLocations": [
+            "text"
+          ],
+          "commitment": "text",
+          "workplaceType": "text",
+          "country": "text",
+          "createdAt": 1259970000000,
+          "description": "text",
+          "sections": [
+            {}
+          ],
+          "additional": "text",
+          "url": "text",
+          "applyUrl": "text"
         }
       },
       "params": [

@@ -294,8 +294,8 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
 
   before(async () => {
     fx = await startFixture();
-    port = await freePort();
-    user = await startUserBrowser(BIN!, port, `${fx.url}/list`);
+    user = await startUserBrowser(BIN!, `${fx.url}/list`);
+    port = user.port;
     [tab] = await userTabs(port);
     await signIn();
     process.env.API_ANYTHING_CDP = `http://localhost:${port}`;
@@ -652,7 +652,7 @@ describe("attached to a running Chromium", { skip: !BIN && "no Chromium browser 
         pageFetch({ origin: fx.url, url: `${fx.url}/list`, method: "GET", headers: {}, profileDir: profileDir() }),
         (e: Error) => e instanceof AttachError && /nothing answers/.test(e.message),
       );
-      user = await startUserBrowser(BIN!, port, `${fx.url}/list`);
+      user = await startUserBrowser(BIN!, `${fx.url}/list`, port);
       const back = await runTrigger({ url: `${fx.url}/u/alice`, profileDir: profileDir() });
       assert.ok(back.exchanges.some((e) => e.request.url.includes("/UserByName?") && e.response?.status === 200));
       [tab] = await userTabs(port);

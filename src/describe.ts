@@ -2,7 +2,7 @@
  * An operation's portable description: its args as JSON Schema, and what its result holds as far
  * as the spec says: the recipe's declared fields, else the stored learned shape. Never a call.
  */
-import { shapeKey, underTarget } from "./classify.js";
+import { shapeKey, targetShape } from "./classify.js";
 import { hasWildcard, pickEntry, returnedFields } from "./extract.js";
 import type { Operation, OperationLink, Param, ResponseSpec, Site } from "./spec.js";
 
@@ -71,15 +71,10 @@ export function inputSchema(op: Pick<Operation, "params">, o: { stripExamples?: 
  * A `[*]` inside the extract path flattens one level, so its result is a list of what the path reaches.
  */
 function extractedShape(r: ResponseSpec): Record<string, string> {
-  const shape = r.shape ?? {};
   const ex = r.extract;
-  const rel: Record<string, string> = {};
-  for (const [k, t] of Object.entries(shape)) {
-    const at = underTarget(ex, k);
-    if (at !== undefined) rel[at] = t;
-  }
+  const rel = targetShape(r);
   if (!ex) return rel;
-  const own = shape[shapeKey(ex)];
+  const own = r.shape?.[shapeKey(ex)];
   if (ex.endsWith("[*]") || !hasWildcard(ex)) return own ? { ...rel, "": ex.endsWith("[*]") ? "array" : own } : rel;
   if (own === "array") return { ...rel, "": "array" };
   // each reached value is one item of the flattened list

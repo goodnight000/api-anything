@@ -100,6 +100,28 @@
           "phone=contact.phone_number",
           "latitude=_geoloc.lat",
           "longitude=_geoloc.lng"
+        ],
+        "sample": [
+          {
+            "venueId": 7368,
+            "name": "text",
+            "slug": "text",
+            "city": "text",
+            "neighborhood": "text",
+            "cuisine": [
+              "text"
+            ],
+            "priceLevel": 1,
+            "score": 4.62809,
+            "scores": 1132,
+            "times": [
+              "2027-01-20 11:00:00"
+            ],
+            "maxParty": 10,
+            "phone": "text",
+            "latitude": 41.8707,
+            "longitude": -87.6247
+          }
         ]
       },
       "params": [
@@ -261,7 +283,31 @@
           "notes=content[*].body",
           "noteKinds=content[*].name",
           "summary=metadata.description"
-        ]
+        ],
+        "sample": {
+          "venueId": 7368,
+          "name": "text",
+          "cuisine": "text",
+          "priceLevel": 1,
+          "score": 4.62809,
+          "scores": 1132,
+          "address": "text",
+          "postalCode": "60605",
+          "neighborhood": "text",
+          "crossStreets": "text",
+          "latitude": 41.8707,
+          "longitude": -87.6247,
+          "phone": "text",
+          "website": "text",
+          "menu": null,
+          "notes": [
+            "text"
+          ],
+          "noteKinds": [
+            "text"
+          ],
+          "summary": "text"
+        }
       },
       "params": [
         {
@@ -355,6 +401,14 @@
           "tables=inventory.reservation",
           "events=inventory.event",
           "walkIn=inventory[\"walk-in\"]"
+        ],
+        "sample": [
+          {
+            "date": "2027-01-10",
+            "tables": "text",
+            "events": "text",
+            "walkIn": "text"
+          }
         ]
       },
       "params": [
@@ -471,6 +525,19 @@
           "deposit=payment.deposit_fee",
           "cancelFee=payment.cancellation_fee",
           "cancelBy=payment.time_cancel_cut_off"
+        ],
+        "sample": [
+          {
+            "start": "2027-01-20 11:00:00",
+            "end": "2027-01-20 11:45:00",
+            "seating": "text",
+            "minParty": 1,
+            "maxParty": 2,
+            "paid": false,
+            "deposit": null,
+            "cancelFee": null,
+            "cancelBy": null
+          }
         ]
       },
       "params": [

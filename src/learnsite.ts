@@ -7,13 +7,13 @@
 import { AttachError, askWindow, learnAgain, userSessions } from "./attach.js";
 import { browserAvailable, ProfileInUse } from "./browser.js";
 import { type Proof, recordCases } from "./checks.js";
-import { botWall, consentReason, judge } from "./classify.js";
-import { cleanCall } from "./clean.js";
-import { asText } from "./codec.js";
-import { DEADLINE, DeadlineExceeded, within, withinArgs } from "./deadline.js";
-import { siteOf, slugOf } from "./domain.js";
+import { botWall, consentReason } from "./classify.js";
+import { cleanCall, judgeInTime } from "./clean.js";
+import { asText, decode } from "./codec.js";
+import { withinArgs } from "./deadline.js";
+import { siteOf, siteOfUrl, slugOf } from "./domain.js";
 import { call, type NextCall } from "./execute.js";
-import { capOutput, extract } from "./extract.js";
+import { capOutput } from "./extract.js";
 import { isFileRead } from "./files.js";
 import {
   type AddInput,
@@ -26,14 +26,17 @@ import {
   loadCapture,
   loginWall,
   NotARead,
+  observed,
   PROFILE_HINT,
+  recipeData,
 } from "./heal.js";
 import { buildRequest } from "./http.js";
 import { answerShare, loadSettings, localOnly, QUESTION } from "./identity.js";
-import { type Args, capturePages, lookedUp, pageUrls, pathOf, rankCandidates } from "./learn.js";
+import { type Args, capturePages, lookedUp, pageUrls, rankCandidates } from "./learn.js";
 import { answeredBy, fileRequest } from "./learnfile.js";
 import { loginHint, resolveLoginTarget } from "./login.js";
 import { lookupOp } from "./lookup.js";
+import { pathOf } from "./match.js";
 import { outline } from "./outline.js";
 import { pagingHints } from "./paging.js";
 import { spelled } from "./publish.js";
@@ -219,14 +222,6 @@ export const hooks = { share: shareOps };
 
 const clip = (u: string) => (u.length > 160 ? `${u.slice(0, 157)}...` : u);
 
-/** The registrable domain of a URL, or undefined when it is none. */
-const domainOf = (url: string) => {
-  try {
-    return siteOf(new URL(url).hostname.toLowerCase());
-  } catch {
-    return undefined;
-  }
-};
 const empty = (d: unknown) =>
   d === undefined || d === null || (Array.isArray(d) && !d.length) || (typeof d === "object" && !Object.keys(d).length);
 
@@ -274,25 +269,8 @@ function lookedUpData(run: CaptureFile, args: Args): { id: number; why: string }
 }
 
 /** The recipe reads something out of this answer. */
-function resolves(r: Recipe, answer: Exchange["response"]): boolean {
-  const body = answer?.body;
-  if (!body) return false;
-  try {
-    const d = within(
-      () =>
-        extract(
-          { format: r.html ? "html" : r.embedded ? "embedded" : "json", ...r },
-          body,
-          undefined,
-          answer.contentType,
-        ),
-      DEADLINE.read,
-    );
-    return !empty(d);
-  } catch {
-    return false;
-  }
-}
+const resolves = (r: Recipe, answer: Exchange["response"]): boolean =>
+  !empty(recipeData({ format: r.html ? "html" : r.embedded ? "embedded" : "json", ...r }, answer));
 
 /** A name from the trigger's last word of path (`/search?q=` -> search), else get<FirstParam>. */
 function opName(trigger: string, args: Args): string {
@@ -363,13 +341,6 @@ const HOLE = /^\{(\w+)\}$/;
  * fragment (a hash route is another page of the app); placeholders kept.
  */
 function parts(url: string): [string, string][] | undefined {
-  const dec = (v: string) => {
-    try {
-      return decodeURIComponent(v);
-    } catch {
-      return v;
-    }
-  };
   try {
     const u = new URL(url);
     return [
@@ -377,7 +348,7 @@ function parts(url: string): [string, string][] | undefined {
       ...u.pathname
         .split("/")
         .filter(Boolean)
-        .map((v, i): [string, string] => [`path ${i}`, dec(v)]),
+        .map((v, i): [string, string] => [`path ${i}`, decode(v, false)]),
       ...[...u.searchParams]
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([k, v]): [string, string] => [`query ${k}`, v]),
@@ -386,7 +357,7 @@ function parts(url: string): [string, string][] | undefined {
         .slice(1)
         .split("/")
         .filter(Boolean)
-        .map((v, i): [string, string] => [`hash ${i}`, dec(v)]),
+        .map((v, i): [string, string] => [`hash ${i}`, decode(v, false)]),
     ];
   } catch {
     return undefined;
@@ -570,8 +541,8 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
   // One name is one site, as pull holds it (registry.ts) and the default name does (`defaultSiteName`):
   // an operation saved under a site on another registrable domain would be called as that site's.
   // An alias is no exception: it finds the site in a search, and never makes its domain a host the site's ops call.
-  const pageDomain = domainOf(input.trigger);
-  if (existing && domainOf(existing.baseUrl) !== pageDomain)
+  const pageDomain = siteOfUrl(input.trigger);
+  if (existing && siteOfUrl(existing.baseUrl) !== pageDomain)
     return {
       ok: false,
       class: "refused",
@@ -870,24 +841,7 @@ export async function learnSite(input: LearnSiteInput, o: LearnSiteOptions = {})
   // the user's answer, from run 1: page 1 of a list that pages
   const asked = exchange(paged?.page1 ?? chosen.request)!;
   const answered = input.responseFile ? answeredBy(c1.exchanges, asked) : asked;
-  const res = answered.response!;
-  let j: ReturnType<typeof judge>;
-  try {
-    j = within(
-      () =>
-        judge(added.operation, {
-          status: res.status,
-          headers: res.headers,
-          body: res.body ?? "",
-          url: answered.request.url,
-          truncated: res.truncated,
-        }),
-      DEADLINE.read,
-    );
-  } catch (e) {
-    if (!(e instanceof DeadlineExceeded)) throw e;
-    j = { class: "error", reason: `the answer was not read: ${e.message}` };
-  }
+  const j = judgeInTime(added.operation, observed(answered)!);
   if (j.class !== "ok" || empty(j.data))
     return fail(
       `the op was saved, but on run 1's answer it reads ${j.class === "ok" ? "no data" : `${j.class}: ${j.reason}`}`,

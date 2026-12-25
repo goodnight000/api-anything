@@ -83,7 +83,24 @@
             "jobs": "all:div.rounded-2xl:has(> div a[href^=\"/jobs/\"])",
             "jobUrls": "all:a[href^=\"/jobs/\"]@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "company": "text",
+            "companyUrl": "text",
+            "about": "text",
+            "companySize": "text",
+            "jobTitles": [
+              "text"
+            ],
+            "jobs": [
+              "text"
+            ],
+            "jobUrls": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -197,7 +214,24 @@
             "jobs": "all:div.rounded-2xl:has(> div a[href^=\"/jobs/\"])",
             "jobUrls": "all:a[href^=\"/jobs/\"]@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "company": "text",
+            "companyUrl": "text",
+            "about": "text",
+            "companySize": "text",
+            "jobTitles": [
+              "text"
+            ],
+            "jobs": [
+              "text"
+            ],
+            "jobUrls": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -287,6 +321,11 @@
         ],
         "embedded": {
           "regex": "seoLandingPageJobSearchResults\\([^)]*role[^)]*\\)\":([{])"
+        },
+        "sample": {
+          "jobs": 134,
+          "companies": 97,
+          "pages": 5
         }
       },
       "params": [
@@ -388,6 +427,23 @@
         ],
         "embedded": {
           "regex": "<script type=\"application/ld\\+json\">([{])"
+        },
+        "sample": {
+          "title": "text",
+          "company": "text",
+          "companyWebsite": "text",
+          "industry": "text",
+          "datePosted": "2026-12-21T00:00:00Z",
+          "employmentType": "text",
+          "places": [
+            "text"
+          ],
+          "salaryCurrency": "text",
+          "salaryMin": 170000,
+          "salaryMax": 250000,
+          "salaryPeriod": "text",
+          "benefits": "text",
+          "description": "text"
         }
       },
       "params": [
@@ -477,6 +533,25 @@
         ],
         "embedded": {
           "regex": "\"Startup:[0-9]+\":([{])"
+        },
+        "sample": {
+          "company": "text",
+          "name": "text",
+          "pitch": "text",
+          "product": "text",
+          "companySize": "text",
+          "totalRaisedUsd": 20000000,
+          "website": "text",
+          "domain": "text",
+          "linkedin": "text",
+          "hiring": true,
+          "openJobs": 10,
+          "jobsByRole": [
+            {}
+          ],
+          "highlights": [
+            "text"
+          ]
         }
       },
       "params": [

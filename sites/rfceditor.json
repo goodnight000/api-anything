@@ -45,7 +45,8 @@
       },
       "response": {
         "format": "html",
-        "contentType": "text/plain;charset=utf-8"
+        "contentType": "text/plain;charset=utf-8",
+        "sample": "text"
       },
       "params": [
         {
@@ -62,12 +63,16 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "number": "8446" },
+          "args": {
+            "number": "8446"
+          },
           "expect": "result",
           "purpose": "A second public RFC returns text."
         },
         {
-          "args": { "number": "99999999" },
+          "args": {
+            "number": "99999999"
+          },
           "expect": "input",
           "purpose": "A nonexistent RFC is not found."
         }

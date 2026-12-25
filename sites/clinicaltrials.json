@@ -4,12 +4,12 @@
   "baseUrl": "https://clinicaltrials.gov",
   "description": "Search the US registry of clinical studies by condition, treatment, place, status and phase, and read records, sites, outcomes and posted results.",
   "pace": {
-    "minIntervalMs": 1000
+    "burst": 40
   },
   "operations": [
     {
       "name": "searchStudies",
-      "description": "Search studies by condition, terms, intervention, location, sponsor, status, phase, type and results. Returns up to limit studies (at most 1000); countStudies gives the total.",
+      "description": "Search studies by condition, terms, intervention, location, sponsor, status, phase, type and results. Returns every match up to limit (at most 1000): fewer than limit back means that is all of them, with no need to count.",
       "request": {
         "method": "GET",
         "url": "https://clinicaltrials.gov/api/v2/studies?query.cond=%7Bcondition%7D&query.term=%7Bterm%7D&query.intr=%7Bintervention%7D&query.locn=%7Blocation%7D&query.spons=%7Bsponsor%7D&filter.overallStatus=%7Bstatus%7D&aggFilters=phase:%7Bphase%7D,studyType:%7BstudyType%7D,results:%7Bresults%7D&sort=%7Bsort%7D&pageSize=%7Blimit%7D&fields=NCTId,BriefTitle,Acronym,OverallStatus,Phase,StudyType,Condition,InterventionName,LeadSponsorName,EnrollmentCount,StartDate,PrimaryCompletionDate,CompletionDate,LastUpdatePostDate,HasResults",
@@ -109,7 +109,32 @@
           "studies[].protocolSection.identificationModule.nctId": "string",
           "studies[].protocolSection.identificationModule.briefTitle": "string",
           "studies[].protocolSection.statusModule.overallStatus": "string"
-        }
+        },
+        "sample": [
+          {
+            "nctId": "…03777852",
+            "title": "text",
+            "status": "text",
+            "phases": [
+              "…1"
+            ],
+            "studyType": "text",
+            "conditions": [
+              "text"
+            ],
+            "interventions": [
+              "…1"
+            ],
+            "sponsor": "text",
+            "enrollment": 110,
+            "startDate": "2019-07-01",
+            "primaryCompletionDate": "2021-02-28",
+            "completionDate": "2022-02-28",
+            "lastUpdated": "2019-04-16",
+            "hasResults": false,
+            "acronym": "P6 …"
+          }
+        ]
       },
       "params": [
         {
@@ -386,6 +411,9 @@
         ],
         "shape": {
           "totalCount": "number"
+        },
+        "sample": {
+          "total": 5552
         }
       },
       "params": [
@@ -570,6 +598,56 @@
           "protocolSection.identificationModule.nctId": "string",
           "protocolSection.identificationModule.briefTitle": "string",
           "protocolSection.statusModule.overallStatus": "string"
+        },
+        "sample": {
+          "nctId": "…01110954",
+          "title": "text",
+          "officialTitle": "text",
+          "status": "text",
+          "whyStopped": "text",
+          "phases": [
+            "…2"
+          ],
+          "studyType": "text",
+          "design": {
+            "allocation": "text",
+            "interventionModel": "text",
+            "primaryPurpose": "text",
+            "maskingInfo": {}
+          },
+          "conditions": [
+            "text"
+          ],
+          "interventions": [
+            "… L 506"
+          ],
+          "arms": [
+            {}
+          ],
+          "eligibility": "text",
+          "sex": "text",
+          "minimumAge": "18 Years",
+          "healthyVolunteers": false,
+          "enrollment": 8,
+          "sponsor": "text",
+          "startDate": "2010-05-31",
+          "primaryCompletionDate": "2012-07-19",
+          "completionDate": "2012-12-20",
+          "lastUpdated": "2017-04-04",
+          "primaryOutcomes": [
+            {}
+          ],
+          "secondaryOutcomes": [
+            {}
+          ],
+          "cities": [
+            "text"
+          ],
+          "countries": [
+            "text"
+          ],
+          "briefSummary": "text",
+          "hasResults": false
         }
       },
       "params": [
@@ -634,6 +712,15 @@
           "state",
           "zip",
           "country"
+        ],
+        "sample": [
+          {
+            "facility": "text",
+            "city": "text",
+            "state": "text",
+            "zip": "36207",
+            "country": "text"
+          }
         ]
       },
       "params": [
@@ -710,6 +797,29 @@
           "denominators=denoms",
           "values=classes",
           "analyses"
+        ],
+        "sample": [
+          {
+            "type": "text",
+            "title": "text",
+            "description": "text",
+            "timeFrame": "… week 68",
+            "statistic": "text",
+            "dispersion": "text",
+            "unit": "text",
+            "groups": [
+              {}
+            ],
+            "denominators": [
+              {}
+            ],
+            "values": [
+              {}
+            ],
+            "analyses": [
+              {}
+            ]
+          }
         ]
       },
       "params": [

@@ -50,7 +50,30 @@
             "dimensions": "all:.section-size-and-weight .techspecs-column",
             "battery": "all:.section-power-and-battery .techspecs-column"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "models": [
+              "… 18 …"
+            ],
+            "capacity": [
+              "text"
+            ],
+            "chip": [
+              "text"
+            ],
+            "display": [
+              "text"
+            ],
+            "dimensions": [
+              "text"
+            ],
+            "battery": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -131,7 +154,13 @@
             "name": ".product-tile-headline, [class*=\"ProductTile_headingArea__\"] h3",
             "url": ".product-tile-image-link, [class*=\"ProductTile_elevatedLink__\"]@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -219,6 +248,26 @@
         ],
         "embedded": {
           "regex": "<script type=\"application/ld\\+json\"[^>]*>(\\{\"@context\":\"http://schema.org\",\"@id\":[\\s\\S]*?)</script>"
+        },
+        "sample": {
+          "sourceType": "text",
+          "sourceIdentity": "text",
+          "sourceUrl": "text",
+          "storeCode": "R225",
+          "name": "text",
+          "telephone": "text",
+          "address": {
+            "streetAddress": "text",
+            "addressLocality": "text",
+            "addressRegion": "text",
+            "postalCode": "35243"
+          },
+          "regularOpeningHours": [
+            {}
+          ],
+          "specialOpeningHours": [
+            {}
+          ]
         }
       },
       "params": [
@@ -297,7 +346,13 @@
             "name": "",
             "url": "@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "store": "…5…"
+          }
+        ]
       },
       "params": [],
       "readOnly": true,

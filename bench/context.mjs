@@ -223,6 +223,11 @@ const diskTimes = sample(12, () => {
 });
 
 const avg = (xs) => round(xs.reduce((a, b) => a + b, 0) / (xs.length || 1));
+const times = (xs) => ({ runs: xs.length, p50: pct(xs, 0.5), p95: pct(xs, 0.95), avg: avg(xs) });
+const sizes = (key) => {
+  const xs = payload.map((p) => p[key]);
+  return { p50: pct(xs, 0.5), p95: pct(xs, 0.95), max: Math.max(...xs), avg: avg(xs) };
+};
 const report = {
   generatedAt: new Date().toISOString(),
   command: "node --import tsx bench/context.mjs",
@@ -244,54 +249,10 @@ const report = {
   },
   payload: {
     queries: payload.length,
-    contextChars: {
-      p50: pct(
-        payload.map((p) => p.contextChars),
-        0.5,
-      ),
-      p95: pct(
-        payload.map((p) => p.contextChars),
-        0.95,
-      ),
-      max: Math.max(...payload.map((p) => p.contextChars)),
-      avg: avg(payload.map((p) => p.contextChars)),
-    },
-    discoveryTextChars: {
-      p50: pct(
-        payload.map((p) => p.discoveryTextChars),
-        0.5,
-      ),
-      p95: pct(
-        payload.map((p) => p.discoveryTextChars),
-        0.95,
-      ),
-      max: Math.max(...payload.map((p) => p.discoveryTextChars)),
-      avg: avg(payload.map((p) => p.discoveryTextChars)),
-    },
-    discoveryChars: {
-      p50: pct(
-        payload.map((p) => p.discoveryChars),
-        0.5,
-      ),
-      p95: pct(
-        payload.map((p) => p.discoveryChars),
-        0.95,
-      ),
-      max: Math.max(...payload.map((p) => p.discoveryChars)),
-      avg: avg(payload.map((p) => p.discoveryChars)),
-    },
-    findSitesShapedChars: {
-      p50: pct(
-        payload.map((p) => p.baselineChars),
-        0.5,
-      ),
-      p95: pct(
-        payload.map((p) => p.baselineChars),
-        0.95,
-      ),
-      max: Math.max(...payload.map((p) => p.baselineChars)),
-      avg: avg(payload.map((p) => p.baselineChars)),
-    },
+    contextChars: sizes("contextChars"),
+    discoveryTextChars: sizes("discoveryTextChars"),
+    discoveryChars: sizes("discoveryChars"),
+    findSitesShapedChars: sizes("baselineChars"),
     fullCatalogChars: catalogJsonChars,
     examples: payload.slice(0, 5),
   },
@@ -301,20 +262,10 @@ const report = {
     savedPerQuestion: 1,
   },
   latencyMs: {
-    build: { runs: buildTimes.length, p50: pct(buildTimes, 0.5), p95: pct(buildTimes, 0.95), avg: avg(buildTimes) },
-    query: { runs: queryTimes.length, p50: pct(queryTimes, 0.5), p95: pct(queryTimes, 0.95), avg: avg(queryTimes) },
-    contextOf: {
-      runs: contextTimes.length,
-      p50: pct(contextTimes, 0.5),
-      p95: pct(contextTimes, 0.95),
-      avg: avg(contextTimes),
-    },
-    cachedDiskLoad: {
-      runs: diskTimes.length,
-      p50: pct(diskTimes, 0.5),
-      p95: pct(diskTimes, 0.95),
-      avg: avg(diskTimes),
-    },
+    build: times(buildTimes),
+    query: times(queryTimes),
+    contextOf: times(contextTimes),
+    cachedDiskLoad: times(diskTimes),
   },
   syntheticStats: graphStats(synthetic),
 };

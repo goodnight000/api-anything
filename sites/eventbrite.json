@@ -53,6 +53,22 @@
         ],
         "embedded": {
           "regex": "<script[^>]*type=\"application/ld\\+json\"[^>]*>\\s*(\\{\"@context\":\"https://schema.org\",\"@type\":\"[A-Za-z]*Event\"[\\s\\S]*?)</script>"
+        },
+        "sample": {
+          "name": "text",
+          "description": "text",
+          "url": "text",
+          "startDate": "2026-10-26T18:00:00-07:00",
+          "endDate": "2026-10-26T20:00:00-07:00",
+          "eventStatus": "text",
+          "venue": "text",
+          "address": {
+            "addressLocality": "text",
+            "addressRegion": "text",
+            "addressCountry": "text",
+            "streetAddress": "text"
+          },
+          "organizer": "text"
         }
       },
       "params": [
@@ -131,7 +147,17 @@
             "when": "a.event-card-link + p",
             "venue": "p.event-card__clamp-line--one"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "url": "text",
+            "eventId": "2004088997139",
+            "location": "text",
+            "when": "text",
+            "venue": "text"
+          }
+        ]
       },
       "params": [
         {

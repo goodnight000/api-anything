@@ -586,7 +586,7 @@ test("MCP list_operations gives each op a JSON Schema of its args: types, enum, 
     // the result fields an agent pages and confirms a write with are named where it reads them
     const { tools } = await s.client.listTools();
     const described = (n: string) => tools.find((t) => t.name === n)?.description ?? "";
-    assert.match(described("call_operation"), /nextPage\?, hasMore\?/);
+    assert.match(described("call_operation"), /nextPage is the next page.*hasMore false/);
     assert.match(described("call_write_operation"), /applied \(its readback found it\)/);
   } finally {
     await s.done();
@@ -1148,10 +1148,10 @@ test("MCP call_operation of an op the site lacks points at list_operations for t
     await s.start();
     const r = await s.tool("call_operation", { site: "hacker-news", op: "nope" });
     assert.equal(r.class, "input");
-    assert.deepEqual([r.nextCall.tool, r.nextCall.args], ["list_operations", { site: "hacker-news" }]);
-    const listed = await s.tool(r.nextCall.tool, r.nextCall.args);
-    assert.equal(listed.isError, false);
-    assert.equal(listed.site, "hacker-news");
+    assert.deepEqual([r.nextCall.tool, r.nextCall.args], ["list_operations", { sites: ["hacker-news"] }]);
+    const listed = await s.client.callTool({ name: r.nextCall.tool, arguments: r.nextCall.args });
+    assert.ok(!listed.isError);
+    assert.match((listed.content as { text: string }[])[0]!.text, /^api\["hacker-news"\]/);
   } finally {
     await s.done();
   }

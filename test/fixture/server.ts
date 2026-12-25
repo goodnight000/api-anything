@@ -66,6 +66,18 @@ export const LISTINGS = (): Listing[] => [
   { id: "c3", ref: "R-3", title: "Lamp", price: 20, url: "/l/c3", seller: { name: "Cy" } },
 ];
 
+const PLACES = ["New York, NY", "Paris, France", "Berlin, Germany", "London, UK", "Tokyo, Japan", "Dublin, Ireland"];
+/** A careers board as one answer: 900 jobs, whose pay is text and whose place is an object. A handful are engineers in London. */
+export const JOBS = Array.from({ length: 900 }, (_, i) => ({
+  id: 5000 + i,
+  title: ["Software Engineer", "Product Designer", "Account Executive", "ENGINEERING Manager", "Recruiter"][i % 5]!,
+  location: { name: PLACES[(i * 7) % 41] ?? "Remote" },
+  teams: [{ name: ["Core", "Web", "Sales"][i % 3]! }],
+  salary: `£${60 + ((i * 37) % 90)},${String((i * 13) % 1000).padStart(3, "0")}`,
+  posted_at: new Date(Date.UTC(2026, 10, 1) + i * 3_600_000).toISOString(),
+  url: `https://jobs.example/${5000 + i}`,
+}));
+
 /** A file's bytes for a name: a PDF's head, a mark to search for, a NUL and bytes that are no UTF-8. */
 export const FILE_BYTES = (name: string): Buffer =>
   Buffer.concat([
@@ -76,7 +88,11 @@ export const FILE_BYTES = (name: string): Buffer =>
 const APP_VERSION = "2026.09.27-a1b2c3";
 /** A public web-app bearer, the same for every visitor (X's pattern); the API refuses requests without it. */
 export const PUBLIC_BEARER = "Bearer AAAAAAAAAAAAAAAAAAAAAFixturePublicBearer0000";
-const id22 = () => randomBytes(16).toString("base64url"); // 22 url-safe chars
+/** 22 url-safe chars, one of them a digit: about 1 in 5,000 has none and reads as words, which a rescan takes for a name. */
+const id22 = (): string => {
+  const id = randomBytes(16).toString("base64url");
+  return /\d/.test(id) ? id : id22();
+};
 
 // The page JS. One bundle for every page, dispatching on location.pathname, like a real SPA entry.
 const appJs = (s: Fixture["state"]) => `(()=>{
@@ -1095,6 +1111,13 @@ document.getElementById("gql").onclick=()=>fetch("/api/gql",{method:"POST",heade
       });
     }
 
+    if (p === "/api/jobs") {
+      const page = u.searchParams.get("page");
+      if (!page) return json(res, 200, { company: "Acme", jobs: JOBS });
+      const half = JOBS.length / 2;
+      const jobs = page === "1" ? JOBS.slice(0, half) : JOBS.slice(half);
+      return json(res, 200, { jobs, next: page === "1" ? 2 : null, total: JOBS.length });
+    }
     if (p === "/api/listings" && req.method === "POST") {
       const added = { id: randomBytes(3).toString("hex"), ...(JSON.parse(body || "{}") as Omit<Listing, "id">) };
       listings.push(added);

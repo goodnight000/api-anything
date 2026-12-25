@@ -15,10 +15,11 @@ import openlibrary from "../../sites/openlibrary.json" with { type: "json" };
 import usgsEarthquakes from "../../sites/usgs-earthquakes.json" with { type: "json" };
 import wikipedia from "../../sites/wikipedia.json" with { type: "json" };
 import { judge } from "../../src/classify.js";
+import { holdsRef } from "../../src/codec.js";
 import { siteOf } from "../../src/domain.js";
 import type { CallResult } from "../../src/execute.js";
 import { capOutput } from "../../src/extract.js";
-import { buildRequest, decodeBody, holdsRef, REDIRECT, unknownArgs } from "../../src/http.js";
+import { buildRequest, decodeBody, exampleArgs, REDIRECT, readCapped, unknownArgs } from "../../src/http.js";
 import { type Operation, parseSite } from "../../src/spec.js";
 import { badAddress, vetShared } from "../../src/vet.js";
 import { networksOf } from "./auth.js";
@@ -47,25 +48,6 @@ const BUNDLED: Readonly<Record<string, unknown>> = {
   "nasa-images": nasaImages,
 };
 
-/** Each is a Worker var too (e.g. TRY_PER_MINUTE), to tighten one without a code change. */
-const DEFAULTS = {
-  perMinute: 10,
-  perDay: 100,
-  allPerDay: 5000,
-  timeoutMs: 8000,
-  maxBytes: 1_000_000,
-  cacheSeconds: 600,
-};
-const VARS: Record<keyof typeof DEFAULTS, string> = {
-  perMinute: "TRY_PER_MINUTE",
-  perDay: "TRY_PER_DAY",
-  allPerDay: "TRY_PER_DAY_ALL",
-  timeoutMs: "TRY_TIMEOUT_MS",
-  maxBytes: "TRY_MAX_BYTES",
-  cacheSeconds: "TRY_CACHE_SECONDS",
-};
-export type Limits = typeof DEFAULTS;
-
 const MAX_ARG = 500;
 const MAX_ARGS = 20;
 const MAX_REDIRECTS = 2;
@@ -84,25 +66,22 @@ export interface TryEnv {
 /** On only when the Worker var says so: registry/wrangler.jsonc sets it, and any other value turns it off. */
 export const tryEnabled = (env: TryEnv) => /^(1|true|on|yes)$/i.test(String(env.TRY_ENABLED ?? ""));
 
-export function limits(env: TryEnv): Limits {
-  const out = { ...DEFAULTS };
-  for (const k of Object.keys(VARS) as (keyof Limits)[]) {
-    const v = Number(env[VARS[k]]);
-    if (env[VARS[k]] !== undefined && Number.isFinite(v) && v > 0) out[k] = v;
-  }
-  return out;
+/** The Worker var `name` when it is a positive number, else `fallback`. */
+export function positive(env: TryEnv, name: string, fallback: number): number {
+  const v = Number(env[name]);
+  return env[name] !== undefined && Number.isFinite(v) && v > 0 ? v : fallback;
 }
 
-/** The op's published example args, defaults filled; undefined when a required param has neither. */
-export function exampleArgs(op: Operation): Record<string, unknown> | undefined {
-  const out: Record<string, unknown> = {};
-  for (const p of op.params) {
-    const v = p.example ?? p.default;
-    if (v !== undefined) out[p.name] = v;
-    else if (p.required) return undefined;
-  }
-  return out;
-}
+/** Each is a Worker var, to tighten one without a code change. */
+export const limits = (env: TryEnv) => ({
+  perMinute: positive(env, "TRY_PER_MINUTE", 10),
+  perDay: positive(env, "TRY_PER_DAY", 100),
+  allPerDay: positive(env, "TRY_PER_DAY_ALL", 5000),
+  timeoutMs: positive(env, "TRY_TIMEOUT_MS", 8000),
+  maxBytes: positive(env, "TRY_MAX_BYTES", 1_000_000),
+  cacheSeconds: positive(env, "TRY_CACHE_SECONDS", 600),
+});
+export type Limits = ReturnType<typeof limits>;
 
 const sameSite = (url: string, baseUrl: string) => {
   try {
@@ -265,35 +244,6 @@ export interface Upstream {
 
 export class TooBig extends Error {}
 export class OverCap extends Error {}
-
-/** A body read to its end; past `max` bytes the stream is cancelled and `over()` thrown. */
-export async function readCapped(
-  body: ReadableStream<Uint8Array> | null | undefined,
-  max: number,
-  over: () => Error,
-): Promise<Uint8Array<ArrayBuffer>> {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  const reader = body?.getReader();
-  for (;;) {
-    if (!reader) break;
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > max) {
-      await reader.cancel();
-      throw over();
-    }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const c of chunks) {
-    out.set(c, at);
-    at += c.byteLength;
-  }
-  return out;
-}
 
 /**
  * One GET of `url`, its redirects followed at most MAX_REDIRECTS times and only to `origins`, the whole

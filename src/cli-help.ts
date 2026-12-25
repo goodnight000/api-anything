@@ -139,8 +139,9 @@ export const HELP: Readonly<Record<string, string>> = {
   call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry] [--format csv|tsv|jsonl] [--out <file>] [--overwrite] [--trace]
        api-anything call <url> [k=v ...] [the same flags]
   With a page's address, calls the one read on this machine whose page it is, with the args it holds
-  (k=v adds to them or replaces them); resolved says which. When several reads share the page, or none
-  has it, nothing is called: it prints the candidates, as resolve does, and exits 1.
+  (k=v adds to them or replaces them); resolved says which. When several reads share the page the
+  likeliest is called, and resolved.also has the commands of the others. When none has it, or reads
+  of two sites do, nothing is called: it prints the candidates, as resolve does, and exits 1.
   Calls an operation: {ok, class, data, tier, healed?, heal?, ms, next?}; a failure also says retry
   (safe, after_wait, after_fix, no), retryAfterMs and nextCall, and a write says write (not_sent,
   not_applied, accepted, may_have_applied, applied: its readback found it). A paged read says
@@ -149,6 +150,17 @@ export const HELP: Readonly<Record<string, string>> = {
   what changed in its request in heal (undo: api-anything revert <site> <op>). --dry prints the
   request with credentials redacted.
   --json -         read the args object from stdin (at most 4 MiB); k=v args override its keys
+  --where <cond>   a read: only the items of its list that hold it (repeat it: all must hold):
+                     title~engineer     contains     title!~senior  does not contain
+                     city=London        is           city!=London   is not
+                     price<500  price<=500  posted>2026-12-01  rating>=4.5   numbers and ISO dates
+                     salary             has a value  !salary        has none
+                   'title~engineer|developer' is either, 'city|office~london' in either field. Quote it:
+                   the shell reads < > | ! and $. Text ignores case; $1,299.00 is a number. An item whose value is missing or cannot
+                   be compared matches none. filtered says how many matched of how many were read, and
+                   pageOnly that other pages were not searched
+  --sort <field>   order the items, -field for descending; those with no value come last
+  --limit <n>      the first n items after sorting; -n the last n
   --fields a,b     project each extracted item (pick paths, including name=path); not site args
   --max-chars n    data budget, 256 to 200000 JSON characters (default 20000)
   A cut answer has resultId, more and truncation: what was kept against the total and the cap, with
@@ -200,8 +212,8 @@ export const HELP: Readonly<Record<string, string>> = {
   description, args, command}, the closest first; run the command of the one you want. Reads only.
   Nothing is sent. An arg that looks like a credential is not printed, and redacted names it. Exit 1
   when no read has the address as its page.`,
-  batch: `api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--max-tier 1|2|3] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--files-dir <dir>]
-  Read JSONL {id?, site, op, args?} from a file or stdin (the default), at most 4 MiB.
+  batch: `api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200] [--where <cond>] [--sort <field>] [--max-tier 1|2|3] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--timeout <duration>] [--files-dir <dir>]
+  Read JSONL {id?, site, op, args?, view?} from a file or stdin (the default), at most 4 MiB.
   Write one JSONL {id, site, op, ...callResult} per line in input order. Missing ids are 1-based
   line numbers. A malformed line answers input without echoing its contents. Empty input is empty.
   Sequential by default; concurrency is across sites only, with the usual pacing and cool-downs.
@@ -209,15 +221,32 @@ export const HELP: Readonly<Record<string, string>> = {
   be installed (pull one first). Writes answer input: "writes are not batched". --max-age, --changes,
   --changes-only and --watch apply to every item, as for call, and --min-interval as it does there.
   --timeout sets the wait for each item's answer, as for call, and overrides API_ANYTHING_TIMEOUT_MS.
+  --where and --sort choose from every item's list, as for call; an item's view {where, sort, limit,
+  fields, maxChars} wins over them. --limit is the batch's own.
   --files-dir is where every item that answers a file saves it, as for call.
   Exit 0 if every item is ok, otherwise 1. Failures do not stop later items.`,
-  result: `api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n] [--format json|csv|tsv|jsonl] [--out <file>] [--overwrite]
+  result: `api-anything result <resultId> [--offset n] [--where <cond>] [--sort <field>] [--limit n] [--fields a,b] [--max-chars n] [--format json|csv|tsv|jsonl] [--out <file>] [--overwrite]
   Reads a kept answer locally, with no site request or spec change. offset is an item index.
-  Use the fields/maxChars/format in more to continue the same view. fields uses call's pick paths.
+  Use what is in more to continue the same view. --where, --sort, --limit and --fields are call's:
+  another filter of a kept answer needs no request.
   With --format json, data is a serialized-JSON fragment and offset counts characters: concatenate
   fragments and JSON.parse once complete. This recovers oversized single items and objects.
   --format csv, tsv or jsonl, or --out <file>, writes the whole kept answer's rows, as call does.
   Answers expire after 15 minutes, or sooner when 20 newer answers displace them.`,
+  run: `api-anything run <name> [k=v ...] [--json <object | ->] [--new [--key <field>]] [--out <file>] [--format csv|tsv|jsonl] [--overwrite]
+  Runs a program an agent kept (run_program with keep): the whole job again, with no agent.
+  k=v and --json are its input, over the input it was kept with (programs <name> shows it).
+  Prints {ok, data, log?}, or with --out (or --format) writes the rows, as call does.
+  --new       only the rows that no earlier --new run with the same input had; the first run has them
+              all (first: true). With --out nothing is written when there are none
+  --key       the field that tells one row from another; by default a row is new when anything in it is
+  It only reads, in a JavaScript engine of its own with no files, network or environment.
+  For a schedule, use cron or the Task Scheduler, for example every Monday at 9:
+    0 9 * * 1  api-anything run london-jobs --new --out ~/jobs.csv --overwrite
+  Exit 0 when the program ran, otherwise 1.`,
+  programs: `api-anything programs [<name>] [--remove]
+  The programs kept on this machine, with their input; with a name, that one and its code.
+  --remove deletes it.`,
   verify: `api-anything verify [site ...] [--user] [--strict]
   Calls every read operation with its stored example args and its checks, healing as needed (a stale
   mark does not hold a heal back here), and judges each case: pass, fail, or inconclusive (a challenge,
@@ -445,7 +474,8 @@ export const usage = (version: string) =>
   api-anything call <site> <op> [k=v ...] [--file name=@path] [--allow-writes]
   api-anything resolve <url> | call <url>
   api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200]
-  api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n] [--format csv|tsv|jsonl] [--out <file>]
+  api-anything result <resultId> [--offset n] [--where <cond>] [--fields a,b] [--max-chars n] [--format csv|tsv|jsonl] [--out <file>]
+  api-anything run <program> [k=v ...] [--new] [--out <file>] | programs [<name>] [--remove]
   api-anything inspect <captureId> [<requestId>]
   api-anything context "<words | domain | url>" [--budget n] [--site s]
   api-anything search <words|domain> | pull <site> | publish <site> [--yes]

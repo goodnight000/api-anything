@@ -3,11 +3,11 @@
  * and sharing remain CLI workflows. This module never installs specs or starts background work.
  */
 import { createHash } from "node:crypto";
-import { readdirSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { closeIdleBrowser } from "./browser.js";
-import { setAt, templateRefs } from "./codec.js";
+import { setAt, slotRefs } from "./codec.js";
 import { describeOperation, type OperationDescription } from "./describe.js";
 import { siteOf } from "./domain.js";
 import {
@@ -31,7 +31,7 @@ import { buildRequest, filledValues, unknownArgs, withDefaults } from "./http.js
 import { type ProfileCookies, profileSignedIn, readProfileCookies } from "./profile-state.js";
 import { callResultSchema, type JsonSchema, opDataSchema } from "./schema.js";
 import { captureLive, redact } from "./secrets.js";
-import { accountCookies, home, loadSession, placeholders, type Session, sessionFile } from "./session.js";
+import { accountCookies, home, jsonNames, loadSession, placeholders, type Session, sessionFile } from "./session.js";
 import type { Operation, Request, Site, Trigger } from "./spec.js";
 import { listResolved, loadSite, type Resolved, rememberedTier, siteNotes } from "./store.js";
 import type { StoredCookie } from "./types.js";
@@ -164,14 +164,7 @@ function hostnames(urls: string[]): string[] {
  */
 function loginDomains(): Set<string> {
   const domains = new Set<string>();
-  let files: string[] = [];
-  try {
-    files = readdirSync(join(home(), "sessions"));
-  } catch {
-    // no session saved yet
-  }
-  for (const file of files.filter((f) => f.endsWith(".json"))) {
-    const name = file.slice(0, -".json".length);
+  for (const name of jsonNames(join(home(), "sessions"))) {
     try {
       const login = sessionLogin(name);
       if (!login) continue;
@@ -362,7 +355,7 @@ function previewSession(op: Operation, effective: Session, stored: Session, bare
   } catch {
     return shown; // buildRequest reports the URL
   }
-  const refs = op.slots.flatMap((s) => [...(s.ref ? [s.ref] : []), ...(s.template ? templateRefs(s.template) : [])]);
+  const refs = op.slots.flatMap(slotRefs);
   const named = (kind: string) =>
     new Set(refs.flatMap((ref) => (ref.startsWith(`${kind}:`) ? [ref.slice(kind.length + 1)] : [])));
   const absent = tier === 3 ? [...named("session")].filter((name) => !Object.hasOwn(stored.values, name)) : [];

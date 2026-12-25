@@ -6,13 +6,10 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import {
   appendFileSync,
   chmodSync,
-  closeSync,
   existsSync,
   linkSync,
-  openSync,
   readdirSync,
   readFileSync,
-  readSync,
   rmSync,
   type Stats,
   statSync,
@@ -25,6 +22,7 @@ import { MAX_RETRY_AFTER_MS, pickedShape, shapeKey } from "./classify.js";
 import { fillSlotTemplate, type Leaf, setAt, type WalkNotes, walk } from "./codec.js";
 import { outputOf } from "./describe.js";
 import { LockBusy } from "./lock.js";
+import { head } from "./seal.js";
 import {
   besideHoles,
   besideOrigins,
@@ -41,7 +39,17 @@ import {
   scanSecrets,
   signInFills,
 } from "./secrets.js";
-import { corruptFile, ensureDir, home, loadSession, readJson, safeName, withLock, writePrivate } from "./session.js";
+import {
+  corruptFile,
+  ensureDir,
+  home,
+  isSafe,
+  loadSession,
+  readJson,
+  safeName,
+  withLock,
+  writePrivate,
+} from "./session.js";
 import { MAX_PER_HOUR, type Operation, parseSite, type Site } from "./spec.js";
 import { vetShared } from "./vet.js";
 
@@ -245,13 +253,14 @@ export function listResolved(directory = bundledDir()): ListedSite[] {
   });
 }
 
-const isSafe = (name: string) => {
+/** The site's spec, or undefined when it is missing or does not load; the commands that need one say why it does not. */
+export function specOf(name: string): Site | undefined {
   try {
-    return safeName(name) === name;
+    return loadSite(name)?.site;
   } catch {
-    return false;
+    return undefined;
   }
-};
+}
 
 /** Writes the user copy; a healed bundled spec becomes a user spec this way. */
 export function saveSite(site: Site): string {
@@ -329,7 +338,7 @@ const stateFile = () => join(home(), "state.json");
 const key = (site: string, op: string) => `${site}/${op}`;
 
 /** A file's JSON, or `fallback` when it is missing, unreadable or corrupt: a hint's file, never an answer's. */
-function readHint<T>(file: string, fallback: T): T {
+export function readHint<T>(file: string, fallback: T): T {
   try {
     return readJson<T>(file, fallback);
   } catch {
@@ -638,11 +647,14 @@ export function recordPushed(site: string, print: string, now = Date.now()): voi
 
 const paceFile = () => join(home(), "pace.json");
 const ownSlots = new Map<string, number>();
-/** A gap between two sends is the interval ± this share of it: an exact period is a robot's. */
+/** A gap between two sends is the interval and up to this share more: never less than a site asks for, and no exact period. */
 export const PACE_JITTER = 0.3;
 
-/** How many signed-out reads of a site may go at once before the interval spaces them (`pace`'s `burst`). */
-export const BURST = 5;
+/**
+ * How many signed-out reads of a site may go at once before the interval spaces them (`pace`'s `burst`): fewer
+ * than one page of most sites sends. A spec's `pace.burst` takes its place.
+ */
+export const BURST = 20;
 
 const sendsFile = () => join(home(), "sends.json");
 const ownSends = new Map<string, number[]>();
@@ -663,15 +675,15 @@ export class SendSlotBusy extends LockBusy {}
 
 /**
  * Reserve the next moment a request may go to `site`, and move the site's slot on by the interval
- * ±`PACE_JITTER`. Under a `budget` the same step checks it (throwing `BudgetSpent`, reserving
+ * and up to `PACE_JITTER` of it more. Under a `budget` the same step checks it (throwing `BudgetSpent`, reserving
  * nothing) and counts the send when the budget caps the hour, so two callers can never both take the
  * last request of an hour. The slots are kept in pace.json and the counts in sends.json, both under
  * pace.json's lock, so separate processes (a CLI loop, agents in parallel) queue up too; a home that
  * cannot be written paces and counts this process only. A lock another process kept for the whole
  * wait throws `SendSlotBusy`, reserving nothing: counting this process alone there would let both send.
  *
- * With `burst`, `BURST` sends in a row wait for nothing. `<site> burst` is when the site's sends so far
- * would have ended at one per interval, and a burst may run ahead of that by the rest of its `BURST`, so
+ * With `burst`, that many sends in a row wait for nothing. `<site> burst` is when the site's sends so far
+ * would have ended at one per interval, and a burst may run ahead of that by the rest of its size, so
  * the rate over time stays one per interval. Every send moves both on. One without `burst` waits for the
  * slot alone, never for the burst's debt, and a burst never moves a slot another send reserved back.
  */
@@ -680,16 +692,16 @@ export function reserveSend(
   intervalMs: number,
   now = Date.now(),
   budget?: SendBudget,
-  burst = false,
+  burst = 0,
 ): number {
-  const gap = Math.round(intervalMs * (1 - PACE_JITTER + Math.random() * 2 * PACE_JITTER));
+  const gap = Math.round(intervalMs * (1 + Math.random() * PACE_JITTER));
   const debt = `${site} burst`; // no site's name holds a space (`safeName`)
   const t = (slots: Record<string, unknown>, k: string) => (typeof slots[k] === "number" ? slots[k] : 0);
-  const free = (slots: Record<string, unknown>) => (burst ? t(slots, debt) - (BURST - 1) * intervalMs : t(slots, site));
+  const free = (slots: Record<string, unknown>) => (burst ? t(slots, debt) - (burst - 1) * intervalMs : t(slots, site));
   const move = (slots: Record<string, unknown>, at: number) => {
     const from = Math.max(at, t(slots, debt));
     // the interval as it is while a burst lasts, so jitter never makes it a send longer or shorter
-    slots[debt] = from + (burst && from - at <= (BURST - 2) * intervalMs ? intervalMs : gap);
+    slots[debt] = from + (burst && from - at <= (burst - 2) * intervalMs ? intervalMs : gap);
     slots[site] = Math.max(at + gap, t(slots, site));
   };
   const take = (slotOf: number, sent: number[]) => {
@@ -953,20 +965,13 @@ const parseCalls = (text: string): CallRecord[] =>
 
 /** When the log's first line was written: a few bytes read, so each append can afford to ask. */
 function oldestCall(file: string): number | undefined {
-  const fd = openSync(file, "r");
-  try {
-    const buf = Buffer.alloc(80);
-    const n = readSync(fd, buf, 0, buf.length, 0);
-    const at = /"at":"([^"]+)"/.exec(buf.toString("utf8", 0, n))?.[1];
-    return at ? Date.parse(at) : undefined;
-  } finally {
-    closeSync(fd);
-  }
+  const at = /"at":"([^"]+)"/.exec(head(file, 80))?.[1];
+  return at ? Date.parse(at) : undefined;
 }
 
 /**
  * Append one call. The file is rewritten only when it outgrows its cap or its first line is a day past
- * the week kept, so a call pays for one short append. Never throws: the log is a hint, never the answer.
+ * the 30 days kept, so a call pays for one short append. Never throws: the log is a hint, never the answer.
  */
 export function appendCall(entry: CallEntry, now = Date.now()): void {
   const file = callsFile();
@@ -979,7 +984,7 @@ export function appendCall(entry: CallEntry, now = Date.now()): void {
       let kept = parseCalls(readFileSync(file, "utf8"))
         .filter((c) => now - Date.parse(c.at) < KEEP_CALLS_MS)
         .map((c) => `${JSON.stringify(c)}\n`);
-      // still over the cap within the week: the newest half stays, so the next rewrite is far off
+      // still over the cap: the newest half stays, so the next rewrite is far off
       if (kept.join("").length > MAX_CALLS_BYTES) kept = kept.slice(-Math.floor(kept.length / 2));
       writePrivate(file, kept.join(""));
     });

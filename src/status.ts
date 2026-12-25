@@ -3,15 +3,14 @@
  * marks, cool-downs and remembered tiers, the heal log, verify's record, the write ledger and the
  * call log. Each problem carries the step to take, phrased as a call's `next` is.
  */
-import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { askWindow, userSessions } from "./attach.js";
-import { loadRecord, type Outcome, opHash } from "./checks.js";
+import { loadRecord, type Outcome, opHash, verdict } from "./checks.js";
 import { settingsFix, settingsProblem } from "./identity.js";
 import { strayLogin } from "./login.js";
 import { meansOf, nextStep, type ReviewCategory } from "./review.js";
 import { plaintextFiles, plaintextSessions, SealError, type Sealing, sealing } from "./seal.js";
-import { home } from "./session.js";
+import { home, jsonNames } from "./session.js";
 import { type SessionProblem, sessionProblems } from "./sessions.js";
 import type { Operation, Site } from "./spec.js";
 import { median } from "./stats.js";
@@ -21,8 +20,8 @@ import {
   type HealRecord,
   loadCalls,
   loadHeals,
-  loadSite,
   loadWrites,
+  specOf,
   staleList,
   tierList,
   userSitesDir,
@@ -203,12 +202,6 @@ function stepFor(
   }
 }
 
-// as verify's exit code and search's local evidence read it: one case that tested nothing is no pass
-function verdict(results: { outcome: Outcome }[]): Outcome {
-  if (results.some((r) => r.outcome === "fail")) return "fail";
-  return results.length && results.every((r) => r.outcome === "pass") ? "pass" : "inconclusive";
-}
-
 /**
  * The local records status reads, each file read once and grouped by site: a status of every site
  * would otherwise read the call log once per site.
@@ -266,24 +259,11 @@ function sitesWithState(r: Records): string[] {
   const names = new Set<string>();
   for (const x of [...r.stale, ...r.tiers, ...r.cools, ...r.heals, ...r.calls]) names.add(x.site);
   for (const w of r.writes) names.add(w.site);
-  try {
-    for (const f of readdirSync(join(home(), "checks"))) if (f.endsWith(".json")) names.add(f.slice(0, -5));
-  } catch {
-    // no verify has run
-  }
+  for (const name of jsonNames(join(home(), "checks"))) names.add(name);
   // a site whose upload the registry held for review: the user's own specs only
-  try {
-    for (const f of readdirSync(userSitesDir())) {
-      if (!f.endsWith(".json") || names.has(f.slice(0, -5))) continue;
-      try {
-        if (loadSite(f.slice(0, -5))?.site.operations.some((o) => o.version?.status === "review"))
-          names.add(f.slice(0, -5));
-      } catch {
-        // a spec that does not load has nothing to say here
-      }
-    }
-  } catch {
-    // no spec of the user's own
+  for (const name of jsonNames(userSitesDir())) {
+    if (names.has(name)) continue;
+    if (specOf(name)?.operations.some((o) => o.version?.status === "review")) names.add(name);
   }
   return [...names].sort();
 }
@@ -295,15 +275,10 @@ function siteStatus(
   named: boolean,
   local: SiteRecords,
 ): { status: SiteStatus; problems: Problem[] } {
-  let ops: Operation[] = [];
-  let shared: Site["shared"];
-  try {
-    const spec = loadSite(name)?.site;
-    ops = spec?.operations ?? [];
-    shared = spec?.shared;
-  } catch {
-    // a spec that does not load still has its local records
-  }
+  // a spec that does not load still has its local records
+  const spec = specOf(name);
+  const ops = spec?.operations ?? [];
+  const shared = spec?.shared;
   const byName = new Map(ops.map((o) => [o.name, o]));
   const problems: Problem[] = [];
   const problem = (p: Omit<Problem, "site">) => problems.push({ site: name, ...p });

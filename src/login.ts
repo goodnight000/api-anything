@@ -40,7 +40,7 @@ import {
   withLock,
 } from "./session.js";
 import { cookiesPrint } from "./snapshots.js";
-import { alreadyPushed, clearCoolDown, clearRecoveryHold, listSites, loadSite, recordPushed } from "./store.js";
+import { alreadyPushed, clearCoolDown, clearRecoveryHold, listSites, loadSite, recordPushed, specOf } from "./store.js";
 import type { StoredCookie } from "./types.js";
 
 /** The known site whose baseUrl is on this host (www. or not). */
@@ -583,6 +583,22 @@ export function windowAnswer(site: string, w: Extract<WindowLogin, { ok: true }>
   };
 }
 
+/** What a login by import answers, over MCP and on the CLI alike. The CLI adds the browser's signed-in account. */
+export function importAnswer(site: string, url: string, r: Imported) {
+  const warning = importWarning(url, r);
+  return {
+    ok: true as const,
+    site,
+    source: r.source,
+    ...(r.source !== "file" ? { profile: `${r.browser}/${r.profile}` } : {}),
+    ...(r.name ? { profileName: r.name } : {}),
+    cookies: cookieNames(r.cookies),
+    loggedIn: r.signedIn,
+    renewed: r.renewed,
+    ...(warning ? { warning } : {}),
+  };
+}
+
 /**
  * What `login --window` answers with API_ANYTHING_CDP_SESSIONS=user, over MCP and on the CLI alike:
  * nothing was opened. The user's own specs run in the attached browser's own context, so they sign
@@ -692,16 +708,11 @@ export const windowRetry = (site: string, how: string) =>
 function logoutTarget(target: string): { site: string; domain?: string; origins?: string[] } {
   if (/^[a-z0-9][a-z0-9._-]*$/i.test(target)) {
     const name = safeName(target);
-    let baseUrl: string | undefined;
+    // a corrupt spec must not prevent logging out a domain-named site
+    const spec = specOf(name);
+    const baseUrl = spec?.baseUrl;
     // where the spec's pages are: a token they store is kept per origin, port included
-    let origins: string[] = [];
-    try {
-      const spec = loadSite(name)?.site;
-      baseUrl = spec?.baseUrl;
-      origins = spec ? [spec.baseUrl, ...spec.operations.flatMap((o) => [o.trigger.url, o.request.url])] : [];
-    } catch {
-      // A corrupt spec must not prevent logging out a domain-named site.
-    }
+    const origins = spec ? [spec.baseUrl, ...spec.operations.flatMap((o) => [o.trigger.url, o.request.url])] : [];
     if (baseUrl || existsSync(sessionFile(name))) {
       let host: string | undefined;
       try {

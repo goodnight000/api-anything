@@ -200,7 +200,32 @@
           "github=github_url",
           "founders=founders[*].full_name",
           "founderTitles=founders[*].title"
-        ]
+        ],
+        "sample": {
+          "slug": "text",
+          "name": "text",
+          "oneLiner": "text",
+          "description": "text",
+          "batch": "… 2009",
+          "status": "text",
+          "yearFounded": 2008,
+          "teamSize": 6132,
+          "location": "text",
+          "country": "text",
+          "website": "text",
+          "tags": [
+            "text"
+          ],
+          "linkedin": "text",
+          "crunchbase": "text",
+          "github": null,
+          "founders": [
+            "text"
+          ],
+          "founderTitles": [
+            "text"
+          ]
+        }
       },
       "params": [
         {
@@ -283,6 +308,13 @@
           "title",
           "url",
           "date"
+        ],
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "date": "Oct 23, 2026"
+          }
         ]
       },
       "params": [
@@ -387,6 +419,27 @@
           "skills",
           "postedAgo=createdAt",
           "company=companyUrl~/companies/([^/?#]+)"
+        ],
+        "sample": [
+          {
+            "jobId": 131090,
+            "title": "text",
+            "job": "text",
+            "batch": "W19",
+            "location": "text",
+            "type": "text",
+            "role": "text",
+            "specialty": "text",
+            "salary": "text",
+            "equity": null,
+            "experience": "3+ years",
+            "visa": "text",
+            "skills": [
+              "text"
+            ],
+            "postedAgo": "9 days",
+            "company": "text"
+          }
         ]
       },
       "params": [
@@ -494,6 +547,30 @@
           "skills",
           "postedAgo=createdAt",
           "companyActiveAgo=lastActive"
+        ],
+        "sample": [
+          {
+            "jobId": 77323,
+            "title": "text",
+            "job": "text",
+            "company": "text",
+            "companyName": "text",
+            "batch": "S22",
+            "companyOneLiner": "text",
+            "location": "text",
+            "type": "text",
+            "role": "text",
+            "specialty": "text",
+            "salary": "$120K - $160K",
+            "equity": null,
+            "experience": "3+ years",
+            "visa": "text",
+            "skills": [
+              "text"
+            ],
+            "postedAgo": "… 1 year",
+            "companyActiveAgo": "text"
+          }
         ]
       },
       "params": [
@@ -611,6 +688,28 @@
           "skills",
           "postedAgo=createdAt",
           "companyActiveAgo=lastActive"
+        ],
+        "sample": [
+          {
+            "jobId": 132841,
+            "title": "text",
+            "job": "text",
+            "company": "text",
+            "companyName": "text",
+            "batch": "S21",
+            "companyOneLiner": "text",
+            "location": "text",
+            "type": "text",
+            "role": "text",
+            "specialty": "text",
+            "salary": "$150K - $220K",
+            "equity": null,
+            "experience": "5+ years",
+            "visa": "text",
+            "skills": [],
+            "postedAgo": "… 11 hours",
+            "companyActiveAgo": null
+          }
         ]
       },
       "params": [
@@ -715,7 +814,28 @@
           "postedAgo=createdAt",
           "companyActiveAgo=lastActive",
           "description"
-        ]
+        ],
+        "sample": {
+          "jobId": 126107,
+          "title": "text",
+          "companyName": "text",
+          "batch": "W19",
+          "companyOneLiner": "text",
+          "location": "text",
+          "type": "text",
+          "role": "text",
+          "specialty": "text",
+          "salary": "text",
+          "equity": null,
+          "experience": "3+ years",
+          "visa": "text",
+          "skills": [
+            "text"
+          ],
+          "postedAgo": "25 days",
+          "companyActiveAgo": "text",
+          "description": "text"
+        }
       },
       "params": [
         {

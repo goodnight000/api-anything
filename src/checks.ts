@@ -6,13 +6,23 @@
  */
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { asText, templateRefs } from "./codec.js";
+import { asText, slotRefs } from "./codec.js";
 import { DeadlineExceeded, withinArgs } from "./deadline.js";
 import { type CallOptions, type CallResult, call } from "./execute.js";
-import { buildRequest } from "./http.js";
+import { isEmpty } from "./extract.js";
+import { buildRequest, exampleArgs } from "./http.js";
 import type { Evidence } from "./registry-api.js";
 import { isCredential, REDACTED, redact } from "./secrets.js";
-import { cookieValue, home, loadSession, loggedIn, readJson, type Session, safeName, writePrivate } from "./session.js";
+import {
+  cookieValue,
+  home,
+  loggedIn,
+  readJson,
+  type Session,
+  safeName,
+  sessionOrNone,
+  writePrivate,
+} from "./session.js";
 import { type Check, type Operation, OperationSchema, type Site } from "./spec.js";
 import { loadSite, loadWrites, unconfirmedWrite, updateSite } from "./store.js";
 
@@ -64,13 +74,6 @@ export function opHash(op: Operation): string {
   return createHash("sha256").update(JSON.stringify(rest)).digest("hex").slice(0, 16);
 }
 
-const isEmpty = (d: unknown) =>
-  d === undefined ||
-  d === null ||
-  d === "" ||
-  (Array.isArray(d) && !d.length) ||
-  (typeof d === "object" && !Array.isArray(d) && !Object.keys(d as object).length);
-
 /**
  * A challenge, a sign-in page, the site's cookie-consent step, a rate limit or a server that failed or
  * could not be reached says nothing about the op: inconclusive, counted neither way.
@@ -80,18 +83,6 @@ export function judgeCase(expect: Check["expect"], r: CallResult): { outcome: Ou
   if (!r.ok && (r.class === "blocked" || r.class === "auth" || r.class === "rate" || r.server || r.wall))
     return { outcome: "inconclusive", got };
   return { outcome: got === expect ? "pass" : "fail", got };
-}
-
-/** The op's stored example args, defaults filled; undefined when a required param has neither. */
-function exampleArgs(op: Operation): Record<string, unknown> | undefined {
-  const out: Record<string, unknown> = {};
-  for (const p of op.params) {
-    if (p.type === "file") continue;
-    const v = p.example ?? p.default;
-    if (v !== undefined) out[p.name] = v;
-    else if (p.required) return undefined;
-  }
-  return out;
 }
 
 /**
@@ -299,14 +290,6 @@ function dated(prev: OpRecord | undefined, results: CaseResult[], at: string): C
 
 const failing = (rec: OpRecord | undefined) => !!rec?.results.some((r) => r.outcome === "fail");
 
-const sessionOrNone = (site: string): Session | undefined => {
-  try {
-    return loadSession(site);
-  } catch {
-    return undefined;
-  }
-};
-
 /**
  * A read learned signed in, with no login on record for the site (no login saved a source, and the
  * jar holds no live login cookie): a call would answer auth without a re-import to fall back on.
@@ -324,12 +307,7 @@ function preflight(site: Site, op: Operation, s: Session | undefined, readback: 
   const session = s ?? { cookies: [], values: {} };
   const problems: string[] = [];
   const nexts: string[] = [];
-  const refs = new Set(
-    op.slots.flatMap((sl) => [
-      ...(sl.ref ? [sl.ref] : []),
-      ...(sl.template !== undefined ? templateRefs(sl.template) : []),
-    ]),
-  );
+  const refs = new Set(op.slots.flatMap(slotRefs));
   const host = new URL(op.request.url).hostname.toLowerCase();
   for (const ref of refs) {
     const key = ref.slice(ref.indexOf(":") + 1);
@@ -346,7 +324,8 @@ function preflight(site: Site, op: Operation, s: Session | undefined, readback: 
       }
     }
   }
-  const example = exampleArgs(op);
+  // a file param never has an example: a stand-in file is sent for it below
+  const example = exampleArgs({ params: op.params.filter((p) => p.type !== "file") });
   let builds = false;
   if (!example) {
     const missing = op.params.filter(
@@ -397,12 +376,16 @@ function preflight(site: Site, op: Operation, s: Session | undefined, readback: 
   };
 }
 
+/** What an op's cases say together, as verify's exit code reads them: one that tested nothing is no pass. */
+export function verdict(results: { outcome: Outcome }[]): Outcome {
+  if (results.some((r) => r.outcome === "fail")) return "fail";
+  return results.length && results.every((r) => r.outcome === "pass") ? "pass" : "inconclusive";
+}
+
 /** How a read's own cases did in this run, for the write it is the readback of. */
 function readbackOutcome(run: Run | undefined): ReadbackOutcome {
   if (!run) return "not run";
-  if ("skipped" in run) return "skipped";
-  if (run.results.some((r) => r.outcome === "fail")) return "fail";
-  return run.results.every((r) => r.outcome === "pass") ? "pass" : "inconclusive";
+  return "skipped" in run ? "skipped" : verdict(run.results);
 }
 
 /**

@@ -25,8 +25,12 @@ is a common problem with Node from nvm or Homebrew. Print an entry with absolute
 npx -y api-anything mcp --print-config
 ```
 
-It prints a Cursor/Claude Desktop JSON entry, plus add commands for Claude Code, Codex, Gemini CLI and
-VS Code. The JSON entry works as is for the clients below that use `mcpServers`.
+It prints a Cursor/Claude Desktop JSON entry, the `mcp_servers` entry for Hermes, and add commands for
+Claude Code, Codex, Gemini CLI and VS Code. The JSON entry works as is for the clients below that use
+`mcpServers`. Flags you pass (`--allow-writes`, `--sites goodreads`) go into the entry, and so do
+`API_ANYTHING_HOME` and `API_ANYTHING_BROWSER` when you have them set.
+
+After `npm install -g api-anything`, the command is `api-anything mcp`, without `npx -y`.
 
 ## Claude Code
 
