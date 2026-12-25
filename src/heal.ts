@@ -33,7 +33,7 @@ import {
   getAt,
   type Step,
   setAt,
-  templateRefs,
+  slotRefs,
   type WalkNotes,
   walk,
   withoutMultipartFileData,
@@ -496,13 +496,7 @@ function sessionValuesOf(op: Operation, e: Exchange): Record<string, string> {
   const out: Record<string, string> = {};
   for (const s of op.slots) {
     // a session ref's own leaf, or a session hole in a param's templated leaf
-    const refs = (
-      s.template !== undefined
-        ? [...new Set([...(s.ref ? [s.ref] : []), ...templateRefs(s.template)])]
-        : s.ref
-          ? [s.ref]
-          : []
-    ).filter((r) => r.startsWith("session:"));
+    const refs = [...new Set(slotRefs(s))].filter((r) => r.startsWith("session:"));
     if (!refs.length) continue;
     let v: unknown;
     try {

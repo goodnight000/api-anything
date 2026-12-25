@@ -704,7 +704,7 @@ export function nextHop(
   // The slots that hold a cookie:/session: value, by the layer their path starts in ("header:x-csrf", "form[1]:tok").
   const held = op.slots.filter(holdsRef).map((s) => ({
     s,
-    refs: [...(s.ref ? [s.ref] : []), ...templateRefs(s.template ?? "")],
+    refs: slotRefs(s),
     layer: /^[a-z]+/.exec(s.at[0]!)?.[0],
   }));
   const secret = new Set(["authorization", "cookie"]);
@@ -779,7 +779,7 @@ export function refuseCleartextHop(url: string, carries: boolean, status: number
 /** Whether a request of `op` built from `session` holds one of its values: a `cookie:` or `session:` ref that resolves. */
 export function carriesSessionRefs(op: Operation, session: Session): boolean {
   const held = session.cookies.length > 0 || Object.keys(session.values ?? {}).length > 0;
-  return held && op.slots.some((s) => s.ref || (s.template !== undefined && templateRefs(s.template).length > 0));
+  return held && op.slots.some(holdsRef);
 }
 
 /** A connection that ended before any answer: undici's own word for it, or the system's. */

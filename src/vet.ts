@@ -4,7 +4,7 @@
  * go, the pages a browser holding the user's sessions opens, and whether an op writes.
  */
 import { parse } from "tldts";
-import { templateRefs, type WalkNotes, walk } from "./codec.js";
+import { slotRefs, type WalkNotes, walk } from "./codec.js";
 import { siteOf } from "./domain.js";
 import { fieldSelector, parsePath, pickName, returnedFields, splitRegex } from "./extract.js";
 import { linkProblems } from "./links.js";
@@ -1004,7 +1004,7 @@ export function vetShared(site: Site, notes?: string): Vetted {
     const cookieRefs = [
       ...new Set(
         [...op.slots, ...op.slots.flatMap((s) => s.from?.slots ?? [])].flatMap((s) =>
-          [s.ref, ...templateRefs(s.template ?? "")].filter((r): r is string => !!r?.startsWith("cookie:")),
+          slotRefs(s).filter((r) => r.startsWith("cookie:")),
         ),
       ),
     ];
