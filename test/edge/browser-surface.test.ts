@@ -240,6 +240,9 @@ describe("runTrigger on awkward pages", { skip: noChrome }, () => {
     const r = await runTrigger({ url: `${fx.url}/beacon-page?name=bea`, profileDir: prof });
     assert.ok(data(r, "bea"));
     assert.equal(r.wait?.ended, "quiet", "the beacons held the run up");
+    // one every 150 ms: 40 are the 6 s it may take from the first on
+    const sat = r.exchanges.filter((e) => e.request.url.endsWith("/api/beacon")).length;
+    assert.ok(sat < 40, `the run sat through ${sat} beacons`);
   });
 
   test("a page that does not load is said to be unreachable, not a page that sent nothing", async () => {
