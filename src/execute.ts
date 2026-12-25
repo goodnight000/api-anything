@@ -1047,7 +1047,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
         minIntervalMs: ctx.opts.minIntervalMs,
         burst: nobodys(op, session, ctx.loginCookies) ? ctx.burst : 0,
         afterWait: ctx.afterWait,
-        // tiers 2 and 3 are the browser's, out of this guard's reach
+        // tier 2 asks the same below; at tier 3 the page sends, out of this guard's reach
         publicOnly: guarded,
         gen: ctx.gen,
         budget: ctx.budget,

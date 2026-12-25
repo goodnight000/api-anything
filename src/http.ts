@@ -139,8 +139,8 @@ export interface SendOptions {
   /**
    * someone else's spec, or a candidate verified in the background: the request and every redirect hop
    * must be https to a public host (`badAddress`) that resolves to no loopback, private, link-local,
-   * CGNAT or unique-local address (`publicAddress`). Tiers 2 and 3 are the browser's, which this does
-   * not reach.
+   * CGNAT or unique-local address (`publicAddress`). Tier 2 asks the same before its page fetches
+   * (execute.ts); at tier 3 the page sends, which nothing here reaches.
    */
   publicOnly?: boolean;
   /** the call's seed for its gen slots (`buildRequest`) */
@@ -820,11 +820,8 @@ export async function send(
   if (await pace(opts.site, opts.minIntervalMs, opts.budget, opts.burst)) opts.afterWait?.();
   const timeoutMs = opts.timeoutMs ?? 30_000;
   const signal = AbortSignal.timeout(timeoutMs);
-  let hop: RequestWithFileBody = {
-    ...req,
-    body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body,
-    ...(req.method === "GET" || req.method === "HEAD" ? { bodyBytes: undefined } : {}),
-  };
+  const bodiless = req.method === "GET" || req.method === "HEAD";
+  let hop: RequestWithFileBody = { ...req, ...(bodiless ? { body: undefined, bodyBytes: undefined } : {}) };
   const t0 = performance.now();
   // Cookies set along the way (a consent or session bootstrap hop) ride on the next hop, as in a browser.
   let jar = session.cookies;
@@ -1086,7 +1083,7 @@ async function readStream(res: Response, budgetMs: number): Promise<{ raw: Uint8
         if (head?.byteLength) {
           if (wireZstd) throw brokenZstd(CUT_FRAME);
           keep({ bytes: head });
-        } else if (zstd && !keep(await zstd.end())) cut = "bytes";
+        } else zstd?.end();
         break;
       }
       if (!keep(await take(got.value))) {
@@ -1314,12 +1311,10 @@ function zstdFrames(make: () => Transform, cap: number) {
   };
   return {
     write,
-    end: async (): Promise<{ bytes: Uint8Array; over: boolean }> => {
-      if (!split.done) {
-        current?.close();
-        throw brokenZstd(CUT_FRAME);
-      }
-      return { bytes: new Uint8Array(0), over: false };
+    end: (): void => {
+      if (split.done) return;
+      current?.close();
+      throw brokenZstd(CUT_FRAME);
     },
     close: () => current?.close(),
   };

@@ -357,40 +357,23 @@ export const hasRawZstd = (response: Response): boolean => rawZstd.has(response)
  * `fetch` and never this.
  */
 export async function siteFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  // The packaged undici cannot read the runtime's own Request: it would go without its method, body and headers.
+  if (typeof input !== "string" && !(input instanceof URL))
+    throw new TypeError("siteFetch takes an address, not a Request");
+  const url = String(input);
   const cfg = proxyConfig();
   const proxy = cfg && proxied(url, cfg) ? cfg : undefined;
   if (proxy) refuseCleartext(url, hasCookie(init?.headers) || carriesCredentialShape(url, init), proxy);
-  // The packaged Undici cannot use a runtime-native Request directly.
-  const options =
-    !proxy && typeof input === "object" && "method" in input
-      ? {
-          method: input.method,
-          headers: [...input.headers],
-          body: input.body,
-          signal: input.signal,
-          cache: input.cache,
-          credentials: input.credentials,
-          integrity: input.integrity,
-          keepalive: input.keepalive,
-          mode: input.mode,
-          redirect: input.redirect,
-          referrer: input.referrer,
-          referrerPolicy: input.referrerPolicy,
-          duplex: "half",
-          ...init,
-        }
-      : init;
   const undici = await loadUndici();
   // Keep callers' fetch injection working for tests and library users; normal traffic uses packaged Undici.
   if (!proxy && globalThis.fetch !== nativeFetch) {
-    return (await globalThis.fetch(url, options)) as Response;
+    return (await globalThis.fetch(url, init)) as Response;
   }
   if (!proxy) direct ??= new undici.Agent(longLived ? { keepAliveTimeout: KEEP_ALIVE_MS } : {});
   const dispatcher = proxy ? (await dispatcherFor(proxy)).dispatcher : direct!;
   // Fetch uses Z_SYNC_FLUSH at EOF, accepting a cut gzip member as a complete
   // response. Decode upstream so a partial body never reaches the recipe.
-  const method = options?.method ?? "GET";
+  const method = init?.method ?? "GET";
   let strict: Dispatcher = dispatcher;
   let zstdCoding: string | undefined;
   if (method.toUpperCase() !== "HEAD") {
@@ -405,7 +388,7 @@ export async function siteFetch(input: string | URL | Request, init?: RequestIni
     );
   }
   try {
-    const response = await undici.fetch(url, { ...options, dispatcher: strict } as Parameters<Undici["fetch"]>[1]);
+    const response = await undici.fetch(url, { ...init, dispatcher: strict } as Parameters<Undici["fetch"]>[1]);
     if (zstdCoding !== undefined) {
       const headers = new undici.Headers(response.headers);
       headers.set("content-encoding", zstdCoding);
