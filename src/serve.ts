@@ -253,8 +253,8 @@ export function withNextRequest(answer: unknown, has: { writes: boolean; learn: 
 }
 
 /** Logs an unhandled rejection instead of exiting: one request's bug must not end every other's. */
-export function guardProcess(log: (line: string) => void = (l) => process.stderr.write(`${l}\n`)): () => void {
-  const onRejection = (e: unknown) => log(`serve: unhandled rejection: ${(e as Error)?.stack ?? e}`);
+export function guardProcess(): () => void {
+  const onRejection = (e: unknown) => process.stderr.write(`serve: unhandled rejection: ${(e as Error)?.stack ?? e}\n`);
   process.on("unhandledRejection", onRejection);
   return () => process.off("unhandledRejection", onRejection);
 }
