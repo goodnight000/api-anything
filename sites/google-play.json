@@ -158,7 +158,15 @@
             "name": ".Epkrse",
             "ratingDisplay": "[role=\"img\"]@aria-label"
           }
-        }
+        },
+        "sample": [
+          {
+            "packageId": "text",
+            "listingUrl": "text",
+            "name": "text",
+            "ratingDisplay": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -247,7 +255,15 @@
             "name": ".Epkrse",
             "ratingDisplay": "[role=\"img\"]@aria-label"
           }
-        }
+        },
+        "sample": [
+          {
+            "packageId": "text",
+            "listingUrl": "text",
+            "name": "text",
+            "ratingDisplay": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -340,7 +356,16 @@
             "priceDisplay": "span.ePXqnb",
             "icon": "div.j2FCNc img.T75of@src"
           }
-        }
+        },
+        "sample": [
+          {
+            "packageId": "text",
+            "title": "text",
+            "developer": "text",
+            "ratingDisplay": "text",
+            "icon": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -423,7 +448,16 @@
             "text": ".h3YV2d",
             "helpfulDisplay": ".AJTPZc"
           }
-        }
+        },
+        "sample": [
+          {
+            "author": "text",
+            "ratingDisplay": "text",
+            "dateDisplay": "July 14, 2026",
+            "text": "text",
+            "helpfulDisplay": "text"
+          }
+        ]
       },
       "params": [
         {

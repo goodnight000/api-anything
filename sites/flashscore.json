@@ -58,6 +58,17 @@
         ],
         "embedded": {
           "regex": "window\\.environment\\s*=\\s*(\\{)"
+        },
+        "sample": {
+          "eventId": "text",
+          "sport": "text",
+          "competition": "… - 1/32-…",
+          "competitionPath": "text",
+          "country": "text",
+          "homeId": "4…2…",
+          "homeName": "text",
+          "awayId": "…086",
+          "awayName": "text"
         }
       },
       "params": [
@@ -155,7 +166,15 @@
             "label": "",
             "pairUrl": "@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "label": "text",
+            "pairUrl": "text",
+            "first": "…9s",
+            "second": "…2"
+          }
+        ]
       },
       "params": [
         {

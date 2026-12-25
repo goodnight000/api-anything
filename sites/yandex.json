@@ -63,7 +63,17 @@
             "feelsLike": "[class*=\"AppFact_feels__base\"]",
             "precipitation": "[class*=\"AppFact_warning__second\"]"
           }
-        }
+        },
+        "sample": [
+          {
+            "place": "text",
+            "summary": "text",
+            "temperature": "text",
+            "condition": null,
+            "feelsLike": null,
+            "precipitation": null
+          }
+        ]
       },
       "params": [
         {
@@ -147,7 +157,14 @@
             "temperature": "[class*=\"AppHourlyItem_main\"]",
             "description": "p.visuallyHidden"
           }
-        }
+        },
+        "sample": [
+          {
+            "time": "05:00",
+            "temperature": "text",
+            "description": "text"
+          }
+        ]
       },
       "params": [
         {

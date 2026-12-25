@@ -69,6 +69,18 @@
           "distance=locations[0].distance",
           "address=locations[0].address.attributes",
           "url=properties.storeUrl"
+        ],
+        "sample": [
+          {
+            "storeNo": 98519,
+            "name": "text",
+            "storeType": "text",
+            "distance": 1030.17,
+            "address": [
+              {}
+            ],
+            "url": "/…-98519"
+          }
         ]
       },
       "params": [

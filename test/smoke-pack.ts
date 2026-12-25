@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -126,7 +126,9 @@ async function smokeServe(cli: string, cwd: string, env: NodeJS.ProcessEnv & { A
 }
 
 async function smoke(): Promise<void> {
-  const tmp = mkdtempSync(join(tmpdir(), "aa-pack-"));
+  // A user's folder can hold a space, a `~` (a short Windows name) and a letter that is not ASCII, and import.meta.url
+  // spells all three in another way than the path does.
+  const tmp = mkdtempSync(join(tmpdir(), "aa pack~\u00e9-"));
   try {
     // built first: a lifecycle script's output would land in the JSON pack prints
     npm(["run", "build"], ROOT);
@@ -170,7 +172,13 @@ async function smoke(): Promise<void> {
       env,
     );
     assert.equal(lib.trim(), "function function", "the library entry loads, and the MCP server from it");
-    assert.ok(existsSync(join(app, "node_modules", "api-anything", SKILL)), `${SKILL} is installed`);
+    // the installed package finds its own skill folder, and copies it to the user's
+    const user = join(tmp, "user");
+    mkdirSync(user);
+    const asUser = { ...env, HOME: user, USERPROFILE: user };
+    run(...cliCommand(cli, ["setup", "--agents", "cursor", "--no-share", "--local-only"]), app, asUser);
+    const skill = join(user, ".agents", "skills", "api-anything", "SKILL.md");
+    assert.equal(readFileSync(skill, "utf8"), readFileSync(join(ROOT, SKILL), "utf8"), "setup installs the skill");
     await smokeServe(cli, app, env);
     console.log(
       `${packed!.filename}: ${packed!.files.length} files, ${sites.length} sites, CLI, library and serve run`,

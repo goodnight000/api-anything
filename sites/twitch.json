@@ -59,7 +59,17 @@
           "liveCategory=node.stream.game.name",
           "liveSince=node.stream.createdAt"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "7601562",
+            "login": "text",
+            "channel": "text",
+            "description": "text",
+            "followers": 1312340,
+            "partner": true
+          }
+        ]
       },
       "params": [
         {
@@ -169,7 +179,16 @@
           "viewers=node.viewersCount",
           "channels=node.broadcastersCount"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "140754247",
+            "name": "text",
+            "slug": "…-1994",
+            "viewers": 84,
+            "channels": 4
+          }
+        ]
       },
       "params": [
         {
@@ -266,7 +285,19 @@
           "channels=node.broadcastersCount",
           "tags=node.tags[*].localizedName"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "509658",
+            "name": "text",
+            "slug": "…-of-…-2",
+            "viewers": 310511,
+            "channels": 5101,
+            "tags": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -355,7 +386,21 @@
           "channel=node.broadcaster.displayName",
           "category=node.game.name"
         ],
-        "key": "login"
+        "key": "login",
+        "sample": [
+          {
+            "title": "text",
+            "viewers": 49463,
+            "startedAt": "2026-12-24T20:11:29Z",
+            "language": "text",
+            "tags": [
+              "text"
+            ],
+            "login": "text",
+            "channel": "text",
+            "category": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -463,7 +508,23 @@
           "followers=followersCount",
           "tags=tags[*].localizedName",
           "topClips=clips.edges[*].node"
-        ]
+        ],
+        "sample": {
+          "id": "743",
+          "name": "text",
+          "slug": "…-1",
+          "description": null,
+          "released": null,
+          "viewers": 1381,
+          "channels": 94,
+          "followers": 2691100,
+          "tags": [
+            "text"
+          ],
+          "topClips": [
+            {}
+          ]
+        }
       },
       "params": [
         {
@@ -556,7 +617,20 @@
           "login=node.broadcaster.login",
           "channel=node.broadcaster.displayName"
         ],
-        "key": "login"
+        "key": "login",
+        "sample": [
+          {
+            "title": "text",
+            "viewers": 397,
+            "startedAt": "2026-12-24T19:58:48Z",
+            "language": "text",
+            "tags": [
+              "text"
+            ],
+            "login": "text",
+            "channel": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -674,7 +748,27 @@
           "lastBroadcast",
           "links=channel.socialMedias",
           "schedule=channel.schedule.segments"
-        ]
+        ],
+        "sample": {
+          "id": "7601562",
+          "login": "text",
+          "channel": "text",
+          "description": "text",
+          "createdAt": "2009-08-06T19:59:14.118428Z",
+          "followers": 1312340,
+          "partner": true,
+          "affiliate": false,
+          "live": null,
+          "lastBroadcast": {
+            "startedAt": "2026-12-23T18:44:21.238384Z",
+            "title": "text",
+            "game": {}
+          },
+          "links": [
+            {}
+          ],
+          "schedule": null
+        }
       },
       "params": [
         {
@@ -792,7 +886,18 @@
           "kind=node.broadcastType",
           "category=node.game.name"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "2966824517",
+            "title": "text",
+            "publishedAt": "2026-12-23T15:45:38Z",
+            "lengthSeconds": 10713,
+            "views": 266185,
+            "kind": "text",
+            "category": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -914,7 +1019,18 @@
           "category=node.game.name",
           "url=node.url"
         ],
-        "key": "slug"
+        "key": "slug",
+        "sample": [
+          {
+            "slug": "text",
+            "title": "text",
+            "views": 2079460,
+            "lengthSeconds": 30,
+            "createdAt": "2020-06-09T21:03:15Z",
+            "category": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {

@@ -63,7 +63,25 @@
         ],
         "embedded": {
           "regex": "(?:^(?=\\s*\\{\\})\\s*|\"vulns\":\\s*)(\\[|\\{\\})"
-        }
+        },
+        "sample": [
+          {
+            "id": "text",
+            "summary": "text",
+            "aliases": [
+              "…-2020-28500"
+            ],
+            "severity": "text",
+            "cvss": [
+              "text"
+            ],
+            "fixedIn": [
+              "4.17.21"
+            ],
+            "published": "2022-01-06T20:30:46Z",
+            "modified": "2025-09-29T21:12:31.102523Z"
+          }
+        ]
       },
       "params": [
         {
@@ -196,7 +214,14 @@
       "response": {
         "format": "json",
         "contentType": "application/json",
-        "extract": "results"
+        "extract": "results",
+        "sample": [
+          {
+            "vulns": [
+              {}
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -269,7 +294,30 @@
           "modified",
           "withdrawn",
           "references=references[*].url"
-        ]
+        ],
+        "sample": {
+          "id": "text",
+          "summary": "text",
+          "details": "text",
+          "aliases": [
+            "…-2021-44228"
+          ],
+          "severity": "text",
+          "cvss": [
+            "text"
+          ],
+          "cwes": [
+            "…-20"
+          ],
+          "packages": [
+            "text"
+          ],
+          "published": "2021-12-10T00:40:56Z",
+          "modified": "2025-10-22T19:37:02.616807Z",
+          "references": [
+            "text"
+          ]
+        }
       },
       "params": [
         {
@@ -349,6 +397,22 @@
           "introduced=ranges[*].events[*].introduced",
           "fixed=ranges[*].events[*].fixed",
           "lastAffected=ranges[*].events[*].last_affected"
+        ],
+        "sample": [
+          {
+            "package": "text",
+            "ecosystem": "text",
+            "purl": "text",
+            "introduced": [
+              "2.13.0"
+            ],
+            "fixed": [
+              "2.15.0"
+            ],
+            "lastAffected": [
+              "1.2.1.2-…17"
+            ]
+          }
         ]
       },
       "params": [
@@ -438,7 +502,19 @@
             "nextUrl": "@href"
           },
           "empty": ".no-results"
-        }
+        },
+        "sample": [
+          {
+            "id": "text",
+            "packages": [
+              "text"
+            ],
+            "summary": "text",
+            "published": "2026-07-11T00:31:48Z",
+            "fix": "text",
+            "severity": "… - 6.3 (…)"
+          }
+        ]
       },
       "params": [
         {

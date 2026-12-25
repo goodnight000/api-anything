@@ -40,7 +40,7 @@ export interface SiteContext {
   description?: string;
   loginCookies?: string[];
   /** the site's request budget (spec.ts `pace`); the shared rules bound it (vet.ts LIMITS) */
-  pace?: { minIntervalMs?: number; perHour?: number };
+  pace?: { minIntervalMs?: number; perHour?: number; burst?: number };
   /** caller notes (the `<site>.md` text before `## Maintainer notes`), at most 8 KB */
   notes?: string;
   /**
@@ -309,8 +309,14 @@ export function canonical(value: unknown): string {
   return JSON.stringify(sort(value));
 }
 
-/** The text a version's hash (sha256 hex) is taken over: its site's name, then the canonical operation. */
-export const versionHashText = (site: string, operation: Operation) => `${site}\n${canonical(operation)}`;
+/**
+ * The text a version's hash (sha256 hex) is taken over: its site's name, then the canonical operation without
+ * its answer's `sample`, which describes the operation and changes nothing it does.
+ */
+export function versionHashText(site: string, operation: Operation): string {
+  const { sample: _sample, ...response } = operation.response ?? {};
+  return `${site}\n${canonical(operation.response ? { ...operation, response } : operation)}`;
+}
 
 // a slot's last step at a field that names the operation, and at the document or whole body that can
 const FILLS_NAME =

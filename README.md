@@ -139,6 +139,19 @@ const r = await call("google-maps", "searchPlaces", { query: "ramen in vancouver
 if (r.ok) console.log(r.data); // [{ name: "KINTON RAMEN ROBSON", rating: 4.6, reviews: 2025, ... }, ...]
 ```
 
+Ask your agent for a job that takes many lookups, and it writes one short program for all of them:
+
+> Find every open engineering job in London at Anthropic, Stripe and Monzo, save them to jobs.csv, and keep
+> the search as london-jobs.
+
+From then on it runs without an agent, and `--new` gives only what you have not seen:
+
+```sh
+npx -y api-anything run london-jobs --new --out new-jobs.csv
+```
+
+[How programs work, and what they cannot reach](docs/REFERENCE.md#programs)
+
 Also: [many calls at once](docs/REFERENCE.md#read-batches-and-stdin) ·
 [typed clients](docs/REFERENCE.md#typed-typescript-clients) · [a local HTTP server](docs/SERVE.md) ·
 [Python](docs/PYTHON.md)

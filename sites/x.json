@@ -138,6 +138,9 @@
           "data.user_result_by_screen_name.result.verification.is_blue_verified": "boolean",
           "data.user_result_by_screen_name.result.verification.verified": "boolean",
           "data.user_result_by_screen_name.result.verification.verified_type": "null"
+        },
+        "sample": {
+          "rest_id": "11348282"
         }
       },
       "params": [
@@ -278,6 +281,20 @@
           "data.tweet_result_by_rest_id.result.rest_id": "string",
           "data.tweet_result_by_rest_id.result.url_entities": "array",
           "data.tweet_result_by_rest_id.result.views": "object"
+        },
+        "sample": {
+          "id": "1354143047324299264",
+          "text": "text",
+          "author": "text",
+          "handle": "text",
+          "created_at_ms": 1611690000000,
+          "lang": "text",
+          "likes": 2554,
+          "reposts": 899,
+          "replies": 110,
+          "quotes": 324,
+          "bookmarks": 472,
+          "media": []
         }
       },
       "params": [
@@ -404,7 +421,24 @@
           "data.user_result_by_screen_name.result.profile_user_originals_timeline.timeline": "object",
           "data.user_result_by_screen_name.result.profile_user_originals_timeline.timeline.id": "string",
           "data.user_result_by_screen_name.result.profile_user_originals_timeline.timeline.instructions": "array"
-        }
+        },
+        "sample": [
+          {
+            "id": "2136220373238645168",
+            "text": "text",
+            "created_at_ms": 1798150000000,
+            "lang": "text",
+            "likes": 1151,
+            "reposts": 172,
+            "replies": 53,
+            "quotes": 19,
+            "bookmarks": 201,
+            "views": "306570",
+            "media": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {

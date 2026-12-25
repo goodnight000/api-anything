@@ -145,7 +145,32 @@
           "dealer=seller.companyName",
           "url"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": "text",
+            "title": "text",
+            "make": "text",
+            "model": "text",
+            "version": "text",
+            "price": 13900,
+            "priceText": "$ 13,900",
+            "priceConditional": true,
+            "priceRating": "text",
+            "year": 2017,
+            "mileageKm": "120417",
+            "fuel": "text",
+            "gearbox": "text",
+            "condition": "text",
+            "country": "text",
+            "province": "text",
+            "city": "text",
+            "zip": "N2B3E2",
+            "sellerType": "text",
+            "dealer": "text",
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -461,7 +486,12 @@
           "total=numberOfResults",
           "pages=numberOfPages",
           "title=listHeaderTitle"
-        ]
+        ],
+        "sample": {
+          "total": 7069,
+          "pages": 200,
+          "title": "text"
+        }
       },
       "params": [
         {
@@ -700,7 +730,53 @@
           "listed=createdTimestampWithOffset",
           "description",
           "url=webPage"
-        ]
+        ],
+        "sample": {
+          "id": "text",
+          "title": "text",
+          "version": "text",
+          "status": "text",
+          "price": 13900,
+          "priceText": "$ 13,900",
+          "priceConditional": true,
+          "negotiable": false,
+          "marketMedian": 16700,
+          "marketRanges": [
+            {}
+          ],
+          "year": 2017,
+          "cylinders": 4,
+          "carfax": "text",
+          "mileageKm": 120417,
+          "fuel": "text",
+          "gearbox": "text",
+          "driveTrain": "text",
+          "powerHp": null,
+          "body": "text",
+          "color": "text",
+          "doors": 4,
+          "seats": 5,
+          "previousOwners": null,
+          "hadAccident": null,
+          "fullServiceHistory": false,
+          "condition": [
+            "text"
+          ],
+          "comfort": [
+            "text"
+          ],
+          "safety": [
+            "text"
+          ],
+          "country": "text",
+          "city": "text",
+          "zip": "N2B3E2",
+          "sellerType": "text",
+          "dealer": "text",
+          "listed": "2026-12-23T01:04:36.882Z",
+          "description": "text",
+          "url": "text"
+        }
       },
       "params": [
         {
@@ -776,6 +852,12 @@
         "pick": [
           "model=url~/cars/[^/?]+/([^/?_]+)$",
           "url=url~^(.*/cars/[^/?]+/[^/?_]+)$"
+        ],
+        "sample": [
+          {
+            "model": "text",
+            "url": "text"
+          }
         ]
       },
       "params": [

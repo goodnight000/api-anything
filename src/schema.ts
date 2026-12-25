@@ -267,6 +267,32 @@ export function callBatchSchema(): JsonSchema {
   );
 }
 
+/** run_program: what the program returned, or the file it was saved to; or why it did not run to its end. */
+export function programSchema(): JsonSchema {
+  return object(
+    {
+      ok: bool,
+      class: CLASS,
+      data: {},
+      truncated: str,
+      saved: str,
+      rows: count,
+      kept: object({ name: str, replaced: bool, run: str }),
+      first: {},
+      log: strings,
+      healed: objects,
+      reason: str,
+      next: str,
+      job: str,
+      retry: RETRY,
+      retryAfterMs: count,
+      nextCall: NEXT_CALL_SCHEMA,
+      error: str,
+    },
+    ["ok"],
+  );
+}
+
 /** get_result: a slice of a kept answer, or why there is none; with encoding json, data is a fragment of its JSON text. */
 export function getResultSchema(): JsonSchema {
   return object(
@@ -438,6 +464,7 @@ export function learnSiteSchema(): JsonSchema {
       reused: object({ site: str, op: str, status: str }),
       warnings: strings,
       captures: strings,
+      options: str,
       saved: str,
       wall: oneOf(["consent"]),
       job: str,

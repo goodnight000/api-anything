@@ -138,7 +138,14 @@
             "title": "@aria-label",
             "sourceUrl": "@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "sourceUrl": "text",
+            "entityId": "text"
+          }
+        ]
       },
       "params": [
         {

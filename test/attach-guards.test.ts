@@ -24,7 +24,6 @@ import { type EdgeFixture, startEdgeFixture } from "./edge/browser-surface.fixtu
 import { type Fixture, startFixture } from "./fixture/server.js";
 import { stuckPageKeepsItsGuard } from "./fixture/stuck-page.js";
 import {
-  freePort,
   sleep,
   startUserBrowser,
   stopUserBrowser,
@@ -52,8 +51,8 @@ describe("guarded runs in an attached browser", { skip: !BIN && "no Chromium bro
   before(async () => {
     fx = await startFixture();
     edge = await startEdgeFixture();
-    port = await freePort();
-    user = await startUserBrowser(BIN!, port, `${fx.url}/list`);
+    user = await startUserBrowser(BIN!, `${fx.url}/list`);
+    port = user.port;
     [tab] = await userTabs(port);
     await userSignIn(port, fx.url, USER_COOKIE);
     process.env.API_ANYTHING_CDP = `http://127.0.0.1:${port}`;

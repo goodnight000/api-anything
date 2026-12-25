@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
+import { siteOf } from "../../src/domain.js";
 import { versionHashText } from "../../src/registry-api.js";
 import { IndexSchema } from "../../src/search.js";
-import { OperationSchema } from "../../src/spec.js";
+import { OperationSchema, parseSite } from "../../src/spec.js";
+import { SeedSiteSchema } from "../src/upload.js";
 import worker from "../src/worker.js";
 import { ADMIN, evidence, install, op, registry, report, seed, send, signed, site, upload } from "./helpers.js";
 
@@ -1042,11 +1045,11 @@ describe("admin", () => {
 
   test("a site's pace is stored with its context and served with it; one the shared rules refuse is not", async () => {
     const { env } = registry();
-    const pace = { minIntervalMs: 2000, perHour: 60 };
+    const pace = { minIntervalMs: 2000, perHour: 60, burst: 5 };
     const seeded = await seed(env, { site: { ...site, pace }, operations: [op()] });
     assert.equal(seeded.status, 200, seeded.text);
     assert.deepEqual((await send(env, "GET", "/v1/sites/example-com")).body.pace, pace);
-    for (const bad of [{ minIntervalMs: 120_000 }, { perHour: 0 }, { perHour: 5000 }, { every: 1 }])
+    for (const bad of [{ minIntervalMs: 120_000 }, { perHour: 0 }, { perHour: 5000 }, { burst: 101 }, { every: 1 }])
       assert.ok(
         [400, 422].includes((await seed(env, { site: { ...site, pace: bad }, operations: [op()] })).status),
         JSON.stringify(bad),
@@ -1063,6 +1066,20 @@ describe("admin", () => {
       as: install(),
     });
     assert.ok(refused.status >= 400, refused.text);
+  });
+
+  test("the registry takes what every bundled spec says of its site, so a release can be seeded", () => {
+    const dir = new URL("../../sites/", import.meta.url);
+    for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
+      const spec = parseSite(JSON.parse(readFileSync(new URL(file, dir), "utf8")));
+      const { name, baseUrl, displayName, description, loginCookies, pace, aliases } = spec;
+      const domain = siteOf(new URL(baseUrl).hostname);
+      const sent = JSON.parse(
+        JSON.stringify({ name, domain, baseUrl, displayName, description, loginCookies, pace, aliases }),
+      );
+      const r = SeedSiteSchema.safeParse(sent);
+      assert.deepEqual(r.success ? r.data : r.error.issues, sent, name);
+    }
   });
 
   test("a seeded write is held to an upload's rule: its readback carries the read, never names one", async () => {

@@ -45,7 +45,17 @@
             "rublesPerUnit": "vunitrate"
           }
         },
-        "key": "code"
+        "key": "code",
+        "sample": [
+          {
+            "currencyId": "R01010",
+            "code": "text",
+            "name": "text",
+            "units": "1",
+            "rubles": "53,4085",
+            "rublesPerUnit": "53,4085"
+          }
+        ]
       },
       "params": [
         {
@@ -131,7 +141,15 @@
             "rublesPerUnit": "vunitrate"
           }
         },
-        "key": "date"
+        "key": "date",
+        "sample": [
+          {
+            "date": "01.12.2026",
+            "units": "1",
+            "rubles": "82,3692",
+            "rublesPerUnit": "82,3692"
+          }
+        ]
       },
       "params": [
         {
@@ -220,7 +238,13 @@
             "ratePercent": "td:nth-child(2)"
           }
         },
-        "key": "date"
+        "key": "date",
+        "sample": [
+          {
+            "date": "24.12.2026",
+            "ratePercent": "14.00"
+          }
+        ]
       },
       "params": [
         {

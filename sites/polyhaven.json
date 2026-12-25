@@ -134,7 +134,21 @@
       },
       "response": {
         "format": "json",
-        "contentType": "application/json"
+        "contentType": "application/json",
+        "sample": {
+          "outdoor": 74,
+          "wall": 70,
+          "floor": 32,
+          "dirty": 25,
+          "indoor": 15,
+          "clean": 12,
+          "plaster-concrete": 12,
+          "sandstone": 4,
+          "cobblestone": 3,
+          "plaster": 3,
+          "road": 2,
+          "gravel": 1
+        }
       },
       "params": [
         {
@@ -229,6 +243,20 @@
         ],
         "embedded": {
           "regex": "<script type=\"application/ld\\+json\"[^>]*>(\\{)"
+        },
+        "sample": {
+          "name": "text",
+          "url": "text",
+          "license": "text",
+          "licensePage": "text",
+          "copyrightNotice": "text",
+          "creditText": "text",
+          "free": true,
+          "description": "text",
+          "keywords": "text",
+          "datePublished": "2020-03-30",
+          "polygons": 5626,
+          "previewUrl": "text"
         }
       },
       "params": [
@@ -310,7 +338,36 @@
           "polygons=polycount",
           "attributes",
           "previewUrl=thumbnail_url"
-        ]
+        ],
+        "sample": {
+          "name": "text",
+          "type": 1,
+          "downloads": 117287,
+          "maxResolution": [
+            8192
+          ],
+          "dimensionsMm": [
+            3000
+          ],
+          "authors": {},
+          "category": "text",
+          "categories": [
+            "text"
+          ],
+          "tags": [
+            "text"
+          ],
+          "datePublished": 1615640000,
+          "attributes": {
+            "surface_use": "text",
+            "condition": [
+              "text"
+            ],
+            "origin": "text",
+            "setting": "text"
+          },
+          "previewUrl": "text"
+        }
       },
       "params": [
         {
@@ -376,7 +433,29 @@
           "fbx",
           "usd",
           "mtlx"
-        ]
+        ],
+        "sample": {
+          "gltf": {
+            "4k": {},
+            "2k": {},
+            "1k": {}
+          },
+          "blend": {
+            "4k": {},
+            "2k": {},
+            "1k": {}
+          },
+          "fbx": {
+            "4k": {},
+            "2k": {},
+            "1k": {}
+          },
+          "usd": {
+            "4k": {},
+            "2k": {},
+            "1k": {}
+          }
+        }
       },
       "params": [
         {
@@ -450,7 +529,51 @@
           "ao=AO",
           "metal=Metal",
           "arm"
-        ]
+        ],
+        "sample": {
+          "diffuse": {
+            "8k": {},
+            "4k": {},
+            "2k": {},
+            "1k": {}
+          },
+          "roughness": {
+            "8k": {},
+            "4k": {},
+            "2k": {},
+            "1k": {}
+          },
+          "normalGl": {
+            "8k": {},
+            "4k": {},
+            "2k": {},
+            "1k": {}
+          },
+          "normalDx": {
+            "8k": {},
+            "4k": {},
+            "2k": {},
+            "1k": {}
+          },
+          "displacement": {
+            "8k": {},
+            "4k": {},
+            "2k": {},
+            "1k": {}
+          },
+          "ao": {
+            "8k": {},
+            "4k": {},
+            "2k": {},
+            "1k": {}
+          },
+          "arm": {
+            "8k": {},
+            "4k": {},
+            "2k": {},
+            "1k": {}
+          }
+        }
       },
       "params": [
         {

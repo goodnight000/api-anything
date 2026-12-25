@@ -52,7 +52,21 @@
             "tags": "all:.tm-article__tags a[href*=\"search\"]",
             "text": "#post-content-body"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "author": "text",
+            "published": "2021-02-09T11:02:05+00:00",
+            "hubs": [
+              "text"
+            ],
+            "tags": [
+              "text"
+            ],
+            "text": "text"
+          }
+        ]
       },
       "params": [
         {

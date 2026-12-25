@@ -78,7 +78,29 @@
           "twitter",
           "telegram"
         ],
-        "key": "mint"
+        "key": "mint",
+        "sample": [
+          {
+            "mint": "text",
+            "chain": "…155:4663",
+            "name": "text",
+            "symbol": "text",
+            "marketCapUsd": 48449900,
+            "liquidityUsd": 664830,
+            "allTimeHighMarketCapUsd": 310100000,
+            "allTimeHighAtMs": 1788390000000,
+            "graduated": false,
+            "verified": true,
+            "createdAtMs": 1782850000000,
+            "lastTradeAtMs": 1798170000000,
+            "asOfMs": 1798170000000,
+            "protocol": "…_v2",
+            "website": "text",
+            "twitter": "text",
+            "telegram": "text",
+            "description": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -243,7 +265,30 @@
           "coins[].mint": "string",
           "coins[].usd_market_cap": "number"
         },
-        "key": "mint"
+        "key": "mint",
+        "sample": [
+          {
+            "mint": "text",
+            "name": "text",
+            "symbol": "text",
+            "priceUsd": 0.000131433,
+            "marketCapUsd": 126151,
+            "volume24hUsd": 346860,
+            "allTimeHighMarketCapUsd": 164617,
+            "holders": 570,
+            "top10ShareBps": 2883,
+            "creatorShareBps": 0,
+            "sniperShareBps": 0,
+            "bundlerShareBps": 568,
+            "buys24h": 4662,
+            "sells24h": 3348,
+            "graduated": true,
+            "launchpad": "text",
+            "createdAtMs": 1798160000000,
+            "twitter": "text",
+            "website": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -378,7 +423,29 @@
           "coins[].mint": "string",
           "coins[].usd_market_cap": "number"
         },
-        "key": "mint"
+        "key": "mint",
+        "sample": [
+          {
+            "mint": "text",
+            "name": "text",
+            "symbol": "text",
+            "priceUsd": 0.00000147829,
+            "marketCapUsd": 1478.29,
+            "volume24hUsd": 5.24758,
+            "allTimeHighMarketCapUsd": 1727.07,
+            "holders": 3,
+            "buys24h": 3,
+            "sells24h": 1,
+            "graduated": false,
+            "launchpad": "text",
+            "createdAtMs": 1798170000000,
+            "top10ShareBps": 3190,
+            "creatorShareBps": 3089,
+            "sniperShareBps": 275,
+            "bundlerShareBps": 3326,
+            "twitter": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -499,7 +566,30 @@
           "coins[].mint": "string",
           "coins[].usd_market_cap": "number"
         },
-        "key": "mint"
+        "key": "mint",
+        "sample": [
+          {
+            "mint": "text",
+            "name": "text",
+            "symbol": "text",
+            "priceUsd": 0.0000665132,
+            "marketCapUsd": 66513.2,
+            "volume24hUsd": 671.148,
+            "allTimeHighMarketCapUsd": 66513.2,
+            "holders": 174,
+            "top10ShareBps": 1198,
+            "creatorShareBps": 98,
+            "sniperShareBps": 0,
+            "bundlerShareBps": 0,
+            "buys24h": 54,
+            "sells24h": 6,
+            "graduated": false,
+            "launchpad": "text",
+            "createdAtMs": 1798160000000,
+            "twitter": "text",
+            "website": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -615,7 +705,19 @@
           "candles[].openTimeMs": "number",
           "candles[].close": "string"
         },
-        "key": "openTimeMs"
+        "key": "openTimeMs",
+        "sample": [
+          {
+            "openTimeMs": 1798080000000,
+            "open": "0.018353852558194334",
+            "high": "0.018376848567740193",
+            "low": "0.018039006499544897",
+            "close": "0.018061522209164978",
+            "volumeUsd": "10280.612757495659942633",
+            "trades": 123,
+            "final": true
+          }
+        ]
       },
       "params": [
         {
@@ -716,7 +818,18 @@
           "trades[].side": "string",
           "trades[].priceUsd": "string"
         },
-        "key": "txId"
+        "key": "txId",
+        "sample": [
+          {
+            "atMs": 1798170000000,
+            "side": "text",
+            "priceUsd": "0.018643033093126901",
+            "valueUsd": "342.13126062098254147",
+            "valueSol": "5.56081523",
+            "venue": "text",
+            "txId": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -794,6 +907,15 @@
         "shape": {
           "mint": "string",
           "totalHolders": "number"
+        },
+        "sample": {
+          "mint": "text",
+          "totalHolders": 140661,
+          "top10HoldersPercent": 15.26,
+          "creatorPercent": 0,
+          "snipersPercent": 0,
+          "bundlersPercent": 0,
+          "asOfMs": 1798170000000
         }
       },
       "params": [

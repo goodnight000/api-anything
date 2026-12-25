@@ -3,6 +3,9 @@
   "displayName": "PubMed",
   "baseUrl": "https://pubmed.ncbi.nlm.nih.gov",
   "description": "Search biomedical literature in PubMed and PubMed Central, read abstracts and open-access full text, and follow citations, references and similar articles.",
+  "pace": {
+    "burst": 3
+  },
   "operations": [
     {
       "name": "searchArticles",
@@ -75,6 +78,14 @@
         "shape": {
           "esearchresult.count": "string",
           "esearchresult.idlist": "array"
+        },
+        "sample": {
+          "total": "487",
+          "pmids": [
+            "15758009"
+          ],
+          "start": "0",
+          "interpretedAs": "text"
         }
       },
       "params": [
@@ -219,7 +230,44 @@
             "retractedOrCorrectedBy": "all:commentscorrections[reftype=RetractionIn] > refsource, commentscorrections[reftype=ErratumIn] > refsource, commentscorrections[reftype=ExpressionOfConcernIn] > refsource"
           }
         },
-        "key": "pmid"
+        "key": "pmid",
+        "sample": [
+          {
+            "pmid": "33567185",
+            "title": "text",
+            "authors": [
+              "text"
+            ],
+            "groupAuthor": "text",
+            "journal": "text",
+            "journalAbbreviation": "text",
+            "year": "2021",
+            "medlineDate": null,
+            "volume": "384",
+            "issue": "11",
+            "pages": "989-1002",
+            "abstract": [
+              "text"
+            ],
+            "abstractSections": [
+              "text"
+            ],
+            "publicationTypes": [
+              "text"
+            ],
+            "meshTerms": [
+              "text"
+            ],
+            "keywords": [],
+            "language": "text",
+            "doi": "10.1056/…2032183",
+            "pmcid": null,
+            "registryIds": [
+              "…03548935"
+            ],
+            "retractedOrCorrectedBy": []
+          }
+        ]
       },
       "params": [
         {
@@ -318,6 +366,11 @@
         ],
         "shape": {
           "linksets[].linksetdbs[].links": "array"
+        },
+        "sample": {
+          "pmids": [
+            "43158394"
+          ]
         }
       },
       "params": [
@@ -382,7 +435,14 @@
             "doi": "articleid[idtype=doi]"
           },
           "empty": "pubmedarticle"
-        }
+        },
+        "sample": [
+          {
+            "citation": "text",
+            "pmid": "16195424",
+            "doi": null
+          }
+        ]
       },
       "params": [
         {
@@ -453,6 +513,11 @@
         ],
         "shape": {
           "linksets[].linksetdbs[].links": "array"
+        },
+        "sample": {
+          "pmids": [
+            "33567185"
+          ]
         }
       },
       "params": [

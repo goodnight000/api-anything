@@ -50,7 +50,24 @@
           "sleeper=sleepersAvailable",
           "distance",
           "operators=carriers[*].name"
-        ]
+        ],
+        "sample": {
+          "fastest": "1H53M",
+          "average": "1H57M",
+          "trainsPerDay": 29,
+          "directPerDay": 29,
+          "fewestChanges": 0,
+          "firstDeparture": "2026-12-29T06:00:00",
+          "lastDeparture": "2026-12-29T21:00:00",
+          "sleeper": null,
+          "distance": {
+            "distanceInKm": 391,
+            "distanceInMiles": 243
+          },
+          "operators": [
+            "text"
+          ]
+        }
       },
       "params": [
         {
@@ -127,6 +144,14 @@
           "arrives=arrivalTime",
           "duration=duration~^PT(.+)$",
           "changes=numberOfChanges"
+        ],
+        "sample": [
+          {
+            "departs": "2026-12-29T11:00:00+01:00",
+            "arrives": "2026-12-29T12:56:00+01:00",
+            "duration": "1H56M",
+            "changes": 0
+          }
         ]
       },
       "params": [
@@ -202,6 +227,12 @@
         "pick": [
           "question=name",
           "answer=acceptedAnswer.text"
+        ],
+        "sample": [
+          {
+            "question": "text",
+            "answer": "text"
+          }
         ]
       },
       "params": [

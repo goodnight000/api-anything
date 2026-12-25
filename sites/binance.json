@@ -56,6 +56,22 @@
         "shape": {
           "symbol": "string",
           "lastPrice": "string"
+        },
+        "sample": {
+          "symbol": "text",
+          "lastPrice": "49558.75000000",
+          "changePercent": "4.920",
+          "open": "47234.99000000",
+          "high": "49964.84000000",
+          "low": "47000.47000000",
+          "averagePrice": "48744.38997070",
+          "bid": "49558.75000000",
+          "ask": "49558.76000000",
+          "volumeBase": "30940.41366000",
+          "volumeQuote": "1508171589.29769280",
+          "trades": 5062460,
+          "windowStartMs": 1798080000000,
+          "asOfMs": 1798170000000
         }
       },
       "params": [
@@ -128,7 +144,25 @@
           "windowStartMs=openTime",
           "asOfMs=closeTime"
         ],
-        "key": "symbol"
+        "key": "symbol",
+        "sample": [
+          {
+            "symbol": "text",
+            "lastPrice": "49558.75000000",
+            "changePercent": "4.920",
+            "open": "47234.99000000",
+            "high": "49964.84000000",
+            "low": "47000.47000000",
+            "averagePrice": "48744.39214857",
+            "bid": "49558.75000000",
+            "ask": "49558.76000000",
+            "volumeBase": "30940.49592000",
+            "volumeQuote": "1508175666.39571010",
+            "trades": 5062470,
+            "windowStartMs": 1798080000000,
+            "asOfMs": 1798170000000
+          }
+        ]
       },
       "params": [
         {
@@ -215,7 +249,20 @@
           "volumeQuote=[7]",
           "trades=[8]"
         ],
-        "key": "openTimeMs"
+        "key": "openTimeMs",
+        "sample": [
+          {
+            "openTimeMs": 1795650000000,
+            "open": "60458.00000000",
+            "high": "61622.38000000",
+            "low": "59915.00000000",
+            "close": "60577.18000000",
+            "volumeBase": "16482.40562000",
+            "closeTimeMs": 1795740000000,
+            "volumeQuote": "1001040555.33543950",
+            "trades": 4169780
+          }
+        ]
       },
       "params": [
         {
@@ -319,6 +366,18 @@
         "shape": {
           "bids": "array",
           "asks": "array"
+        },
+        "sample": {
+          "bids": [
+            [
+              "49558.75000000"
+            ]
+          ],
+          "asks": [
+            [
+              "49558.76000000"
+            ]
+          ]
         }
       },
       "params": [

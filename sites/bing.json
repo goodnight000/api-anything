@@ -52,7 +52,14 @@
             "url": "h2 a@href",
             "snippet": ".b_caption p"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "snippet": "text"
+          }
+        ]
       },
       "params": [
         {

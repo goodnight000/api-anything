@@ -385,7 +385,7 @@ describe("against the fixture", () => {
 
     test("a stream that never ends answers within its bound, marked cut, with what arrived", async () => {
       const t0 = Date.now();
-      const r = await whileItPasses(fx, call(SITE, "forever", { q: "echo" }, one), "/api/live/plain", 1500);
+      const r = await whileItPasses(fx, call(SITE, "forever", { q: "echo" }, one), "/api/live/plain", 1000);
       const took = Date.now() - t0;
       assert.equal(r.ok, true, JSON.stringify(r));
       assert.ok((r.data as unknown[]).length > 10, JSON.stringify(r.data).slice(0, 200));

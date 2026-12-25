@@ -132,7 +132,7 @@ describe("a stream learned and called at every tier", { skip: noChrome }, () => 
 
   test("a capture of a page whose stream never ends, or goes idle, finishes within the bound, marked cut", async () => {
     for (const [page, cut, step] of [
-      ["forever", /still open after/, 1500],
+      ["forever", /still open after/, 1000],
       ["idle", /no event for 3 s/, 1000],
     ] as const) {
       const t0 = Date.now();
@@ -168,7 +168,7 @@ describe("a stream learned and called at every tier", { skip: noChrome }, () => 
         }, ms);
       };
       const reading = call(SITE, "forever", { q: `hotel${tier}` }, fast);
-      const res = await whileItPasses(fx, reading, "/api/live/forever", 1500, tier === 2 ? inPage : pass);
+      const res = await whileItPasses(fx, reading, "/api/live/forever", 1000, tier === 2 ? inPage : pass);
       const took = Date.now() - t0;
       assert.equal(res.ok, true, JSON.stringify(res).slice(0, 500));
       assert.equal(res.tier, tier);

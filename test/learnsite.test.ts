@@ -171,6 +171,7 @@ describe("learn_site", { skip: !browserAvailable() && "no Chromium browser insta
       assert.equal(r.chosen?.auto, false);
       assert.deepEqual(r.data, { name: "alice", followers: 500 });
       assert.equal(r.proof?.cleanReplay, "failed");
+      assert.equal(calls.length, 1, `not offered to the registry: ${JSON.stringify([r.shared, r.proof])}`);
       assert.equal(calls[0]!.o.evidence.cleanReplay, "failed");
     });
 

@@ -78,7 +78,18 @@
             "source": ".source--lite",
             "paragraphs": "all:article.article--lite p.paragraph--lite"
           }
-        }
+        },
+        "sample": [
+          {
+            "headline": "text",
+            "byline": "text",
+            "date": "text",
+            "source": "text",
+            "paragraphs": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -190,7 +201,14 @@
             "title": "a",
             "url": "a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "path": "text"
+          }
+        ]
       },
       "params": [],
       "readOnly": true,

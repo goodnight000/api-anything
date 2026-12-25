@@ -150,6 +150,24 @@
         ],
         "embedded": {
           "regex": "id=\"__UNIVERSAL_DATA_FOR_REHYDRATION__\"[^>]*>\\s*([[{])"
+        },
+        "sample": {
+          "videoId": "7679483952507276558",
+          "caption": "text",
+          "createTime": "1788019217",
+          "author": "text",
+          "authorName": "text",
+          "durationSec": 25,
+          "cover": "text",
+          "plays": "1100000",
+          "likes": "194000",
+          "comments": "2611",
+          "shares": "6579",
+          "saves": "16900",
+          "hashtags": [],
+          "music": "text",
+          "musicAuthor": "text",
+          "location": "text"
         }
       },
       "params": [
@@ -227,7 +245,16 @@
         ],
         "embedded": {
           "regex": "\"videoList\":(\\[)"
-        }
+        },
+        "sample": [
+          {
+            "videoId": "7665075736742530317",
+            "caption": "text",
+            "plays": 3700000,
+            "username": "text",
+            "cover": "text"
+          }
+        ]
       },
       "params": [
         {

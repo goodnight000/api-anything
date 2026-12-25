@@ -104,7 +104,31 @@
         "shape": {
           "results[].slug": "string",
           "results[].title": "string"
-        }
+        },
+        "sample": [
+          {
+            "datasetId": "text",
+            "title": "text",
+            "description": "text",
+            "organization": "text",
+            "orgSlug": "text",
+            "orgType": "text",
+            "publisher": "text",
+            "keywords": [
+              "text"
+            ],
+            "themes": [
+              "text"
+            ],
+            "modified": "2026-03-19",
+            "hasDownload": true,
+            "popularity": 15,
+            "formats": [
+              "text"
+            ],
+            "period": "2007-05-01/2007-05-01"
+          }
+        ]
       },
       "params": [
         {
@@ -309,6 +333,34 @@
         ],
         "shape": {
           "results[].slug": "string"
+        },
+        "sample": {
+          "datasetId": "text",
+          "title": "text",
+          "description": "text",
+          "organization": "text",
+          "orgSlug": "text",
+          "orgType": "text",
+          "publisher": "text",
+          "keywords": [
+            "text"
+          ],
+          "themes": [
+            "text"
+          ],
+          "modified": "2020-05-06T17:56:00.718929",
+          "formats": [
+            "text"
+          ],
+          "hasDownload": true,
+          "popularity": 20,
+          "issued": "2020-05-06T17:45:55.116599",
+          "identifier": "text",
+          "accessLevel": "text",
+          "files": [
+            {}
+          ],
+          "harvested": "2026-11-23T22:28:07.954254"
         }
       },
       "params": [
@@ -372,7 +424,15 @@
           "type=organization_type",
           "datasets=dataset_count"
         ],
-        "key": "org"
+        "key": "org",
+        "sample": [
+          {
+            "org": "text",
+            "name": "text",
+            "type": "text",
+            "datasets": 255645
+          }
+        ]
       },
       "params": [],
       "readOnly": true,
@@ -422,6 +482,12 @@
         "pick": [
           "keyword",
           "datasets=count"
+        ],
+        "sample": [
+          {
+            "keyword": "text",
+            "datasets": 238929
+          }
         ]
       },
       "params": [

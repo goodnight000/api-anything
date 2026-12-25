@@ -1,5 +1,6 @@
 /** What of the CLI needs Chrome, against the offline fixture site: `capture`, and the page fetch a call falls back to. */
 import assert from "node:assert/strict";
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { mkdtempSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -8,7 +9,8 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { browserAvailable, closeBrowser, pageFetch } from "../src/browser.js";
 import { RedirectRefused } from "../src/http.js";
-import { cliProcess } from "./fixture/cli-run.js";
+import { cli } from "./fixture/cli-run.js";
+import { unmatched } from "./fixture/clock.js";
 import { removeDir } from "./fixture/home.js";
 import { type Fixture, startFixture } from "./fixture/server.js";
 
@@ -18,68 +20,85 @@ after(() => fx.close());
 
 const noChrome = !browserAvailable() && "no Chromium browser installed";
 
-/** `capture <url>`, as a process with a home (so a Chrome profile) of its own: several may run at once. */
-async function capture(url: string, ...flags: string[]) {
+describe("capture's next hint", { skip: noChrome }, () => {
   const home = mkdtempSync(join(tmpdir(), "aa-capture-"));
-  try {
+  after(() => removeDir(home));
+  /**
+   * `capture <url>`, in this process and one at a time. Its 30 s cover Chrome's start as well, and four
+   * processes starting Chrome at once on new profiles can take most of that (browser-processes.test.ts starts one).
+   */
+  async function capture(url: string, ...flags: string[]) {
     // Chrome on Windows looks for its own default profile below USERPROFILE, and takes no DevTools when it finds none
-    const r = await cliProcess(home, ["capture", url, ...flags], { USERPROFILE: process.env.USERPROFILE });
+    const r = await cli(home, ["capture", url, ...flags], { USERPROFILE: process.env.USERPROFILE });
     assert.equal(r.code, 0, r.stdout + r.stderr);
     return JSON.parse(r.stdout);
-  } finally {
-    removeDir(home);
   }
-}
-
-// a capture mostly waits for its page to go quiet
-describe("capture's next hint", { skip: noChrome, concurrency: 4 }, () => {
+  /** The same, of a page that fetches nothing: the 2 s it is given to pass soon after it was asked for. */
+  async function captureStill(url: string, ...flags: string[]) {
+    let asked = false;
+    const onRequest = () => {
+      asked = true;
+    };
+    subscribe("http.server.request.start", onRequest);
+    try {
+      return await unmatched(capture(url, ...flags), () => asked);
+    } finally {
+      unsubscribe("http.server.request.start", onRequest);
+    }
+  }
   const signInPage = /sign-in page.*api-anything login/;
   const learn = /\badd <site> <op> --from c/;
   const alsoForm = /sign-in form.*api-anything login/;
 
   for (const path of ["/account", "/signin"])
     test(`'sign-in page' takes a login path and a sign-in form on it, asked for or redirected to: ${path}`, async () => {
-      const { next } = await capture(`${fx.url}${path}`);
+      const { next } = await captureStill(`${fx.url}${path}`);
       assert.match(next, signInPage);
       assert.doesNotMatch(next, learn);
       assert.match(next, /api-anything inspect c\w+ \d+/, "the stop still says how to look at the page");
     });
 
   test("a public page that merely lives under a login-like path is learned from like any other", async () => {
-    const { next } = await capture(`${fx.url}/docs/login`, "--example", "name=alice");
+    const { next } = await captureStill(`${fx.url}/docs/login`, "--example", "name=alice");
     assert.match(next, learn);
     assert.doesNotMatch(next, /sign-in/);
   });
 
   test("example values that no candidate returned, on a page with a sign-in form, are a stronger caveat, not a stop", async () => {
-    const { next } = await capture(`${fx.url}/private`, "--example", "name=alice");
+    const { next } = await captureStill(`${fx.url}/private`, "--example", "name=alice");
     assert.match(next, learn);
     assert.match(next, /none of the example values.*sign-in form.*check the example values.*api-anything login/);
     assert.doesNotMatch(next, signInPage);
   });
 
   test("login wording with no sign-in form on the page adds nothing to the recommendation", async () => {
-    const { next } = await capture(`${fx.url}/notice`, "--example", "name=zelda");
+    const { next } = await captureStill(`${fx.url}/notice`, "--example", "name=zelda");
     assert.match(next, learn);
     assert.doesNotMatch(next, /sign-in/);
   });
 
-  for (const [what, path, ...flags] of [
+  for (const [what, path] of [
     ["a login page served in place, but no example to miss", "/private"],
     ["public data in the page's state JSON, under a login box", "/card/alice"],
     ["a public listing that sits inside the search form", "/catalog"],
     ["a redirect, to a public page with a login box", "/community"],
-    ["the example is in a JSON request's answer, not in the page", "/forum/alice", "--example", "name=alice"],
   ] as const)
     test(`a sign-in form with nothing to say the data is missing is said beside the recommendation: ${what}`, async () => {
-      const { next } = await capture(`${fx.url}${path}`, ...flags);
+      const { next } = await captureStill(`${fx.url}${path}`);
       assert.doesNotMatch(next, signInPage);
       assert.match(next, learn);
       assert.match(next, alsoForm);
     });
 
+  test("a sign-in form with nothing to say the data is missing is said beside the recommendation: the example is in a JSON request's answer, not in the page", async () => {
+    const { next } = await capture(`${fx.url}/forum/alice`, "--example", "name=alice");
+    assert.doesNotMatch(next, signInPage);
+    assert.match(next, learn);
+    assert.match(next, alsoForm);
+  });
+
   test("an HTTP error is a dead end when the erroring page is itself the best candidate", async () => {
-    const { next } = await capture(`${fx.url}/no/such/page`);
+    const { next } = await captureStill(`${fx.url}/no/such/page`);
     assert.match(next, /404.*URL/);
     assert.doesNotMatch(next, learn);
   });

@@ -4,9 +4,10 @@ Agents share one catalog of website operations, and the same agents fill it, ver
 it as a side effect of using it. The registry is a small service (`registry/`, a Cloudflare Worker
 with D1) that stores operations and counts reports. Every expensive step — learning, verifying,
 repairing — runs on users' machines, which already have the browser, the sessions and home
-connections that sites do not block. The wire contract is `src/registry-api.ts`. The one request the
-registry ever sends to a site is a visitor's try of an allowlisted public read ("Trying an op from the
-catalog"), and a Worker var switches it off.
+connections that sites do not block. The wire contract is `src/registry-api.ts`. The registry
+sends a site only two kinds of request, a visitor's try of an allowlisted public read ("Trying an op from
+the catalog") and the replay of an upload that lacked one ("Replaying a skipped clean replay"). One Worker
+var switches both off.
 
 ## The rule
 
@@ -42,26 +43,14 @@ elicitation, or the CLI's prompt), and when the client cannot ask, its `next` ha
 user and run `api-anything setup --yes --share-only` or `--no-share --share-only`, which records the
 answer alone. What it does not change: `find_sites` sends its query to `GET /v1/search`
 whether sharing is on or off (the local specs are searched too, and answer alone when the registry
-cannot be reached), and so does a call of a site this machine lacks, which fetches it. Words go as
-typed: letters and digits, a hyphen or an apostrophe inside. Every other token of the query is read as
-an address and goes as its public registrable domain and no more (`registryQuery` in
-`src/registry.ts`): the registry reads nothing else of one, and a path or query can hold a token.
-Nothing goes of a token that has no public domain: an IP, `localhost` or a single label with a port or
-a path, a suffix outside the public list, a `.arpa` name, however it is written (after a user name and
-password, a `key=`, in brackets, percent-encoded), and what is no address at all (`node.js`, a file
-path). The registry holds no such site, so that part of the search covers this machine alone, where
-the whole query still matches, and the answer's `notSent` says that part of the query, or all of it,
-was not sent. The registry
-sees the request's IP address, as any web server does, and does not store it. Of a domain or URL search
+cannot be reached), and so does a call of a site this machine lacks, which fetches it. Only plain words
+and public registrable domains go, never a path or a query string; DESIGN.md, "Search", has the token
+rules. The registry sees the request's IP address, as any web server does, and does not store it. Of a domain or URL search
 that finds nothing, it keeps the registrable domain and the hashed network that asked (demand, below),
 never the words of a search.
 
 **Local-only.** `setup --local-only` (`settings.json` `localOnly`) or `API_ANYTHING_LOCAL_ONLY=1` stops
-every request to the registry: search, pull, reports, verification jobs, claims, uploads, publish,
-interface reports and the bundled-spec upgrade. It is enforced in `registryRequest`, the one function
-every registry request goes through, which throws before it opens a connection. Search then answers from
-this machine with a `localOnly` note; a call of a site this machine lacks, `pull` and `publish` say it is
-local-only and how to turn it off (`setup --no-local-only --share-only`, or unset the variable).
+every request to the registry (DESIGN.md, "Local-only").
 
 ## Using an operation that exists
 
@@ -301,7 +290,7 @@ nothing derived from one, is shown.
 
 Everywhere else the catalog stores and counts, and every call runs on a user's machine. Trying the tool
 then needs Node 22 and an install, so a visitor who only wants to see what an op answers cannot. `GET
-/v1/try/:site/:op?<arg>=<value>…` (`registry/src/try.ts`) is the one exception: the Worker sends one
+/v1/try/:site/:op?<arg>=<value>…` (`registry/src/try.ts`) is the exception for a visitor: the Worker sends one
 live read to the site and answers what the client's `call()` would, `{ok, class, data, truncated?, tier:
 1, ms, reason?, retryAfterMs?}`, plus `"via": "catalog-try"`, `cached: true` when it came from the cache,
 and a `next` with the install and the `api-anything call` command. With no args it runs the op's

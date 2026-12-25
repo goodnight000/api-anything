@@ -55,7 +55,16 @@
         ],
         "embedded": {
           "regex": "<script type=\"application/ld\\+json\">\\s*(\\{)\\s*\"@context\":\\s*\"https://schema\\.org\",\\s*\"@type\":\\s*\"ItemList\""
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "url": "text",
+            "stars": 4,
+            "rating": "9.4",
+            "reviews": 9558
+          }
+        ]
       },
       "params": [
         {

@@ -138,7 +138,36 @@
           "studios=studios.nodes[*].name",
           "url=siteUrl"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": 21268,
+            "idMal": 31251,
+            "title": "text",
+            "english": "… 00",
+            "format": "text",
+            "status": "text",
+            "episodes": 25,
+            "chapters": null,
+            "volumes": null,
+            "season": "text",
+            "seasonYear": 2015,
+            "startDate": {
+              "year": 2015,
+              "month": 10,
+              "day": 4
+            },
+            "averageScore": 78,
+            "popularity": 71005,
+            "genres": [
+              "text"
+            ],
+            "studios": [
+              "text"
+            ],
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -430,7 +459,36 @@
           "studios=studios.nodes[*].name",
           "url=siteUrl"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": 195539,
+            "idMal": 61990,
+            "title": "text",
+            "english": "… 2",
+            "format": "text",
+            "status": "text",
+            "episodes": 10,
+            "chapters": null,
+            "volumes": null,
+            "season": "text",
+            "seasonYear": 2026,
+            "startDate": {
+              "year": 2026,
+              "month": 10,
+              "day": 20
+            },
+            "averageScore": 82,
+            "popularity": 138301,
+            "genres": [
+              "text"
+            ],
+            "studios": [
+              "text"
+            ],
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -583,7 +641,71 @@
           "recommendations=recommendations.nodes",
           "staff=staff.edges",
           "url=siteUrl"
-        ]
+        ],
+        "sample": {
+          "id": 154587,
+          "idMal": 52991,
+          "type": "text",
+          "title": "text",
+          "english": "text",
+          "native": "text",
+          "synonyms": [
+            "text"
+          ],
+          "description": "text",
+          "format": "text",
+          "status": "text",
+          "episodes": 28,
+          "durationMinutes": 24,
+          "chapters": null,
+          "volumes": null,
+          "season": "text",
+          "seasonYear": 2023,
+          "startDate": {
+            "year": 2023,
+            "month": 9,
+            "day": 29
+          },
+          "endDate": {
+            "year": 2024,
+            "month": 3,
+            "day": 22
+          },
+          "source": "text",
+          "averageScore": 90,
+          "meanScore": 90,
+          "popularity": 510630,
+          "favourites": 58993,
+          "genres": [
+            "text"
+          ],
+          "tags": [
+            {}
+          ],
+          "studios": [
+            {}
+          ],
+          "rankings": [
+            {}
+          ],
+          "trailer": {
+            "id": "text",
+            "site": "text"
+          },
+          "links": [
+            {}
+          ],
+          "relations": [
+            {}
+          ],
+          "recommendations": [
+            {}
+          ],
+          "staff": [
+            {}
+          ],
+          "url": "text"
+        }
       },
       "params": [
         {
@@ -667,7 +789,23 @@
           "englishVoices=english[*].name.full",
           "url=node.siteUrl"
         ],
-        "key": "id"
+        "key": "id",
+        "sample": [
+          {
+            "id": 176754,
+            "name": "text",
+            "native": "text",
+            "role": "text",
+            "favourites": 23114,
+            "japaneseVoices": [
+              "text"
+            ],
+            "englishVoices": [
+              "text"
+            ],
+            "url": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -766,6 +904,24 @@
           "adult=media.isAdult",
           "links=media.externalLinks",
           "url=media.siteUrl"
+        ],
+        "sample": [
+          {
+            "airingAt": 1767260000,
+            "episode": 4,
+            "id": 205290,
+            "title": "text",
+            "english": "… 3",
+            "format": "text",
+            "totalEpisodes": 27,
+            "averageScore": 75,
+            "popularity": 626,
+            "adult": false,
+            "links": [
+              {}
+            ],
+            "url": "text"
+          }
         ]
       },
       "params": [

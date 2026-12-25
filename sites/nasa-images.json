@@ -50,7 +50,12 @@
         ],
         "shape": {
           "collection.items[].href": "string"
-        }
+        },
+        "sample": [
+          {
+            "href": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -66,12 +71,16 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "nasaId": "as11-40-5874" },
+          "args": {
+            "nasaId": "as11-40-5874"
+          },
           "expect": "result",
           "purpose": "Another public item has assets."
         },
         {
-          "args": { "nasaId": "zzqqxx-no-such-nasa-item-123456789" },
+          "args": {
+            "nasaId": "zzqqxx-no-such-nasa-item-123456789"
+          },
           "expect": "input",
           "purpose": "An unknown item is input rather than drift."
         }
@@ -137,7 +146,21 @@
           "collection.items[].data[].nasa_id": "string",
           "collection.items[].data[].title": "string",
           "collection.items[].links[].href": "string"
-        }
+        },
+        "sample": [
+          {
+            "nasaId": "text",
+            "title": "text",
+            "mediaType": "text",
+            "dateCreated": "1985-01-01T00:00:00Z",
+            "center": "text",
+            "description": "… 11 …",
+            "keywords": [
+              "… 11"
+            ],
+            "thumbnail": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -153,12 +176,16 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "q": "mars rover" },
+          "args": {
+            "q": "mars rover"
+          },
           "expect": "result",
           "purpose": "A different public query returns media."
         },
         {
-          "args": { "q": "zzqqxxnonexistentnasaimage123456789" },
+          "args": {
+            "q": "zzqqxxnonexistentnasaimage123456789"
+          },
           "expect": "empty",
           "purpose": "A nonsense query returns no media."
         }

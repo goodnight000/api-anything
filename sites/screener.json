@@ -39,7 +39,14 @@
           "name",
           "id"
         ],
-        "key": "company"
+        "key": "company",
+        "sample": [
+          {
+            "company": "text",
+            "name": "text",
+            "id": 1489
+          }
+        ]
       },
       "params": [
         {
@@ -137,7 +144,29 @@
             "growth": "all:.ranges-table",
             "links": "all:.company-links a@href"
           }
-        }
+        },
+        "sample": [
+          {
+            "name": "text",
+            "priceAsOf": "24 Dec - …",
+            "dayChange": "-1.00%",
+            "ratios": [
+              "… P/E 16.4"
+            ],
+            "about": "text",
+            "keyPoints": "text",
+            "pros": [
+              "text"
+            ],
+            "cons": [
+              "text"
+            ],
+            "growth": [
+              "text"
+            ],
+            "links": []
+          }
+        ]
       },
       "params": [
         {
@@ -220,7 +249,27 @@
             "p14": "td:nth-child(15), th:nth-child(15)",
             "p15": "td:nth-child(16), th:nth-child(16)"
           }
-        }
+        },
+        "sample": [
+          {
+            "label": "text",
+            "p1": "Sep 2023",
+            "p2": "Dec 2023",
+            "p3": "Mar 2024",
+            "p4": "Jun 2024",
+            "p5": "Sep 2024",
+            "p6": "Dec 2024",
+            "p7": "Mar 2025",
+            "p8": "Jun 2025",
+            "p9": "Sep 2025",
+            "p10": "Dec 2025",
+            "p11": "Mar 2026",
+            "p12": "Jun 2026",
+            "p13": "Sep 2026",
+            "p14": null,
+            "p15": null
+          }
+        ]
       },
       "params": [
         {
@@ -296,7 +345,27 @@
             "p14": "td:nth-child(15), th:nth-child(15)",
             "p15": "td:nth-child(16), th:nth-child(16)"
           }
-        }
+        },
+        "sample": [
+          {
+            "label": "text",
+            "p1": "Mar 2015",
+            "p2": "Mar 2016",
+            "p3": "Mar 2017",
+            "p4": "Mar 2018",
+            "p5": "Mar 2019",
+            "p6": "Mar 2020",
+            "p7": "Mar 2021",
+            "p8": "Mar 2022",
+            "p9": "Mar 2023",
+            "p10": "Mar 2024",
+            "p11": "Mar 2025",
+            "p12": "Mar 2026",
+            "p13": "283,248",
+            "p14": null,
+            "p15": null
+          }
+        ]
       },
       "params": [
         {
@@ -372,7 +441,27 @@
             "p14": "td:nth-child(15), th:nth-child(15)",
             "p15": "td:nth-child(16), th:nth-child(16)"
           }
-        }
+        },
+        "sample": [
+          {
+            "label": "text",
+            "p1": "Mar 2015",
+            "p2": "Mar 2016",
+            "p3": "Mar 2017",
+            "p4": "Mar 2018",
+            "p5": "Mar 2019",
+            "p6": "Mar 2020",
+            "p7": "Mar 2021",
+            "p8": "Mar 2022",
+            "p9": "Mar 2023",
+            "p10": "Mar 2024",
+            "p11": "Mar 2025",
+            "p12": "Mar 2026",
+            "p13": "Sep 2026",
+            "p14": null,
+            "p15": null
+          }
+        ]
       },
       "params": [
         {
@@ -448,7 +537,27 @@
             "p14": "td:nth-child(15), th:nth-child(15)",
             "p15": "td:nth-child(16), th:nth-child(16)"
           }
-        }
+        },
+        "sample": [
+          {
+            "label": "text",
+            "p1": "Mar 2015",
+            "p2": "Mar 2016",
+            "p3": "Mar 2017",
+            "p4": "Mar 2018",
+            "p5": "Mar 2019",
+            "p6": "Mar 2020",
+            "p7": "Mar 2021",
+            "p8": "Mar 2022",
+            "p9": "Mar 2023",
+            "p10": "Mar 2024",
+            "p11": "Mar 2025",
+            "p12": "Mar 2026",
+            "p13": null,
+            "p14": null,
+            "p15": null
+          }
+        ]
       },
       "params": [
         {
@@ -524,7 +633,27 @@
             "p14": "td:nth-child(15), th:nth-child(15)",
             "p15": "td:nth-child(16), th:nth-child(16)"
           }
-        }
+        },
+        "sample": [
+          {
+            "label": "text",
+            "p1": "Mar 2015",
+            "p2": "Mar 2016",
+            "p3": "Mar 2017",
+            "p4": "Mar 2018",
+            "p5": "Mar 2019",
+            "p6": "Mar 2020",
+            "p7": "Mar 2021",
+            "p8": "Mar 2022",
+            "p9": "Mar 2023",
+            "p10": "Mar 2024",
+            "p11": "Mar 2025",
+            "p12": "Mar 2026",
+            "p13": null,
+            "p14": null,
+            "p15": null
+          }
+        ]
       },
       "params": [
         {
@@ -600,7 +729,27 @@
             "p14": "td:nth-child(15), th:nth-child(15)",
             "p15": "td:nth-child(16), th:nth-child(16)"
           }
-        }
+        },
+        "sample": [
+          {
+            "label": "text",
+            "p1": "Dec 2023",
+            "p2": "Mar 2024",
+            "p3": "Jun 2024",
+            "p4": "Sep 2024",
+            "p5": "Dec 2024",
+            "p6": "Mar 2025",
+            "p7": "Jun 2025",
+            "p8": "Sep 2025",
+            "p9": "Dec 2025",
+            "p10": "Mar 2026",
+            "p11": "Jun 2026",
+            "p12": "Sep 2026",
+            "p13": null,
+            "p14": null,
+            "p15": null
+          }
+        ]
       },
       "params": [
         {
@@ -682,7 +831,18 @@
         "shape": {
           "datasets[].metric": "string",
           "datasets[].values": "array"
-        }
+        },
+        "sample": [
+          {
+            "metric": "…50",
+            "label": "text",
+            "values": [
+              [
+                "2026-11-25"
+              ]
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -779,6 +939,13 @@
           "screen=url~/screens/(\\d+/[^/]+)/",
           "name",
           "description"
+        ],
+        "sample": [
+          {
+            "screen": "343087/…",
+            "name": "text",
+            "description": "text"
+          }
         ]
       },
       "params": [],
@@ -870,6 +1037,23 @@
           "c10",
           "c11",
           "c12"
+        ],
+        "sample": [
+          {
+            "found": "text",
+            "c1": "23.16",
+            "c2": "3.9",
+            "c3": "21",
+            "c4": "0%",
+            "c5": "-0.03",
+            "c6": "75%",
+            "c7": "0",
+            "c8": "-100%",
+            "c9": "433%",
+            "rank": "1.",
+            "name": "text",
+            "company": "text"
+          }
         ]
       },
       "params": [

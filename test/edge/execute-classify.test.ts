@@ -42,7 +42,8 @@ beforeEach(() => {
 });
 
 const { rd, site, wrapped } = opsOn(() => fx);
-const t1 = { maxTier: 1 as const, minIntervalMs: 0, timeoutMs: 3000 };
+// a limit no test here is about: a machine can stand still for seconds, and the tests of a limit set their own
+const t1 = { maxTier: 1 as const, minIntervalMs: 0, timeoutMs: 30_000 };
 
 async function onPublicRedirect<T>(run: (opts: typeof t1 & { fetchImpl: typeof fetch }) => Promise<T>): Promise<T> {
   const remote = "http://remote.example.test";

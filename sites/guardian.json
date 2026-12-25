@@ -53,7 +53,16 @@
             "standfirst": "span:has(> div > div)",
             "date": "time@datetime"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "kicker": "text",
+            "standfirst": "text",
+            "date": "2026-12-24T18:00:30.000Z"
+          }
+        ]
       },
       "params": [
         {
@@ -70,7 +79,9 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "front": "technology" },
+          "args": {
+            "front": "technology"
+          },
           "expect": "result",
           "purpose": "Held-out public front"
         }
@@ -152,7 +163,21 @@
             "keywords": "meta[property=article:tag]@content",
             "paragraphs": "all:#maincontent > div > p"
           }
-        }
+        },
+        "sample": [
+          {
+            "headline": "text",
+            "standfirst": "text",
+            "byline": "text",
+            "published": "2026-11-01T17:20:18.000Z",
+            "updated": "2026-11-02T05:30:55.000Z",
+            "section": "text",
+            "keywords": "text",
+            "paragraphs": [
+              "text"
+            ]
+          }
+        ]
       },
       "params": [
         {
@@ -262,7 +287,15 @@
             "date": "time@datetime",
             "kicker": "h3 div"
           }
-        }
+        },
+        "sample": [
+          {
+            "title": "text",
+            "url": "text",
+            "date": "2026-12-25T00:33:24.000Z",
+            "kicker": "text"
+          }
+        ]
       },
       "params": [
         {
@@ -285,7 +318,10 @@
       "learnedLoggedIn": false,
       "checks": [
         {
-          "args": { "section": "world", "tag": "russia" },
+          "args": {
+            "section": "world",
+            "tag": "russia"
+          },
           "expect": "result",
           "purpose": "Held-out public topic"
         }

@@ -124,19 +124,23 @@ test("a batch takes the site's send slots: an item past the burst (burst.test.ts
 });
 
 test("a batch's minIntervalMs paces each item's sends, as one call's would", async () => {
+  await collect([user("carol")]); // what a first call loads is not counted below
   const sent: number[] = [];
+  const began = performance.now();
   const r = await collect([user("alice"), user("bob")], {
     fetchImpl: async (...args) => {
-      sent.push(Date.now());
+      sent.push(performance.now());
       return fetch(...args);
     },
-    minIntervalMs: 400,
+    minIntervalMs: 1000,
   });
   assert.deepEqual(
     r.map((x) => x.class),
     ["ok", "ok"],
   );
-  assert.ok(sent[1]! - sent[0]! >= 280, `batch gap ${sent[1]! - sent[0]!} ms`);
+  // From before the first, as above: its slot is no sooner, and the second's comes at least 0.7 of the interval
+  // after it. A timer may fire a millisecond early.
+  assert.ok(sent[1]! - began >= 700 - 5, `the second went ${Math.round(sent[1]! - began)} ms in`);
 });
 
 test("an item's view shapes that item's answer only, and a bad view fails that item before sending", async () => {

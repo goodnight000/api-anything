@@ -111,6 +111,11 @@ const oneLine = (m: string) =>
     .trim();
 
 const out = (v: unknown) => process.stdout.write(`${JSON.stringify(v)}\n`);
+/** Writes to stdout and waits until it is taken; a reader that went away rejects. */
+const written = (text: string) =>
+  new Promise<void>((resolve, reject) => {
+    process.stdout.write(text, (e) => (e ? reject(e) : resolve()));
+  });
 
 class Fail extends Error {
   constructor(
@@ -225,6 +230,9 @@ const OPTIONS = {
   description: { type: "string" },
   json: { type: "string" },
   input: { type: "string" },
+  new: { type: "boolean" },
+  key: { type: "string" },
+  remove: { type: "boolean" },
   concurrency: { type: "string" },
   "allow-writes": { type: "boolean" },
   again: { type: "boolean" },
@@ -1053,6 +1061,91 @@ async function cmdBatch({ v, pos }: Parsed): Promise<number> {
   return code;
 }
 
+/** A program's input from the command line: a value that is JSON is that value, any other is text. */
+function programInput(list: string[]): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(kv(list)).map(([k, value]) => {
+      try {
+        return [k, JSON.parse(value) as unknown];
+      } catch {
+        return [k, value];
+      }
+    }),
+  );
+}
+
+async function cmdRun({ v, pos }: Parsed): Promise<number> {
+  const [name, ...given] = pos;
+  const { keptProgram, keptPrograms, newRows } = await load(import("./kept-programs.js"));
+  const kept = name === undefined ? undefined : keptProgram(name);
+  if (!kept) {
+    const names = keptPrograms().map((p) => p.name);
+    throw new Fail(
+      name === undefined ? "name the program to run" : `no program is kept as "${name}"`,
+      names.length
+        ? `api-anything run ${names.join(" | ")}`
+        : "ask your agent to keep a program: run_program with keep",
+    );
+  }
+  if (v.key !== undefined && !v.new) throw new Fail("--key goes with --new", "api-anything run --help");
+  const plan = planExport({ format: v.format, out: v.out, overwrite: v.overwrite }, "run");
+  const stdin = v.json === "-" ? await readInput(undefined) : v.json;
+  const input = {
+    ...kept.input,
+    ...json(stdin, z.record(z.string(), z.unknown()), "json"),
+    ...programInput(given),
+  };
+  const { programRunner } = await load(import("./mcp-program.js"));
+  const { SITE_WIDTH } = await load(import("./batch.js"));
+  const { execute } = programRunner({
+    install: async (site) =>
+      loadSite(site) ? undefined : `site "${site}" is not on this machine: api-anything pull ${site}`,
+    width: SITE_WIDTH,
+  });
+  const { r, about } = await execute(kept.code, input);
+  if (!r.ok) {
+    out({ ok: false, class: "error", reason: r.error, ...about, next: `ask your agent to fix the program ${name}` });
+    return 1;
+  }
+  let value = r.value;
+  let isNew: ReturnType<typeof newRows> | undefined;
+  if (v.new) {
+    if (!Array.isArray(value)) throw new Fail("--new needs a program that returns a list", "run it without --new");
+    isNew = newRows(kept.name, input, value, v.key);
+    value = isNew.fresh;
+  }
+  const news = isNew ? { new: isNew.fresh.length, of: (r.value as unknown[]).length, first: isNew.first } : {};
+  if (!plan) await written(`${JSON.stringify({ ok: true, data: value ?? null, ...news, ...about })}\n`);
+  // no file for nothing new; rows on stdout are then no rows, and nothing else
+  else if (isNew && !isNew.fresh.length) {
+    if (plan.out !== undefined) out({ ok: true, rows: 0, ...news, ...about });
+  } else {
+    const { text, rows } = render(value, plan.format);
+    if (plan.out === undefined) await written(text);
+    else {
+      writeExport(plan.out, text, plan.overwrite);
+      out({ ok: true, out: plan.out, rows, ...news, ...about });
+    }
+  }
+  isNew?.seen();
+  return 0;
+}
+
+async function cmdPrograms({ v, pos }: Parsed): Promise<number> {
+  const { keptProgram, keptPrograms, removeProgram } = await load(import("./kept-programs.js"));
+  const [name] = pos;
+  if (pos.length > 1 || (v.remove && name === undefined))
+    throw new Fail("name one program", "api-anything programs --help");
+  if (name === undefined) {
+    out(keptPrograms().map(({ code: _code, ...p }) => p));
+    return 0;
+  }
+  if (v.remove ? !removeProgram(name) : !keptProgram(name))
+    throw new Fail(`no program is kept as "${name}"`, "api-anything programs");
+  out(v.remove ? { ok: true, removed: name } : keptProgram(name));
+  return 0;
+}
+
 /** --max-age, --changes and --changes-only, as call options. */
 function watchOptions(
   v: Parsed["v"],
@@ -1311,17 +1404,25 @@ async function readsAt(address: string) {
   const hidden = candidates.some((c) => c.redacted)
     ? "; put a redacted arg's value back in from the address first"
     : "";
-  return { candidates, hidden, only: matches.length === 1 ? matches[0] : undefined };
+  // the likeliest is first (matchUrl); two sites that both claim the page are the user's to tell apart
+  const pick = matches.every((m) => m.site === matches[0]!.site) ? matches[0] : undefined;
+  return { candidates, hidden, pick };
 }
 
 /** The installed reads a page's address is, each with its ready call. Nothing is sent. */
 async function cmdResolve({ pos }: Parsed): Promise<number> {
   if (!pos[0]) throw new Fail("missing <url>", "api-anything resolve https://arxiv.org/abs/1706.03762");
-  const { candidates, hidden, only } = await readsAt(pos[0]);
+  const { candidates, hidden, pick } = await readsAt(pos[0]);
   out({
     ok: true,
     candidates,
-    next: `${only ? "run its command" : "choose the one whose description fits, and run its command"}${hidden}`,
+    next: `${
+      candidates.length === 1
+        ? "run its command"
+        : pick
+          ? "run the command of the one whose description fits; the likeliest is first, and call <url> runs it"
+          : "choose the one whose description fits, and run its command"
+    }${hidden}`,
   });
   return 0;
 }
@@ -1329,13 +1430,13 @@ async function cmdResolve({ pos }: Parsed): Promise<number> {
 async function cmdCall({ v, pos }: Parsed): Promise<number> {
   // a page's address in place of <site> <op>: a site name holds no slash
   const at = pos[0]?.includes("/") ? await readsAt(pos[0]) : undefined;
-  if (at && !at.only)
+  if (at && !at.pick)
     throw new Fail(
-      `${at.candidates.length} reads have this address as their page`,
+      `${at.candidates.length} reads of different sites have this address as their page`,
       `choose the one whose description fits, and run its command${at.hidden}`,
       { candidates: at.candidates },
     );
-  const [site, name, ...rest] = at?.only ? [at.only.site, at.only.op, ...pos.slice(1)] : pos;
+  const [site, name, ...rest] = at?.pick ? [at.pick.site, at.pick.op, ...pos.slice(1)] : pos;
   if (!site || !name) throw new Fail("missing <site> <op>", "api-anything call --help");
   if (v["max-tier"] !== undefined && !/^[123]$/.test(v["max-tier"]))
     throw new Fail(`--max-tier must be 1, 2 or 3, got "${v["max-tier"]}"`, "pass --max-tier 1, 2 or 3");
@@ -1361,9 +1462,11 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
       }
     } else base = json(v.json, z.record(z.string(), z.unknown()), "json") ?? {};
   }
-  const args = { ...at?.only?.args, ...base, ...kv(rest) };
+  const args = { ...at?.pick?.args, ...base, ...kv(rest) };
   const files = cliFiles(v);
-  const resolved = at ? { resolved: { site, op: name } } : {};
+  // the page's other reads are said, so a pick that was not meant is one command away from the right one
+  const also = at?.candidates.slice(1).map((c) => c.command);
+  const resolved = at ? { resolved: { site, op: name, ...(also?.length ? { also } : {}) } } : {};
   // A shared site this machine lacks is fetched first, as MCP does: an agent with a shell finds it by name.
   // It is marked as an agent's pull, so MCP keeps its writes hidden until a human runs pull.
   let pulled = false;
@@ -2374,6 +2477,8 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
     ],
   },
   resolve: { run: cmdResolve, flags: [] },
+  run: { run: cmdRun, flags: ["json", "new", "key", "out", "format", "overwrite"] },
+  programs: { run: cmdPrograms, flags: ["remove"] },
   result: {
     run: cmdResult,
     flags: ["offset", "where", "sort", "limit", "fields", "max-chars", "format", "out", "overwrite"],
