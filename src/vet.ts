@@ -188,26 +188,25 @@ function bracket(s: string, open: number, end: number): CharSet | undefined {
     i++;
   }
   const ranges: [number, number][] = [];
+  // inside a class, at either end of a range, a `[` is itself, not the start of another, and \b is a backspace
+  const member = (at: number): ReturnType<typeof unit> =>
+    s[at] === "[" ? { code: 91, next: at + 1 } : s.startsWith("\\b", at) ? { code: 8, next: at + 2 } : unit(s, at);
+  const add = (u: { code?: number; set?: CharSet }) => ranges.push(...(u.set ? u.set.ranges : literal(u.code!).ranges));
   while (i < end) {
-    // inside a class a `[` is itself, not the start of another, and \b is a backspace
-    const first =
-      s[i] === "[" ? { code: 91, next: i + 1 } : s.startsWith("\\b", i) ? { code: 8, next: i + 2 } : unit(s, i);
-    if (!first) return undefined;
-    if ("set" in first && first.set) {
-      if (first.set.negated) return undefined;
-      ranges.push(...first.set.ranges);
-      i = first.next;
-      continue;
+    const first = member(i);
+    const dash = !!first && s[first.next] === "-" && first.next + 1 < end;
+    const last = dash ? member(first.next + 1) : undefined;
+    if (!first || (dash && !last) || first.set?.negated || last?.set?.negated) return undefined;
+    if (last && first.code !== undefined && last.code !== undefined) ranges.push([first.code, last.code]);
+    else {
+      // beside a class (\w-a) the dash is one more unit, and what follows it begins no range
+      add(first);
+      if (last) {
+        ranges.push([45, 45]);
+        add(last);
+      }
     }
-    const dash = s[first.next] === "-" && first.next + 1 < end;
-    const last = dash ? unit(s, first.next + 1) : undefined;
-    if (last && last.code !== undefined) {
-      ranges.push([first.code!, last.code]);
-      i = last.next;
-    } else {
-      ranges.push([first.code!, first.code!]);
-      i = first.next;
-    }
+    i = (last ?? first).next;
   }
   return { ranges, negated };
 }
