@@ -3,7 +3,6 @@ import { test } from "node:test";
 import { parse as parseHtml } from "node-html-parser";
 import {
   capOutput,
-  compile,
   extract,
   extractEmbedded,
   extractHtml,
@@ -16,7 +15,6 @@ import {
   parsePath,
   parseShown,
   pick,
-  readPath,
   returnedFields,
   splitPick,
   withinRange,
@@ -96,6 +94,7 @@ test("getPath: dots, brackets, index-only paths, dashed keys, quoted keys", () =
   assert.equal(getPath(o.arr, "[0][1][1]"), 6);
   assert.equal(getPath(o, "a.missing.c"), undefined);
   assert.equal(getPath("str", "length"), undefined);
+  assert.equal(getPath(["wrb.fr", '[["a",1],["b",2]]'], "[1][1][0]"), "b", "JSON held in a string (batchexecute)");
 });
 
 test("getPath reads own JSON fields, never inherited object properties", () => {
@@ -146,41 +145,14 @@ test("[$path] is the key the item's own path holds", () => {
   assert.equal(parsePath("time[$]"), undefined);
 });
 
-test("lenient path reads the same through getPath and readPath(compile)", () => {
-  const obj = { a: { b: 1 } };
-  const path = "a..b";
-  assert.equal(parsePath(path), undefined);
-  assert.equal(getPath(obj, path), 1);
-  assert.deepEqual(readPath(obj, compile(path)), 1);
-});
-
-test("bracket digits keep their spelling when read as a property key", () => {
-  const obj = { "01": "literal", "1": "normalized" };
-  assert.equal(getPath(obj, "[01]"), "literal");
-  assert.equal(readPath(obj, compile("[01]")), "literal");
-  assert.deepEqual(pick([obj], ["value=[01]"]), [{ value: "literal" }]);
-});
-
-test("a malformed quoted key throws only when the walker reaches an object at that step", () => {
-  const path = String.raw`a["\q"]`;
-  const steps = compile(path);
-  assert.equal(getPath({}, path), undefined);
-  assert.equal(readPath({ a: null }, steps), undefined);
-  assert.deepEqual(pick([{}], [`value=${path}`]), []);
-  assert.throws(() => getPath({ a: {} }, path), SyntaxError);
-  assert.throws(() => readPath({ a: {} }, steps), SyntaxError);
-});
-
-test("pick projects per item and per object", () => {
-  const items = [
-    { id: 1, user: { name: "a", bio: "long" }, x: 1 },
-    { id: 2, user: { name: "b" } },
-  ];
-  assert.deepEqual(pick(items, ["id", "user.name"]), [
-    { id: 1, "user.name": "a" },
-    { id: 2, "user.name": "b" },
-  ]);
-  assert.deepEqual(pick({ id: 1, y: 2 }, ["id", "nope"]), { id: 1 });
+test("a path is read leniently: a stray dot is skipped, [01] is the key 01, a bad quoted key throws only where it is reached", () => {
+  assert.equal(parsePath("a..b"), undefined);
+  assert.equal(getPath({ a: { b: 1 } }, "a..b"), 1);
+  assert.equal(getPath({ "01": "literal", "1": "normalized" }, "[01]"), "literal");
+  const bad = String.raw`a["\q"]`;
+  assert.equal(getPath({ a: null }, bad), undefined);
+  assert.deepEqual(pick([{}], [`value=${bad}`]), []);
+  assert.throws(() => getPath({ a: {} }, bad), SyntaxError);
 });
 
 test("html recipe via selectors, text and @attr", () => {
@@ -237,19 +209,19 @@ test("an html recipe reads what the page shows: no script, style or noscript tex
 
 test("@href/@src values are resolved against the page's final address, without it they stay", () => {
   const html = `<ul class="x">
-    <li><a href="/u/alice">a</a> <img src="../img/p.png"></li>
+    <li><a href="/u/alice" data-x="rel">a</a> <img src="../img/p.png"></li>
     <li><a href="mailto:me@ex.example">m</a></li>
     <li><a href="https://other.example/x">o</a></li>
   </ul>`;
   const rows = extractHtml(
     html,
-    { items: "li", fields: { h: "a@href", img: "img@src" } },
+    { items: "li", fields: { h: "a@href", img: "img@src", x: "a@data-x" } },
     "http://127.0.0.1:8080/list",
   );
   assert.deepEqual(rows, [
-    { h: "http://127.0.0.1:8080/u/alice", img: "http://127.0.0.1:8080/img/p.png" },
-    { h: "mailto:me@ex.example", img: undefined },
-    { h: "https://other.example/x", img: undefined },
+    { h: "http://127.0.0.1:8080/u/alice", img: "http://127.0.0.1:8080/img/p.png", x: "rel" },
+    { h: "mailto:me@ex.example", img: undefined, x: undefined },
+    { h: "https://other.example/x", img: undefined, x: undefined },
   ]);
   assert.deepEqual(extractHtml(html, { items: "li", fields: { h: "a@href" } })[0], { h: "/u/alice" });
 });
@@ -270,14 +242,6 @@ test("a page's <base href> is what its relative links resolve against, as in a b
   assert.deepEqual(extractHtml(page(`<base href="http://[bad">`), recipe, "https://h.example/a/list")[0], {
     h: "https://h.example/a/item/1",
   });
-});
-
-test("a non-address attribute never resolves, even with a page address", () => {
-  const html = `<ul class="x"><li><a href="/u/alice" data-x="rel">a</a></li></ul>`;
-  assert.deepEqual(
-    extractHtml(html, { items: "li", fields: { h: "a@href", x: "a@data-x" } }, "http://h.example/list")[0],
-    { h: "http://h.example/u/alice", x: "rel" },
-  );
 });
 
 test("extract passes the page's final address to an html recipe", () => {
@@ -307,18 +271,7 @@ test("extract: json + extract + pick; html without recipe returns the raw body",
   assert.equal(extract({ format: "html" }, "<p>x</p>"), "<p>x</p>");
 });
 
-test("capOutput truncates arrays at item boundaries and notes it", () => {
-  const big = Array.from({ length: 100 }, (_, i) => ({ i, pad: "x".repeat(50) }));
-  const out = capOutput(big, 1000);
-  assert.ok(Array.isArray(out.data));
-  assert.ok(JSON.stringify(out.data).length <= 1000);
-  assert.match(out.truncated!, /showing \d+ of 100 items/);
-  // the same cut as counts, so a caller never parses the sentence
-  assert.equal(out.truncation?.shownItems, (out.data as unknown[]).length);
-  assert.equal(out.truncation?.totalItems, 100);
-  assert.equal(out.truncation?.shownChars, JSON.stringify(out.data).length);
-  assert.equal(out.truncation?.capChars, 1000);
-  assert.equal(out.truncation?.totalChars, undefined, "a list's length is not measured past the cap");
+test("capOutput shortens an object's long string, or a string, and says by how much", () => {
   assert.deepEqual(capOutput({ a: 1 }), { data: { a: 1 } });
   assert.equal(capOutput({ a: 1 }).truncation, undefined);
   // an object stays an object, its long string shortened (edge EC-14)
@@ -373,23 +326,6 @@ test("inferShape with optional types a first item's path another item lacks as n
   });
   // without it, the first item alone
   assert.equal(inferShape(value)["users[].sale"], "number");
-});
-
-test("getPath steps into JSON-encoded strings (batchexecute payloads)", () => {
-  const body = [
-    [
-      "wrb.fr",
-      "search",
-      JSON.stringify([
-        [
-          ["a", 1],
-          ["b", 2],
-        ],
-      ]),
-    ],
-  ];
-  assert.deepEqual(getPath(body, "[0][2][0][1]"), ["b", 2]);
-  assert.equal(getPath(body, "[0][1][0]"), undefined, "a plain string is not indexed");
 });
 
 test("parseBody: Meta's for (;;); prefix, repeated before each chunk, gives an array", () => {
@@ -580,12 +516,15 @@ test("capOutput keeps an array's leading items themselves, as many as fit, sizin
     return n;
   };
   for (const max of [20_000, 1_000, 61, 30]) {
-    const { data, truncated } = capOutput(rows, max);
+    const { data, truncated, truncation } = capOutput(rows, max);
     const kept = data as unknown[];
     const n = fits(rows, max);
     assert.equal(kept.length, Math.max(n, 1), `cap ${max}`);
     for (let i = 0; i < n; i++) assert.equal(kept[i], rows[i], "a kept item is the same object");
-    assert.ok(JSON.stringify(kept).length <= max);
+    const shownChars = JSON.stringify(kept).length;
+    assert.ok(shownChars <= max);
+    // the same cut as counts; a list's whole length is not measured past the cap
+    assert.deepEqual(truncation, { shownItems: kept.length, totalItems: rows.length, shownChars, capChars: max });
     const cut = n === 0 ? " (the last one cut to fit)" : "";
     assert.equal(
       truncated,

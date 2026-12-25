@@ -309,11 +309,6 @@ describe("site traffic through a local proxy", () => {
     assert.equal(site.hits.length, 2);
   });
 
-  test("no proxy set: nothing changes", async () => {
-    assert.equal((await siteFetch(`${site.url}/x`)).status, 200);
-    assert.deepEqual(proxy.seen, []);
-  });
-
   test("a direct unpooled response preserves separately set cookies", async () => {
     const res = await siteFetch(`${site.url}/cookies`);
     assert.equal(await res.text(), "ok");

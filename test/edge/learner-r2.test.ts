@@ -5,11 +5,11 @@
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, describe, test } from "node:test";
+import { after, before, describe, type TestContext, test } from "node:test";
 
 const HOME = mkdtempSync(join(tmpdir(), "api-anything-edge-r2-"));
 process.env.API_ANYTHING_HOME = HOME;
@@ -562,16 +562,21 @@ test("a value equal to a path segment and to a query value under another key tem
 describe("in the browser", { skip: !browserAvailable() && "no Chromium browser installed", concurrency: 5 }, () => {
   before(shareBrowser);
   after(() => closeBrowser());
+  /** A site of the test's own, closed when it ends: its address. */
+  const serve = async (t: TestContext, handler: RequestListener): Promise<string> => {
+    const server = createServer(handler);
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  };
 
   describe("a token the page keeps in localStorage", () => {
-    let server: Server;
     const JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyLTEifQ.Zm9vYmFyYmF6cXV4";
-    after(() => {
-      server?.closeAllConnections();
-      server?.close();
-    });
-    test("is captured, learned as a templated session: ref (never in the spec), replayed at tier 1, and refreshed by a trigger run", async () => {
-      server = createServer((req, res) => {
+    test("is captured, learned as a templated session: ref (never in the spec), replayed at tier 1, and refreshed by a trigger run", async (t) => {
+      const base = await serve(t, (req, res) => {
         const u = new URL(req.url!, "http://x");
         if (u.pathname === "/p") {
           res.writeHead(200, { "content-type": "text/html" });
@@ -587,8 +592,6 @@ describe("in the browser", { skip: !browserAvailable() && "no Chromium browser i
         }
         res.writeHead(404).end();
       });
-      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
       const r = await addOperation({
         site: "store",
         op: "get",
@@ -613,14 +616,9 @@ describe("in the browser", { skip: !browserAvailable() && "no Chromium browser i
   });
 
   describe("a site-wide key header, on a trigger page that always asks for its own record", () => {
-    let server: Server;
     const KEY = "da2-k7Qm9xLp3Rv8Tz1Wn5Ys6Ub4Hc";
-    after(() => {
-      server?.closeAllConnections();
-      server?.close();
-    });
-    test("a fresh home with no stored key refreshes it from the page's own request, then answers the call's args directly", async () => {
-      server = createServer((req, res) => {
+    test("a fresh home with no stored key refreshes it from the page's own request, then answers the call's args directly", async (t) => {
+      const base = await serve(t, (req, res) => {
         const u = new URL(req.url!, "http://x");
         if (u.pathname === "/book") {
           res.writeHead(200, { "content-type": "text/html" });
@@ -641,8 +639,6 @@ describe("in the browser", { skip: !browserAvailable() && "no Chromium browser i
         }
         res.writeHead(404).end();
       });
-      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
       const r = await addOperation({
         site: "keyed",
         op: "reviews",
@@ -668,15 +664,10 @@ describe("in the browser", { skip: !browserAvailable() && "no Chromium browser i
   });
 
   describe("a write whose CSRF token the page issues, after the site rotates it", () => {
-    let server: Server;
     let token = "csrf-Qx7mK2pL9vR4tZ8w";
     const posts: string[] = [];
-    after(() => {
-      server?.closeAllConnections();
-      server?.close();
-    });
-    test("is refreshed by an intercepted trigger run and sent once, instead of answering auth", async () => {
-      server = createServer((req, res) => {
+    test("is refreshed by an intercepted trigger run and sent once, instead of answering auth", async (t) => {
+      const base = await serve(t, (req, res) => {
         const u = new URL(req.url!, "http://x");
         if (u.pathname === "/compose") {
           res.writeHead(200, { "content-type": "text/html" });
@@ -697,8 +688,6 @@ describe("in the browser", { skip: !browserAvailable() && "no Chromium browser i
         }
         res.writeHead(404).end();
       });
-      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
       const r = await addOperation({
         site: "board",
         op: "post",
@@ -728,14 +717,9 @@ describe("in the browser", { skip: !browserAvailable() && "no Chromium browser i
   });
 
   describe("a read with a public web-app bearer, after the site rotates the bearer", () => {
-    let server: Server;
     let bearer = "Bearer AAAAAAAAAAAAAAAAAAAAAPublicFixtureOne111";
-    after(() => {
-      server?.closeAllConnections();
-      server?.close();
-    });
-    test("is re-learned from the page and answers, instead of telling the user to log in", async () => {
-      server = createServer((req, res) => {
+    test("is re-learned from the page and answers, instead of telling the user to log in", async (t) => {
+      const base = await serve(t, (req, res) => {
         const u = new URL(req.url!, "http://x");
         const m = u.pathname.match(/^\/u\/([^/]+)$/);
         if (m) {
@@ -757,8 +741,6 @@ describe("in the browser", { skip: !browserAvailable() && "no Chromium browser i
         }
         res.writeHead(404).end();
       });
-      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
       await addOperation({
         site: "birds",
         op: "getUser",
@@ -780,14 +762,9 @@ describe("in the browser", { skip: !browserAvailable() && "no Chromium browser i
   });
 
   describe("an expired page-issued bearer, when the profile also holds a cookie the jar lacks", () => {
-    let server: Server;
     const JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbm9uIn0.YW5vbnltb3Vz";
-    after(() => {
-      server?.closeAllConnections();
-      server?.close();
-    });
-    test("still refreshes the bearer on the first call: a cookie retry that fails does not spend the recovery", async () => {
-      server = createServer((req, res) => {
+    test("still refreshes the bearer on the first call: a cookie retry that fails does not spend the recovery", async (t) => {
+      const base = await serve(t, (req, res) => {
         const u = new URL(req.url!, "http://x");
         if (u.pathname === "/p") {
           // an analytics cookie that changes every load, beside the token the page keeps
@@ -804,8 +781,6 @@ describe("in the browser", { skip: !browserAvailable() && "no Chromium browser i
         }
         res.writeHead(404).end();
       });
-      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
       await addOperation({
         site: "tunes",
         op: "get",

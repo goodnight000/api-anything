@@ -33,6 +33,19 @@ const X_COOKIES = [
 ];
 const BEARER = "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7";
 
+/** One request a page's script made, and its JSON answer: a value, or the body as it was sent. */
+const fetched = (url: string, answer: unknown, request: Partial<Exchange["request"]> = {}): Exchange => ({
+  id: 1,
+  resourceType: "fetch",
+  request: { method: "GET", url, headers: {}, ...request },
+  response: {
+    status: 200,
+    headers: {},
+    contentType: "application/json",
+    body: typeof answer === "string" ? answer : JSON.stringify(answer),
+  },
+});
+
 test("learning refuses a capture with unread request content and never includes its credential in the error", () => {
   const secret = ["ghp", "A7b9C2D5Ef".repeat(4)].join("_");
   const url = "https://example.test/search";
@@ -41,17 +54,11 @@ test("learning refuses a capture with unread request content and never includes 
     () =>
       learnOperation({
         exchanges: [
-          {
-            id: 1,
-            resourceType: "xhr",
-            request: {
-              method: "POST",
-              url,
-              headers: { "content-type": "application/json" },
-              body: `{"token":"${secret}","deep":${deep}}`,
-            },
-            response: { status: 200, headers: {}, body: "[]", contentType: "application/json" },
-          },
+          fetched(url, "[]", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: `{"token":"${secret}","deep":${deep}}`,
+          }),
         ],
         id: 1,
         cookies: [],
@@ -155,21 +162,9 @@ test("structured params cannot cover session refs, but sibling refs still replay
         examples: [{ filter }],
         cookies: [cookie("sid", token, ".fixture.test")],
         exchanges: [
-          {
-            id: 1,
-            resourceType: "fetch",
-            request: {
-              method: "GET",
-              url: `https://fixture.test/api/search?state=${encodeURIComponent(state)}`,
-              headers: {},
-            },
-            response: {
-              status: 200,
-              headers: {},
-              contentType: "application/json",
-              body: '{"results":[{"name":"nasa"}]}',
-            },
-          },
+          fetched(`https://fixture.test/api/search?state=${encodeURIComponent(state)}`, {
+            results: [{ name: "nasa" }],
+          }),
         ],
       });
     };
@@ -199,21 +194,9 @@ test("structured examples inside base64 JSON keep the encoding and unrelated byt
         examples: [{ filter: example }],
         cookies: [],
         exchanges: [
-          {
-            id: 1,
-            resourceType: "fetch",
-            request: {
-              method: "GET",
-              url: `https://fixture.test/api/search?data=${encodeURIComponent(data)}&constant=%2f%2F`,
-              headers: {},
-            },
-            response: {
-              status: 200,
-              headers: {},
-              contentType: "application/json",
-              body: '{"results":[{"name":"nasa"}]}',
-            },
-          },
+          fetched(`https://fixture.test/api/search?data=${encodeURIComponent(data)}&constant=%2f%2F`, {
+            results: [{ name: "nasa" }],
+          }),
         ],
       });
       assert.deepEqual(
@@ -365,16 +348,7 @@ test("learn suggests failureWhen for a 2xx error envelope without persisting the
 });
 
 test("learned signed in only on a login cookie no signed-out visitor is given", () => {
-  const cookie = (name: string, value: string) => ({
-    name,
-    value,
-    domain: "shop.test",
-    path: "/",
-    expires: -1,
-    httpOnly: true,
-    secure: false,
-  });
-  const learn = (cookies: ReturnType<typeof cookie>[]) =>
+  const learn = (cookies: StoredCookie[]) =>
     learnOperation({
       name: "items",
       readOnly: true,
@@ -383,17 +357,16 @@ test("learned signed in only on a login cookie no signed-out visitor is given", 
       examples: [{}],
       cookies,
       guestCookies: ["app_session"],
-      exchanges: [
-        {
-          id: 1,
-          resourceType: "fetch",
-          request: { method: "GET", url: "https://shop.test/api/items", headers: {} },
-          response: { status: 200, headers: {}, contentType: "application/json", body: '{"items":[1]}' },
-        },
-      ],
+      exchanges: [fetched("https://shop.test/api/items", { items: [1] })],
     }).operation.learnedLoggedIn;
-  assert.equal(learn([cookie("app_session", "visitor-session-0001")]), false);
-  assert.equal(learn([cookie("app_session", "visitor-session-0001"), cookie("auth_token", "member-token-0001")]), true);
+  const given = (name: string, value: string) => ({
+    ...cookie(name, value, "shop.test"),
+    httpOnly: true,
+    secure: false,
+  });
+  const visitor = given("app_session", "visitor-session-0001");
+  assert.equal(learn([visitor]), false);
+  assert.equal(learn([visitor, given("auth_token", "member-token-0001")]), true);
 });
 
 test("rankCandidates drops noise and puts the XHR carrying the args first", () => {
@@ -421,7 +394,7 @@ test("matches uses stable identity only", () => {
   );
 });
 
-function flights(origin: string, dest: string, reqid: string, id: number, bgr: string): Exchange {
+function flights(origin: string, dest: string, reqid: string, bgr: string): Exchange {
   const inner = JSON.stringify([
     [null, null, null, "HKUJcc"],
     [
@@ -434,12 +407,11 @@ function flights(origin: string, dest: string, reqid: string, id: number, bgr: s
       ],
     ],
   ]);
-  return {
-    id,
-    resourceType: "xhr",
-    request: {
+  const ex = fetched(
+    `https://www.google.com/_/FlightsFrontendUi/data/travel.frontend.flights.FlightsFrontendService/GetShoppingResults?f.sid=-5170&bl=boq_travel-frontend-flights-ui_20260922.02_p0&hl=en-US&_reqid=${reqid}&rt=c`,
+    `)]}'\n\n120\n[["wrb.fr",null,"[[\\"United\\",\\"${dest}\\"]]"]]\n`,
+    {
       method: "POST",
-      url: `https://www.google.com/_/FlightsFrontendUi/data/travel.frontend.flights.FlightsFrontendService/GetShoppingResults?f.sid=-5170&bl=boq_travel-frontend-flights-ui_20260922.02_p0&hl=en-US&_reqid=${reqid}&rt=c`,
       headers: {
         "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
         "x-goog-batchexecute-bgr": bgr,
@@ -447,19 +419,14 @@ function flights(origin: string, dest: string, reqid: string, id: number, bgr: s
       },
       body: `f.req=${encodeURIComponent(JSON.stringify([null, inner]))}&`,
     },
-    response: {
-      status: 200,
-      headers: {},
-      contentType: "application/json; charset=utf-8",
-      body: `)]}'\n\n120\n[["wrb.fr",null,"[[\\"United\\",\\"${dest}\\"]]"]]\n`,
-    },
-  };
+  );
+  return { ...ex, response: { ...ex.response!, contentType: "application/json; charset=utf-8" } };
 }
 
 test("Google Flights: triple-encoded form params, value in several roles, counter vs nonce, XSSI", () => {
   const learned = learnOperation({
-    exchanges: [flights("SFO", "JFK", "4521", 1, '[";u6W4pcHQ-one"]')],
-    exchanges2: [flights("OAK", "LAX", "8837", 2, '[";u6W4pcHQ-two"]')],
+    exchanges: [flights("SFO", "JFK", "4521", '[";u6W4pcHQ-one"]')],
+    exchanges2: [{ ...flights("OAK", "LAX", "8837", '[";u6W4pcHQ-two"]'), id: 2 }],
     examples: [
       { origin: "SFO", destination: "JFK" },
       { origin: "OAK", destination: "LAX" },
@@ -487,20 +454,11 @@ test("Google Flights: triple-encoded form params, value in several roles, counte
 });
 
 test("a high-entropy value that changes without an arg change is a nonce: minTier 3", () => {
-  const ex = (q: string, sig: string, id: number): Exchange => ({
-    id,
-    resourceType: "fetch",
-    request: { method: "GET", url: `https://shop.test/api/search?q=${q}&sig=${sig}`, headers: {} },
-    response: {
-      status: 200,
-      headers: {},
-      contentType: "application/json",
-      body: `{"items":[{"name":"${q} one"},{"name":"${q} two"}]}`,
-    },
-  });
+  const ex = (q: string, sig: string) =>
+    fetched(`https://shop.test/api/search?q=${q}&sig=${sig}`, { items: [{ name: `${q} one` }, { name: `${q} two` }] });
   const { operation, warnings } = learnOperation({
-    exchanges: [ex("kettle", "f3a9c1d2e4b5a6c7", 1)],
-    exchanges2: [ex("toaster", "0b1c2d3e4f5a6b7c", 2)],
+    exchanges: [ex("kettle", "f3a9c1d2e4b5a6c7")],
+    exchanges2: [{ ...ex("toaster", "0b1c2d3e4f5a6b7c"), id: 2 }],
     examples: [{ q: "kettle" }, { q: "toaster" }],
     cookies: [],
     name: "search",
@@ -758,18 +716,12 @@ test("per-session form tokens (Google at, Meta fb_dtsg) become session refs, and
   const AT = "AJpMio3qL0x-Vw8nZ2rT9kYb4HsE:1727430000000";
   const DTSG = "NAcNq8Yx2b3LmPq:17:1727430000";
   const body = `f.req=${encodeURIComponent(JSON.stringify([[["rpc1", JSON.stringify(["paris"]), null, "generic"]]]))}&at=${encodeURIComponent(AT)}&fb_dtsg=${encodeURIComponent(DTSG)}&`;
-  const exchanges: Exchange[] = [
-    {
-      id: 1,
-      resourceType: "xhr",
-      request: {
-        method: "POST",
-        url: "https://www.google.test/_/rpc?rpcids=rpc1",
-        headers: { "content-type": "application/x-www-form-urlencoded", authorization: BEARER },
-        body,
-      },
-      response: { status: 200, headers: {}, contentType: "application/json", body: '[["paris",1]]' },
-    },
+  const exchanges = [
+    fetched("https://www.google.test/_/rpc?rpcids=rpc1", [["paris", 1]], {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", authorization: BEARER },
+      body,
+    }),
   ];
   const base = {
     exchanges,
@@ -796,14 +748,7 @@ test("per-session form tokens (Google at, Meta fb_dtsg) become session refs, and
 });
 
 test("an example value not in the chosen request is an error, not a param that changes nothing", () => {
-  const exchanges: Exchange[] = [
-    {
-      id: 1,
-      resourceType: "fetch",
-      request: { method: "GET", url: "https://a.test/api/feed", headers: {} },
-      response: { status: 200, headers: {}, contentType: "application/json", body: '{"items":[{"q":"sqlite"}]}' },
-    },
-  ];
+  const exchanges = [fetched("https://a.test/api/feed", { items: [{ q: "sqlite" }] })];
   assert.throws(
     () =>
       learnOperation({
@@ -823,22 +768,11 @@ test("a learned template keeps the leaf's own {name} text (minified GraphQL sele
   const body = JSON.stringify({ query: 'query{repository(owner:"octocat",name:"hello-world"){name}}' });
   const L = learnOperation({
     exchanges: [
-      {
-        id: 1,
-        resourceType: "fetch",
-        request: {
-          method: "POST",
-          url: "https://g.test/graphql",
-          headers: { "content-type": "application/json" },
-          body,
-        },
-        response: {
-          status: 200,
-          headers: {},
-          contentType: "application/json",
-          body: '{"data":{"repository":{"name":"hello-world"}}}',
-        },
-      },
+      fetched(
+        "https://g.test/graphql",
+        { data: { repository: { name: "hello-world" } } },
+        { method: "POST", headers: { "content-type": "application/json" }, body },
+      ),
     ],
     examples: [{ owner: "octocat", name: "hello-world" }],
     cookies: [],
@@ -881,23 +815,16 @@ test("telemetry that logs the page URL does not count as carrying the args", () 
 });
 
 test("a short example found by chance inside a random header token is not a slot; the same value standing alone is", () => {
-  const exchanges: Exchange[] = [
-    {
-      id: 1,
-      resourceType: "xhr",
-      request: {
-        method: "GET",
-        url: "https://g.test/api/calendar?origin=SFO&dest=JFK",
+  const days = [80, 95].map((price) => ({ from: "SFO", price }));
+  const exchanges = [
+    fetched(
+      "https://g.test/api/calendar?origin=SFO&dest=JFK",
+      { days },
+      {
         // Google's x-goog-batchexecute-bgr: a random blob that happens to hold "SFO"
         headers: { "x-goog-batchexecute-bgr": "q7ZkSFOb2Xw9LmT4pRvN8cYd", "x-route": "k9Qz2Lw7Rt4Xy8/SFO/Mn3Vb6" },
       },
-      response: {
-        status: 200,
-        headers: {},
-        contentType: "application/json",
-        body: '{"days":[{"from":"SFO","price":80},{"from":"SFO","price":95}]}',
-      },
-    },
+    ),
   ];
   const { operation } = learnOperation({
     exchanges,
@@ -917,14 +844,7 @@ test("a response that is itself a list of results is learned whole, not as its f
     { bookId: "2", title: "Dune Messiah" },
   ];
   const learned = learnOperation({
-    exchanges: [
-      {
-        id: 1,
-        resourceType: "xhr",
-        request: { method: "GET", url: "https://books.example/auto_complete?format=json&q=dune", headers: {} },
-        response: { status: 200, headers: {}, contentType: "application/json", body: JSON.stringify(list) },
-      },
-    ],
+    exchanges: [fetched("https://books.example/auto_complete?format=json&q=dune", list)],
     examples: [{ q: "dune" }],
     cookies: [],
     name: "search",
@@ -1097,16 +1017,9 @@ test("heal: a param found only where the op had it keeps its other places, which
 
 test("heal keeps a place the page filled with the site's own origin, beside a cookie holding that origin", () => {
   // the page fills `dest` with its own address, and an analytics cookie keeps the same one
-  const ex: Exchange = {
-    id: 1,
-    resourceType: "fetch",
-    request: {
-      method: "GET",
-      url: `https://g.test/rpc/go?q=kittens&dest=${encodeURIComponent("https://g.test/")}`,
-      headers: {},
-    },
-    response: { status: 200, headers: {}, contentType: "application/json", body: '{"results":[{"id":1},{"id":2}]}' },
-  };
+  const ex = fetched(`https://g.test/rpc/go?q=kittens&dest=${encodeURIComponent("https://g.test/")}`, {
+    results: [{ id: 1 }, { id: 2 }],
+  });
   const input = (cookies: StoredCookie[]) => ({
     exchanges: [ex],
     examples: [{ q: "kittens", dest: "https://elsewhere.test/" }] as [Record<string, string>],
@@ -1125,45 +1038,23 @@ test("heal keeps a place the page filled with the site's own origin, beside a co
 });
 
 test("an example whose lower case is longer (İstanbul) still leaves a hole in its template", () => {
-  const request = { method: "GET", url: `http://localhost/api?q=${encodeURIComponent("from:İstanbul")}`, headers: {} };
-  const { operation } = learnOperation({
-    name: "search",
-    readOnly: true,
-    cookies: [],
-    examples: [{ city: "İstanbul" }],
-    trigger: { url: "http://localhost/search" },
-    id: 1,
-    exchanges: [
-      {
-        id: 1,
-        resourceType: "xhr",
-        request,
-        response: { status: 200, contentType: "application/json", headers: {}, body: '[{"id":1}]' },
-      },
-    ],
-  });
+  const learn = (city: string, q: string) =>
+    learnOperation({
+      name: "search",
+      readOnly: true,
+      cookies: [],
+      examples: [{ city }],
+      trigger: { url: "http://localhost/search" },
+      id: 1,
+      exchanges: [fetched(`http://localhost/api?q=${encodeURIComponent(q)}`, [{ id: 1 }])],
+    }).operation;
+  const operation = learn("İstanbul", "from:İstanbul");
   assert.equal(operation.slots[0]!.template, "from:{city}");
   const url = buildRequest(operation, { city: "Ankara" }, { cookies: [], values: {} }).url;
   assert.equal(new URL(url).searchParams.get("q"), "from:Ankara");
 
   // lower case still reads context where the length holds: the frontend's "σερρες" is the example "ΣΕΡΡΕΣ"
-  const greek = learnOperation({
-    name: "search",
-    readOnly: true,
-    cookies: [],
-    examples: [{ city: "ΣΕΡΡΕΣ" }],
-    trigger: { url: "http://localhost/search" },
-    id: 1,
-    exchanges: [
-      {
-        id: 1,
-        resourceType: "xhr",
-        request: { ...request, url: `http://localhost/api?q=${encodeURIComponent("σερρες")}` },
-        response: { status: 200, contentType: "application/json", headers: {}, body: '[{"id":1}]' },
-      },
-    ],
-  }).operation;
-  assert.deepEqual(greek.slots[0]?.at, ["query:q"]);
+  assert.deepEqual(learn("ΣΕΡΡΕΣ", "σερρες").slots[0]?.at, ["query:q"]);
 });
 
 test("a UUID the page makes for each request is a gen slot: no session ref, no nonce, nothing kept", () => {
@@ -1228,33 +1119,32 @@ test("a UUID the page makes for each request is a gen slot: no session ref, no n
   assert.ok(!issued.slots.some((s) => s.gen && s.at[0] === "header:idempotency-key"), JSON.stringify(issued.slots));
 });
 
+/** One search request of www.shop.test, learned with the cookies the request sent. */
+const learnSearch = (
+  cookies: StoredCookie[],
+  o: { q?: string; host?: string; headers?: Record<string, string>; page?: string; api?: string; query?: string } = {},
+) => {
+  const { q = "lanterns", host = "www.shop.test" } = o;
+  return learnOperation({
+    exchanges: [
+      fetched(
+        `https://${host}${o.api ?? "/api/search"}?q=${encodeURIComponent(q)}${o.query ?? ""}`,
+        { items: ["one", "two"].map((n) => ({ title: `lantern ${n}`, price: 12 })) },
+        { headers: { ...o.headers, cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; ") } },
+      ),
+    ],
+    examples: [{ q }],
+    cookies,
+    name: "search",
+    trigger: { url: o.page ?? `https://${host}/search?q={q}` },
+    readOnly: true,
+  });
+};
+
 test("a token the page takes out of a structured cookie becomes a session ref: no credential in the serialized spec", () => {
   const TICKET = "vRf7Qm2ZkL9xT4cN8bW1yH6pD3sJ5gUa";
   const learnWith = (value: string, headers: Record<string, string>, query = "") =>
-    learnOperation({
-      exchanges: [
-        {
-          id: 1,
-          resourceType: "fetch",
-          request: {
-            method: "GET",
-            url: `https://www.shop.test/api/search?q=lanterns${query}`,
-            headers: { ...headers, cookie: `userinfo=${value}` },
-          },
-          response: {
-            status: 200,
-            headers: {},
-            contentType: "application/json",
-            body: '{"items":[{"title":"lantern one","price":12},{"title":"lantern two","price":14}]}',
-          },
-        },
-      ],
-      examples: [{ q: "lanterns" }],
-      cookies: [cookie("userinfo", value, "www.shop.test")],
-      name: "search",
-      trigger: { url: "https://www.shop.test/search?q={q}" },
-      readOnly: true,
-    });
+    learnSearch([cookie("userinfo", value, "www.shop.test")], { headers, query });
   for (const [what, value] of [
     ["URL-encoded JSON", encodeURIComponent(JSON.stringify({ id: 42, name: "Jane Dummy", ticket: TICKET }))],
     ["k=v text", encodeURIComponent(`uid=42&name=Jane Dummy&ticket=${TICKET}`)],
@@ -1291,38 +1181,6 @@ test("a token the page takes out of a structured cookie becomes a session ref: n
     /would keep a credential in the spec: query:ctx holds the live cookie userinfo/,
   );
 });
-
-/** One search request of www.shop.test, learned with the cookies the request sent. */
-const learnSearch = (
-  cookies: StoredCookie[],
-  o: { q?: string; host?: string; headers?: Record<string, string>; page?: string; api?: string } = {},
-) => {
-  const { q = "lanterns", host = "www.shop.test" } = o;
-  return learnOperation({
-    exchanges: [
-      {
-        id: 1,
-        resourceType: "fetch",
-        request: {
-          method: "GET",
-          url: `https://${host}${o.api ?? "/api/search"}?q=${encodeURIComponent(q)}`,
-          headers: { ...o.headers, cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; ") },
-        },
-        response: {
-          status: 200,
-          headers: {},
-          contentType: "application/json",
-          body: '{"items":[{"title":"lantern one","price":12},{"title":"lantern two","price":14}]}',
-        },
-      },
-    ],
-    examples: [{ q }],
-    cookies,
-    name: "search",
-    trigger: { url: o.page ?? `https://${host}/search?q={q}` },
-    readOnly: true,
-  });
-};
 
 test("a token a cookie holds beside other text is a session ref, however the cookie joins them: no credential in the serialized spec", () => {
   const TICKET = "vRf7Qm2ZkL9xT4cN8bW1yH6pD3sJ5gUa";

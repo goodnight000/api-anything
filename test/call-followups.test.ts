@@ -55,6 +55,24 @@ const html = (body: string) => new Response(body, { headers: { "content-type": "
 const QID = "Aa1Bb2Cc3Dd4Ee5Ff6Gg7H";
 const NEW = "Zz9Yy8Xx7Ww6Vv5Uu4Tt3S";
 const EX = "https://www.example.com";
+/** A read whose template has drifted: its path holds QID, and the site's bundle names NEW now. */
+const drifted = (query: string, more: object) => ({
+  name: "search",
+  readOnly: true,
+  request: { method: "GET", url: `${EX}/api/${QID}/search?${query}`, headers: {} },
+  slots: [{ param: "q", at: ["query:q"] }],
+  volatile: [{ at: ["path:1"], shape: { charset: "base64url", length: 22 }, anchor: "search" }],
+  params: [{ name: "q", example: "puppies" }],
+  trigger: { url: `${EX}/search?q={q}` },
+  response: { extract: "hits" },
+  ...more,
+});
+const h: Handler = (url) => {
+  if (url.startsWith(`${EX}/search?`)) return html('<script src="/app.js"></script>');
+  if (url === `${EX}/app.js`) return new Response(`r=[{id:"${NEW}",name:"search"}]`);
+  if (url.includes(`/api/${NEW}/search`)) return json({ hits: [{ title: "x" }] });
+  return new Response("", { status: 404 });
+};
 
 test("a call that heals hands its own args to the heal-back: a healed request that spells one is not shared", async () => {
   saveSettings({
@@ -72,27 +90,13 @@ test("a call that heals hands its own args to the heal-back: a healed request th
         name: "demo",
         baseUrl: EX,
         operations: [
-          {
-            name: "search",
-            readOnly: true,
-            request: { method: "GET", url: `${EX}/api/${QID}/search?q=kittens&slug=jane-private-lookup`, headers: {} },
-            slots: [{ param: "q", at: ["query:q"] }],
-            volatile: [{ at: ["path:1"], shape: { charset: "base64url", length: 22 }, anchor: "search" }],
-            params: [{ name: "q", example: "puppies" }],
-            trigger: { url: `${EX}/search?q={q}` },
+          drifted("q=kittens&slug=jane-private-lookup", {
             match: { host: "www.example.com" },
-            response: { extract: "hits" },
             version: { hash: parent, status: "live" },
-          },
+          }),
         ],
       }),
     );
-  const h: Handler = (url) => {
-    if (url.startsWith(`${EX}/search?`)) return html('<script src="/app.js"></script>');
-    if (url === `${EX}/app.js`) return new Response(`r=[{id:"${NEW}",name:"search"}]`);
-    if (url.includes(`/api/${NEW}/search`)) return json({ hits: [{ title: "x" }] });
-    return new Response("", { status: 404 });
-  };
   const uploads = () => fake.received.filter((r) => r.path === "/v1/versions");
 
   shared();
@@ -230,31 +234,7 @@ test("the page a site wants finished first is named in next as far as it spells 
 
 test("an op marked publicOnly goes to no private address, and a heal keeps the mark", async () => {
   const marked = () =>
-    saveSite(
-      parseSite({
-        name: "learned",
-        baseUrl: EX,
-        operations: [
-          {
-            name: "search",
-            readOnly: true,
-            publicOnly: true,
-            request: { method: "GET", url: `${EX}/api/${QID}/search?q=kittens`, headers: {} },
-            slots: [{ param: "q", at: ["query:q"] }],
-            volatile: [{ at: ["path:1"], shape: { charset: "base64url", length: 22 }, anchor: "search" }],
-            params: [{ name: "q", example: "puppies" }],
-            trigger: { url: `${EX}/search?q={q}` },
-            response: { extract: "hits" },
-          },
-        ],
-      }),
-    );
-  const h: Handler = (url) => {
-    if (url.startsWith(`${EX}/search?`)) return html('<script src="/app.js"></script>');
-    if (url === `${EX}/app.js`) return new Response(`r=[{id:"${NEW}",name:"search"}]`);
-    if (url.includes(`/api/${NEW}/search`)) return json({ hits: [{ title: "x" }] });
-    return new Response("", { status: 404 });
-  };
+    saveSite(parseSite({ name: "learned", baseUrl: EX, operations: [drifted("q=kittens", { publicOnly: true })] }));
   // the public name resolves to this machine: nothing is sent, as for someone else's spec
   marked();
   seen.length = 0;

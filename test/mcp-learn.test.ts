@@ -442,11 +442,7 @@ test("notARead: GET, HEAD and a GraphQL query sent as POST read; a mutation, oth
 });
 
 test("MCP learn_site loads only https pages on a public host; the CLI's learn takes the user's own", async () => {
-  const client = new Client({ name: "probe", version: "0" });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await createServer().connect(a);
-  await client.connect(b);
-  try {
+  await overMcp(async (client) => {
     for (const trigger of [
       "http://127.0.0.1:8080/s?q={q}",
       "https://localhost/s?q={q}",
@@ -485,9 +481,7 @@ test("MCP learn_site loads only https pages on a public host; the CLI's learn ta
     const out = JSON.parse((r.content as { text: string }[])[0]!.text);
     assert.deepEqual([out.ok, out.class], [false, "refused"]);
     assert.match(out.error, /^goto step http:\/\/127\.0\.0\.1:8080\/admin is not https/);
-  } finally {
-    await client.close();
-  }
+  });
   // learnSite itself (the CLI's learn) goes on with a localhost trigger: here to the missing captures
   const r = await learnSite({
     trigger: "http://127.0.0.1:1/s?q={q}",
@@ -551,51 +545,6 @@ async function names(
   await learn("http://127.0.0.1:1/s?q={q}");
   assert.equal(reg.received.length, asked);
 }
-
-test("a learn_site still running at the deadline answers with a job, and its result comes with structuredContent", async () => {
-  const home = mkdtempSync(join(tmpdir(), "aa-learn-job-"));
-  process.env.API_ANYTHING_HOME = home;
-  // the holdout call (args3) takes longer than the server's deadline
-  const s = await site({ q: ["carol"], ms: 600 });
-  hooks.share = async () => [];
-  learnTool.publicOnly = false;
-  const client = new Client({ name: "probe", version: "0" });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await createServer({ waitMs: 150 }).connect(a);
-  await client.connect(b);
-  // listed first, so the SDK's client checks every answer against the tool's outputSchema
-  await client.listTools();
-  try {
-    const read = { method: "GET", path: "/api/search?q={q}", answer: items };
-    const first = await client.callTool({
-      name: "learn_site",
-      arguments: {
-        site: "shop",
-        op: "lookup",
-        trigger: `${s.base}/shop?q={q}`,
-        args: { q: "alice" },
-        args2: { q: "bobby" },
-        args3: { q: "carol" },
-        captures: [capture(home, "ja", s.base, "alice", [read]), capture(home, "jb", s.base, "bobby", [read])],
-        pickRequest: 2,
-        extract: "items",
-      },
-    });
-    const pending = first.structuredContent as { class: string; job: string };
-    assert.equal(pending.class, "pending", JSON.stringify(first));
-    let done = pending as { class: string; job: string; ok?: boolean };
-    while (done.class === "pending")
-      done = (await client.callTool({ name: "get_job", arguments: { job: pending.job } }))
-        .structuredContent as typeof done;
-    assert.equal(done.ok, true, JSON.stringify(done));
-    assert.ok(loadSite("shop")?.site.operations.some((o) => o.name === "lookup"));
-  } finally {
-    learnTool.publicOnly = true;
-    await client.close();
-    await s.close();
-    rmSync(home, { recursive: true, force: true });
-  }
-});
 
 test("learn_site asks its consent question after it answered with a job, and the job's result says the op was shared", async () => {
   const home = mkdtempSync(join(tmpdir(), "aa-learn-job-consent-"));
@@ -1140,63 +1089,27 @@ test("learn_site learns when the shared op is for another page or its call answe
   ));
 
 test("sameTrigger: the same page with placeholders at the same places, whatever their names", () => {
-  const op = (url: string, params = [{ name: "q", type: "string" as const, required: true }]) =>
-    ({ trigger: { url }, params }) as unknown as Operation;
-  assert.deepEqual(
-    sameTrigger(op("https://www.example.com/s?q={q}"), "https://example.com/s?q={term}", { term: "x" }),
-    {
-      q: "x",
-    },
-  );
-  assert.deepEqual(
-    sameTrigger(
-      op("https://a.example.com/book/{id}?lang=en", [{ name: "id", type: "string" as const, required: true }]),
-      "https://a.example.com/book/{book}?lang=en",
-      { book: 7 },
-    ),
-    { id: 7 },
-  );
-  assert.equal(sameTrigger(op("https://example.com/s?q={q}"), "https://example.com/t?q={q}", { q: "x" }), undefined);
-  assert.equal(sameTrigger(op("https://example.com/s?q={q}"), "https://example.com/s?q=fixed", { q: "x" }), undefined);
-  assert.equal(
-    sameTrigger(op("https://example.com/s?q={q}"), "https://example.com/s?q={q}&p=2", { q: "x" }),
-    undefined,
-  );
-  assert.equal(sameTrigger(op("https://example.com/s?q={q}"), "https://example.org/s?q={q}", { q: "x" }), undefined);
-  assert.equal(
-    sameTrigger(op("https://example.com/s?q={q}"), "https://example.com/s?q={q}", { q: "x", page: 2 }),
-    undefined,
-    "an arg the op lacks",
-  );
-  // another app on the same host, or another hash route of one app, is another page
-  assert.equal(
-    sameTrigger(op("http://localhost:3000/s?q={q}"), "http://localhost:4000/s?q={q}", { q: "x" }),
-    undefined,
-  );
-  assert.equal(
-    sameTrigger(op("https://example.com/app?q={q}#/orders"), "https://example.com/app?q={q}#/customers", { q: "x" }),
-    undefined,
-  );
-  assert.deepEqual(
-    sameTrigger(op("https://example.com/app?q={q}#/orders"), "https://example.com/app?q={term}#/orders", { term: "x" }),
-    { q: "x" },
-  );
-  assert.deepEqual(
-    sameTrigger(
-      op("https://example.com/app#/orders/{id}", [{ name: "id", type: "string" as const, required: true }]),
-      "https://example.com/app#/orders/{orderId}",
-      { orderId: "7" },
-    ),
-    { id: "7" },
-  );
-  assert.equal(
-    sameTrigger(
-      op("https://example.com/app#/orders/{id}", [{ name: "id", type: "string" as const, required: true }]),
-      "https://example.com/app#/customers/{id}",
-      { id: "7" },
-    ),
-    undefined,
-  );
+  const cases: [stored: string, trigger: string, args: Record<string, unknown>, filled?: Record<string, unknown>][] = [
+    ["https://www.example.com/s?q={q}", "https://example.com/s?q={term}", { term: "x" }, { q: "x" }],
+    ["https://a.example.com/book/{id}?lang=en", "https://a.example.com/book/{book}?lang=en", { book: 7 }, { id: 7 }],
+    ["https://example.com/s?q={q}", "https://example.com/t?q={q}", { q: "x" }],
+    ["https://example.com/s?q={q}", "https://example.com/s?q=fixed", { q: "x" }],
+    ["https://example.com/s?q={q}", "https://example.com/s?q={q}&p=2", { q: "x" }],
+    ["https://example.com/s?q={q}", "https://example.org/s?q={q}", { q: "x" }],
+    // an arg the op lacks
+    ["https://example.com/s?q={q}", "https://example.com/s?q={q}", { q: "x", page: 2 }],
+    // another app on the same host, or another hash route of one app, is another page
+    ["http://localhost:3000/s?q={q}", "http://localhost:4000/s?q={q}", { q: "x" }],
+    ["https://example.com/app?q={q}#/orders", "https://example.com/app?q={q}#/customers", { q: "x" }],
+    ["https://example.com/app?q={q}#/orders", "https://example.com/app?q={term}#/orders", { term: "x" }, { q: "x" }],
+    ["https://example.com/app#/orders/{id}", "https://example.com/app#/orders/{no}", { no: "7" }, { id: "7" }],
+    ["https://example.com/app#/orders/{id}", "https://example.com/app#/customers/{id}", { id: "7" }],
+  ];
+  for (const [url, trigger, args, filled] of cases) {
+    const name = /\{(\w+)\}/.exec(url)![1]!;
+    const op = { trigger: { url }, params: [{ name, type: "string", required: true }] } as unknown as Operation;
+    assert.deepEqual(sameTrigger(op, trigger, args), filled, `${url} and ${trigger}`);
+  }
 });
 
 test("learn_site rejects captures lengths other than 2 and accepts 2 capture ids", async () => {

@@ -7,12 +7,9 @@ import type { AddressInfo } from "node:net";
 import { gunzipSync } from "node:zlib";
 
 export interface Hit {
-  method: string;
   path: string;
-  headers: IncomingMessage["headers"];
   /** raw header bytes as they came off the wire, latin1-decoded by Node */
   rawReferer?: string;
-  body: string;
 }
 
 export interface LiveFixture {
@@ -58,13 +55,7 @@ export async function startLiveFixture(): Promise<LiveFixture> {
       body = raw.toString("latin1");
     }
     const refIdx = req.rawHeaders.findIndex((h, i) => i % 2 === 0 && h.toLowerCase() === "referer");
-    hits.push({
-      method: req.method ?? "GET",
-      path: p + u.search,
-      headers: req.headers,
-      rawReferer: refIdx >= 0 ? req.rawHeaders[refIdx + 1] : undefined,
-      body,
-    });
+    hits.push({ path: p + u.search, rawReferer: refIdx >= 0 ? req.rawHeaders[refIdx + 1] : undefined });
     const q = u.searchParams.get("q") ?? "";
     const cookie = String(req.headers.cookie ?? "");
     const send = (status: number, type: string, text: string) => {
