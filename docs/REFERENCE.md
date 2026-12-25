@@ -1072,6 +1072,23 @@ Programs only read, at most 200 times, with the same pacing, sign-ins and cool-d
 signed-out read answered in the last 5 minutes is used again unless `fresh` is true. They run in a separate
 JavaScript engine that cannot reach your files, network or environment.
 
+#### Keeping a program
+
+Ask the agent to keep a job you will want again (`run_program` with `keep: "london-jobs"`). From then on it runs
+without an agent:
+
+```sh
+api-anything run london-jobs                          # the rows, as JSON
+api-anything run london-jobs city=Paris --out jobs.csv
+api-anything run london-jobs --new --out new-jobs.csv # only what no earlier --new run had
+api-anything programs                                 # what is kept; programs <name> shows one, --remove deletes it
+```
+
+`k=v` (or `--json`) is the program's `input`, over what it was kept with; a value that is JSON is read as JSON.
+`--new` keeps a record for each input, tells rows apart by all they hold or by one field (`--key url`), and writes no
+file when nothing is new. A line of cron makes it weekly: `0 9 * * 1 api-anything run london-jobs --new --out
+~/jobs.csv --overwrite`. An agent runs a kept program with `run_program {name, input?}`.
+
 ### Portable operation descriptions and links
 
 `api-anything ops goodreads getBook --schema` prints `{site, op, description?, readOnly, params, output, links?}`.

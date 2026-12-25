@@ -23,7 +23,8 @@ either carries `class`, `reason` and `next`.
    answer looks like.
 3. **Call.** One `run_program` for the whole job: loop, join and filter in code, and return only the finished
    rows (`save` when the user wants a file). `call_operation` for a single read. Then check the result answers
-   what the user asked.
+   what the user asked. When they will want the job again (each week, for another city), read what changes from
+   `input` and pass `keep`: then `api-anything run <name> --new` does it with no agent.
 4. **Learn on a miss.** When no site or op fits, `learn_site`. `args2` becomes the shared example,
    so make it a public value, never the user's own; `args3` must be a value the site has results
    for. If `data` is the wrong part of the page, call again with the result's `captures` and a

@@ -6,6 +6,7 @@ import * as z from "zod";
 import { type CallOptions, type CallResult, call, signedOutRead } from "./execute.js";
 import { capOutput } from "./extract.js";
 import { ExportError, planExport, render, writeExport } from "./format.js";
+import { INPUT_CHARS, keepProgram, keptProgram, keptPrograms, PROGRAM_NAME } from "./kept-programs.js";
 import { type Answer, PROGRAM_CODE_CHARS, PROGRAM_READS, type Read, runProgram, Turns } from "./program.js";
 import { siteSignatures } from "./signature.js";
 import { loadSite } from "./store.js";
@@ -19,18 +20,28 @@ const KEPT_CHARS = 100_000_000;
 const KEPT_ANSWERS = 500;
 
 export const PROGRAM_INPUT = {
-  code: z.string().min(1).max(PROGRAM_CODE_CHARS),
+  code: z.string().min(1).max(PROGRAM_CODE_CHARS).optional(),
+  name: z.string().optional().describe("a kept program to run, instead of code"),
+  input: z.record(z.string(), z.unknown()).optional().describe("what the program reads as input"),
+  keep: z.string().optional().describe("a name to keep it under once it has run"),
   save: z.string().min(1).max(120).optional().describe("jobs.csv, .tsv, .json or .jsonl"),
   fresh: z.boolean().optional().describe("do not reuse reads of the last 5 minutes"),
 };
-export type ProgramInput = { code: string; save?: string; fresh?: boolean };
+export type ProgramInput = {
+  code?: string;
+  name?: string;
+  input?: Record<string, unknown>;
+  keep?: string;
+  save?: string;
+  fresh?: boolean;
+};
 
 export const PROGRAM_DESCRIPTION = `Do a job of more than one read as one JavaScript program, an async function body:
 await api["site"].op({args}) -> its whole answer, as list_operations shows it, or throws
 await each(values, fn) -> [{value, data} or {value, error}], side by side
 await all(api["site"].op, {args}, maxPages?) -> every page's items
 console.log; no fetch, files or imports.
-Loop, join, filter and check in code, then return the finished rows, small, and any errors. save writes what you return to a new file in the user's folder and answers with the row count and first rows: use it when the user wants a file. Reads only, at most ${PROGRAM_READS}.`;
+Loop, join, filter and check in code, then return the finished rows, small, and any errors. save writes what you return to a new file in the user's folder and answers with the row count and first rows: use it when the user wants a file. When the user will want the job again, read what may change from input, and keep it: name runs it later without code, and the user runs it with api-anything run <name>. Reads only, at most ${PROGRAM_READS}.`;
 
 /** Where a program's file goes: the server's files directory, else the project folder a stdio server was started in. */
 export function projectFolder(cwd = process.cwd()): string | undefined {
@@ -103,8 +114,8 @@ export function programRunner(deps: ProgramDeps) {
     return { path, plan: planExport({ out: path, overwrite: ours(path) }, "call")! };
   }
 
-  return async ({ code, save, fresh = false }: ProgramInput): Promise<Record<string, unknown> & { ok: boolean }> => {
-    const to = save === undefined ? undefined : target(save);
+  /** Runs a program to its value, with what it logged and what was repaired on the way. */
+  async function execute(code: string, input: Record<string, unknown>, fresh = false) {
     const turns = new Turns(deps.width);
     const installed = new Map<string, Promise<string | undefined>>();
     const healed: Record<string, unknown>[] = [];
@@ -152,13 +163,46 @@ export function programRunner(deps: ProgramDeps) {
       again.add(key);
       return reuse(key, ask, () => plain && signedOutRead(site, op), first);
     };
-    const r = await runProgram(code, read).finally(() => turns.close());
+    const r = await runProgram(code, read, {}, input).finally(() => turns.close());
     const about = {
       ...(r.log.length ? { log: r.log } : {}),
       ...(healed.length ? { healed } : {}),
     };
-    if (!r.ok)
-      return { ok: false, class: "error", reason: r.error, ...about, next: "fix the program and run it again" };
+    return { r, about };
+  }
+
+  const answer = async (asked: ProgramInput): Promise<Record<string, unknown> & { ok: boolean }> => {
+    const { save, keep, fresh } = asked;
+    if ((asked.code === undefined) === (asked.name === undefined))
+      throw new ExportError("give code to run, or the name of a kept program", "pass one of the two");
+    if (keep !== undefined && !PROGRAM_NAME.test(keep))
+      throw new ExportError(
+        `a program's name is lowercase letters, digits, - and _, not ${JSON.stringify(keep)}`,
+        'such as "london-jobs"',
+      );
+    const known = asked.name === undefined ? undefined : PROGRAM_NAME.test(asked.name) && keptProgram(asked.name);
+    if (asked.name !== undefined && !known)
+      throw new ExportError(
+        `no program is kept as ${JSON.stringify(asked.name)}`,
+        `kept: ${
+          keptPrograms()
+            .map((p) => p.name)
+            .join(", ") || "none yet"
+        }`,
+      );
+    const code = known ? known.code : asked.code!;
+    const input = { ...(known ? known.input : {}), ...asked.input };
+    if (JSON.stringify(input).length > INPUT_CHARS)
+      throw new ExportError(`input is over ${INPUT_CHARS} characters`, "pass less");
+    const to = save === undefined ? undefined : target(save);
+    const { r, about: ran } = await execute(code, input, fresh);
+    if (!r.ok) return { ok: false, class: "error", reason: r.error, ...ran, next: "fix the program and run it again" };
+    const about = {
+      ...ran,
+      ...(keep !== undefined
+        ? { kept: { name: keep, ...keepProgram({ name: keep, code, input }), run: `api-anything run ${keep}` } }
+        : {}),
+    };
     if (!to) {
       const { data, truncated } = capOutput(r.value, RESULT_CHARS, "return fewer fields or rows, or pass save");
       return { ok: true, data: data ?? null, ...(truncated ? { truncated } : {}), ...about };
@@ -170,4 +214,5 @@ export function programRunner(deps: ProgramDeps) {
     const first = Array.isArray(r.value) ? r.value.slice(0, 3) : r.value;
     return { ok: true, saved: to.path, rows, first: capOutput(first, 2_000).data, ...about };
   };
+  return { answer, execute };
 }

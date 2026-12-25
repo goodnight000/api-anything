@@ -3558,6 +3558,14 @@ independent alternative.
       goes to `--files-dir`, else to the folder a stdio server was started in, unless that is the home folder or
       the root; `serve` has only `--files-dir`. A plain name only, not one that starts with a dot, and never over
       a file this server did not write itself, or that changed since.
+    - *Kept programs* (`kept-programs.ts`). An agent works a job out once; `keep: "<name>"` keeps the program that
+      ran, with its `input`, as one JSON file in `<home>/programs`, and it then runs with no agent: `run_program
+      {name, input?}` for the next one, `api-anything run <name> [k=v ...]` for the user and for a schedule. It is
+      held to all a program is, whoever runs it, so an old file is no more than its reads. Only a program that ran
+      to its end is kept, and one that takes another's name says `replaced`. A server names those it has in its
+      instructions. `run --new` answers only the rows no earlier `--new` run with the same input had (`newRows`:
+      hashes in `<name>.seen`, by the whole row or by `--key`), which is what a job run every week is for; the
+      record moves on only after the rows were printed or written, and a changed program starts it again.
   - **`list_operations {sites}`** answers text, one line per read (`signature.ts`): `op({args}) -> what an answer
     looks like // what it is`, a param shared by several ops explained once. It is a third to a fifth of the JSON.
     What an answer looks like is the spec's `response.sample` (`sample.ts`): its first records with every word
