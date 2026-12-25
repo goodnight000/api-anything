@@ -127,7 +127,7 @@ test("a field names the operations that return it", () => {
 });
 
 test("a shared field gives cross-site neighbours with a reason", () => {
-  const c = queryContext(buildGraph(fixtures()), "avg rating", { onlySite: "catalog-two" });
+  const c = queryContext(buildGraph(fixtures()), "avg rating", { site: "catalog-two" });
   assert.deepEqual(
     c.sites.map((s) => s.site),
     ["catalog-two"],
@@ -137,7 +137,7 @@ test("a shared field gives cross-site neighbours with a reason", () => {
 
 test("site confines the answer and budget trims the text", () => {
   const g = buildGraph(fixtures());
-  const one = queryContext(g, "declared rating", { onlySite: "catalog-one" });
+  const one = queryContext(g, "declared rating", { site: "catalog-one" });
   assert.deepEqual(
     one.sites.map((s) => s.site),
     ["catalog-one"],

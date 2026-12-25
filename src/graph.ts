@@ -63,7 +63,6 @@ export interface ContextArg {
   name: string;
   required: boolean;
   type?: string;
-  hint?: string;
 }
 
 export interface ContextOp {
@@ -90,9 +89,9 @@ export interface ContextSite {
   /** the query named this site's whole name, independently of score */
   named?: boolean;
   /** eligible operations before the rendering budget trimmed the list */
-  opCount?: number;
+  opCount: number;
   /** operations the query named directly, before the rendering budget trimmed the list */
-  namedOpCount?: number;
+  namedOpCount: number;
 }
 
 export interface ContextAlso {
@@ -528,20 +527,20 @@ function seedOf(g: Graph, query: string): Seed {
 export interface ContextOptions {
   /** characters of rendered text the answer may take (default 1600) */
   budget?: number;
-  /** how many sites to show (default 4) */
-  sites?: number;
   /** how many operations per site (default 3) */
   ops?: number;
   /** rank only this site (a question that already names one) */
-  onlySite?: string;
+  site?: string;
   /** sites whose writes must not be offered (the caller's write policy), applied before ranking */
   hideWrite?: (site: string) => boolean;
 }
 
+/** How many sites an answer shows. */
+const MAX_SITES = 4;
+
 /** The catalog as a compact, ranked answer: the sites and operations a question reaches, in budget. */
 export function queryContext(g: Graph, query: string, o: ContextOptions = {}): Context {
   const budget = Math.max(200, Math.min(20_000, o.budget ?? 1600));
-  const maxSites = Math.max(1, Math.min(20, o.sites ?? 4));
   const maxOps = Math.max(1, Math.min(20, o.ops ?? 3));
   const index = indexOf(g);
   const seed = seedOf(g, query);
@@ -592,10 +591,6 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
       current[i] = next;
     }
   }
-  const pred = new Map<string, { from: string; weight: number; edge: GraphEdge }>();
-  for (let i = 0; i < n; i++)
-    if (predFrom[i]! >= 0)
-      pred.set(index.ids[i]!, { from: index.ids[predFrom[i]!]!, weight: predWeight[i]!, edge: predEdge[i]! });
 
   const label = (id: string) => index.byId.get(id)?.label ?? id.replace(/^[a-z]+:/, "");
   // An op reached in one step from a word the query itself matched (its field, param, topic or domain)
@@ -607,8 +602,9 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
     for (const step of index.out.get(from) ?? []) if (index.byId.get(step.to)?.kind === "op") touched.add(step.to);
   }
   const via = (id: string) => {
-    const p = pred.get(id);
-    return p ? `via ${label(p.from)} (${p.edge.kind}, ${p.edge.confidence})` : "via the catalog";
+    const i = index.at.get(id);
+    const edge = i === undefined ? undefined : predEdge[i];
+    return edge ? `via ${label(index.ids[predFrom[i!]!]!)} (${edge.kind}, ${edge.confidence})` : "via the catalog";
   };
   const whyOf = (id: string) => {
     const seeded = why.get(id);
@@ -644,13 +640,8 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
   }
   // An exact domain seeds a domain node, whose score is capped like every other seed: keep the match
   // itself, not a score threshold, as the site's exact-match signal.
-  const exactDomains = new Set(
-    [...why]
-      .filter(([id, reasons]) => index.byId.get(id)?.kind === "domain" && reasons.some((r) => r.startsWith("domain ")))
-      .map(([id]) => id),
-  );
-  const atDomain = (sid: string) =>
-    (index.out.get(sid) ?? []).some((step) => exactDomains.has(step.to) && index.byId.get(step.to)?.kind === "domain");
+  const domain = domainOf(query);
+  const atDomain = (sid: string) => !!domain && (index.out.get(sid) ?? []).some((step) => step.to === domainId(domain));
 
   const ranked: {
     site: string;
@@ -684,13 +675,13 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
     if (total > 0) ranked.push({ site: n.label, node: n, score: total, strong, ops });
   }
   ranked.sort((a, b) => b.score - a.score || a.site.localeCompare(b.site));
-  // `onlySite` confines the answer, not the graph: other sites are still available as `also`.
-  const wanted = o.onlySite ? ranked.filter((r) => r.site === o.onlySite) : ranked;
+  // `site` confines the answer, not the graph: other sites are still available as `also`.
+  const wanted = o.site ? ranked.filter((r) => r.site === o.site) : ranked;
   const topScore = wanted[0]?.ops[0]?.score ?? 0;
   const floor = topScore * 0.15;
   const buildSites = (relaxed: boolean): ContextSite[] => {
     const out: ContextSite[] = [];
-    for (const r of wanted.slice(0, maxSites)) {
+    for (const r of wanted.slice(0, MAX_SITES)) {
       // A directly named op survives a small budget even when another op scores higher.
       const namedCount = r.ops.filter((x) => namedOps.has(x.id)).length;
       // An action word alone is not a capability: when the question has a real task word, the site
@@ -790,13 +781,11 @@ export function queryContext(g: Graph, query: string, o: ContextOptions = {}): C
 function opView(index: Index, id: string, score: number, why: string[]): ContextOp | undefined {
   const n = index.byId.get(id);
   if (!n?.op || !n.site) return undefined;
-  const facts = opFacts(index, n.site, n.op);
   return {
     op: n.op,
     score: round(score),
     why,
-    args: facts.args,
-    returns: facts.returns,
+    ...opFacts(index, id),
     ...(n.write ? { write: true as const } : {}),
     ...(n.login ? { login: true as const } : {}),
     ...(n.paging ? { pages: true as const } : {}),
@@ -804,19 +793,8 @@ function opView(index: Index, id: string, score: number, why: string[]): Context
   };
 }
 
-const opCache = new WeakMap<Index, Map<string, { args: ContextArg[]; returns: string[] }>>();
-
-/** An op's args and returned fields, read once from the graph's own nodes (never from a call). */
-function opFacts(index: Index, site: string, op: string) {
-  let cache = opCache.get(index);
-  if (!cache) {
-    cache = new Map();
-    opCache.set(index, cache);
-  }
-  const key = `${site}/${op}`;
-  const had = cache.get(key);
-  if (had) return had;
-  const id = opId(site, op);
+/** An op's args and returned fields, read from the graph's own nodes (never from a call). */
+function opFacts(index: Index, id: string) {
   const args: ContextArg[] = [];
   const returns: string[] = [];
   for (const step of index.out.get(id) ?? []) {
@@ -828,9 +806,7 @@ function opFacts(index: Index, site: string, op: string) {
   }
   args.sort((a, b) => Number(b.required) - Number(a.required) || a.name.localeCompare(b.name));
   returns.sort((a, b) => a.localeCompare(b));
-  const value = { args, returns };
-  cache.set(key, value);
-  return value;
+  return { args, returns };
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;

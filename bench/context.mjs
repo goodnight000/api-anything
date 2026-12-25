@@ -129,7 +129,7 @@ const labels = [
 
 const synthetic = buildGraph(fixtures, "synthetic");
 const graded = labels.map((label) => {
-  const c = queryContext(synthetic, label.query, { budget: 1600, sites: 4, ops: 3 });
+  const c = queryContext(synthetic, label.query, { budget: 1600, ops: 3 });
   const siteRank = c.sites.findIndex((s) => s.site === label.site);
   const opRank = siteRank < 0 ? -1 : c.sites[siteRank].ops.findIndex((o) => o.op === label.op);
   return { ...label, siteRank, opRank, top: c.sites[0]?.site ?? null, chars: c.chars };
