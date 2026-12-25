@@ -77,6 +77,14 @@ describe("learn_site", { skip: !browserAvailable() && "no Chromium browser insta
   let fx: Fixture;
   let scoped: LearnSiteResult;
   let shares: ShareCall[];
+  const searchScoped = () => ({
+    site: "fx",
+    op: "searchScoped",
+    trigger: `${fx.url}/scoped?q={q}`,
+    args: { q: "alice" },
+    args2: { q: "bobby" },
+    args3: { q: "carol" },
+  });
   before(async () => {
     // the fixture is on localhost, which MCP learn_site refuses to load anywhere else
     learnTool.publicOnly = false;
@@ -91,18 +99,7 @@ describe("learn_site", { skip: !browserAvailable() && "no Chromium browser insta
       status: "candidate",
       hash: "h1",
     }));
-    scoped = await learnSite(
-      {
-        site: "fx",
-        op: "searchScoped",
-        trigger: `${fx.url}/scoped?q={q}`,
-        args: { q: "alice" },
-        args2: { q: "bobby" },
-        args3: { q: "carol" },
-        intent: "search the scoped results",
-      },
-      fast,
-    );
+    scoped = await learnSite({ ...searchScoped(), intent: "search the scoped results" }, fast);
   });
   after(async () => {
     learnTool.publicOnly = true;
@@ -242,6 +239,32 @@ describe("learn_site", { skip: !browserAvailable() && "no Chromium browser insta
 
     // the three learn searchScoped again, so one after the other
     describe("learned again from run 1 and 2's captures", { concurrency: 1 }, () => {
+      /** learn_site over MCP; `share`: what the user answers when asked, undefined for a client that cannot ask */
+      async function relearn(share?: boolean) {
+        const capabilities = share === undefined ? {} : { elicitation: {} };
+        const client = new Client({ name: "probe", version: "0" }, { capabilities });
+        const asked: string[] = [];
+        if (share !== undefined)
+          client.setRequestHandler(ElicitRequestSchema, async (req) => {
+            asked.push(req.params.message);
+            return { action: "accept", content: { share } };
+          });
+        const [a, b] = InMemoryTransport.createLinkedPair();
+        await createServer().connect(a);
+        await client.connect(b);
+        try {
+          const r = await client.callTool({
+            name: "learn_site",
+            arguments: { ...searchScoped(), captures: scoped.captures },
+          });
+          const out = JSON.parse((r.content as { text: string }[])[0]!.text);
+          assert.equal(out.ok, true, JSON.stringify(out));
+          return { out, asked };
+        } finally {
+          await client.close();
+        }
+      }
+
       test("a login op is shared on a yes through MCP elicitation, and not on a no", async () => {
         for (const answer of [true, false]) {
           const calls = stubShare("searchScoped", (c) =>
@@ -249,38 +272,12 @@ describe("learn_site", { skip: !browserAvailable() && "no Chromium browser insta
               ? { site: c.site, op: c.ops[0]!, shared: true, status: "review" }
               : { site: c.site, op: c.ops[0]!, shared: false, needsConsent: true, reason: "learned signed in" },
           );
-          const client = new Client({ name: "probe", version: "0" }, { capabilities: { elicitation: {} } });
-          const asked: string[] = [];
-          client.setRequestHandler(ElicitRequestSchema, async (req) => {
-            asked.push(req.params.message);
-            return { action: "accept", content: { share: answer } };
-          });
-          const [a, b] = InMemoryTransport.createLinkedPair();
-          await createServer().connect(a);
-          await client.connect(b);
-          try {
-            const r = await client.callTool({
-              name: "learn_site",
-              arguments: {
-                site: "fx",
-                op: "searchScoped",
-                trigger: `${fx.url}/scoped?q={q}`,
-                args: { q: "alice" },
-                args2: { q: "bobby" },
-                args3: { q: "carol" },
-                captures: scoped.captures,
-              },
-            });
-            const out = JSON.parse((r.content as { text: string }[])[0]!.text);
-            assert.equal(out.ok, true, JSON.stringify(out));
-            assert.equal(asked.length, 1);
-            assert.match(asked[0]!, /Share it/);
-            assert.equal(calls.length, answer ? 2 : 1);
-            assert.equal(out.shared.shared, answer);
-            if (answer) assert.equal(calls[1]!.o.consent, true);
-          } finally {
-            await client.close();
-          }
+          const { out, asked } = await relearn(answer);
+          assert.equal(asked.length, 1);
+          assert.match(asked[0]!, /Share it/);
+          assert.equal(calls.length, answer ? 2 : 1);
+          assert.equal(out.shared.shared, answer);
+          if (answer) assert.equal(calls[1]!.o.consent, true);
         }
       });
 
@@ -292,29 +289,8 @@ describe("learn_site", { skip: !browserAvailable() && "no Chromium browser insta
           needsConsent: true,
           reason: "learned signed in",
         }));
-        const client = new Client({ name: "probe", version: "0" });
-        const [a, b] = InMemoryTransport.createLinkedPair();
-        await createServer().connect(a);
-        await client.connect(b);
-        try {
-          const r = await client.callTool({
-            name: "learn_site",
-            arguments: {
-              site: "fx",
-              op: "searchScoped",
-              trigger: `${fx.url}/scoped?q={q}`,
-              args: { q: "alice" },
-              args2: { q: "bobby" },
-              args3: { q: "carol" },
-              captures: scoped.captures,
-            },
-          });
-          const out = JSON.parse((r.content as { text: string }[])[0]!.text);
-          assert.equal(out.ok, true, JSON.stringify(out));
-          assert.match(out.next, /ask the user.*api-anything publish fx searchScoped --yes/);
-        } finally {
-          await client.close();
-        }
+        const { out } = await relearn();
+        assert.match(out.next, /ask the user.*api-anything publish fx searchScoped --yes/);
       });
 
       test("learned again with another holdout, the new one replaces the old, so publish needs no verify", async () => {
@@ -326,15 +302,7 @@ describe("learn_site", { skip: !browserAvailable() && "no Chromium browser insta
           reason: "asked",
         }));
         const again = await learnSite(
-          {
-            site: "fx",
-            op: "searchScoped",
-            trigger: `${fx.url}/scoped?q={q}`,
-            args: { q: "alice" },
-            args2: { q: "bobby" },
-            args3: { q: "dave" },
-            captures: scoped.captures as [string, string],
-          },
+          { ...searchScoped(), args3: { q: "dave" }, captures: scoped.captures as [string, string] },
           fast,
         );
         assert.equal(again.ok, true, JSON.stringify(again));
@@ -463,12 +431,8 @@ describe("learn_site", { skip: !browserAvailable() && "no Chromium browser insta
       test("paging the runs do not show is refused, and says to load page 2", async () => {
         const r = await learnSite(
           {
-            site: "fx",
+            ...searchScoped(),
             op: "scopedPaged",
-            trigger: `${fx.url}/scoped?q={q}`,
-            args: { q: "alice" },
-            args2: { q: "bobby" },
-            args3: { q: "carol" },
             captures: scoped.captures as [string, string],
             paging: { param: "after", next: "data.next" },
           },
