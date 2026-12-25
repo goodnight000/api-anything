@@ -16,6 +16,7 @@ Every release is on [npm](https://www.npmjs.com/package/api-anything). The check
 - `add --pick` learns from the request that has the picked fields, as `--extract` already did, not from the best-ranked one whatever it holds.
 - `add` refuses `--extract` or `--pick` on a page or text, which they cannot read, instead of saving an operation that always answers `ok` with no data.
 - A browser call or a repair waits for the operation's own request when it takes more than about 3 s to answer.
+- `add` and `capture` no longer miss a request of the page when another run that watches its page's requests starts beside them, as when an agent makes several calls at once.
 - A call made from inside a browser page no longer fails when the site answers with a redirect while requests in that page are being watched: for a call that sends no cookies, a site whose front page leads to another address, a browser behind `API_ANYTHING_PROXY`, or a call beside a learning run. It ended with "its answer was not seen, so where it leads is unknown", and a redirected write was reported as one that may have run (#406).
 
 ## 0.12.0, 2026-12-25

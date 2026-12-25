@@ -17,6 +17,8 @@ import { capturePage, profileDir } from "../src/heal.js";
 const skip = !browserAvailable() && !process.env.REQUIRE_BROWSER && "no Chromium browser";
 /** without the fix nearly every round sends one, but it is a race */
 const ROUNDS = 4;
+/** the requests a busy page sends, one a millisecond */
+const BUSY = 600;
 
 describe("two guarded runs at once", { skip }, () => {
   const home = mkdtempSync(join(tmpdir(), "aa-write-race-"));
@@ -37,6 +39,13 @@ describe("two guarded runs at once", { skip }, () => {
       const url = new URL(req.url!, "http://x");
       if (url.pathname === "/item") sent.push(`${req.method} ${url.searchParams.get("id")}`);
       if (url.pathname === "/late") return void setTimeout(() => res.end("{}"), 1500);
+      if (url.pathname.startsWith("/busy/")) return void res.end("{}");
+      if (url.pathname === "/busy") {
+        res.writeHead(200, { "content-type": "text/html" });
+        return void res.end(
+          `<script>let i = 0; const t = setInterval(() => { fetch("/busy/" + i); if (++i === ${BUSY}) clearInterval(t); }, 1)</script>`,
+        );
+      }
       if (url.pathname === "/slow") {
         res.setHeader("content-type", "text/html");
         return void res.end("<script>fetch('/late')</script>");
@@ -101,6 +110,26 @@ describe("two guarded runs at once", { skip }, () => {
       // a page still closing fails this too; the handler is gone all the same
       await ctx.unroute("**/*", count).catch(() => {});
     }
+  });
+
+  // Without a route of its own a run lost some of them: the server had the request, the capture did not
+  test("a run with no guard records everything its page sends while guarded runs come and go beside it", async () => {
+    const reading = capturePage({ url: `${base}/busy` });
+    const ctx = await openBrowser({ profileDir: profileDir() });
+    let over = false;
+    void reading.finally(() => (over = true)).catch(() => {});
+    const passOn = (route: Route) => route.fallback();
+    while (!over) {
+      await routeAll(ctx, passOn);
+      await new Promise((r) => setTimeout(r, 15));
+      await ctx.unroute("**/*", passOn).catch(() => {});
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    const recorded = new Set((await reading).exchanges.map((e) => new URL(e.request.url).pathname));
+    assert.deepEqual(
+      Array.from({ length: BUSY }, (_, i) => `/busy/${i}`).filter((p) => !recorded.has(p)),
+      [],
+    );
   });
 
   test("a guarded run that starts while other runs' pages close runs as if alone", async () => {
