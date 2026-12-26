@@ -29,7 +29,7 @@ network) is a separate setting and stays off. Add `--verify` only if the user as
 ## 3. Run setup
 
 Name the agent you are with `--agents`: `claude-code`, `codex`, `cursor`, `claude-desktop`,
-`gemini` or `vscode`.
+`gemini`, `opencode` or `vscode`.
 
 ```sh
 npx -y api-anything setup --agents claude-code --yes        # or --no-share

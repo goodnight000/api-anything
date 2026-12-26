@@ -25,8 +25,8 @@ is a common problem with Node from nvm or Homebrew. Print an entry with absolute
 npx -y api-anything mcp --print-config
 ```
 
-It prints a Cursor/Claude Desktop JSON entry, the `mcp_servers` entry for Hermes, and add commands for
-Claude Code, Codex, Gemini CLI and VS Code. The JSON entry works as is for the clients below that use
+It prints JSON entries for Cursor, Claude Desktop and OpenCode, the `mcp_servers` entry for Hermes, and add commands for
+Claude Code, Codex, Gemini CLI and VS Code. The Cursor entry works as is for the clients below that use
 `mcpServers`. Flags you pass (`--allow-writes`, `--sites goodreads`) go into the entry, and so do
 `API_ANYTHING_HOME` and `API_ANYTHING_BROWSER` when you have them set.
 
@@ -114,6 +114,33 @@ file. Add the entry under `mcpServers`:
 
 Cline's [MCP docs](https://github.com/cline/cline/blob/main/docs/mcp/mcp-overview.mdx) describe the same
 file and a `cline mcp add` command.
+
+## OpenCode 2
+
+Pick OpenCode in `npx -y api-anything setup`, or connect just OpenCode without prompts:
+
+```sh
+npx -y api-anything setup --agents opencode --no-share
+```
+
+For a manual install, merge this [local server](https://opencode.ai/docs/mcp-servers/) into
+`~/.config/opencode/opencode.jsonc` or `opencode.json` and restart OpenCode.
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "api-anything": { "type": "local", "command": ["npx", "-y", "api-anything", "mcp"] }
+    }
+  }
+}
+```
+
+Setup uses `OPENCODE_CONFIG_DIR` for config and skills, defaulting to `$XDG_CONFIG_HOME/opencode`
+or `~/.config/opencode` on all platforms. It checks both files and `OPENCODE_CONFIG` for an existing
+entry. New entries go into the explicit file if set, otherwise the existing global file
+(preferring JSONC), creating `opencode.jsonc` if needed. Setup leaves V1 registrations in place.
+Project and managed settings can override the global entry. Use `environment` for server variables.
 
 ## Codex and Gemini CLI
 

@@ -671,6 +671,19 @@ describe("mcp setup", () => {
     assert.match(unknown.stderr, /^next: api-anything sites/);
   });
 
+  test("--print-config gives OpenCode the same launch and environment", async () => {
+    const r = await cli("mcp", "--print-config", "--sites", "hacker-news");
+    assert.equal(r.code, 0, r.stderr);
+    const entry = cursorEntry(r.stdout);
+    const block = r.stdout.split("OpenCode 2:")[1]!.split("\n").slice(1);
+    const config = JSON.parse(block.slice(0, block.indexOf("  }") + 1).join("\n"));
+    assert.deepEqual(config.mcp.servers["api-anything"], {
+      type: "local",
+      command: [entry.command, ...entry.args],
+      environment: entry.env,
+    });
+  });
+
   test("--print-config passes API_ANYTHING_BROWSER through to client configs when set", async () => {
     const browserPath = "/opt/chromium/chrome";
     const r = await cliWithEnv(

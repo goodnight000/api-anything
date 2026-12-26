@@ -28,6 +28,7 @@ replaces itself with the server, so no npm process stays behind ([what it looks 
 | Claude Desktop | `claude_desktop_config.json` `mcpServers` (macOS: `~/Library/Application Support/Claude/`, Linux: `~/.config/Claude/`, Windows: `%APPDATA%\Claude\`) | none: it takes skills only as an upload in its settings |
 | Hermes | its home's `config.yaml`, the top-level `mcp_servers` block (home: `$HERMES_HOME`, else `~/.hermes`); edited only in the plain 2-space form, else the entry is printed to add by hand | `~/.hermes/skills/api-anything/` |
 | Gemini CLI | `gemini mcp add --scope user api-anything <entry>`, else `~/.gemini/settings.json` `mcpServers` | `~/.agents/skills/api-anything/` |
+| [OpenCode 2](CLIENTS.md#opencode-2) | `~/.config/opencode/opencode.jsonc` or `opencode.json`, under `mcp.servers` | `~/.config/opencode/skills/api-anything/` |
 | VS Code | `code --add-mcp '{...}'`, else the user `mcp.json` `servers` (macOS: `~/Library/Application Support/Code/User/`, Linux: `~/.config/Code/User/`, Windows: `%APPDATA%\Code\User\`) | `~/.agents/skills/api-anything/` |
 
 Cursor, Claude Desktop and VS Code are apps that start with a minimal PATH, where an `npx` from nvm
@@ -147,7 +148,7 @@ books and reviews ([how it was explored, tested and compared](../bench/explore/R
 
 ## Other clients and flags
 
-`setup` covers Claude Code, Codex, Cursor, Claude Desktop, Hermes, Gemini CLI and VS Code. For any
+`setup` covers Claude Code, Codex, Cursor, Claude Desktop, Hermes, Gemini CLI, OpenCode and VS Code. For any
 other client, to connect one by hand, or when a client can't find `api-anything` or `node`, see
 [CLIENTS.md](CLIENTS.md). For the Vercel AI SDK, LangChain.js, the OpenAI Agents SDK and other
 frameworks, see [INTEGRATIONS.md](INTEGRATIONS.md).

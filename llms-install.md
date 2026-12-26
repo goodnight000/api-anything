@@ -47,7 +47,7 @@ From the MCP tools, `list_sites` lists bundled sites, `list_operations` lists a 
 
 ## 4. Optional: setup for other agents
 
-`npx -y api-anything setup` can connect Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI, and VS Code. Name the agent with `--agents`. Ask the user before connecting anything, and before sharing learned public operations with the shared catalog (`--yes` or `--no-share`). Hermes is an always-on gateway: connect it only if the user asks for it by name. Full agent instructions are in [INSTALL.md](INSTALL.md).
+`npx -y api-anything setup` can connect Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI, OpenCode, and VS Code. Name the agent with `--agents`. Ask the user before connecting anything, and before sharing learned public operations with the shared catalog (`--yes` or `--no-share`). Hermes is an always-on gateway: connect it only if the user asks for it by name. Full agent instructions are in [INSTALL.md](INSTALL.md).
 
 ## Notes
 
