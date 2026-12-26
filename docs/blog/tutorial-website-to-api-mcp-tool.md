@@ -27,7 +27,7 @@ Hacker News search is one of 114 sites and 323 read operations that ship with th
 npx -y api-anything setup
 ```
 
-It lists the agents it finds and asks which to connect. It supports Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI and VS Code, and `--agents hermes` for Hermes. Restart the agent afterwards.
+It lists the agents it finds and asks which to connect. It supports Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI, OpenCode and VS Code, and `--agents hermes` for Hermes. Restart the agent afterwards.
 
 If you would rather do it by hand, this is the Claude Code form:
 

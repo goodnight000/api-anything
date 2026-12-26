@@ -22,6 +22,7 @@ import {
   setLocalOnly,
   VERIFY_QUESTION,
 } from "./identity.js";
+import { openCodeConfig, openCodeEdit, openCodeFiles, openCodeHome } from "./opencode.js";
 import { installSkill, recordSkillDirs, type SkillResult, skillDirs } from "./skill.js";
 import { VERSION } from "./version.js";
 
@@ -86,7 +87,16 @@ function ownEntry(e: Current | undefined): { npx: string; pkg: string; pin?: str
   return m ? { npx, pkg, ...(m[1] ? { pin: m[1] } : {}) } : undefined;
 }
 
-export const AGENTS = ["claude-code", "codex", "cursor", "claude-desktop", "hermes", "gemini", "vscode"] as const;
+export const AGENTS = [
+  "claude-code",
+  "codex",
+  "cursor",
+  "claude-desktop",
+  "hermes",
+  "gemini",
+  "vscode",
+  "opencode",
+] as const;
 export type Agent = (typeof AGENTS)[number];
 const LABEL: Record<Agent, string> = {
   "claude-code": "Claude Code",
@@ -96,6 +106,7 @@ const LABEL: Record<Agent, string> = {
   hermes: "Hermes",
   gemini: "Gemini CLI",
   vscode: "VS Code",
+  opencode: "OpenCode",
 };
 
 /** Where a desktop app keeps its settings: Application Support, %APPDATA%, or the XDG config folder. */
@@ -120,6 +131,8 @@ export const paths = {
   hermesHome: () => process.env.HERMES_HOME || join(homedir(), ".hermes"),
   hermesYaml: () => join(paths.hermesHome(), "config.yaml"),
   hermesSkill: () => join(paths.hermesHome(), "skills", NAME, "SKILL.md"),
+  opencodeHome: openCodeHome,
+  opencodeSkill: () => join(paths.opencodeHome(), "skills", NAME),
 };
 
 /** Claude Desktop takes skills only as an upload in its settings: it gets none here. */
@@ -130,6 +143,7 @@ const SKILL_DIR: Partial<Record<Agent, () => string>> = {
   hermes: paths.hermesSkill,
   gemini: paths.agentsSkill,
   vscode: paths.agentsSkill,
+  opencode: paths.opencodeSkill,
 };
 
 /** Whether `cmd` is an executable on PATH. */
@@ -164,6 +178,7 @@ export function detect(): Agent[] {
     // Hermes's gateway reads its config.yaml, present from first use
     hermes: !!onPath("hermes") || any(paths.hermesYaml()),
     gemini: !!onPath("gemini") || any(paths.geminiJson()),
+    opencode: !!onPath("opencode") || any(...openCodeFiles()),
     // VS Code writes globalStorage/storage.json on first launch
     vscode:
       !!onPath("code") || any(paths.vscodeJson(), join(dirname(paths.vscodeJson()), "globalStorage", "storage.json")),
@@ -616,6 +631,13 @@ function server(agent: Agent, w: Write): AgentResult {
         "mcpServers",
         w,
       );
+    case "opencode": {
+      const { file, text, entry } = openCodeConfig();
+      const how = existing(entry, shell, w);
+      if (entry && how !== "update") return { agent, file, mcp: how!, ...pinnedOf(entry) };
+      const run = entry ? change(entry, shell, w).run! : shell;
+      return edited(agent, file, w, !!entry, run, openCodeEdit(text, run, entry));
+    }
     case "vscode": {
       const entry = { type: "stdio", ...gui };
       return cliOrJson(
@@ -664,6 +686,10 @@ function configEntry(agent: Agent): { file: string; entry?: { command?: unknown;
     "claude-desktop": () => ({ file: paths.desktopJson(), entry: json(paths.desktopJson()) }),
     hermes: () => ({ file: paths.hermesYaml(), entry: hermesEntry(text(paths.hermesYaml())) }),
     gemini: () => ({ file: paths.geminiJson(), entry: json(paths.geminiJson()) }),
+    opencode: () => {
+      const { file, entry } = openCodeConfig();
+      return { file, entry };
+    },
     vscode: () => ({ file: paths.vscodeJson(), entry: json(paths.vscodeJson(), "servers") }),
   };
   try {
