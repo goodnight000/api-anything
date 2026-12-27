@@ -140,6 +140,12 @@ class TypesResolve(unittest.TestCase):
         item_hints = typing.get_type_hints(module.SearchBooksItem)  # type: ignore[attr-defined]
         self.assertEqual(item_hints["rating"], float)
 
+    def test_double_underscore_keys_are_not_mangled(self) -> None:
+        fields = {"__typename": {"type": "string"}, "__id__": {"type": "integer"}}
+        output = {"cardinality": "one", "fields": fields}
+        module = load(generate({"site": "x", "operations": [{"name": "get", "output": output}]}), "mangle_test")
+        self.assertEqual(sorted(module.GetData.__annotations__), ["__id__", "__typename"])
+
 
 if __name__ == "__main__":
     unittest.main()
