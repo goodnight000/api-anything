@@ -841,7 +841,7 @@ ${script}</script>`,
       "last-moment",
       `get("/api/session"); localStorage.setItem("seen", "1");
 const read = Storage.prototype.getItem;
-Storage.prototype.getItem = function (k) { Storage.prototype.getItem = read; get("/api/search?q=" + q); return read.call(this, k); };`,
+Storage.prototype.getItem = function (k) { Storage.prototype.getItem = read; setTimeout(() => get("/api/search?q=" + q)); return read.call(this, k); };`,
       { "/api/session": () => ({ user: null }), "/api/search": found },
       { extract: "data" },
       { late: ["/api/search"] },

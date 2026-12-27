@@ -2200,7 +2200,9 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     if (o.steps?.length) lastActivity = Date.now();
     let wait: NonNullable<CaptureResult["wait"]>;
     let storage: Record<string, string>;
+    let cookies: CaptureResult["cookies"];
     // Again when the page sent such a request while the last of it was read: a busy machine is that late.
+    // So nothing is waited for after the look at what is out, or a request sent meanwhile is missed.
     do {
       await waitForData();
       // A JS challenge (AWS WAF, Cloudflare) solves itself and reloads, often after a second or more:
@@ -2239,16 +2241,18 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
         ),
         {},
       );
-    } while (needed());
-    return {
-      exchanges,
       // the user's own context: only what the browser would send to the run's own site is read
-      cookies: perPage
+      cookies = perPage
         ? ofSite(
             await cookiesFor(ctx, page, siteUrls(o.url, [page.url(), ...exchanges.map((e) => e.request.url)])),
             o.url,
           )
-        : siteCookies(await ctx.cookies(), o.url),
+        : siteCookies(await ctx.cookies(), o.url);
+      await joinUnreported();
+    } while (needed());
+    return {
+      exchanges,
+      cookies,
       finalUrl: page.url(),
       storage,
       locations: [...locations],
