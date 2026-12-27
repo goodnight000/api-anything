@@ -265,11 +265,14 @@ class Client:
                 if again:
                     continue
                 if not isinstance(e, ConnectionError):
-                    raise
+                    raise self._broken(e) from None
                 raise self._dropped(e) from None
             except (socket.timeout, TimeoutError):
                 self._discard(conn)
                 raise self._timeout(method, path, wait) from None
+            except http.client.HTTPException as e:
+                self._discard(conn)
+                raise self._broken(e) from None
             except BaseException:
                 self._discard(conn)
                 raise
@@ -281,6 +284,9 @@ class Client:
             except ConnectionError as e:
                 self._discard(conn)
                 raise self._dropped(e) from None
+            except http.client.HTTPException as e:
+                self._discard(conn)
+                raise self._broken(e) from None
             except BaseException:
                 self._discard(conn)
                 raise
@@ -347,6 +353,8 @@ class Client:
         except urllib.error.HTTPError as e:
             try:
                 raw = e.read()
+            except http.client.HTTPException as broken:
+                raise self._broken(broken) from None
             finally:
                 e.close()
             return e.code, _parse(raw)
@@ -358,6 +366,8 @@ class Client:
             raise self._timeout(method, path, wait) from None
         except ConnectionError as e:
             raise self._dropped(e) from None
+        except http.client.HTTPException as e:
+            raise self._broken(e) from None
 
     def _timeout(self, method: str, path: str, wait: float) -> Timeout:
         return Timeout(f"{method} {path}: no answer from {self.base_url} within {wait:g} s")
@@ -370,6 +380,10 @@ class Client:
 
     def _dropped(self, e: BaseException) -> ServerUnavailable:
         return ServerUnavailable(f"the api-anything server at {self.base_url} dropped the connection: {e}")
+
+    def _broken(self, e: http.client.HTTPException) -> ServerUnavailable:
+        # an answer cut off before its Content-Length, or bytes that are not HTTP
+        return ServerUnavailable(f"the api-anything server at {self.base_url} sent a broken answer: {e!r}")
 
     def _json(
         self, method: str, path: str, body: Any = None, query: Optional[Mapping[str, Any]] = None, auth: bool = True

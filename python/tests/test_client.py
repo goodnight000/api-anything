@@ -512,6 +512,53 @@ class TokenFile(WithFake):
         Client(self.fake.url).sites()
         self.assertEqual(self.fake.last["headers"]["authorization"], f"Bearer {TOKEN}")
 
+class BrokenAnswers(Isolated):
+    """A server that goes away mid-answer, or does not speak HTTP, is still an ApiAnythingError."""
+
+    CUT = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{\"ok\":"
+    CUT_ERROR = b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 100\r\n\r\n{\"ok\":"
+    NOT_HTTP = b"SSH-2.0-OpenSSH_9.6\r\n"
+
+    def server(self, answer: bytes) -> str:
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        sock.listen(8)
+        self.addCleanup(sock.close)
+
+        def serve() -> None:
+            while True:
+                try:
+                    conn, _ = sock.accept()
+                except OSError:
+                    return
+                with conn:
+                    conn.recv(65536)
+                    conn.sendall(answer)
+
+        threading.Thread(target=serve, daemon=True).start()
+        return f"http://127.0.0.1:{sock.getsockname()[1]}"
+
+    def check(self, client: Client) -> None:
+        with self.assertRaises(ServerUnavailable) as e:
+            client.sites()
+        self.assertIn("sent a broken answer", str(e.exception))
+
+    def test_on_a_kept_connection(self) -> None:
+        for answer in (self.CUT, self.NOT_HTTP):
+            with self.subTest(answer=answer):
+                client = Client(self.server(answer), token=TOKEN, timeout=5)
+                self.addCleanup(client.close)
+                self.check(client)
+                self.assertEqual(set(client._owned), set())
+
+    def test_through_a_proxy(self) -> None:
+        for answer in (self.CUT, self.CUT_ERROR, self.NOT_HTTP):
+            with self.subTest(answer=answer):
+                with mock.patch.dict(os.environ, {"http_proxy": self.server(answer), "no_proxy": ""}):
+                    client = Client("http://api-anything.test", token=TOKEN, timeout=5)
+                    self.check(client)
+
+
 class NoRedirects(Isolated):
     def test_a_redirect_is_not_followed(self) -> None:
         import threading
