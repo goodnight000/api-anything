@@ -6,7 +6,7 @@
 import { BudgetSpent, StoppedWaiting } from "./budget.js";
 import { type Class, judge, type Observed } from "./classify.js";
 import { asText, setAt, walk } from "./codec.js";
-import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
+import { DeadlineExceeded, withinRead } from "./deadline.js";
 import { AddressRefused, ReadWrites, RedirectRefused, type SendOptions, type Sent, send, withCookies } from "./http.js";
 import { pathOf } from "./match.js";
 import { CleartextRefused } from "./proxy.js";
@@ -90,7 +90,7 @@ export async function derive(op: Operation, fetchOne: (lookup: Operation) => Pro
     }
     let j: ReturnType<typeof judge>;
     try {
-      j = within(() => judge(l, r), DEADLINE.read);
+      j = withinRead(() => judge(l, r));
     } catch (e) {
       if (!(e instanceof DeadlineExceeded)) throw e;
       throw new LookupFailed({ class: "error", reason: `${where}: the answer was not read: ${e.message}` }, e);

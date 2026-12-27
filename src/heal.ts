@@ -39,7 +39,7 @@ import {
   withoutMultipartFileData,
 } from "./codec.js";
 import { acceptedConfirms, recordedConfirms } from "./confirm.js";
-import { DEADLINE, DeadlineExceeded, within, withinArgs } from "./deadline.js";
+import { DeadlineExceeded, withinArgs, withinRead } from "./deadline.js";
 import { siteOf, siteOfUrl } from "./domain.js";
 import { capOutput, escapeRe, extract, isHtmlType, tagsOf } from "./extract.js";
 import { bytesOf, isFileBody, isFileRead, mayBeFile } from "./files.js";
@@ -862,7 +862,7 @@ export function judgeExchange(op: Operation, e: Exchange): Attempt | undefined {
 }
 
 /** `judge`, held to `DEADLINE.read`: an answer built to be slow to read throws `DeadlineExceeded`, never a drift. */
-const judged = (op: Operation, r: Observed) => within(() => judge(op, r), DEADLINE.read);
+const judged = (op: Operation, r: Observed) => withinRead(() => judge(op, r));
 
 /* ------------------------------------------------------------ captures */
 
@@ -1210,7 +1210,7 @@ export function recipeData(spec: ResponseSpec, answer: Exchange["response"]): un
   const body = answer?.body;
   if (!body) return undefined;
   try {
-    return within(() => extract(spec, body, undefined, answer.contentType), DEADLINE.read);
+    return withinRead(() => extract(spec, body, undefined, answer.contentType));
   } catch {
     return undefined;
   }

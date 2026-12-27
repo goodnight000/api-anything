@@ -18,7 +18,7 @@ import { BudgetSpent, burstOf, limited, PaceConfigError, type SendBudget, Stoppe
 import { type Changes, capChanges, changesOf } from "./changes.js";
 import { type Class, judge, signedInRead } from "./classify.js";
 import { asText, fillTemplate, holdsRef, slotRefs } from "./codec.js";
-import { DEADLINE, DeadlineExceeded, within, withinArgs } from "./deadline.js";
+import { DeadlineExceeded, withinArgs, withinRead } from "./deadline.js";
 import { getPath, isEmpty, MAX_PAGE_ELEMENTS, withinRange } from "./extract.js";
 import { answersFile, type FileData, fileCap, hideName, isFileRead, tierTwoOnly } from "./files.js";
 import { filterAnswer } from "./filter.js";
@@ -1113,7 +1113,7 @@ async function tryTier(ctx: Ctx, op: Operation, tier: Tier, held: { jar?: Sessio
       };
       r = await viaPage(await derive(op, viaPage));
     }
-    const j = within(() => judge(op, r), DEADLINE.read);
+    const j = withinRead(() => judge(op, r));
     return pageTooLarge(op, {
       tier,
       status: r.status,
