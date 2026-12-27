@@ -835,6 +835,20 @@ ${script}</script>`,
       assert.deepEqual((await call(site, "search", { q: "cats" }, fast)).data, [{ of: "73350918", about: ABOUT }]);
     });
 
+  test("a data request the page sends while the run reads the last of it is waited for", async () => {
+    // a busy machine sends it that late by chance; here the run's own look at the page's storage sets it off
+    const r = await learnPage(
+      "last-moment",
+      `get("/api/session"); localStorage.setItem("seen", "1");
+const read = Storage.prototype.getItem;
+Storage.prototype.getItem = function (k) { Storage.prototype.getItem = read; get("/api/search?q=" + q); return read.call(this, k); };`,
+      { "/api/session": () => ({ user: null }), "/api/search": found },
+      { extract: "data" },
+      { late: ["/api/search"] },
+    );
+    assert.equal(r.learned, "/api/search");
+  });
+
   test("an empty list is the answer: a run does not wait for a long poll beside it", async () => {
     const r = await learnPage(
       "empty",

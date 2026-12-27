@@ -2017,6 +2017,8 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
   const answered = () => exchanges.some((e) => o.match!(e) && (e.response || e.aborted));
   /** sent, and still without an answer that was read; an event stream is read to its own bounds instead */
   const open = () => exchanges.filter((e) => !e.response && !e.aborted && !dead.has(e) && !streamStops.has(e));
+  /** whether an answer still out may be the one a run without a `match` is for */
+  const needed = () => !o.match && Date.now() < deadline && !!o.needs?.(exchanges, open());
   let dropSocketSends: (() => void) | undefined;
   const waitForData = async () => {
     if (o.match) {
@@ -2039,7 +2041,6 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
       await idle();
     }
     // An answer that comes late can be what the page needed to send the next request (an id looked up for it).
-    const needed = () => Date.now() < deadline && !!o.needs?.(exchanges, open());
     while (needed()) {
       while (needed()) await sleep(50);
       await sleep(o.settleMs ?? 300);
@@ -2197,43 +2198,48 @@ async function trigger(o: TriggerOptions): Promise<CaptureResult> {
     }
     // the quiet that ends the run counts from the last step: a debounced request comes a moment after it
     if (o.steps?.length) lastActivity = Date.now();
-    await waitForData();
-    // A JS challenge (AWS WAF, Cloudflare) solves itself and reloads, often after a second or more:
-    // judging now would take the interstitial for the page. Wait (bounded) for a real document.
-    if (await outwait()) await waitForData();
-    const wait: NonNullable<CaptureResult["wait"]> = {
-      ended: o.match && answered() ? "answered" : Date.now() >= deadline ? "deadline" : "quiet",
-      open: pending.size,
-      ...(docs.at(-1)?.response ? { status: docs.at(-1)!.response!.status } : {}),
-    };
-    // Bodies still arriving get a short grace, not the whole budget: a hung long poll is not the data.
-    const grace = new Promise((r) => setTimeout(r, Math.min(5000, Math.max(0, deadline - Date.now()))).unref());
-    const settled = (async () => {
-      for (let n = -1; n !== reads.length; ) {
-        n = reads.length;
-        await Promise.allSettled(reads);
+    let wait: NonNullable<CaptureResult["wait"]>;
+    let storage: Record<string, string>;
+    // Again when the page sent such a request while the last of it was read: a busy machine is that late.
+    do {
+      await waitForData();
+      // A JS challenge (AWS WAF, Cloudflare) solves itself and reloads, often after a second or more:
+      // judging now would take the interstitial for the page. Wait (bounded) for a real document.
+      if (await outwait()) await waitForData();
+      wait = {
+        ended: o.match && answered() ? "answered" : Date.now() >= deadline ? "deadline" : "quiet",
+        open: pending.size,
+        ...(docs.at(-1)?.response ? { status: docs.at(-1)!.response!.status } : {}),
+      };
+      // Bodies still arriving get a short grace, not the whole budget: a hung long poll is not the data.
+      const grace = new Promise((r) => setTimeout(r, Math.min(5000, Math.max(0, deadline - Date.now()))).unref());
+      const settled = (async () => {
+        for (let n = -1; n !== reads.length; ) {
+          n = reads.length;
+          await Promise.allSettled(reads);
+        }
+      })();
+      await Promise.race([settled, grace]);
+      // Streams are read to their own bounds. With a match only the op's own is waited for: the others
+      // stop here, with what they sent so far.
+      for (let n = -1; n !== streamReads.length; ) {
+        n = streamReads.length;
+        for (const [ex, stop] of streamStops) if (o.match && !o.match(ex)) stop();
+        await Promise.all(streamReads);
       }
-    })();
-    await Promise.race([settled, grace]);
-    // Streams are read to their own bounds. With a match only the op's own is waited for: the others
-    // stop here, with what they sent so far.
-    for (let n = -1; n !== streamReads.length; ) {
-      n = streamReads.length;
-      for (const [ex, stop] of streamStops) if (o.match && !o.match(ex)) stop();
-      await Promise.all(streamReads);
-    }
-    for (const e of dead) if (!e.response && !e.aborted) e.failed ??= "its page was left";
-    // Tokens an SPA keeps in web storage (not the jar); learning turns a request repeating one into a session: ref.
-    const storage = await within(
-      page.evaluate(() =>
-        Object.fromEntries(
-          [localStorage, sessionStorage]
-            .flatMap((s) => Object.keys(s).map((k) => [k, s.getItem(k) ?? ""]))
-            .filter(([, v]) => v.length <= 16_384),
+      for (const e of dead) if (!e.response && !e.aborted) e.failed ??= "its page was left";
+      // Tokens an SPA keeps in web storage (not the jar); learning turns a request repeating one into a session: ref.
+      storage = await within(
+        page.evaluate(() =>
+          Object.fromEntries(
+            [localStorage, sessionStorage]
+              .flatMap((s) => Object.keys(s).map((k) => [k, s.getItem(k) ?? ""]))
+              .filter(([, v]) => v.length <= 16_384),
+          ),
         ),
-      ),
-      {},
-    );
+        {},
+      );
+    } while (needed());
     return {
       exchanges,
       // the user's own context: only what the browser would send to the run's own site is read
