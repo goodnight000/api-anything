@@ -37,6 +37,11 @@ export function printConfig(l: Launch): string {
       .join("");
   const entry = { command: l.command, args: l.args, ...(Object.keys(l.env).length ? { env: l.env } : {}) };
   const json = (v: unknown) => JSON.stringify(v, null, 2).replace(/\n/g, "\n  ");
+  const local = {
+    type: "local",
+    command: [l.command, ...l.args],
+    ...(Object.keys(l.env).length ? { environment: l.env } : {}),
+  };
   const servers = json({ mcpServers: { [name]: entry } });
   return [
     `The ${name} MCP server, with absolute paths (a client started from the Dock or a menu may not get your shell's PATH):`,
@@ -55,6 +60,8 @@ export function printConfig(l: Launch): string {
     `  ${servers}`,
     "Claude Desktop: merge into ~/Library/Application Support/Claude/claude_desktop_config.json (Windows: %APPDATA%\\Claude\\claude_desktop_config.json):",
     `  ${servers}`,
+    "OpenCode 2: merge into ~/.config/opencode/opencode.jsonc or opencode.json:",
+    `  ${json({ mcp: { servers: { [name]: local } } })}`,
     "Hermes (merge into the top-level mcp_servers block of its config.yaml, in ~/.hermes or $HERMES_HOME):",
     `  mcp_servers:`,
     `    ${name}:`,

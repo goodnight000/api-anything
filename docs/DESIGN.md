@@ -3677,7 +3677,7 @@ independent alternative.
     and every one sends a tool's description; a note in every result would be paid for on every
     call, and the model already knows which tool a result came from.
   - `mcp --print-config` prints the command or config entry that adds the server to Claude Code,
-    Codex, Gemini CLI, VS Code, Cursor and Claude Desktop (`clients.ts`), with the absolute path of
+    Codex, Gemini CLI, VS Code, OpenCode, Cursor and Claude Desktop (`clients.ts`), with the absolute path of
     the node running it and of the CLI entry (from a checkout, through tsx's loader), the other
     flags given, and `API_ANYTHING_HOME`/`API_ANYTHING_BROWSER` when set: a client started from the
     Dock or a menu may not get the shell's PATH (an nvm node) or its variables. Gemini CLI reads the
@@ -3775,7 +3775,8 @@ independent alternative.
   branches sit in `references/`, each linked with the condition for reading it: authoring with the
   CLI (capture → add → call → verify), and writes. A test holds that every link resolves. `setup`
   copies the folder to
-  `~/.claude/skills` (Claude Code) and `~/.agents/skills` (Codex, Cursor, Gemini CLI, VS Code) and
+  `~/.claude/skills` (Claude Code), `~/.config/opencode/skills` (OpenCode) and
+  `~/.agents/skills` (Codex, Cursor, Gemini CLI, VS Code) and
   records where (`skill.ts`). Each copy carries a stamp, `.api-anything.json`: the version and a hash
   of the files. Since the server runs through `npx -y api-anything` (unless `--pin`), it is always the latest release
   while a copy is not, so any CLI start (the server's included) replaces a recorded copy that an

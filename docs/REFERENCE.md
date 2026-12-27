@@ -1040,7 +1040,7 @@ makes a file), `login` and `learn_site` are advertised read-only.
   table representation as a single call; its retry, paging and truncation fields stay intact.
 - Each answer is JSON text, and the same object as `structuredContent`.
 - `--print-config` prints how to add the server to Claude Code, Codex, Gemini CLI, VS Code, Cursor,
-  Claude Desktop and Hermes, with absolute paths. With `--pin` it prints the npx form pinned to this
+  Claude Desktop, OpenCode and Hermes, with absolute paths. With `--pin` it prints the npx form pinned to this
   version (`npx -y api-anything@<version> mcp`). Client timeouts and fixes
   for common problems are in [QUICKSTART.md](QUICKSTART.md#client-timeouts).
 - `api-anything serve` serves the same tools over HTTP: MCP over Streamable HTTP at `/mcp`, JSON
