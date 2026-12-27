@@ -86,6 +86,6 @@ To connect an agent:
 npx -y api-anything setup
 ```
 
-That covers Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI and VS Code. In Claude Code you can also run `/plugin marketplace add goodnight000/api-anything`.
+That covers Claude Code, Codex, Cursor, Claude Desktop, Gemini CLI, OpenCode and VS Code. In Claude Code you can also run `/plugin marketplace add goodnight000/api-anything`.
 
 The code is at [github.com/goodnight000/api-anything](https://github.com/goodnight000/api-anything). If you have a site you wish your agent could read, or one where learning breaks, an issue with the URL is the most useful thing you can send.

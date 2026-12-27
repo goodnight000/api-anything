@@ -17,7 +17,7 @@ using the tool; a person is asked only to share an operation that needed a login
 ## Setup
 
 `npx api-anything setup` finds the user's agents (Claude Code, Codex, Cursor, Claude Desktop, Hermes,
-Gemini CLI, VS Code) and, on a terminal, asks once which to connect (Hermes only by name); without a
+Gemini CLI, OpenCode, VS Code) and, on a terminal, asks once which to connect (Hermes only by name); without a
 terminal it connects the ones named with `--agents`, and none otherwise. It connects the MCP server to
 each (and the skill where the agent takes skills), checks for a Chromium browser (needed only to learn
 sites), makes the install's key (`identity.ts`: an Ed25519 pair in `~/.api-anything/key.json`, 0600)

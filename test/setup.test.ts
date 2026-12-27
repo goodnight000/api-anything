@@ -58,7 +58,16 @@ beforeEach(() => {
   // setup names a command with the case PATHEXT gives its ending
   if (win) process.env.PATHEXT = ".exe;.cmd";
   process.env.API_ANYTHING_HOME = join(home, ".api-anything");
-  for (const name of ["CODEX_HOME", "HERMES_HOME", "APPDATA", "XDG_CONFIG_HOME"]) delete process.env[name];
+  for (const name of [
+    "CODEX_HOME",
+    "HERMES_HOME",
+    "APPDATA",
+    "XDG_CONFIG_HOME",
+    "OPENCODE_CONFIG",
+    "OPENCODE_CONFIG_DIR",
+    "OPENCODE_CONFIG_CONTENT",
+  ])
+    delete process.env[name];
 });
 afterEach(() => {
   for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name];
@@ -1248,3 +1257,123 @@ test(
     }
   },
 );
+
+test("OpenCode: a command or a config is detected, a directory alone is not", async () => {
+  const dir = join(home, ".config", "opencode");
+  mkdirSync(dir, { recursive: true });
+  assert.deepEqual(detect(), []);
+  const exe = join(bin, win ? "opencode.cmd" : "opencode");
+  write(exe, "");
+  chmodSync(exe, 0o755);
+  assert.deepEqual(detect(), ["opencode"]);
+  const dry = await setup({ agents: ["all"], dryRun: true });
+  assert.equal(dry.agents[0]!.mcp, "would add");
+  const file = join(dir, "opencode.jsonc");
+  assert.ok(!existsSync(file));
+  rmSync(exe);
+  const r = await cli("setup", "--agents", "opencode", "--no-share");
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stderr, /OpenCode: connected/);
+  assert.deepEqual(json(file), {
+    mcp: { servers: { "api-anything": { type: "local", command: [SHELL.command, ...SHELL.args] } } },
+  });
+  skillAt(join(dir, "skills", "api-anything"));
+  const before = read(file);
+  const again = await setup({
+    choose: async (offer) => {
+      assert.deepEqual(offer, ["opencode"]);
+      return pickAgents("1", offer)!;
+    },
+  });
+  assert.equal(again.selection, "asked");
+  assert.equal(again.agents[0]!.mcp, "unchanged");
+  assert.equal(read(file), before);
+  assert.ok(!existsSync(`${file}.bak-api-anything`));
+});
+
+test("OpenCode: edits the existing XDG file and keeps comments, settings and other servers", async () => {
+  process.env.XDG_CONFIG_HOME = join(home, "xdg");
+  const file = join(home, "xdg", "opencode", "opencode.json");
+  const before = `{
+  // preserve this
+  "model": "example/model",
+  "mcp": { "servers": {
+    "other": { "type": "local", "command": ["other"] }, /* keep */
+  } },
+}`;
+  write(file, before);
+  assert.deepEqual(detect(), ["opencode"]);
+  const install = async (pin = false) => (await setup({ agents: ["opencode"], share: false, pin })).agents[0]!;
+  assert.equal((await install()).mcp, "added");
+  write(`${file}c`, "{}");
+  assert.equal((await install(true)).mcp, "updated");
+  assert.deepEqual(configPins(), [{ agent: "opencode", file, pinned: VERSION }]);
+  assert.equal(read(`${file}c`), "{}");
+  assert.equal(read(`${file}.bak-api-anything`), before);
+  const after = read(file);
+  for (const s of ["// preserve this", "/* keep */", "example/model", '"other"', `api-anything@${VERSION}`])
+    assert.ok(after.includes(s), s);
+  assert.equal((await install(true)).mcp, "unchanged");
+  assert.equal(read(file), after);
+});
+
+test("OpenCode: custom directory, explicit file and a conflicting registration", async () => {
+  const dir = join(home, "custom");
+  process.env.OPENCODE_CONFIG_DIR = dir;
+  const file = join(home, "user", "settings.jsonc");
+  process.env.OPENCODE_CONFIG = file;
+  const install = () => setup({ agents: ["opencode"], pin: true, share: false });
+  assert.equal((await install()).agents[0]!.file, file);
+  skillAt(join(dir, "skills", "api-anything"));
+  assert.ok(!existsSync(join(dir, "opencode.jsonc")));
+  for (const mcp of [
+    { servers: { "api-anything": { type: "local", command: ["private-command"] } } },
+    { "api-anything": { type: "local", command: ["private-command"] } },
+  ]) {
+    const before = JSON.stringify({ mcp });
+    write(file, before);
+    const r = await install();
+    assert.equal(r.agents[0]!.mcp, "kept");
+    assert.ok(!JSON.stringify(r).includes("private-command"));
+    assert.equal(read(file), before);
+    assert.equal(configPins()[0]!.pinned, "custom");
+  }
+});
+
+test("OpenCode: malformed and ambiguous configurations stay untouched", async () => {
+  const file = join(home, ".config", "opencode", "opencode.jsonc");
+  for (const text of ['{"private-value":', "[]", '{"mcp":null}', '{"mcp":{"servers":[]}}', '{"mcp":{}, "mcp":{}}']) {
+    write(file, text);
+    const r = await setup({ agents: ["opencode"], share: false });
+    assert.equal(r.agents[0]!.mcp, "failed");
+    assert.ok(!JSON.stringify(r).includes("private-value"));
+    assert.equal(read(file), text);
+    assert.ok(!existsSync(`${file}.bak-api-anything`));
+  }
+});
+
+test("OpenCode: pinning preserves command comments and options, and overlapping registrations are refused", async () => {
+  const dir = join(home, ".config", "opencode");
+  const file = join(dir, "opencode.jsonc");
+  const before = `{"mcp":{"servers":{"api-anything":{
+    "type":"local","command":["npx","-y", /* package */ "api-anything","mcp"],"cwd":"."
+  }}}}`;
+  write(file, before);
+  const install = async () => (await setup({ agents: ["opencode"], pin: true, share: false })).agents[0]!;
+  assert.equal((await install()).mcp, "updated");
+  const after = read(file);
+  assert.ok(after.includes("/* package */"));
+  const run = launch(serverEntry(true));
+  assert.deepEqual(JSON.parse(after.replace("/* package */", "")).mcp.servers["api-anything"], {
+    type: "local",
+    command: [run.command, ...run.args],
+    cwd: ".",
+  });
+  process.env.OPENCODE_CONFIG_CONTENT = before;
+  assert.equal((await install()).mcp, "failed");
+  delete process.env.OPENCODE_CONFIG_CONTENT;
+  write(join(dir, "opencode.json"), before);
+  assert.equal((await install()).mcp, "failed");
+  assert.equal(read(file), after);
+  assert.equal(read(join(dir, "opencode.json")), before);
+});

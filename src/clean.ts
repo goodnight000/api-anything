@@ -5,7 +5,7 @@
  */
 import { BudgetSpent, type SendBudget } from "./budget.js";
 import { type Judged, judge, type Observed } from "./classify.js";
-import { DEADLINE, DeadlineExceeded, within } from "./deadline.js";
+import { DeadlineExceeded, withinRead } from "./deadline.js";
 import { withDefaults } from "./http.js";
 import { LookupFailed, sendDerived } from "./lookup.js";
 import type { Session } from "./session.js";
@@ -21,7 +21,7 @@ export interface CleanResult extends Judged {
 /** `judge`, held to `DEADLINE.read`: past it the same answer takes as long again, so it is an error, never a drift. */
 export function judgeInTime(op: Operation, r: Observed): Judged {
   try {
-    return within(() => judge(op, r), DEADLINE.read);
+    return withinRead(() => judge(op, r));
   } catch (e) {
     if (!(e instanceof DeadlineExceeded)) throw e;
     return { class: "error", reason: `the answer was not read: ${e.message}` };

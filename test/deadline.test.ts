@@ -10,7 +10,7 @@ import { after, beforeEach, test } from "node:test";
 import { verifySite } from "../src/checks.js";
 import { judge } from "../src/classify.js";
 import { cleanCall } from "../src/clean.js";
-import { DEADLINE, DeadlineExceeded, within, withinArgs } from "../src/deadline.js";
+import { DEADLINE, DeadlineExceeded, within, withinArgs, withinRead } from "../src/deadline.js";
 import { call } from "../src/execute.js";
 import { parsePage } from "../src/extract.js";
 import { judgeExchange } from "../src/heal.js";
@@ -198,6 +198,54 @@ test("the args limit is not spent by a busy machine: a try that got no CPU is ru
     throw new TypeError("mine");
   };
   assert.throws(() => withinArgs(own), /mine/);
+  assert.equal(runs, 1);
+});
+
+test("the read limit is not spent by a busy machine: a try that got no CPU is run again, three in all", () => {
+  const held = new Int32Array(new SharedArrayBuffer(4));
+  const slow = site([slowRead]).operations[0]!;
+  const slowAnswer = { status: 200, headers: { "content-type": "text/html" }, body: rows(60) };
+  DEADLINE.read = 100;
+  let runs = 0;
+  const waitsFor = (n: number) => () => {
+    if (++runs <= n) Atomics.wait(held, 0, 0, 60_000);
+    return "read";
+  };
+  assert.equal(withinRead(waitsFor(2)), "read");
+  assert.equal(runs, 3);
+  // never given any CPU: stopped after the third try, naming the base limit
+  runs = 0;
+  const [starved] = stopped(() => withinRead(waitsFor(99)));
+  assert.ok(starved instanceof DeadlineExceeded, String(starved));
+  assert.match((starved as Error).message, /it took over 100 ms and was stopped/);
+  assert.equal(runs, 3);
+  // starved on the first try, then spends its CPU on the second: stopped there, still naming the base limit
+  runs = 0;
+  const beforeSecond = cpuMs();
+  const [slowAfterWait] = stopped(() =>
+    withinRead(() => {
+      if (++runs === 1) Atomics.wait(held, 0, 0, 60_000);
+      return judge(slow, slowAnswer);
+    }),
+  );
+  assert.ok(slowAfterWait instanceof DeadlineExceeded, String(slowAfterWait));
+  assert.match((slowAfterWait as Error).message, /it took over 100 ms and was stopped/);
+  assert.ok(runs >= 2 && runs <= 3, `expected stop on try 2 or 3, got ${runs}`);
+  assert.ok(cpuMs() - beforeSecond < STOPPED_CPU_MS, `${Math.round(cpuMs() - beforeSecond)} ms of CPU`);
+  // work that spends its CPU right away is stopped without burning extra tries
+  const before = cpuMs();
+  const [slowNow] = stopped(() => withinRead(() => judge(slow, slowAnswer)));
+  assert.ok(slowNow instanceof DeadlineExceeded, String(slowNow));
+  assert.match((slowNow as Error).message, /it took over 100 ms and was stopped/);
+  assert.ok(cpuMs() - before < STOPPED_CPU_MS, `${Math.round(cpuMs() - before)} ms of CPU`);
+  // an error of the work's own is no stop and does not retry
+  DEADLINE.read = 30_000;
+  runs = 0;
+  const own = () => {
+    runs++;
+    throw new TypeError("mine");
+  };
+  assert.throws(() => withinRead(own), /mine/);
   assert.equal(runs, 1);
 });
 
