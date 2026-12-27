@@ -1846,6 +1846,48 @@ being skipped).
   run; the worker not sending for api-anything's page; a challenge cleared in the user's tab; and
   the endpoint found from a file. Not tested: a real Chrome, its prompt, a window on a display.
 
+### OpenCode Browse bridge (`browse.ts`)
+
+`API_ANYTHING_BROWSE` is the opt-in for tier-2 reads through OpenCode Browse's extension and
+`browse` CLI, for a user who is signed into a site in the Chrome Browse drives and cannot or does
+not want to expose that browser over a DevTools endpoint (`API_ANYTHING_CDP`). It is off unless
+`API_ANYTHING_BROWSE` is truthy (`0`, `false`, `no` and `off` are off; default `browse` binary can
+be overridden with `API_ANYTHING_BROWSE_BIN`). Nothing auto-connects, pairs, discovers a browser
+or profile, uses native hosts, or exposes Codex/Claude backends; the user installs and pairs
+Browse and its extension. If the CLI cannot run or reports the extension disconnected, the call
+refuses before sending and gives the setup/check step.
+
+Eligibility is deliberately narrow: only the user's own operation (`!shared`, `!publicOnly`,
+`readOnly`) at tier 2, with no `allowWrites`; setting `API_ANYTHING_BROWSE` is the consent to run
+own reads through the bridge. Shared/catalog specs, `publicOnly` operations, writes, captures,
+`add`, `learn_site`, trigger runs, profile cookie reads, healing, dialogs, page steps and
+`login --window` are refused before a send while bridge-only. With `API_ANYTHING_CDP` attached,
+bridge-eligible own reads still go through Browse; other eligible attached operations use CDP.
+The bridge keeps tier-2 safety: per-hop redirect decisions from the caller policy before following,
+cleartext addresses carrying sessions refused, pacing, timeout, response cap, and event-stream cut
+bounds.
+
+- **The tab** is opened first, under an id made here (`tabs new --id`), and closed by it in a `finally`.
+  Read from the CLI's answer, the id of a tab whose answer was lost was unknown, and a signed-in page
+  stayed open.
+- **The request** travels on stdin (`browse execute --file -`), body included: argv can be read by
+  other processes.
+- **The answer** stays in the page as UTF-8 bytes and is read in slices of 60,000 bytes, one `execute`
+  each, base64 on stdout. Browse takes 100,000 characters at most from a page and as a script's result,
+  stops a script after 2 s of synchronous work (decoding 1.2 MB there took longer), and takes 8 MB at
+  most in one `files.write`. A slice costs about 6 ms, and nothing signed in is written to disk.
+- **A redirect's** status and address come from Browse's network capture. It hides credentials, so an
+  address with one in it is refused, not followed.
+- File answers are refused before sending.
+- An npm-installed `.cmd`/`.bat` shim on Windows is retried through `cmd.exe /d /s /c` after a direct
+  spawn fails with `ENOENT`/`EINVAL`.
+- A result that came this way and `status` carry `bridge: true`.
+
+Tested by hand on Linux, with Chrome 159, `@opencode/browse` 0.5.2 and the extension's development
+build 0.5.3.536, on a local site: a signed-in read, 1.2 MB and 8 MB answers, one over the cap, two
+redirects, one to an address with a token, a 200 KB request body, an event stream, a timeout, four
+calls at once, and a CLI killed during a call. The suite uses a stub that holds to the same limits.
+
 ## Outbound proxy (`proxy.ts`)
 
 For networks that require a proxy, corporate egress, and `serve` behind an egress gateway. It is

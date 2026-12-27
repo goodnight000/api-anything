@@ -199,6 +199,8 @@ export interface Attempt {
   page?: string;
   /** a call with `trace`: this attempt as the trace shows it */
   traced?: TraceEntry;
+  /** answered through the OpenCode Browse bridge (API_ANYTHING_BROWSE) */
+  bridge?: true;
 }
 
 export const PROFILE_HINT =

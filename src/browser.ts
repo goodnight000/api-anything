@@ -31,6 +31,8 @@ import {
   attached,
   attachLock,
   attachSetting,
+  browseMode,
+  browseOnlyRefusal,
   CONNECT_MS,
   chromeRefused,
   discovered,
@@ -40,6 +42,7 @@ import {
   unguardedRefused,
   userSessions,
 } from "./attach.js";
+import { fetchViaBrowse } from "./browse.js";
 import { botWall } from "./classify.js";
 import { escapeRe } from "./extract.js";
 import { bodyOver, decodeBody, MAX_BODY_BYTES } from "./http.js";
@@ -342,7 +345,7 @@ export function browserChoice(): { name: string; bin: string } | undefined {
  * Checked up front so callers can skip cleanly. An attached browser counts, and so does a setting the
  * browser tiers refuse: attaching says what is wrong with it.
  */
-export const browserAvailable = (): boolean => attached() || !!sessionsRefusal() || !!browserChoice();
+export const browserAvailable = (): boolean => attached() || !!sessionsRefusal() || browseMode() || !!browserChoice();
 
 // Default headless UA says "HeadlessChrome/<v>" and x.com answers 403. sec-ch-ua already
 // carries the browser's name, so only the UA string needs the fix.
@@ -408,6 +411,8 @@ export function openBrowser({
   const refused = sessionsRefusal();
   if (refused) return Promise.reject(refused);
   const cdp = attachSetting();
+  if (browseMode() && !cdp)
+    return Promise.reject(browseOnlyRefusal("opening a browser context for a capture, trigger or login"));
   const key = cdp
     ? `attached ${cdp}${userSessions() ? " user" : ""}`
     : `${headless ? "headless" : "headed"} ${profileDir}`;
@@ -2520,13 +2525,30 @@ export async function pageFetch(o: {
    * api-anything's in the attached browser's own context, and sends the cookies that browser holds
    */
   own?: boolean;
+  /** force the extension bridge (tier-2 bridge-eligible reads); otherwise only active when no CDP endpoint is set */
+  bridge?: boolean;
   /**
    * a file read: whether the answer with this status and Content-Type is its file, and the most that may
    * be. The body then crosses from the page as bytes, and any other answer is decoded here as at tier 1.
    */
   file?: (status: number, contentType: string) => number | undefined;
 }): Promise<PageFetchResult> {
-  return notingLoss(() => fetchInPage(o));
+  return notingLoss(async () => {
+    if (o.bridge || (browseMode() && !attached())) {
+      if (!o.own)
+        throw new AttachError(
+          "the OpenCode Browse bridge (API_ANYTHING_BROWSE) runs only the user's own operations: a spec someone else wrote and an operation an agent learned over MCP are refused",
+          "unset API_ANYTHING_BROWSE to use api-anything's own browser for it, or set API_ANYTHING_CDP for the DevTools-attached browser",
+        );
+      if (o.file)
+        throw new AttachError(
+          "the OpenCode Browse bridge (API_ANYTHING_BROWSE) does not read file responses",
+          "unset API_ANYTHING_BROWSE to use api-anything's own browser for this file read, or set API_ANYTHING_CDP for the DevTools-attached browser",
+        );
+      return fetchViaBrowse(o);
+    }
+    return fetchInPage(o);
+  });
 }
 
 async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetchResult> {

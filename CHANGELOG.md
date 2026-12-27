@@ -5,6 +5,11 @@ Every release is on [npm](https://www.npmjs.com/package/api-anything). The check
 
 ## Unreleased
 
+### Added
+
+- `setup` connects OpenCode: `api-anything setup --agents opencode`. It adds the server to OpenCode's own config file, keeping its comments and other servers, and installs the skill. `mcp --print-config` prints the entry too.
+- **Read sites you are signed in to through OpenCode Browse**, for a Chrome where a DevTools endpoint cannot be turned on. With `API_ANYTHING_BROWSE=1`, your own read operations that need a browser run in a background tab of the Chrome you paired with Browse. Writes, catalog operations and ones an agent learned are refused there. Off by default ([how it works](docs/REFERENCE.md#through-opencode-browse-api_anything_browse)).
+
 ### Changed
 
 - **Paste a page's address and get its answer.** `call <url>` stopped and listed the choices when several operations read the page, which is so on 110 of the 200 sites. It now calls the likeliest one (a GitHub repository, not its languages; the jobs, not their count) and gives the commands of the others in `resolved.also`. `resolve <url>`, `find_sites` and `find_context` list the likeliest first.

@@ -185,6 +185,7 @@ export const CALL_RESULT_SCHEMA: JsonSchema = object(
     heal: object({ strategy: oneOf(["rescan", "recapture", "registry"]), changes: strings }, ["strategy", "changes"]),
     server: bool,
     cooling: bool,
+    bridge: bool,
     wall: oneOf(["consent"]),
     trace: TRACE,
     job: str,
@@ -408,6 +409,7 @@ export function siteStatusSchema(): JsonSchema {
   return object(
     {
       ok: bool,
+      bridge: bool,
       storage: anyObject,
       sites: { type: "array", items: object({ site: str, cooling: anyObject, ops: objects }) },
       problems: { type: "array", items: object({ site: str, op: str, problem: str, detail: str, next: str }) },

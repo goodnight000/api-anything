@@ -6,7 +6,7 @@
  * of a site from a browser profile waits for a person's yes (`ImportRefused` without one).
  */
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { AttachError, attachEndpoint, attached, userSessions } from "./attach.js";
+import { AttachError, attachEndpoint, attached, browseMode, userSessions } from "./attach.js";
 import { addCookiesToProfile, browserAvailable, clearProfileSite, forgetAttachedSite, login } from "./browser.js";
 import { dropCaptures, profileDir } from "./heal.js";
 import { publicAddress } from "./http.js";
@@ -607,8 +607,21 @@ export function ownBrowserLogin(site: string) {
   // asked for after a wall: what the user cleared in their own tab counts, as after a window
   clearCoolDown(site);
   clearRecoveryHold(site);
+  if (browseMode() && !attached())
+    return {
+      ok: true as const,
+      site,
+      source: "browser",
+      opened: false,
+      reason: BROWSE_NO_WINDOW(),
+      next: browseNoWindowNext(site),
+    };
   return { ok: true as const, site, source: "browser", opened: false, reason: NO_WINDOW, next: noWindowNext(site) };
 }
+const BROWSE_NO_WINDOW = () =>
+  "no window was opened: with API_ANYTHING_BROWSE, tier-2 fetches run in the Chrome the user is signed into, and there is no sign-in window of api-anything's own";
+const browseNoWindowNext = (site: string) =>
+  `ask the user to sign in to ${site} (or clear what its page asks) in the Chrome they are signed into; then retry the call. To use api-anything's own browser window instead, unset API_ANYTHING_BROWSE`;
 const NO_WINDOW =
   "no window was opened: with API_ANYTHING_CDP_SESSIONS=user, calls of the user's own specs run in the attached browser's own context and use the sign-ins it holds";
 const noWindowNext = (site: string) =>
@@ -631,6 +644,7 @@ export async function windowLogin(
   o: { loginCookies?: string[]; waitForEnter?: boolean; publicOnly?: boolean; signal?: AbortSignal } = {},
 ): Promise<WindowLogin> {
   // the callers answer `ownBrowserLogin` first: a window here would sign in to a context no own spec runs in
+  if (browseMode() && !attached()) throw new AttachError(BROWSE_NO_WINDOW(), browseNoWindowNext(site));
   if (userSessions()) throw new AttachError(NO_WINDOW, noWindowNext(site));
   // an attached window that would be refused (nothing at the endpoint) sends nothing to the site
   if (attached()) await attachEndpoint();
