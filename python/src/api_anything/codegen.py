@@ -111,6 +111,12 @@ def _param_doc(schema: Mapping[str, Any]) -> str:
     return ". ".join(parts) + "." if parts else ""
 
 
+def _attribute(key: str) -> bool:
+    """Whether a class body keeps `key` as written: `__typename` would be mangled to `_Name__typename`."""
+    mangled = key.startswith("__") and not key.endswith("__")
+    return key.isidentifier() and key.isascii() and not keyword.iskeyword(key) and not mangled
+
+
 def _data_type(op: Mapping[str, Any], typed_name: str) -> Tuple[str, List[str]]:
     """The data's annotation, and the TypedDict that declares it (empty when the hints are too thin)."""
     output = op.get("output") or {}
@@ -119,7 +125,7 @@ def _data_type(op: Mapping[str, Any], typed_name: str) -> Tuple[str, List[str]]:
     if cardinality not in ("list", "one") or not isinstance(fields, dict) or not fields:
         return ("List[Any]" if cardinality == "list" else "Any"), []
     entries = [(str(k), FIELD_TYPES.get(str((v or {}).get("type")), "Any")) for k, v in fields.items()]
-    if all(k.isidentifier() and k.isascii() and not keyword.iskeyword(k) for k, _ in entries):
+    if all(_attribute(k) for k, _ in entries):
         lines = [f"class {typed_name}(TypedDict, total=False):"]
         lines += [f"    {k}: {t}" for k, t in entries]
     else:
