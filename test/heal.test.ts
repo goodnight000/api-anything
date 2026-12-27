@@ -836,12 +836,13 @@ ${script}</script>`,
     });
 
   test("a data request the page sends while the run reads the last of it is waited for", async () => {
-    // a busy machine sends it that late by chance; here the run's own look at the page's storage sets it off
+    // A busy machine sends it that late by chance; here the run's own look at the page's storage sets it off, and
+    // is held until another request has been answered, so that the data request is on its way by then.
     const r = await learnPage(
       "last-moment",
       `get("/api/session"); localStorage.setItem("seen", "1");
 const read = Storage.prototype.getItem;
-Storage.prototype.getItem = function (k) { Storage.prototype.getItem = read; setTimeout(() => get("/api/search?q=" + q)); return read.call(this, k); };`,
+Storage.prototype.getItem = function (k) { Storage.prototype.getItem = read; get("/api/search?q=" + q); const x = new XMLHttpRequest(); x.open("GET", "/api/session", false); x.send(); return read.call(this, k); };`,
       { "/api/session": () => ({ user: null }), "/api/search": found },
       { extract: "data" },
       { late: ["/api/search"] },
