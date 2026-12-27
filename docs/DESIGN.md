@@ -2872,7 +2872,12 @@ consecutive runs: the previous record is the artifact of the run right before, a
 (that run failed, was cancelled, or its artifact expired) nothing is decided and the issue stays as
 it is. One issue, `Live verification: failing operations`, the oldest by GitHub Actions with
 exactly that title: created when the list first has an op, edited in place, reopened, and closed
-when the list empties. It does not report to the catalog: per-op health there needs an identity
+when the list empties. Many sites refuse a datacenter's address (on 2026-12-27, 35 of the 36 ops listed
+passed from a home connection), so `test/verify-home.sh`, run daily on a maintainer's machine, verifies
+the sites with a failure in the last run from there and pushes its own `health.json` to the ref
+`refs/health/home`. `track --home` leaves an op that passed there in the last 3 days out of the list,
+and the issue counts these per site. A failure there, a rate limit, or a record that is missing or
+older leaves the op listed. It does not report to the catalog: per-op health there needs an identity
 of its own.
 
 **Reports (`report.ts`).** After every `call()` of an op that carries a `version`, with `share` on, a

@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   buildHealth,
+  byHome,
   type Health,
   ISSUE_TITLE,
   issueBody,
@@ -313,6 +314,33 @@ test("the issue body lists each op failing twice, with the latest run", () => {
   assert.match(issueBody(now, []), /No bundled operation failed in two consecutive runs/);
 });
 
+test("an op that passed from a home connection lately is counted, not listed", () => {
+  const now = health();
+  const failing = persistentFailures(now, only("shop", "item", "fail"))!;
+  const at = (days: number, result = "pass", op = "item"): Health =>
+    ({
+      ...now,
+      entries: [
+        { site: "shop", op, result, at: new Date(Date.parse(now.finishedAt) - days * 86_400_000).toISOString() },
+      ],
+    }) as Health;
+  const listed = (home?: Health) => byHome(failing, home, now.finishedAt).failing.map((e) => e.op);
+  assert.deepEqual(listed(at(1)), []);
+  for (const [why, home] of [
+    ["no recheck", undefined],
+    ["an old one", at(4)],
+    ["it failed there too", at(1, "fail")],
+    ["it was refused there", at(1, "inconclusive")],
+    ["another op passed", at(1, "pass", "deals")],
+  ] as const)
+    assert.deepEqual(listed(home), ["item"], why);
+  const { runnerOnly } = byHome(failing, at(1), now.finishedAt);
+  const body = issueBody(now, [], runnerOnly);
+  assert.match(body, /No bundled operation failed in two consecutive runs and from a home connection/);
+  assert.match(body, /Left out: 1 that failed on GitHub's runner and passed .* \(shop 1\)/);
+  assert.doesNotMatch(issueBody(now, failing), /Left out/);
+});
+
 test("the issue body stays under GitHub's limit however many ops fail", () => {
   const many = Array.from({ length: 400 }, (_, i) => ({
     site: `site${i}`,
@@ -379,6 +407,13 @@ test("track reads both records, writes the body and prints the plan", () => {
     const plan = JSON.parse(execFileSync(process.execPath, args("previous.json"), { encoding: "utf8" }));
     assert.deepEqual(plan, { action: "update", number: 5, title: ISSUE_TITLE, failing: ["shop.item"] });
     assert.match(readFileSync(join(dir, "body.md"), "utf8"), /`shop\.item`/);
+    writeFileSync(
+      join(dir, "home.json"),
+      JSON.stringify({ ...now, entries: [{ site: "shop", op: "item", result: "pass", at: now.finishedAt }] }),
+    );
+    const home = [...args("previous.json"), "--home", join(dir, "home.json")];
+    const cleared = JSON.parse(execFileSync(process.execPath, home, { encoding: "utf8" }));
+    assert.deepEqual(cleared, { action: "close", number: 5, title: ISSUE_TITLE }, "it passed from home");
     const none = JSON.parse(execFileSync(process.execPath, args("missing.json"), { encoding: "utf8" }));
     assert.deepEqual(none, { action: "none", title: ISSUE_TITLE }, "no previous record: the issue stays as it is");
   } finally {
