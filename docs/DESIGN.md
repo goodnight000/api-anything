@@ -1865,15 +1865,28 @@ own reads through the bridge. Shared/catalog specs, `publicOnly` operations, wri
 bridge-eligible own reads still go through Browse; other eligible attached operations use CDP.
 The bridge keeps tier-2 safety: per-hop redirect decisions from the caller policy before following,
 cleartext addresses carrying sessions refused, pacing, timeout, response cap, and event-stream cut
-bounds. Each hop's script travels on stdin to `browse execute --file -` (not in `--code` or argv),
-with any request body inside it; no request relay file is written. Response bodies are read back in
-base64 slices under Browse's 100,000-character `page.evaluate` limit, written to Browse's file
-sandbox under a caller-chosen name from the script, then read and deleted on the caller side.
-File-response reads are refused before sending. If the CLI answer is lost after the response file
-was named, its cleanup waits until a later call learns `files.dir`; a tab id or `files.dir` the
-failed CLI never reported cannot be cleaned or found, which remains a gap. On Windows an
-npm-installed `.cmd`/`.bat` shim is retried through `cmd.exe /d /s /c` after a direct spawn fails
-with `ENOENT`/`EINVAL`. A successful result and `status` report the bridge with `bridge: true`.
+bounds.
+
+- **The tab** is opened first, under an id made here (`tabs new --id`), and closed by it in a `finally`.
+  Read from the CLI's answer, the id of a tab whose answer was lost was unknown, and a signed-in page
+  stayed open.
+- **The request** travels on stdin (`browse execute --file -`), body included: argv can be read by
+  other processes.
+- **The answer** stays in the page as UTF-8 bytes and is read in slices of 60,000 bytes, one `execute`
+  each, base64 on stdout. Browse takes 100,000 characters at most from a page and as a script's result,
+  stops a script after 2 s of synchronous work (decoding 1.2 MB there took longer), and takes 8 MB at
+  most in one `files.write`. A slice costs about 6 ms, and nothing signed in is written to disk.
+- **A redirect's** status and address come from Browse's network capture. It hides credentials, so an
+  address with one in it is refused, not followed.
+- File answers are refused before sending.
+- An npm-installed `.cmd`/`.bat` shim on Windows is retried through `cmd.exe /d /s /c` after a direct
+  spawn fails with `ENOENT`/`EINVAL`.
+- A result that came this way and `status` carry `bridge: true`.
+
+Tested by hand on Linux, with Chrome 159, `@opencode/browse` 0.5.2 and the extension's development
+build 0.5.3.536, on a local site: a signed-in read, 1.2 MB and 8 MB answers, one over the cap, two
+redirects, one to an address with a token, a 200 KB request body, an event stream, a timeout, four
+calls at once, and a CLI killed during a call. The suite uses a stub that holds to the same limits.
 
 ## Outbound proxy (`proxy.ts`)
 

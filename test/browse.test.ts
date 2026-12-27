@@ -4,7 +4,7 @@
  * result, tabs that must be opened by name first), and a whole call through a stub binary.
  */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -913,10 +913,6 @@ test("a bridge-answered call says so, even with an attached CDP setting that wou
     assert.equal(r.tier, 2);
     assert.equal(r.bridge, true);
     assert.equal(fx.calls.length - sent, 1);
-    assert.deepEqual(
-      readdirSync(dir).filter((name) => name.endsWith(".body")),
-      [],
-    );
   } finally {
     for (const [name, value] of [
       ["API_ANYTHING_BROWSE", saved.browse],

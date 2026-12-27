@@ -606,20 +606,21 @@ anything is sent; no credential is shared with a spec someone else wrote. With
 operations use the attached browser. Each bridge answer and `api-anything status` carry
 `bridge: true`, so you can see when the bridge answered.
 
-A bridge fetch keeps tier 2's rules: each redirect hop is checked against the caller's policy
-before it is followed, a cleartext address that would carry a session is refused, pacing, timeout
-and response-size limits apply, and event streams stop at the same idle/total/byte bounds. The hop
-script (including any request body) is passed on stdin to `browse execute --file -`, not on the
-command line, so request bodies over 4 KB do not hit command-line limits and no request relay file
-is created. The response body is read in slices under Browse's 100,000-character `page.evaluate`
-limit and written from the script to a caller-named file in Browse's file sandbox, then read and
-deleted by api-anything. File-response reads are refused before anything is sent. If a CLI failure
-happens after the response filename is chosen but before `files.dir` is known, cleanup waits until
-a later call learns the directory; a tab id or `files.dir` the failed CLI never reported cannot be
-cleaned up. On Windows an npm-installed `browse` `.cmd` shim runs through `cmd.exe`. Verified once
-on Windows against real Chrome with OpenCode Browse 0.5.2 and its connected extension 0.5.1 on
-`https://example.com/`: HTTP 200, a 577-character HTML body (redirects and streaming not exercised
-there). The test suite otherwise uses a stub CLI and the fixture.
+A bridge fetch keeps tier 2's rules: each redirect is checked before it is followed, a cleartext
+address that would carry a session is refused, and pacing, the time limit, the response-size limit and
+the event-stream bounds apply. Each call opens a background tab of its own and closes it when it ends,
+also when it fails. The request goes to `browse` on stdin, so no header or body is on a command line,
+and the answer comes back on stdout: neither is written to a file. If api-anything itself is killed
+during a call, the tab stays until Browse closes it as idle (10 minutes by default).
+
+What it does not do:
+
+- Operations that answer a file are refused before anything is sent.
+- A redirect to an address that carries something like a credential (`?token=...`) is not followed:
+  Browse hides such an address, so the call fails and says so.
+
+On Ubuntu and Debian `browse` may be the system's `xdg-open`. If the call says that the status did not
+come back as JSON, set `API_ANYTHING_BROWSE_BIN` to the path of OpenCode's.
 
 ### Health: `api-anything status [site]`
 

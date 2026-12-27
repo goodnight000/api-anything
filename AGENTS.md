@@ -25,6 +25,7 @@ holds the evidence behind it, including the api-anything bugs that must not come
 | `src/http.ts` | tier 1: fill the template, send with Node fetch |
 | `src/browser.ts` | Chrome via playwright-core: trigger capture, tier 2 page fetch, login; or a context of its own in an attached browser; or, with `API_ANYTHING_CDP_SESSIONS=user`, tabs of its own in that browser's own context for the user's own specs |
 | `src/attach.ts` | `API_ANYTHING_CDP`: the loopback DevTools endpoint of a browser the user runs, given or (`chrome`) read from Chrome's `DevToolsActivePort`, checked before anything connects; `API_ANYTHING_CDP_SESSIONS`: whose sessions the user's own specs use there, and what is refused in the user's context; `AttachError`; the machine-wide lock's path |
+| `src/browse.ts` | `API_ANYTHING_BROWSE`: tier-2 fetches of the user's own reads through OpenCode Browse's CLI, in a tab named and closed here, the answer back in slices on stdout |
 | `build.mjs` | `npm run build` after tsc: `dist/`'s JavaScript as a bundle, its licences, and stable names for what is loaded after the start (DESIGN.md "Startup and the build") |
 | `src/undici.cts`, `src/html.cts` | the parts of undici a request uses, and the HTML parser, each loaded on first use; CommonJS so that Node, Bun, esbuild and wrangler can all follow the `require` |
 | `src/proxy.ts` | `API_ANYTHING_PROXY`: site traffic through an outbound proxy, the same rules for tier 1 (`siteFetch`) and Chrome; catalog traffic never |
@@ -54,6 +55,7 @@ holds the evidence behind it, including the api-anything bugs that must not come
 | `src/clean.ts` | a call with no cookies or session values, over plain HTTP: whether an op is public |
 | `src/learnsite.ts` | `learn_site`: add's two runs with the user's args, the pick from the outline, a holdout call, a clean replay, then share |
 | `src/setup.ts` | `setup`: connect the MCP server and the skill to each agent, the key, the one question |
+| `src/opencode.ts` | OpenCode's config files for `setup`: which one holds the entry, and edits that keep its comments |
 | `src/skill.ts` | the skill folder's copies: install, the stamp, and refreshing an untouched older copy |
 | `src/sessions.ts` | `sessions`: each stored sign-in, its source and its end, names only; the expired and expiring problems `status` adds |
 | `src/login.ts`, `src/import.ts` | sign in by importing the everyday browser's cookies; re-import on `auth` |
