@@ -111,7 +111,9 @@ The `CI` job passes only when every other job did, so it is the one to require.
 `.github/workflows/verify-live.yml` runs `verify:live` once a day on GitHub's runner (and by hand
 from the Actions tab), keeps the record and summary as the run's artifact, and keeps one issue,
 "Live verification: failing operations", listing the bundled operations that failed in two
-consecutive runs. An op listed there has a stale example (replace it with a current one, found with
+consecutive runs. `test/verify-home.sh`, on a maintainer's machine with a timer, checks the last run's
+failures again from a home connection; what passes there is only refused to the runner, and is left
+out of the issue. An op listed there has a stale example (replace it with a current one, found with
 the site's own search or list op) or is broken (repair it with `heal`, or re-add it).
 
 To release, a maintainer bumps `version` in `package.json`, and to match it in `server.json` (both

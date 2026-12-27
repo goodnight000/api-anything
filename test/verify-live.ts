@@ -340,15 +340,47 @@ export function persistentFailures(
   return current.entries.filter((e) => e.result === "fail" && before.has(key(e)) && !known(e, list));
 }
 
+/** How long a pass from a home connection counts: past it, the recheck has stopped and says nothing. */
+const HOME_DAYS = 3;
+
+/**
+ * The failing ops split by the recheck from a home connection (test/verify-home.sh): one that passed
+ * there lately is not broken, the site only treats the runner's address differently. Anything else
+ * there (a failure, a rate limit, no recheck) leaves the op listed.
+ */
+export function byHome(
+  failing: Entry[],
+  home: Health | undefined,
+  now: string,
+): { failing: Entry[]; runnerOnly: Entry[] } {
+  const since = Date.parse(now) - HOME_DAYS * 86_400_000;
+  const passed = new Set(
+    (home?.entries ?? []).filter((e) => e.result === "pass" && Date.parse(e.at) >= since).map((e) => name(e)),
+  );
+  return {
+    failing: failing.filter((e) => !passed.has(name(e))),
+    runnerOnly: failing.filter((e) => passed.has(name(e))),
+  };
+}
+
 const ISSUE_ROWS = 100;
 
-export function issueBody(current: Health, failing: Entry[]): string {
+export function issueBody(current: Health, failing: Entry[], runnerOnly: Entry[] = []): string {
   const latest = `Latest run: ${day(current.finishedAt)}, api-anything ${current.version}${
     current.commit ? ` at ${current.commit.slice(0, 7)}` : ""
   }: ${counted(current)}${current.run ? ` ([the run](${current.run}))` : ""}.`;
   const head =
     "Kept up to date by the scheduled live verification (`.github/workflows/verify-live.yml`); an edit here is overwritten by the next run.";
-  if (!failing.length) return `No bundled operation failed in two consecutive runs.\n\n${latest}\n\n${head}\n`;
+  const count = (site: string) => runnerOnly.filter((e) => e.site === site).length;
+  const refused = runnerOnly.length
+    ? `Left out: ${runnerOnly.length} that failed on GitHub's runner and passed from a home connection in the last ${HOME_DAYS} days (${[
+        ...new Set(runnerOnly.map((e) => e.site)),
+      ]
+        .map((s) => `${s} ${count(s)}`)
+        .join(", ")}).\n\n`
+    : "";
+  if (!failing.length)
+    return `No bundled operation failed in two consecutive runs${refused ? " and from a home connection" : ""}.\n\n${latest}\n\n${refused}${head}\n`;
   const shown = failing.slice(0, ISSUE_ROWS);
   const lines = [
     `${failing.length} bundled operation${failing.length === 1 ? "" : "s"} failed in two consecutive daily runs. One failed run is not listed: a site's hiccup or a rate limit looks the same.`,
@@ -364,7 +396,7 @@ export function issueBody(current: Health, failing: Entry[]): string {
   ];
   if (failing.length > shown.length)
     lines.push("", `and ${failing.length - shown.length} more: the run's health.json lists them.`);
-  lines.push("", FULL_REASON, "", head);
+  lines.push("", `${refused}${FULL_REASON}`, "", head);
   return `${lines.join("\n")}\n`;
 }
 
@@ -555,9 +587,12 @@ function cmdTrack(v: Record<string, string | boolean | undefined>): number {
   if (!current) throw new Usage(`--current ${file("current")} is not a health record`);
   const previous = typeof v.previous === "string" ? parseHealth(read(v.previous)) : undefined;
   const issues = JSON.parse(read(file("issues")) ?? "[]") as Issue[];
-  const failing = persistentFailures(current, previous);
+  const home = typeof v.home === "string" ? parseHealth(read(v.home)) : undefined;
+  const persistent = persistentFailures(current, previous);
+  const split = byHome(persistent ?? [], home, current.finishedAt);
+  const failing = persistent && split.failing;
   const plan = planIssue(failing, issues);
-  if (plan.action !== "none") writeFileSync(file("body"), issueBody(current, failing ?? []));
+  if (plan.action !== "none") writeFileSync(file("body"), issueBody(current, split.failing, split.runnerOnly));
   process.stdout.write(
     `${JSON.stringify(failing?.length ? { ...plan, failing: failing.map((e) => `${e.site}.${e.op}`) } : plan)}\n`,
   );
@@ -565,7 +600,7 @@ function cmdTrack(v: Record<string, string | boolean | undefined>): number {
 }
 
 const USAGE = `usage: verify-live run [site ...] [--out <dir>] [--home <empty dir>] [--site-timeout <minutes>] [--fail-on-failures]
-       verify-live track --current <health.json> [--previous <health.json>] --issues <issues.json> --body <file>`;
+       verify-live track --current <health.json> [--previous <health.json>] [--home <health.json>] --issues <issues.json> --body <file>`;
 
 async function main(argv: string[]): Promise<number> {
   const { values: v, positionals } = parseArgs({

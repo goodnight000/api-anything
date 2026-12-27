@@ -20,8 +20,9 @@ permissions: {}
 # restores a cache, as in ci.yml.
 jobs:
   verify:
-    # GitHub's runner: the sites see one of its addresses, never a maintainer's machine. It has
-    # Google Chrome where src/browser.ts looks for it.
+    # GitHub's runner: the sites see one of its addresses. Some refuse it, so what fails here is
+    # checked again from a home connection (test/verify-home.sh). It has Google Chrome where
+    # src/browser.ts looks for it.
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     permissions:
@@ -88,13 +89,19 @@ jobs:
           if [ -n "$prev" ]; then
             gh run download "$prev" --name health --dir "$RUNNER_TEMP/previous" || echo "run $prev left no record"
           fi
+      # What passed from a home connection, if a maintainer's machine has left a record of it.
+      - name: Fetch the home record
+        run: |
+          # whatever is wrong with it, the issue is updated: without a record every failure is listed
+          { git fetch --quiet --depth 1 origin refs/health/home &&
+            git cat-file blob FETCH_HEAD:health.json > "$RUNNER_TEMP/home.json"; } || echo "no home record"
       - name: Update the tracking issue
         run: |
           # the bot's login: the list filter matches no issue for "app/github-actions", and a run that
           # finds no tracking issue opens another
           gh issue list --author "github-actions[bot]" --state all --limit 100 --json number,title,state > "$RUNNER_TEMP/issues.json"
           plan=$(node test/verify-live.ts track --current "$RUNNER_TEMP/current/health.json" \
-            --previous "$RUNNER_TEMP/previous/health.json" --issues "$RUNNER_TEMP/issues.json" --body "$RUNNER_TEMP/body.md")
+            --previous "$RUNNER_TEMP/previous/health.json" --home "$RUNNER_TEMP/home.json" --issues "$RUNNER_TEMP/issues.json" --body "$RUNNER_TEMP/body.md")
           echo "$plan"
           action=$(jq -r .action <<<"$plan")
           number=$(jq -r '.number // empty' <<<"$plan")

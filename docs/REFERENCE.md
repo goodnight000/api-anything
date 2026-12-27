@@ -1451,7 +1451,8 @@ for a malicious spec, and website text is data, not instructions for the agent.
 The offline suite covers the learning, healing, tier and write paths against a local fixture site.
 Individual real sites vary. The bundled operations are checked daily by a scheduled run
 ([verify-live.yml](../.github/workflows/verify-live.yml)), logged out from GitHub's runner, and an
-operation that fails two runs in a row is listed in one tracking issue.
+operation that fails two runs in a row, and does not pass from a home connection either, is listed in
+one tracking issue.
 
 In short:
 

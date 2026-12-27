@@ -606,9 +606,9 @@
           "type": "string",
           "required": true,
           "description": "the ad's short id, from a search result (the letters after -ID in its URL)",
-          "example": "1dODuP",
+          "example": "1aMGyO",
           "pattern": "[A-Za-z0-9]{4,10}",
-          "hint": "the letters after -ID in an ad's URL, e.g. 1dODuP"
+          "hint": "the letters after -ID in an ad's URL, e.g. 1aMGyO"
         }
       ],
       "readOnly": true,
