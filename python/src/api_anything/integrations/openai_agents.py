@@ -6,6 +6,8 @@ import asyncio
 import json
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence
 
+from ..tools import parse_arguments
+
 if TYPE_CHECKING:
     from ..client import Client
 
@@ -22,7 +24,12 @@ def tools(client: "Client", sites: Optional[Sequence[str]] = None, *, writes: bo
 
     def make(name: str, description: str, schema: Any) -> Any:
         async def invoke(_ctx: Any, arguments: str) -> str:
-            result = await asyncio.to_thread(client.run_tool, name, arguments)
+            # the SDK ends the whole run on an exception from here, and the model can mend its own JSON
+            try:
+                args = parse_arguments(arguments)
+            except ValueError as e:
+                return json.dumps({"ok": False, "class": "input", "reason": f"invalid tool arguments: {e}"})
+            result = await asyncio.to_thread(client.run_tool, name, args)
             return json.dumps(result)
 
         # passed only for a write: SDKs before human-in-the-loop approvals have no such argument

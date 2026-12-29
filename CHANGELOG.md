@@ -17,6 +17,7 @@ Every release is on [npm](https://www.npmjs.com/package/api-anything). The check
 
 ### Fixed
 
+- The Python client's OpenAI Agents tools answer arguments that are not a JSON object with `ok: false`, `class: input` and the parse error. They raised, which ended the whole agent run.
 - The module `python -m api_anything gen` writes declares a result key such as `__typename` under its own name. Its `TypedDict` class listed it as `_GetData__typename`, which Python's name mangling makes of it.
 - **Learning on a slow machine or site no longer saves the page in place of its data request.** When that request took more than about 3 s to answer, `add` ended without it and saved the page, and every call then answered `ok` with no data. It now waits for the answer, up to the run's 30 s, and for the request the page sends because of it. If none is read it saves nothing and says which request went unanswered.
 - `add` also waits for a data request that the page sends just as the run ends, as a busy machine can. It was seen but not waited for, so nothing was saved.
