@@ -84,5 +84,8 @@
   "homepage": "https://apianything.sh",
   "bugs": {
     "url": "https://github.com/goodnight000/api-anything/issues"
+  },
+  "optionalDependencies": {
+    "longmemory": "^2.1.6"
   }
 }

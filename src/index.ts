@@ -23,6 +23,11 @@ export type { Condition, Filter, Filtered, FilterOp, FilterValue } from "./filte
 export { type AddInput, addOperation, capturePage, healOperation } from "./heal.js";
 export { learnOperation, rankCandidates } from "./learn.js";
 export { prepareLink } from "./links.js";
+export {
+  createLongMemory,
+  type LongMemoryOptions,
+  type LongMemoryProvider,
+} from "./longmemory.js";
 export { pull, search } from "./registry.js";
 export { shutdown } from "./report.js";
 export {
