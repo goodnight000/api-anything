@@ -3087,7 +3087,14 @@ or whose literal (outside `{param}`s) is random-looking; add's save and `export`
   and closing then would keep a half-finished sign-in. The human closes it, or presses Enter. Its
   dialogs (popups included) are answered for it, since Playwright takes them from the human: a
   `beforeunload` and an alert are accepted, so leaving or closing a page is never refused, and a
-  confirm or prompt is declined, as Playwright's default would. A site
+  confirm or prompt is declined, as Playwright's default would. The terminal says so as it happens,
+  quoting the page only when a person reads it (stderr is a terminal); the answer says only that a
+  confirm of the site's was declined, never its text, which could steer an agent. `--accept-confirms`
+  accepts the site's own confirms, for a site that asks before it signs anyone in: it is the CLI's
+  alone, since what a site asks is the person's to agree to, not an agent's. The site is judged by
+  the frame that asks, read from the page's DevTools session (`dialogFrames`): Playwright names only
+  the page, and Chrome shows a confirm of another site's frame inside it. A frame that is not known
+  in time is declined, as is another site's. A site
   whose only login cookie is one every visitor gets cannot be told apart by name: list that name in the
   spec's `loginCookies`, and a change in it counts.
 - `--cookies <file>` imports a `cookies.txt` (Netscape) or JSON array (Cookie-Editor / Playwright)

@@ -2833,6 +2833,17 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
   }
 }
 
+/** A confirm or prompt the sign-in window declined for the person in front of it. */
+export interface DeclinedDialog {
+  type: "confirm" | "prompt";
+  /** the page's own text: for a person's eyes, never an agent's */
+  message: string;
+  /** origin of the page that showed it; with `acceptConfirms`, of the frame, or "null" when it is not known */
+  origin: string;
+  /** the site being signed in to showed it: `acceptConfirms` would accept its confirm */
+  ownSite: boolean;
+}
+
 /**
  * Open `url` headed so the user can sign in. Resolves when they close the window or press Enter
  * in the terminal; what counts as logged in is the caller's call. Returns the site's cookies as the
@@ -2849,6 +2860,10 @@ export async function login(o: {
   /** attached only: the stored cookies the window starts with, as api-anything's own profile would hold them */
   jar?: StoredCookie[];
   signal?: AbortSignal;
+  /** accept a confirm() that `url`'s own site shows; another site's page or frame is declined all the same */
+  acceptConfirms?: boolean;
+  /** told of each confirm and prompt the window declined, as it does */
+  onDeclined?: (d: DeclinedDialog) => void;
 }): Promise<{ opened: StoredCookie[]; loaded: StoredCookie[]; closed: StoredCookie[] }> {
   const release = hold();
   try {
@@ -2856,6 +2871,33 @@ export async function login(o: {
   } finally {
     release();
   }
+}
+
+/** How long a dialog waits to be told which frame showed it; the page waits on the dialog anyway. */
+const FRAME_MS = 2000;
+
+/**
+ * The address of the frame that shows a page's dialog, from the page's DevTools session: Playwright
+ * names only the page, and a frame of another site in it can ask too. Undefined when it is not told in
+ * time, as for a dialog a popup showed before its session was there.
+ */
+async function dialogFrames(ctx: BrowserContext, page: Page): Promise<(d: Dialog) => Promise<string | undefined>> {
+  const cdp = await ctx.newCDPSession(page);
+  // a page shows one dialog at a time
+  let open: { url: string; type: string; message: string } | undefined;
+  let told = () => {};
+  cdp.on("Page.javascriptDialogOpening", (e) => {
+    open = e;
+    told();
+  });
+  cdp.on("Page.javascriptDialogClosed", () => {
+    open = undefined;
+  });
+  await cdp.send("Page.enable");
+  return async (d) => {
+    if (!open) await within(new Promise<void>((r) => (told = r)), undefined, FRAME_MS);
+    return open?.type === d.type() && open.message === d.message() ? open.url : undefined;
+  };
 }
 
 // It does not close itself once a login cookie appears: a site can set its session cookie before a
@@ -2867,6 +2909,8 @@ async function loginWindow({
   waitForEnter = true,
   jar,
   signal,
+  acceptConfirms,
+  onDeclined,
 }: Parameters<typeof login>[0]): ReturnType<typeof login> {
   const ctx = await openBrowser({ profileDir, headless: false });
   const own = guests.has(ctx);
@@ -2888,18 +2932,47 @@ async function loginWindow({
   }
   if (own) await within(page.bringToFront(), undefined);
   // Playwright answers the window's dialogs, not the human: leaving or closing a page is never refused
-  // (a dismissed beforeunload would keep it open), an alert is only read, a confirm or prompt declined.
-  const onDialog = (d: Dialog) => answer(d, d.type() === "beforeunload" || d.type() === "alert");
+  // (a dismissed beforeunload would keep it open), an alert is only read, a prompt declined. So is a
+  // confirm, unless the user asked for the site's own to be accepted (`acceptConfirms`): an identity
+  // provider's page, or any other site's, is not the one they answered for, nor is its frame in the
+  // site's page. A confirm whose frame is not known is declined.
+  const site = siteOf(new URL(url).hostname);
+  const frames = new Map<Page, ReturnType<typeof dialogFrames>>();
+  const onDialog = async (d: Dialog) => {
+    const type = d.type();
+    if (type !== "confirm" && type !== "prompt") return answer(d, true);
+    const from = d.page();
+    const frame = from && frames.get(from);
+    const at = URL.parse(
+      (frame
+        ? await within(
+            frame.then((f) => f(d)),
+            undefined,
+            FRAME_MS + 500,
+          )
+        : from?.url()) ?? "",
+    );
+    const ownSite = !!at && /^https?:$/.test(at.protocol) && siteOf(at.hostname) === site;
+    const accept = type === "confirm" && ownSite && !!acceptConfirms;
+    answer(d, accept);
+    if (!accept) onDeclined?.({ type, message: d.message(), origin: at?.origin ?? "null", ownSite });
+  };
   // the window's pages: its tab and the popups it opened (an identity provider's sign-in), never the
   // pages of a call or of another window in the same context
   const mine = new Set<Page>();
   const onPage = (p: Page) => {
     mine.add(p);
     windowPages.add(p);
+    if (acceptConfirms) {
+      const f = dialogFrames(ctx, p);
+      f.catch(() => {}); // a page that closed at once: it shows nothing
+      frames.set(p, f);
+    }
     p.on("dialog", onDialog);
     p.on("popup", onPage);
   };
   onPage(page);
+  await within(Promise.resolve(frames.get(page)), undefined, FRAME_MS);
   // The cookies are read while the window is open, never after it closed: closing Chrome's last window
   // on Linux or Windows quits it, and a quitting Chrome's jar has lost its session cookies (a login
   // cookie among them, on many sites). So the jar is read on every response, where a Set-Cookie lands,

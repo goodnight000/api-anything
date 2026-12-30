@@ -256,6 +256,26 @@ describe("the sign-in window in an attached browser", { skip: !BIN && "no Chromi
     await untouched("auth_token", "app_session");
   });
 
+  test("a site that asks with a confirm() first: declined, and accepted with acceptConfirms", async () => {
+    for (const [acceptConfirms, lands] of [
+      [false, /\/members\/asks\?declined$/],
+      [true, /\/members$/],
+    ] as const) {
+      const pending = windowLogin("asks", `${fx.url}/members/asks`, { waitForEnter: false, acceptConfirms });
+      const page = await windowTab("/members/asks");
+      await page.click("text=Sign in");
+      await page.waitForURL(lands);
+      await userCloses(page);
+      const w = await pending;
+      assert.deepEqual(
+        [w.ok, w.confirmDeclined],
+        acceptConfirms ? [true, undefined] : [false, true],
+        JSON.stringify(w),
+      );
+    }
+    await untouched("auth_token");
+  });
+
   test("ending one sign-in tab ends that tab alone: another window's tab and a call in flight go on", async () => {
     saveSite(
       parseSite({

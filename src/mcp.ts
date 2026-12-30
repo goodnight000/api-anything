@@ -1525,7 +1525,11 @@ export function createToolset({
                     error: w.reason,
                     ...why,
                     cookies: cookieNames(w.cookies),
-                    next: windowRetry(t.site, 'ask the user, then call login with mode "window" again'),
+                    next: windowRetry(
+                      t.site,
+                      'ask the user, then call login with mode "window" again',
+                      w.confirmDeclined,
+                    ),
                   },
                   true,
                 );

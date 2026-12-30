@@ -3,7 +3,7 @@
  * loading the rest of the CLI.
  */
 export const HELP: Readonly<Record<string, string>> = {
-  login: `api-anything login <site|url> [--profile "Chrome/Profile 1"] [--window] [--cookies <file>] [--site <name>]
+  login: `api-anything login <site|url> [--profile "Chrome/Profile 1"] [--window [--accept-confirms]] [--cookies <file>] [--site <name>]
   By default imports the site's cookies from your everyday browser (you are almost always already
   signed in there, so no password and no re-doing 2FA). Prints which profile was used and the cookie
   NAMES only (plus the profile's display name and Google account). The imported session is the SAME
@@ -27,6 +27,10 @@ export const HELP: Readonly<Record<string, string>> = {
               is kept. With API_ANYTHING_CDP set, it is a new window of that browser. With
               API_ANYTHING_CDP_SESSIONS=user it opens nothing (opened:false): your own specs use
               that browser's own sign-ins, so you sign in there, in a tab of your own.
+  --accept-confirms
+              with --window: answer OK when the site itself asks something with a browser confirm()
+              ("Members only. Do you agree?"). You agree to whatever it asks, unread. Without it the
+              window answers Cancel and says so here. Another site's page or frame is always declined.
   --cookies   import a cookies.txt (Netscape) or JSON export (Cookie-Editor / Playwright), for CI
   --site      with a page's URL: the name to keep its session under when no site has it yet, as a
               learn_site, add or capture hint gives it, so the learning that follows finds it there

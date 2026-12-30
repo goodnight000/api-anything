@@ -89,6 +89,32 @@ test("MCP login probes and opens only a site's own address or an https page on a
   }
 });
 
+test("MCP login says a confirm() was declined, and leaves accepting it to the user's terminal", async () => {
+  const home = mkdtempSync(join(tmpdir(), "aa-mcp-login-"));
+  process.env.API_ANYTHING_HOME = home;
+  let asked: Parameters<NonNullable<NonNullable<ServerOptions["run"]>["window"]>>[2];
+  const window: NonNullable<ServerOptions["run"]>["window"] = async (_site, _url, o) => {
+    asked = o;
+    return { ok: false, cookies: [], reason: "no sign-in seen", confirmDeclined: true };
+  };
+  saveSite(parseSite({ name: "mine", baseUrl: "http://127.0.0.1:9", operations: [] }));
+  const client = new Client({ name: "probe", version: "0" });
+  const [x, y] = InMemoryTransport.createLinkedPair();
+  await createServer({ run: { window } }).connect(x);
+  await client.connect(y);
+  try {
+    const { tools } = await client.listTools();
+    assert.ok(!JSON.stringify(tools.find((t) => t.name === "login")?.inputSchema).includes("onfirm"));
+    const r = await client.callTool({ name: "login", arguments: { site: "mine", mode: "window" } });
+    const { next } = JSON.parse((r.content as { text: string }[])[0]!.text) as { next: string };
+    assert.match(next, /ask the user to run in a terminal: api-anything login mine --window --accept-confirms\b/);
+    assert.equal(asked?.acceptConfirms, undefined, "an agent's window never accepts one");
+  } finally {
+    await client.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("the sign-in probe follows no redirect to an address its hop check refuses", async () => {
   const lan = await service();
   const front = await service(() => `${lan.base}/lan-hop`);

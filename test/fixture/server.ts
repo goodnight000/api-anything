@@ -785,6 +785,15 @@ document.getElementById("gql").onclick=()=>fetch("/api/gql",{method:"POST",heade
         location: "/members",
         "set-cookie": visitor([`auth_token=${mint()}; Path=/; HttpOnly; Max-Age=86400`]),
       });
+    // The same site with a native confirm() on its form: only a yes signs in, a no returns to the form.
+    if (p === "/members/asks")
+      return send(
+        res,
+        200,
+        "text/html; charset=utf-8",
+        `<!doctype html><html><body><form><input type="password" name="password"><button>Sign in</button></form><script>document.forms[0].onsubmit=(e)=>{e.preventDefault();location.href=confirm("Members only. Do you agree?")?"/members/signin":"/members/asks?declined"}</script></body></html>`,
+        { "set-cookie": visitor() },
+      );
     if (p === "/api/members/me")
       return member ? json(res, 200, { data: { name: "alice" } }) : json(res, 401, { error: "unauthenticated" });
     if (p === "/api/members/post")

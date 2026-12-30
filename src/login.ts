@@ -7,7 +7,14 @@
  */
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { AttachError, attachEndpoint, attached, browseMode, userSessions } from "./attach.js";
-import { addCookiesToProfile, browserAvailable, clearProfileSite, forgetAttachedSite, login } from "./browser.js";
+import {
+  addCookiesToProfile,
+  browserAvailable,
+  clearProfileSite,
+  type DeclinedDialog,
+  forgetAttachedSite,
+  login,
+} from "./browser.js";
 import { dropCaptures, profileDir } from "./heal.js";
 import { publicAddress } from "./http.js";
 import {
@@ -497,13 +504,15 @@ export async function reimportIfBrowser(
   };
 }
 
-export type WindowLogin =
-  /**
-   * `kept`: no sign-in, but the names of the cookies the visitor's choices set, added to the jar
-   * (`visitorChoices`); `account`: those of them that may carry an account (`mayCarryAccount`)
-   */
-  | { ok: true; cookies: StoredCookie[]; renewed: string[]; kept?: string[]; account?: string[] }
-  | { ok: false; cookies: StoredCookie[]; reason: string };
+/**
+ * `kept`: no sign-in, but the names of the cookies the visitor's choices set, added to the jar
+ * (`visitorChoices`); `account`: those of them that may carry an account (`mayCarryAccount`);
+ * `confirmDeclined`: the window declined a confirm() of the site's own, which `acceptConfirms` would accept
+ */
+export type WindowLogin = { cookies: StoredCookie[]; confirmDeclined?: true } & (
+  | { ok: true; renewed: string[]; kept?: string[]; account?: string[] }
+  | { ok: false; reason: string }
+);
 
 /**
  * The cookies a window set that are the visitor's own answer to the page (a cookie-consent choice, a
@@ -567,6 +576,29 @@ export const keptNext = (site: string, account: string[], how: string) =>
     ? `ask the user what they did in the window. If they answered a consent page or cleared a challenge, retry the call. If they signed in, api-anything did not recognize the sign-in cookie: list the one of ${account.join(", ")} that is it in ${site}'s spec loginCookies, then ${how}`
     : `retry the call: what the window kept reaches it. If it meets the same page again, nothing kept answered it: ask the user to make the choice on the site's page, then ${how}. If the user signed in there and calls still say auth, ${site}'s login cookie is named like a visitor's: list its name in the spec's loginCookies, then ${how}`;
 
+const acceptCommand = (site: string) => `api-anything login ${site} --window --accept-confirms`;
+
+/** The step after a declined confirm(): what the site asked is the person's to agree to, so it is never an agent's call. */
+const confirmNext = (site: string) =>
+  `The site asked something with a confirm(), which the window declined and which may be what stopped the sign-in: ask the user to run in a terminal: ${acceptCommand(site)}`;
+
+/**
+ * What the terminal says of a dialog the window declined. `show`: a person reads it, so it quotes the
+ * page, without the characters that could steer a terminal; page text is not for an agent.
+ */
+export function declinedNote(site: string, d: DeclinedDialog, show: boolean): string {
+  const text = d.message
+    .replace(/\s+/g, " ")
+    .replace(/[\p{Cc}\p{Cf}\p{Cs}]/gu, "")
+    .trim();
+  const said = show && text ? ` "${text.length > 200 ? `${text.slice(0, 200)}…` : text}"` : "";
+  const what = `${d.ownSite ? "The site" : d.origin === "null" ? "A page or frame api-anything could not identify" : `Another site (${d.origin})`} showed a ${d.type}()${said}, and the window declined it.`;
+  if (d.type === "prompt") return `${what} The window cannot answer one.`;
+  return d.ownSite
+    ? `${what} To accept what ${site} asks, close the window and run: ${acceptCommand(site)}`
+    : `${what} --accept-confirms accepts only the site's own.`;
+}
+
 /** What a window that counted answers, over MCP and on the CLI alike. `how`: how to open the window again. */
 export function windowAnswer(site: string, w: Extract<WindowLogin, { ok: true }>, how: string) {
   return {
@@ -577,7 +609,11 @@ export function windowAnswer(site: string, w: Extract<WindowLogin, { ok: true }>
     loggedIn: !w.kept,
     renewed: w.renewed,
     ...(w.kept
-      ? { kept: w.kept, warning: keptNote(site, w.kept, w.account), next: keptNext(site, w.account ?? [], how) }
+      ? {
+          kept: w.kept,
+          warning: keptNote(site, w.kept, w.account),
+          next: `${keptNext(site, w.account ?? [], how)}${w.confirmDeclined ? `. ${confirmNext(site)}` : ""}`,
+        }
       : {}),
   };
 }
@@ -634,6 +670,7 @@ const noWindowNext = (site: string) =>
  * visitor changed after the page loaded (`visitorChoices`: a consent answered) are added to the jar,
  * and nothing else of the profile; with none of those either, the stored session stays.
  * `publicOnly`: an address an agent gave over MCP, whose probe asks only public addresses.
+ * `acceptConfirms`, `onDeclined`: as `login` in browser.ts takes them.
  * Attached (API_ANYTHING_CDP), the window is a tab of api-anything's own context in that browser,
  * started with the stored session where the profile would hold it, so the same rules see the same
  * cookies; what is kept reaches the next attached runs from the jar.
@@ -641,7 +678,14 @@ const noWindowNext = (site: string) =>
 export async function windowLogin(
   site: string,
   url: string,
-  o: { loginCookies?: string[]; waitForEnter?: boolean; publicOnly?: boolean; signal?: AbortSignal } = {},
+  o: {
+    loginCookies?: string[];
+    waitForEnter?: boolean;
+    publicOnly?: boolean;
+    signal?: AbortSignal;
+    acceptConfirms?: boolean;
+    onDeclined?: (d: DeclinedDialog) => void;
+  } = {},
 ): Promise<WindowLogin> {
   // the callers answer `ownBrowserLogin` first: a window here would sign in to a context no own spec runs in
   if (browseMode() && !attached()) throw new AttachError(BROWSE_NO_WINDOW(), browseNoWindowNext(site));
@@ -657,8 +701,14 @@ export async function windowLogin(
     o.publicOnly ? publicAddress : undefined,
     given,
   );
+  let asked: { confirmDeclined?: true } = {};
   const { opened, loaded, closed } = await login({
     url,
+    acceptConfirms: o.acceptConfirms,
+    onDeclined: (d) => {
+      if (d.type === "confirm" && d.ownSite) asked = { confirmDeclined: true };
+      o.onDeclined?.(d);
+    },
     profileDir: profileDir(),
     waitForEnter: o.waitForEnter,
     ...(o.signal ? { signal: o.signal } : {}),
@@ -673,7 +723,7 @@ export async function windowLogin(
       const s = loadSession(site);
       saveSession(site, { ...s, cookies: closed, source: "window", guestCookies: union(s.guestCookies, guest) });
     });
-    return { ok: true, cookies: closed, renewed };
+    return { ok: true, cookies: closed, renewed, ...asked };
   }
   const chosen = visitorChoices(loaded, closed, guest, o.loginCookies, rotatingCookies(opened, loaded, given));
   if (chosen.length) {
@@ -698,6 +748,7 @@ export async function windowLogin(
       renewed: [],
       kept,
       account: kept.filter((n) => mayCarryAccount(n, o.loginCookies, guest)),
+      ...asked,
     };
   }
   const held = cookieNames(signInCookies(opened, o.loginCookies, guest));
@@ -705,12 +756,13 @@ export async function windowLogin(
   const reason = held.length
     ? `no new sign-in: the window already held ${held.join(", ")} when it opened and none changed, which proves nothing (the site may have ended that sign-in)`
     : `no sign-in seen: no login cookie appeared while the window was open${visitors.length ? ` (${visitors.join(", ")} every visitor is given does not count)` : ""}`;
-  return { ok: false, cookies: closed, reason: `${reason}; the stored session is unchanged` };
+  const declined = asked.confirmDeclined ? "; the window declined a confirm() the site showed" : "";
+  return { ok: false, cookies: closed, reason: `${reason}${declined}; the stored session is unchanged`, ...asked };
 }
 
 /** The `next` for a window sign-in that did not count. */
-export const windowRetry = (site: string, how: string) =>
-  `sign in completely in the window (2FA included), then close it: ${how}. If you did sign in and this repeats, ${site}'s login cookie is named like a visitor's: list its name in the spec's loginCookies`;
+export const windowRetry = (site: string, how: string, confirmDeclined?: boolean) =>
+  `${confirmDeclined ? `${confirmNext(site)}. Otherwise ` : ""}sign in completely in the window (2FA included), then close it: ${how}. If you did sign in and this repeats, ${site}'s login cookie is named like a visitor's: list its name in the spec's loginCookies`;
 
 /**
  * The site a logout argument means and the registrable domain its cookies are on. A site or session
