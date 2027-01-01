@@ -268,8 +268,8 @@ describe("the sign-in window in an attached browser", { skip: !BIN && "no Chromi
       await userCloses(page);
       const w = await pending;
       assert.deepEqual(
-        [w.ok, w.confirmDeclined],
-        acceptConfirms ? [true, undefined] : [false, true],
+        [w.ok, w.declined],
+        acceptConfirms ? [true, undefined] : [false, ["a confirm() the site showed"]],
         JSON.stringify(w),
       );
     }

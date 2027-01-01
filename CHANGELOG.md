@@ -9,8 +9,7 @@ Every release is on [npm](https://www.npmjs.com/package/api-anything). The check
 
 - `setup` connects OpenCode: `api-anything setup --agents opencode`. It adds the server to OpenCode's own config file, keeping its comments and other servers, and installs the skill. `mcp --print-config` prints the entry too.
 - **Read sites you are signed in to through OpenCode Browse**, for a Chrome where a DevTools endpoint cannot be turned on. With `API_ANYTHING_BROWSE=1`, your own read operations that need a browser run in a background tab of the Chrome you paired with Browse. Writes, catalog operations and ones an agent learned are refused there. Off by default ([how it works](docs/REFERENCE.md#through-opencode-browse-api_anything_browse)).
-
-- `login <site> --window --accept-confirms` signs in to a site that asks something with a browser `confirm()` first. The window declines a `confirm()` and still does by default, but now says so, in the terminal and in the answer. With the flag it accepts the site's own; another site's page or frame is still declined.
+- `login <site> --window --accept-confirms` signs in to a site that asks something with a browser `confirm()` first. The window declines a `confirm()` and still does by default, but now says so, in the terminal and in the answer. With the flag, which needs a person at a terminal, it accepts the site's own and says what it accepted; another site's page or frame is still declined.
 
 ### Changed
 

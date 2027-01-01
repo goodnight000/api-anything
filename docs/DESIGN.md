@@ -3088,13 +3088,19 @@ or whose literal (outside `{param}`s) is random-looking; add's save and `export`
   dialogs (popups included) are answered for it, since Playwright takes them from the human: a
   `beforeunload` and an alert are accepted, so leaving or closing a page is never refused, and a
   confirm or prompt is declined, as Playwright's default would. The terminal says so as it happens,
-  quoting the page only when a person reads it (stderr is a terminal); the answer says only that a
-  confirm of the site's was declined, never its text, which could steer an agent. `--accept-confirms`
-  accepts the site's own confirms, for a site that asks before it signs anyone in: it is the CLI's
-  alone, since what a site asks is the person's to agree to, not an agent's. The site is judged by
-  the frame that asks, read from the page's DevTools session (`dialogFrames`): Playwright names only
-  the page, and Chrome shows a confirm of another site's frame inside it. A frame that is not known
-  in time is declined, as is another site's. A site
+  quoting the page only when a person reads it (stderr is a terminal), and without a double quote, so
+  that the page's text cannot pass for api-anything's own; the answer names only the kinds declined,
+  never their text, which could steer an agent. `--accept-confirms` accepts the site's own confirms, for
+  a site that asks before it signs anyone in: it is the CLI's alone, with a person at a terminal, since
+  what a site asks is theirs to agree to, not an agent's. The terminal says what was accepted. No more
+  than five are accepted in ten seconds: a page that asks "Try again?" of each failure would load itself
+  over and over. The site is judged, with the flag and without, by the frame that asks, read from the
+  page's DevTools session (`dialogFrames`): Playwright names only the page, and Chrome shows a confirm of
+  another site's frame inside it. Not told in time, as for a popup that asks as it opens, the page's
+  address counts if the page has no frame in it, and the confirm is declined otherwise. So is one of a
+  page or frame with no address of its own (an `about:blank` popup, a `srcdoc` frame), or of another
+  site. A tab the person opens by hand is not one of the window's pages (it could be a call's or
+  another window's in the same context): Playwright declines its dialogs, and nothing is said. A site
   whose only login cookie is one every visitor gets cannot be told apart by name: list that name in the
   spec's `loginCookies`, and a change in it counts.
 - `--cookies <file>` imports a `cookies.txt` (Netscape) or JSON array (Cookie-Editor / Playwright)
@@ -3262,7 +3268,7 @@ independent alternative.
 ## Agent interface
 
 - **CLI** `api-anything`:
-  - `login <site|url> [--profile "Chrome/Profile 1"] [--window] [--cookies <file>]`, `logout <site>`, `sessions [site]`
+  - `login <site|url> [--profile "Chrome/Profile 1"] [--window [--accept-confirms]] [--cookies <file>]`, `logout <site>`, `sessions [site]`
   - `capture <url> [--steps ...] [--interactive]` prints a compact, noise-filtered list of candidate
     requests with ids. Its `next` recommends the learn step, unless the page is a bot challenge, a
     sign-in page, or an HTTP error that is itself the best candidate (an erroring document that loaded

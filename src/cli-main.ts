@@ -310,14 +310,16 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
       "api-anything login <site|url> --window --accept-confirms",
     );
   const {
+    acceptCommand,
     cookieNames,
-    declinedNote,
+    dialogNote,
     ImportRefused,
     importAnswer,
     importSession,
     knownGuests,
     ownBrowserLogin,
     resolveLoginTarget,
+    sameLogin,
     windowAnswer,
     windowLogin,
     windowRetry,
@@ -334,6 +336,13 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
     );
   }
   const { site, url, loginCookies } = t;
+  const tty = process.stdin.isTTY && process.stderr.isTTY;
+  if (v["accept-confirms"] && !tty)
+    throw new Fail(
+      "--accept-confirms needs a person at a terminal: what the site asks is theirs to agree to",
+      `ask the user to run in a terminal: ${acceptCommand(site, url)}`,
+      { site },
+    );
 
   // The visible-window flow: --window, or the automatic fallback when nothing is importable.
   const runWindow = async (reason?: string) => {
@@ -347,23 +356,24 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
       `${reason ? `${reason} ` : ""}Sign in to ${url} in ${attached() ? "the new window of the browser you are running (API_ANYTHING_CDP)" : "the browser window"} (or answer what the site asks there, such as a cookie choice), then close it or press Enter here.\n`,
     );
     const said = new Set<string>();
+    const how = `api-anything login ${sameLogin(site, url)} --window${v["accept-confirms"] ? " --accept-confirms" : ""}`;
     const w = await windowLogin(site, url, {
       loginCookies,
       acceptConfirms: v["accept-confirms"],
-      onDeclined: (d) => {
-        const note = declinedNote(site, d, process.stderr.isTTY);
+      onDialog: (d) => {
+        const note = dialogNote(site, url, d, process.stderr.isTTY);
         // a page can ask the same thing over and over
         if (!said.has(note)) process.stderr.write(`${note}\n`);
         said.add(note);
       },
     });
     if (!w.ok)
-      throw new Fail(w.reason, windowRetry(site, `api-anything login ${site} --window`, w.confirmDeclined), {
+      throw new Fail(w.reason, windowRetry(site, how, w.acceptWith), {
         site,
         source: "window",
         cookies: cookieNames(w.cookies),
       });
-    out(windowAnswer(site, w, `api-anything login ${site} --window`));
+    out(windowAnswer(site, w, how));
     return 0;
   };
 
@@ -371,7 +381,6 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
 
   // what a signed-out visit is given, so those names do not pass for a sign-in
   const guest = await knownGuests(site, url, loginCookies);
-  const tty = process.stdin.isTTY && process.stderr.isTTY;
   const [{ AmbiguousProfile }, { askYesNo }] = await Promise.all([import("./import.js"), load(import("./setup.js"))]);
   let imported: Awaited<ReturnType<typeof importSession>>;
   try {

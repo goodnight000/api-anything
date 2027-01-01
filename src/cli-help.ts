@@ -29,8 +29,9 @@ export const HELP: Readonly<Record<string, string>> = {
               that browser's own sign-ins, so you sign in there, in a tab of your own.
   --accept-confirms
               with --window: answer OK when the site itself asks something with a browser confirm()
-              ("Members only. Do you agree?"). You agree to whatever it asks, unread. Without it the
-              window answers Cancel and says so here. Another site's page or frame is always declined.
+              ("Members only. Do you agree?"). You agree to whatever it asks, unread; what was accepted
+              is said here. Without it the window answers Cancel and says so. Another site's page or
+              frame is always declined. Needs a terminal with a person at it.
   --cookies   import a cookies.txt (Netscape) or JSON export (Cookie-Editor / Playwright), for CI
   --site      with a page's URL: the name to keep its session under when no site has it yet, as a
               learn_site, add or capture hint gives it, so the learning that follows finds it there

@@ -95,7 +95,12 @@ test("MCP login says a confirm() was declined, and leaves accepting it to the us
   let asked: Parameters<NonNullable<NonNullable<ServerOptions["run"]>["window"]>>[2];
   const window: NonNullable<ServerOptions["run"]>["window"] = async (_site, _url, o) => {
     asked = o;
-    return { ok: false, cookies: [], reason: "no sign-in seen", confirmDeclined: true };
+    return {
+      ok: false,
+      cookies: [],
+      reason: "no sign-in seen",
+      acceptWith: "api-anything login mine --window --accept-confirms",
+    };
   };
   saveSite(parseSite({ name: "mine", baseUrl: "http://127.0.0.1:9", operations: [] }));
   const client = new Client({ name: "probe", version: "0" });

@@ -2833,15 +2833,18 @@ async function fetchInPage(o: Parameters<typeof pageFetch>[0]): Promise<PageFetc
   }
 }
 
-/** A confirm or prompt the sign-in window declined for the person in front of it. */
-export interface DeclinedDialog {
+/** A confirm or prompt the sign-in window answered for the person in front of it. */
+export interface WindowDialog {
   type: "confirm" | "prompt";
   /** the page's own text: for a person's eyes, never an agent's */
   message: string;
-  /** origin of the page that showed it; with `acceptConfirms`, of the frame, or "null" when it is not known */
+  /** origin of the page or frame that showed it, or "null" when it is not known */
   origin: string;
-  /** the site being signed in to showed it: `acceptConfirms` would accept its confirm */
+  /** the site being signed in to showed it: `acceptConfirms` accepts its confirm */
   ownSite: boolean;
+  accepted: boolean;
+  /** declined with `acceptConfirms` too: the site asked too often in a row */
+  tooOften?: true;
 }
 
 /**
@@ -2862,8 +2865,8 @@ export async function login(o: {
   signal?: AbortSignal;
   /** accept a confirm() that `url`'s own site shows; another site's page or frame is declined all the same */
   acceptConfirms?: boolean;
-  /** told of each confirm and prompt the window declined, as it does */
-  onDeclined?: (d: DeclinedDialog) => void;
+  /** told of each confirm and prompt the window answered, as it does */
+  onDialog?: (d: WindowDialog) => void;
 }): Promise<{ opened: StoredCookie[]; loaded: StoredCookie[]; closed: StoredCookie[] }> {
   const release = hold();
   try {
@@ -2875,6 +2878,13 @@ export async function login(o: {
 
 /** How long a dialog waits to be told which frame showed it; the page waits on the dialog anyway. */
 const FRAME_MS = 2000;
+
+/**
+ * With `acceptConfirms`, no more than `ASKS` confirms in `ASKS_MS` are accepted: a page that asks "Try again?"
+ * of each failure would load itself over and over, faster than any person answers.
+ */
+const ASKS = 5;
+const ASKS_MS = 10_000;
 
 /**
  * The address of the frame that shows a page's dialog, from the page's DevTools session: Playwright
@@ -2910,7 +2920,7 @@ async function loginWindow({
   jar,
   signal,
   acceptConfirms,
-  onDeclined,
+  onDialog: report,
 }: Parameters<typeof login>[0]): ReturnType<typeof login> {
   const ctx = await openBrowser({ profileDir, headless: false });
   const own = guests.has(ctx);
@@ -2935,27 +2945,39 @@ async function loginWindow({
   // (a dismissed beforeunload would keep it open), an alert is only read, a prompt declined. So is a
   // confirm, unless the user asked for the site's own to be accepted (`acceptConfirms`): an identity
   // provider's page, or any other site's, is not the one they answered for, nor is its frame in the
-  // site's page. A confirm whose frame is not known is declined.
+  // site's page. A confirm whose frame is not known is declined, unless the page has no other.
   const site = siteOf(new URL(url).hostname);
   const frames = new Map<Page, ReturnType<typeof dialogFrames>>();
+  /** when the last confirms were accepted, `ASKS` of them at most */
+  const accepts: number[] = [];
   const onDialog = async (d: Dialog) => {
     const type = d.type();
     if (type !== "confirm" && type !== "prompt") return answer(d, true);
     const from = d.page();
     const frame = from && frames.get(from);
-    const at = URL.parse(
-      (frame
-        ? await within(
-            frame.then((f) => f(d)),
-            undefined,
-            FRAME_MS + 500,
-          )
-        : from?.url()) ?? "",
-    );
+    const told =
+      frame &&
+      (await within(
+        frame.then((f) => f(d)),
+        undefined,
+        FRAME_MS + 500,
+      ));
+    // not told, as for a popup that asks as it opens: a page with no frame in it asked itself
+    const at = URL.parse(told ?? (from?.frames().length === 1 ? from.url() : ""));
     const ownSite = !!at && /^https?:$/.test(at.protocol) && siteOf(at.hostname) === site;
-    const accept = type === "confirm" && ownSite && !!acceptConfirms;
-    answer(d, accept);
-    if (!accept) onDeclined?.({ type, message: d.message(), origin: at?.origin ?? "null", ownSite });
+    const may = type === "confirm" && ownSite && !!acceptConfirms;
+    const tooOften = may && accepts.length === ASKS && Date.now() - accepts[0]! < ASKS_MS;
+    const accepted = may && !tooOften;
+    if (accepted && accepts.push(Date.now()) > ASKS) accepts.shift();
+    answer(d, accepted);
+    report?.({
+      type,
+      message: d.message(),
+      origin: at?.origin ?? "null",
+      ownSite,
+      accepted,
+      ...(tooOften ? { tooOften } : {}),
+    });
   };
   // the window's pages: its tab and the popups it opened (an identity provider's sign-in), never the
   // pages of a call or of another window in the same context
@@ -2963,16 +2985,13 @@ async function loginWindow({
   const onPage = (p: Page) => {
     mine.add(p);
     windowPages.add(p);
-    if (acceptConfirms) {
-      const f = dialogFrames(ctx, p);
-      f.catch(() => {}); // a page that closed at once: it shows nothing
-      frames.set(p, f);
-    }
+    const f = dialogFrames(ctx, p);
+    f.catch(() => {}); // a page that closed at once: it shows nothing
+    frames.set(p, f);
     p.on("dialog", onDialog);
     p.on("popup", onPage);
   };
   onPage(page);
-  await within(Promise.resolve(frames.get(page)), undefined, FRAME_MS);
   // The cookies are read while the window is open, never after it closed: closing Chrome's last window
   // on Linux or Windows quits it, and a quitting Chrome's jar has lost its session cookies (a login
   // cookie among them, on many sites). So the jar is read on every response, where a Set-Cookie lands,
@@ -3039,6 +3058,7 @@ async function loginWindow({
     ctx.once("close", ctxClose);
     page.once("close", close);
     browserAtOpen?.once("disconnected", close);
+    if (page.isClosed()) close(); // closed while it was being set up
     // The MCP server's stdin is its transport; only the CLI reads Enter.
     if (waitForEnter) {
       process.stdin.once("data", onEnter);
@@ -3048,6 +3068,8 @@ async function loginWindow({
     else signal?.addEventListener("abort", onEnter, { once: true });
   });
   try {
+    // a dialog of the page's first script is told apart too; a window closed meanwhile ends the wait
+    await Promise.race([within(Promise.resolve(frames.get(page)), undefined, FRAME_MS), done]);
     // A user who clicks away before the page has loaded interrupts this navigation; the window stays theirs.
     // Enter (or a close) ends the wait even while a slow subresource holds the page's load event.
     await Promise.race([page.goto(url).catch(() => {}), done]);
