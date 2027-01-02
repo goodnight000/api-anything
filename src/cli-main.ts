@@ -252,6 +252,7 @@ const OPTIONS = {
   user: { type: "boolean" },
   strict: { type: "boolean" },
   window: { type: "boolean" },
+  "accept-confirms": { type: "boolean" },
   cookies: { type: "string" },
   profile: { type: "string" },
   outline: { type: "boolean" },
@@ -303,14 +304,22 @@ interface Parsed {
 async function cmdLogin({ v, pos }: Parsed): Promise<number> {
   const target = pos[0];
   if (!target) throw new Fail("missing <site|url>", "api-anything login <site|url>");
+  if (v["accept-confirms"] && !v.window)
+    throw new Fail(
+      "--accept-confirms is for the sign-in window",
+      "api-anything login <site|url> --window --accept-confirms",
+    );
   const {
+    acceptCommand,
     cookieNames,
+    dialogNote,
     ImportRefused,
     importAnswer,
     importSession,
     knownGuests,
     ownBrowserLogin,
     resolveLoginTarget,
+    sameLogin,
     windowAnswer,
     windowLogin,
     windowRetry,
@@ -327,6 +336,13 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
     );
   }
   const { site, url, loginCookies } = t;
+  const tty = process.stdin.isTTY && process.stderr.isTTY;
+  if (v["accept-confirms"] && !tty)
+    throw new Fail(
+      "--accept-confirms needs a person at a terminal: what the site asks is theirs to agree to",
+      `ask the user to run in a terminal: ${acceptCommand(site, url)}`,
+      { site },
+    );
 
   // The visible-window flow: --window, or the automatic fallback when nothing is importable.
   const runWindow = async (reason?: string) => {
@@ -339,14 +355,25 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
     process.stderr.write(
       `${reason ? `${reason} ` : ""}Sign in to ${url} in ${attached() ? "the new window of the browser you are running (API_ANYTHING_CDP)" : "the browser window"} (or answer what the site asks there, such as a cookie choice), then close it or press Enter here.\n`,
     );
-    const w = await windowLogin(site, url, { loginCookies });
+    const said = new Set<string>();
+    const how = `api-anything login ${sameLogin(site, url)} --window${v["accept-confirms"] ? " --accept-confirms" : ""}`;
+    const w = await windowLogin(site, url, {
+      loginCookies,
+      acceptConfirms: v["accept-confirms"],
+      onDialog: (d) => {
+        const note = dialogNote(site, url, d, process.stderr.isTTY);
+        // a page can ask the same thing over and over
+        if (!said.has(note)) process.stderr.write(`${note}\n`);
+        said.add(note);
+      },
+    });
     if (!w.ok)
-      throw new Fail(w.reason, windowRetry(site, `api-anything login ${site} --window`), {
+      throw new Fail(w.reason, windowRetry(site, how, w.acceptWith), {
         site,
         source: "window",
         cookies: cookieNames(w.cookies),
       });
-    out(windowAnswer(site, w, `api-anything login ${site} --window`));
+    out(windowAnswer(site, w, how));
     return 0;
   };
 
@@ -354,7 +381,6 @@ async function cmdLogin({ v, pos }: Parsed): Promise<number> {
 
   // what a signed-out visit is given, so those names do not pass for a sign-in
   const guest = await knownGuests(site, url, loginCookies);
-  const tty = process.stdin.isTTY && process.stderr.isTTY;
   const [{ AmbiguousProfile }, { askYesNo }] = await Promise.all([import("./import.js"), load(import("./setup.js"))]);
   let imported: Awaited<ReturnType<typeof importSession>>;
   try {
@@ -2395,7 +2421,7 @@ function serveExamples(base: string): string {
 type Flag = keyof typeof OPTIONS;
 /** Each command and the flags it takes: run() refuses any other, so none is silently ignored. */
 const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; flags: Flag[] }> = {
-  login: { run: cmdLogin, flags: ["profile", "window", "cookies", "site"] },
+  login: { run: cmdLogin, flags: ["profile", "window", "accept-confirms", "cookies", "site"] },
   logout: { run: cmdLogout, flags: [] },
   sessions: { run: cmdSessions, flags: [] },
   capture: { run: cmdCapture, flags: ["steps", "soft-from", "example", "write", "limit", "outline"] },

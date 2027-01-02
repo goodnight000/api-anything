@@ -62,8 +62,11 @@ for (const name of ["stdout", "stderr"] as const) {
 
 let last: Promise<unknown> = Promise.resolve();
 
-/** Runs the CLI in this process, one run at a time: the environment and the exit code are the process's. */
-export function cli(home: string, args: string[], env: Env = {}, stdin = ""): Promise<Answer> {
+/**
+ * Runs the CLI in this process, one run at a time: the environment and the exit code are the process's.
+ * `stdin` as a stream: one that stays open, for a sign-in window, which any input ends as Enter does.
+ */
+export function cli(home: string, args: string[], env: Env = {}, stdin: string | Readable = ""): Promise<Answer> {
   const run = last.then(async () => {
     const said = { stdout: "", stderr: "" };
     const vars = envOf(home, env);
@@ -79,7 +82,7 @@ export function cli(home: string, args: string[], env: Env = {}, stdin = ""): Pr
     set(Object.entries(vars));
     const input = Object.getOwnPropertyDescriptor(process, "stdin")!;
     Object.defineProperty(process, "stdin", { ...input, get: () => piped });
-    const piped = Readable.from([Buffer.from(stdin)]);
+    const piped = typeof stdin === "string" ? Readable.from([Buffer.from(stdin)]) : stdin;
     try {
       await writing.run(said, () => main(args, CLI));
       return { code: Number(process.exitCode ?? 0), ...said };

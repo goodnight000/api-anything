@@ -790,6 +790,16 @@ go — avoid heavy automated traffic on it. Other ways in:
   page or cleared a challenge; if you signed in, list the session cookie's name in the spec's
   `loginCookies` and open the window again. With none of those either, it answers `ok: false`, says
   why, and keeps the session you had.
+- `--accept-confirms`, with `--window`, is for a site that asks something with a browser `confirm()`
+  before it signs you in ("Members only. Do you agree?"). The window answers its dialogs for you, and
+  declines a `confirm()`, so such a site never signs you in. The terminal then says what was declined.
+  With this flag the window accepts a `confirm()` the site itself shows, so use it only when you agree
+  to what the site asks; the terminal says what was accepted. Still declined: one from another site,
+  such as an identity provider's page or a frame inside the site's page; one from a page or frame with
+  no address of its own (an `about:blank` popup, a `srcdoc` frame); any after five in ten seconds, as a
+  page that asks "Try again?" of each failure would show; and every `prompt()`. In a tab you open
+  yourself in that window, all are declined and the terminal does not say so. The flag needs a terminal
+  with you at it. MCP's `login` tool has no such option: its `next` asks you to run the command there.
 - `--cookies <file>` imports a `cookies.txt` (Netscape) or JSON export, for servers/CI with no browser.
 - `api-anything logout <site|url>` takes what `login` takes and names the site it logged out. It
   deletes the stored session (it needs no key, so it also resets a sealed session whose key is lost),

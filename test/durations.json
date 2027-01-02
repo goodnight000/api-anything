@@ -32,6 +32,7 @@
   "test/stream-writes.test.ts": 22,
   "test/cli-verify.test.ts": 19,
   "test/mcp-learn.test.ts": 17,
+  "test/window-confirm.test.ts": 17,
   "test/execute.test.ts": 16,
   "test/serve.test.ts": 14,
   "test/benchmark-popular.test.ts": 13,
