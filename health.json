@@ -1,0 +1,656 @@
+{
+ "version": "0.12.0",
+ "commit": "f164c74d35481917ab10e2e95e6154aa626d20f4",
+ "startedAt": "2027-01-02T16:00:07.595Z",
+ "finishedAt": "2027-01-02T16:05:41.320Z",
+ "ms": 333725,
+ "sites": 10,
+ "totals": {
+  "ops": 63,
+  "pass": 60,
+  "fail": 2,
+  "inconclusive": 1,
+  "skipped": 0
+ },
+ "cases": {
+  "pass": 131,
+  "fail": 2,
+  "inconclusive": 1,
+  "skipped": 0
+ },
+ "entries": [
+  {
+   "site": "booking",
+   "op": "searchHotels",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 3,
+   "ms": 8088,
+   "at": "2027-01-02T16:00:34.537Z"
+  },
+  {
+   "site": "booking",
+   "op": "getHotel",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 2328,
+   "at": "2027-01-02T16:00:34.537Z"
+  },
+  {
+   "site": "booking",
+   "op": "getRooms",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 2416,
+   "at": "2027-01-02T16:00:34.537Z"
+  },
+  {
+   "site": "booking",
+   "op": "getReviews",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 500,
+   "at": "2027-01-02T16:00:34.537Z"
+  },
+  {
+   "site": "ebay",
+   "op": "getSeller",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 914,
+   "at": "2027-01-02T16:01:46.043Z"
+  },
+  {
+   "site": "ebay",
+   "op": "listSellerFeedback",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 16301,
+   "at": "2027-01-02T16:01:46.043Z"
+  },
+  {
+   "site": "ebay",
+   "op": "searchSellerFeedback",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 5223,
+   "at": "2027-01-02T16:01:46.043Z"
+  },
+  {
+   "site": "ebay",
+   "op": "listCategories",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 4616,
+   "at": "2027-01-02T16:01:46.043Z"
+  },
+  {
+   "site": "ebay",
+   "op": "browseCategory",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 6227,
+   "at": "2027-01-02T16:01:46.043Z"
+  },
+  {
+   "site": "ebay",
+   "op": "listDeals",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 3693,
+   "at": "2027-01-02T16:01:46.043Z"
+  },
+  {
+   "site": "flightaware",
+   "op": "getFlight",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 728,
+   "at": "2027-01-02T16:01:52.421Z"
+  },
+  {
+   "site": "flightaware",
+   "op": "listFlightDays",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 985,
+   "at": "2027-01-02T16:01:52.421Z"
+  },
+  {
+   "site": "flightaware",
+   "op": "listRouteFlights",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 1519,
+   "at": "2027-01-02T16:01:52.421Z"
+  },
+  {
+   "site": "google-flights",
+   "op": "search",
+   "result": "fail",
+   "case": "example",
+   "class": "error",
+   "tier": 3,
+   "ms": 20516,
+   "reason": "answered error, where it expects data",
+   "at": "2027-01-02T16:03:05.711Z"
+  },
+  {
+   "site": "google-flights",
+   "op": "top",
+   "result": "fail",
+   "case": "example",
+   "class": "error",
+   "tier": 3,
+   "ms": 20681,
+   "reason": "answered error, where it expects data",
+   "at": "2027-01-02T16:03:05.711Z"
+  },
+  {
+   "site": "google-flights",
+   "op": "priceCalendar",
+   "result": "inconclusive",
+   "case": "example",
+   "class": "blocked",
+   "tier": 3,
+   "ms": 31690,
+   "reason": "answered blocked: a bot challenge or a block",
+   "at": "2027-01-02T16:03:05.711Z"
+  },
+  {
+   "site": "idealista",
+   "op": "searchHomes",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 2293,
+   "at": "2027-01-02T16:03:47.694Z"
+  },
+  {
+   "site": "idealista",
+   "op": "countHomes",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 3113,
+   "at": "2027-01-02T16:03:47.694Z"
+  },
+  {
+   "site": "idealista",
+   "op": "searchDistrict",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 2617,
+   "at": "2027-01-02T16:03:47.694Z"
+  },
+  {
+   "site": "idealista",
+   "op": "listDistricts",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1378,
+   "at": "2027-01-02T16:03:47.694Z"
+  },
+  {
+   "site": "idealista",
+   "op": "getHome",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1871,
+   "at": "2027-01-02T16:03:47.694Z"
+  },
+  {
+   "site": "idealista",
+   "op": "cityPrices",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 2409,
+   "at": "2027-01-02T16:03:47.694Z"
+  },
+  {
+   "site": "idealista",
+   "op": "priceHistory",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 2393,
+   "at": "2027-01-02T16:03:47.694Z"
+  },
+  {
+   "site": "kiwi",
+   "op": "getRouteDeals",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 1396,
+   "at": "2027-01-02T16:04:00.721Z"
+  },
+  {
+   "site": "kiwi",
+   "op": "getAirport",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 1883,
+   "at": "2027-01-02T16:04:00.721Z"
+  },
+  {
+   "site": "kiwi",
+   "op": "findPlaces",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 381,
+   "at": "2027-01-02T16:04:00.721Z"
+  },
+  {
+   "site": "kiwi",
+   "op": "searchFlights",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 1281,
+   "at": "2027-01-02T16:04:00.721Z"
+  },
+  {
+   "site": "kiwi",
+   "op": "searchReturnFlights",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 1435,
+   "at": "2027-01-02T16:04:00.721Z"
+  },
+  {
+   "site": "maven",
+   "op": "searchArtifacts",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1714,
+   "at": "2027-01-02T16:04:18.916Z"
+  },
+  {
+   "site": "maven",
+   "op": "listVersions",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1176,
+   "at": "2027-01-02T16:04:18.916Z"
+  },
+  {
+   "site": "maven",
+   "op": "listVersionNumbers",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 1235,
+   "at": "2027-01-02T16:04:18.916Z"
+  },
+  {
+   "site": "maven",
+   "op": "getPom",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 1042,
+   "at": "2027-01-02T16:04:18.916Z"
+  },
+  {
+   "site": "maven",
+   "op": "listDependencies",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 922,
+   "at": "2027-01-02T16:04:18.916Z"
+  },
+  {
+   "site": "myntra",
+   "op": "searchProducts",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 1117,
+   "at": "2027-01-02T16:04:32.064Z"
+  },
+  {
+   "site": "myntra",
+   "op": "searchFilters",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 806,
+   "at": "2027-01-02T16:04:32.064Z"
+  },
+  {
+   "site": "myntra",
+   "op": "countResults",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 1105,
+   "at": "2027-01-02T16:04:32.064Z"
+  },
+  {
+   "site": "myntra",
+   "op": "getProduct",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 781,
+   "at": "2027-01-02T16:04:32.064Z"
+  },
+  {
+   "site": "myntra",
+   "op": "getReviews",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 1095,
+   "at": "2027-01-02T16:04:32.064Z"
+  },
+  {
+   "site": "rottentomatoes",
+   "op": "searchMovies",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 643,
+   "at": "2027-01-02T16:04:43.834Z"
+  },
+  {
+   "site": "rottentomatoes",
+   "op": "getMovie",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 838,
+   "at": "2027-01-02T16:04:43.834Z"
+  },
+  {
+   "site": "rottentomatoes",
+   "op": "getMovieScores",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 952,
+   "at": "2027-01-02T16:04:43.834Z"
+  },
+  {
+   "site": "rottentomatoes",
+   "op": "getTvSeries",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 1232,
+   "at": "2027-01-02T16:04:43.834Z"
+  },
+  {
+   "site": "rottentomatoes",
+   "op": "browseMovies",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 1,
+   "ms": 1050,
+   "at": "2027-01-02T16:04:43.834Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "search",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1597,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "teamMatches",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1836,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "teamFixtures",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 2970,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "leagueDay",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 689,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "liveMatches",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 3593,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "getMatch",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 20,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "homeLineup",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1688,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "awayLineup",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1794,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "matchLineups",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1560,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "homeMissing",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1430,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "awayMissing",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1538,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "matchStatistics",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1569,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "matchIncidents",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1577,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "matchForm",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1677,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "headToHead",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1801,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "listSeasons",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1821,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "standings",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1490,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "getSquad",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1577,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "getPlayer",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1709,
+   "at": "2027-01-02T16:05:41.293Z"
+  },
+  {
+   "site": "sofascore",
+   "op": "playerSeasons",
+   "result": "pass",
+   "case": "example",
+   "class": "result",
+   "tier": 2,
+   "ms": 1542,
+   "at": "2027-01-02T16:05:41.293Z"
+  }
+ ]
+}
