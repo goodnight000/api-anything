@@ -183,6 +183,18 @@ class OpenAIAgents(WithFake):
         self.assertTrue(out["ok"])
         self.assertEqual(self.fake.last["body"], {"args": {"query": "sqlite"}})
 
+    def test_bad_arguments_are_answered_not_raised(self) -> None:
+        from api_anything.integrations import openai_agents
+
+        tools = openai_agents.tools(Client(self.fake.url, token=TOKEN), ["hacker-news"])
+        search = [t for t in tools if t.name == "hacker-news__search"][0]
+        sent = self.fake.last
+        for arguments in ('{"query": "sqlite",}', '["sqlite"]'):
+            out = json.loads(asyncio.run(search.on_invoke_tool(None, arguments)))
+            self.assertEqual((out["ok"], out["class"]), (False, "input"))
+            self.assertIn("invalid tool arguments", out["reason"])
+        self.assertIs(self.fake.last, sent)
+
 
 if __name__ == "__main__":
     unittest.main()
