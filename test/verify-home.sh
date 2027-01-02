@@ -4,6 +4,8 @@
 # day after .github/workflows/verify-live.yml: many sites refuse a datacenter's address.
 # Run from a checkout of main with its dependencies installed. Needs gh (signed in, may push), jq, Chrome
 # and, with no display, xvfb-run. --dry-run pushes nothing.
+# What a site that fails here too sent over plain HTTP stays on this machine, the last failure of each site, in
+# ~/.local/state/api-anything-live: some failures are gone by the time anyone looks.
 set -eu
 repo=goodnight000/api-anything
 out=$(mktemp -d)
@@ -22,10 +24,20 @@ echo "run $run: checking $sites"
 # in quotes a site name would be one word
 # shellcheck disable=SC2086
 if [ -n "${DISPLAY:-}" ]; then
-  npm run -s verify:live -- --out "$out/home" $sites
+  npm run -s verify:live -- --out "$out/home" --answers "$out/answers" $sites
 else
-  xvfb-run -a npm run -s verify:live -- --out "$out/home" $sites
+  xvfb-run -a npm run -s verify:live -- --out "$out/home" --answers "$out/answers" $sites
 fi
+
+kept="${XDG_STATE_HOME:-$HOME/.local/state}/api-anything-live"
+for dir in "$out"/answers/*/; do
+  [ -d "$dir" ] || continue
+  site=$(basename "$dir")
+  mkdir -p "$kept"
+  rm -rf "${kept:?}/$site"
+  cp -R "$dir" "$kept/$site"
+  echo "kept what $site sent: $kept/$site"
+done
 
 [ "${1:-}" = --dry-run ] && exit 0
 # one commit with no parent: the record replaces the last one, and no branch or history grows

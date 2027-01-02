@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import {
   buildHealth,
   byHome,
@@ -475,6 +478,41 @@ test("a verify that crashed or hangs is a problem, not an outcome", async () => 
     const g = await runSite("shop", { command: [process.execPath, garbage], env: process.env, timeoutMs: 10_000 });
     assert.equal(g.problem, "verify exited 3 with no answer", "its stderr can quote the site");
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the recorder keeps each plain-HTTP answer, decoded, with no header but its type", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "aa-live-"));
+  const server = createServer((_, res) => {
+    res.writeHead(200, { "content-type": "text/plain", "content-encoding": "gzip", "set-cookie": "sid=secret" });
+    res.end(gzipSync("the answer"));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/list?q=1`;
+    // the fetch calls use, and a command that ends as verify does
+    const http = new URL("../src/undici.cts", import.meta.url).href;
+    const cli = fake(
+      dir,
+      `import undici from ${JSON.stringify(http)};
+       const r = await undici.fetch(${JSON.stringify(url)}, { headers: { cookie: "mine=secret" } });
+       await r.text();
+       process.stdout.write(JSON.stringify({ results: [] }));
+       process.exit(0);`,
+    );
+    const recorder = new URL("./keep-answers.ts", import.meta.url).href;
+    const answers = join(dir, "answers");
+    const r = await runSite("shop", {
+      command: [process.execPath, "--import", "tsx", "--import", recorder, cli],
+      env: { ...process.env, KEEP_ANSWERS: answers },
+      timeoutMs: 20_000,
+    });
+    assert.deepEqual(r.output, { results: [] });
+    assert.deepEqual(readdirSync(answers), ["001.txt"]);
+    assert.equal(readFileSync(join(answers, "001.txt"), "utf8"), `GET ${url}\n200 text/plain\n\nthe answer`);
+  } finally {
+    server.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
