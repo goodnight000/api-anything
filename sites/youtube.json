@@ -377,8 +377,13 @@
         "pick": [
           "id=richItemRenderer.content.lockupViewModel.contentId",
           "title=richItemRenderer.content.lockupViewModel.metadata.lockupMetadataViewModel.title.content",
-          "views=richItemRenderer.content.lockupViewModel.metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows[0].metadataParts[0].accessibilityLabel",
-          "published=richItemRenderer.content.lockupViewModel.metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows[0].metadataParts[1].accessibilityLabel"
+          "views=richItemRenderer.content.lockupViewModel.metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows[0].metadataParts[0].accessibilityLabel~^.*(?:views?|watching|waiting)$",
+          "views=richItemRenderer.content.lockupViewModel.metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows[0].metadataParts[1].accessibilityLabel~^.*(?:views?|watching|waiting)$",
+          "views=richItemRenderer.content.lockupViewModel.metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows[0].metadataParts[2].accessibilityLabel~^.*(?:views?|watching|waiting)$",
+          "published=richItemRenderer.content.lockupViewModel.metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows[0].metadataParts[0].accessibilityLabel~^(?!.*(?:views?|watching|waiting)$).+",
+          "published=richItemRenderer.content.lockupViewModel.metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows[0].metadataParts[1].accessibilityLabel~^(?!.*(?:views?|watching|waiting)$).+",
+          "published=richItemRenderer.content.lockupViewModel.metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows[0].metadataParts[2].accessibilityLabel~^(?!.*(?:views?|watching|waiting)$).+",
+          "published=richItemRenderer.content.lockupViewModel.metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows[0].metadataParts[3].accessibilityLabel~^(?!.*(?:views?|watching|waiting)$).+"
         ],
         "embedded": {
           "regex": "var ytInitialData = (\\{)"

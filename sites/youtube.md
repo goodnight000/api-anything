@@ -60,6 +60,9 @@ In the lockup layout the channel is in an avatar stack or plain text, and `views
 label (`"443 views"`).
 Video details come from `ytInitialPlayerResponse` on `GET /watch?v=...`. The channel operations
 read `ytInitialData` on `GET /@handle/videos`; uploads are the first page of lockup cards.
+A video with collaborators puts the channels' names before its views and date, in one part ("A and B")
+or one each, so `pick` tells views from date by their text, not by position (seen 2027-01-02 on
+NASA and BlenderOfficial).
 The first plain HTTP request sometimes reported oversized headers; the CLI retried without
 browser identity headers and returned successfully at tier 1.
 
