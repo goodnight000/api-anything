@@ -77,7 +77,7 @@ export function envPace(site: string, text = process.env.API_ANYTHING_PACE ?? ""
       throw new PaceConfigError(
         `API_ANYTHING_PACE: "${entry}" needs ${interval ? "a duration such as 30s, 10m or 1h, at most 1h" : `a whole number from 1 to ${MAX_PER_HOUR}`}, or 0 for none`,
       );
-    const into = name ? (name.toLowerCase() === site ? own : undefined) : all;
+    const into = name ? (name.toLowerCase() === site.toLowerCase() ? own : undefined) : all;
     if (into) into[interval ? "minIntervalMs" : "perHour"] = n;
   }
   return { ...all, ...own };
