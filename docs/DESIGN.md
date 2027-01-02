@@ -2877,7 +2877,9 @@ passed from a home connection), so `test/verify-home.sh`, run daily on a maintai
 the sites with a failure in the last run from there and pushes its own `health.json` to the ref
 `refs/health/home`. `track --home` leaves an op that passed there in the last 3 days out of the list,
 and the issue counts these per site. A failure there, a rate limit, or a record that is missing or
-older leaves the op listed. It does not report to the catalog: per-op health there needs an identity
+older leaves the op listed. What a site that fails there too sent over plain HTTP (`run --answers`) stays
+on that machine, since some failures do not come back when someone looks; the record is public, so it
+only ever says that the site failed. It does not report to the catalog: per-op health there needs an identity
 of its own.
 
 **Reports (`report.ts`).** After every `call()` of an op that carries a `version`, with `share` on, a

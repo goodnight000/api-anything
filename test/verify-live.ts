@@ -4,13 +4,15 @@
  * (`health.json`: one entry per bundled op, no args and no answers) and a Markdown summary.
  * `track` compares the record with the previous run's for the scheduled workflow
  * (.github/workflows/verify-live.yml): an op is reported once it failed in two consecutive runs.
+ * `--answers <dir>` keeps what a failing site sent over plain HTTP (test/keep-answers.ts), for a failure
+ * that does not come back when someone looks. It is the site's own text: never part of a public artifact.
  * It imports only Node's own modules, so the workflow's issue job runs it with plain `node`.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -544,16 +546,24 @@ async function cmdRun(v: Record<string, string | boolean | undefined>, names: st
   };
   // logged out: no pre-approved import of the everyday browser's cookies
   delete env.API_ANYTHING_ALLOW_IMPORT;
-  const command = [process.execPath, "--import", "tsx", join(ROOT, "src", "cli.ts")];
+  const keep = typeof v.answers === "string" ? resolve(v.answers) : undefined;
+  const recorder = keep ? ["--import", pathToFileURL(join(ROOT, "test", "keep-answers.ts")).href] : [];
+  const command = [process.execPath, "--import", "tsx", ...recorder, join(ROOT, "src", "cli.ts")];
   const startedAt = new Date().toISOString();
   const runs: SiteRun[] = [];
   try {
     for (const [i, s] of chosen.entries()) {
       const t = Date.now();
-      const r = await runSite(s.site, { command, env, timeoutMs });
+      const answers = keep && join(keep, s.site);
+      const r = await runSite(s.site, {
+        command,
+        env: answers ? { ...env, KEEP_ANSWERS: answers } : env,
+        timeoutMs,
+      });
       const run: SiteRun = { ...s, at: new Date().toISOString(), ...r };
       runs.push(run);
       const results = siteEntries(run).map((e) => e.result);
+      if (answers && !results.includes("fail")) rmSync(answers, { recursive: true, force: true });
       const tally = RESULTS.filter((x) => results.includes(x))
         .map((x) => `${results.filter((y) => y === x).length} ${x}`)
         .join(", ");
@@ -599,7 +609,7 @@ function cmdTrack(v: Record<string, string | boolean | undefined>): number {
   return 0;
 }
 
-const USAGE = `usage: verify-live run [site ...] [--out <dir>] [--home <empty dir>] [--site-timeout <minutes>] [--fail-on-failures]
+const USAGE = `usage: verify-live run [site ...] [--out <dir>] [--home <empty dir>] [--site-timeout <minutes>] [--answers <dir>] [--fail-on-failures]
        verify-live track --current <health.json> [--previous <health.json>] [--home <health.json>] --issues <issues.json> --body <file>`;
 
 async function main(argv: string[]): Promise<number> {
@@ -610,6 +620,7 @@ async function main(argv: string[]): Promise<number> {
       out: { type: "string" },
       home: { type: "string" },
       "site-timeout": { type: "string" },
+      answers: { type: "string" },
       "fail-on-failures": { type: "boolean" },
       current: { type: "string" },
       previous: { type: "string" },

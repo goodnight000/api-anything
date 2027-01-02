@@ -67,10 +67,10 @@
       "checks": [
         {
           "args": {
-            "productSlug": "ambiano-kettle-milk-frother-000000000754027001"
+            "productSlug": "ambiano-6-cup-rice-cooker-000000000769534001"
           },
           "expect": "result",
-          "purpose": "A different appliance from the air fryer example, with its own detail bullets (capacity, automatic shut-off, dry-boil protection)."
+          "purpose": "A different appliance from the dehumidifier example, with its own detail bullets and a selected option label (black)."
         }
       ]
     }
