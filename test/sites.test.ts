@@ -437,6 +437,45 @@ test("youtube search reads the lockupViewModel layout some visitors get, and ret
   assert.deepEqual(returnedFields(search.response), ["id", "title", "channel", "views"]);
 });
 
+test("youtube listChannelVideos keeps views and date apart when a video has collaborators", () => {
+  // the channels' names come before the views, in one part or one each
+  const views = { text: { content: "97K" }, accessibilityLabel: "97 thousand views" };
+  const date = { text: { content: "1mo ago" }, accessibilityLabel: "1 month ago" };
+  const name = (content: string) => ({ text: { content } });
+  const card = (contentId: string, metadataParts: unknown[]) => ({
+    richItemRenderer: {
+      content: {
+        lockupViewModel: {
+          contentId,
+          metadata: {
+            lockupMetadataViewModel: {
+              title: { content: "t" },
+              metadata: { contentMetadataViewModel: { metadataRows: [{ metadataParts }] } },
+            },
+          },
+        },
+      },
+    },
+  });
+  const contents = [
+    card("alone", [views, date]),
+    card("joined", [name("A and B"), views, date]),
+    card("split", [name("A"), name("and B"), views, date]),
+    card("no-views", [date]),
+  ];
+  const tabs = [{}, { tabRenderer: { content: { richGridRenderer: { contents } } } }];
+  const data = { contents: { twoColumnBrowseResultsRenderer: { tabs } } };
+  const list = op("youtube", "listChannelVideos");
+  const got = ok(list, `<script>var ytInitialData = ${JSON.stringify(data)};</script>`, "text/html");
+  const both = { title: "t", views: "97 thousand views", published: "1 month ago" };
+  assert.deepEqual(got, [
+    { id: "alone", ...both },
+    { id: "joined", ...both },
+    { id: "split", ...both },
+    { id: "no-views", title: "t", published: "1 month ago" },
+  ]);
+});
+
 // ---------------------------------------------------------------- x
 
 test("x getUser answers ok for an account without a typed badge (no verification.verified_type)", () => {
